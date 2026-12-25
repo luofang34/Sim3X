@@ -7,12 +7,12 @@ use sim_glass::{Canvas, PageCaps, Point, Rgba8, Text, Theme, polar, pt};
 
 use sim3x_avionics::suite::hazards::{Threat, TrafficTrack};
 
-use super::super::super::style::bold;
+use super::super::super::{style::bold, symbols};
 use super::super::chart_frame::dashed;
 pub(super) const IN_SCENE: usize = 40;
 
 /// What stands on the ground.
-const GROUND: Rgba8 = Rgba8::rgb(140, 85, 33);
+const GROUND: Rgba8 = Rgba8::rgb(190, 108, 40);
 /// The vectors of how traffic moves seen from the aircraft.
 pub(super) const RELATIVE: Rgba8 = Rgba8::rgb(64, 214, 92);
 /// The half of a symbol off the scale that is not lit.
@@ -247,15 +247,10 @@ fn vector(c: &mut Canvas<'_>, at: Point, mark: &Mark<'_>, colour: Rgba8) {
     match (mark.vector, mark.turned_rad) {
         (Some(Vector::Absolute), Some(turned)) => {
             let [from, to] = AHEAD_PX.map(|far| polar(at, far, turned));
-            c.edged_line(from, to, 1.8, colour);
+            symbols::line(c, [from, to], 1.8, colour);
         }
         (Some(Vector::Relative(to)), _) => {
-            c.line(
-                at,
-                to,
-                2.2 + 2.0 * crate::unit::symbols::EDGE_PX,
-                Theme::BLACK,
-            );
+            symbols::edge(c, &[at, to], 2.2, RELATIVE);
             dashed(c, &[at, to], 2.2, RELATIVE);
         }
         _ => {}
@@ -304,12 +299,7 @@ fn letters(c: &mut Canvas<'_>, middle: Point, style: Text, text: &str) {
     let right = middle.x + c.width(style, digits) / 2.0;
     let left = (right - c.width(style, text)).round();
     let foot = (middle.y + style.size / 2.0).round();
-    c.rimmed_text(
-        pt(left, foot - style.size / 2.0),
-        style.left(),
-        (1.6, Theme::BLACK),
-        text,
-    );
+    symbols::letters(c, pt(left, foot - style.size / 2.0), style.left(), text);
 }
 
 /// An arrow up or down: page 248.

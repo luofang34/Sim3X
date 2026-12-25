@@ -39,9 +39,9 @@ pub(crate) const fn narrow(size: f32, colour: Rgba8) -> Text {
 pub(crate) const LB_PER_KG: f64 = 2.204_622_6;
 
 /// The see-through plate behind the tapes.
-pub(crate) const TAPE: Rgba8 = Rgba8::rgba(0, 0, 0, 156);
+pub(crate) const TAPE: Rgba8 = Rgba8::rgba(0, 0, 0, 92);
 /// The darker one behind the scales of the climb and of the vertical deviation.
-pub(crate) const BESIDE: Rgba8 = Rgba8::rgba(0, 0, 0, 210);
+pub(crate) const BESIDE: Rgba8 = Rgba8::rgba(0, 0, 0, 115);
 /// The one behind the ball and the lateral deviation.
 pub(crate) const GROUND: Rgba8 = Rgba8::rgba(0, 0, 0, 196);
 /// The face of a round instrument.

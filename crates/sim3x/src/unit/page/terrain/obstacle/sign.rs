@@ -85,6 +85,7 @@ struct Sign {
     edge: Vec<Vec<Point>>,
     lines: Vec<Vec<Point>>,
     dark: Vec<Point>,
+    dot: Vec<Point>,
 }
 
 /// The signs: of what is low and of what is tall, each without a light and with one.
@@ -115,6 +116,7 @@ impl Signs {
             c.polygon(&moved(piece), ink);
         }
         c.polygon(&moved(&sign.dark), edge_colour(ink));
+        c.polygon(&moved(&sign.dot), ink);
     }
 }
 
@@ -138,17 +140,23 @@ impl Sign {
                 lines.push(stroke(line, width / 2.0 * SCALE, &[0.0]));
             }
         }
-        for (a, b) in outline.iter().zip(outline.iter().cycle().skip(1)) {
-            edge.push(stroke([*a, *b], EDGE * SCALE, &[0.0]));
-        }
+        // A single backing polygon keeps the triangle count bounded on crowded maps.
+        let border = outline
+            .iter()
+            .map(|at| {
+                let dy = if at.y < -2.0 { -EDGE_PX } else { EDGE_PX };
+                pt(at.x + at.x.signum() * EDGE_PX, at.y + dy)
+            })
+            .collect();
+        edge.push(border);
         lines.push(outline);
         let dot = [0.0_f32, 1.0, 2.0, 3.0, 4.0, 5.0];
-        lines.push(
-            dot.map(|corner| polar(pt(0.0, -1.0), 1.7 * SCALE, corner * FRAC_PI_3))
-                .to_vec(),
-        );
+        let dot = dot
+            .map(|corner| polar(pt(0.0, -1.0), 1.7 * SCALE, corner * FRAC_PI_3))
+            .to_vec();
         Self {
             edge,
+            dot,
             lines,
             dark: dark.map(place).to_vec(),
         }
@@ -165,7 +173,6 @@ fn stroke([from, to]: [Point; 2], half: f32, round: &[f32]) -> Vec<Point> {
         corners.collect::<Vec<Point>>()
     };
     let mut points = end(to, along, round);
-    let near = round;
-    points.extend(end(from, along + PI, near));
+    points.extend(end(from, along + PI, round));
     points
 }
