@@ -13,6 +13,11 @@ use super::super::hazards::{among, other};
 use super::super::ink::{Fill, Ink};
 use crate::unit::act::{HazardAct, MapAct, Page};
 
+/// Symbols and their labels share the centre of the projected pixel.
+fn pixel(at: Point) -> Point {
+    sim_glass::pt(at.x.floor() + 0.5, at.y.floor() + 0.5)
+}
+
 fn apart(a: Point, b: Point) -> f32 {
     (a.x - b.x).hypot(a.y - b.y)
 }
@@ -35,7 +40,7 @@ fn traffic_that_is_lit_and_the_line_along_its_track_are_those_of_the_figures() {
     crew.look();
     crew.unit.state.map.cursor = Some(other(&crew));
     crew.look();
-    let at = on_screen(&projection(&crew), other(&crew));
+    let at = pixel(on_screen(&projection(&crew), other(&crew)));
     let ink = Ink::of(crew.frame());
     let there = ink.fills.iter().filter(|fill| apart(fill.at, at) < 0.5);
     let discs: Vec<_> = there.map(|fill| (fill.colour, fill.over.w / 2.0)).collect();
@@ -92,7 +97,7 @@ fn an_aircraft_is_white_with_a_dark_edge_on_every_chart_and_its_digits_are_in_th
         crew.flier.suite.settings.map.map_type = map_type;
         crew.pass(0.5);
         let track = &crew.flier.suite.hazards.traffic[0];
-        let at = on_screen(&projection(&crew), track.traffic.at);
+        let at = pixel(on_screen(&projection(&crew), track.traffic.at));
         let ink = Ink::of(crew.frame());
         let sign = |fill: &&Fill| fill.corners == 4 && apart(fill.at, at) < 4.0;
         let sign: Vec<_> = ink.fills.iter().filter(sign).collect();

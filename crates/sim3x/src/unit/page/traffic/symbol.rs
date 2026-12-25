@@ -20,7 +20,7 @@ const UNLIT: Rgba8 = Rgba8::rgb(72, 76, 82);
 /// Radius of the disc of an alert and of the white one behind what is picked out, and the dark
 /// edge round either, pixels.
 const ALERT_PX: f32 = 9.5;
-const CHOSEN_PX: f32 = 21.0;
+
 const EDGE_PX: f32 = 1.8;
 /// From the middle of a symbol to the letters above or beneath it, and between two lines.
 const WORDS_PX: f32 = 13.6;
@@ -112,6 +112,10 @@ pub(crate) struct Mark<'a> {
 }
 
 impl Mark<'_> {
+    const fn selection_radius(&self) -> f32 {
+        if self.small { 19.0 } else { 21.0 }
+    }
+
     /// The heights of the letters of its altitude and of its name.
     const fn caps(&self) -> [f32; 2] {
         if self.small {
@@ -136,8 +140,8 @@ pub(crate) fn draw(c: &mut Canvas<'_>, place: Point, mark: &Mark<'_>) {
     let colour = colour(mark);
     vector(c, at, mark, colour);
     if mark.chosen {
-        c.disc(at, CHOSEN_PX + EDGE_PX, Theme::BLACK);
-        c.disc(at, CHOSEN_PX, Theme::WHITE);
+        c.disc(at, mark.selection_radius() + EDGE_PX, Theme::BLACK);
+        c.disc(at, mark.selection_radius(), Theme::WHITE);
     }
     shape(c, at, mark, colour);
     words(c, at, mark, colour);
@@ -277,7 +281,11 @@ fn words(c: &mut Canvas<'_>, at: Point, mark: &Mark<'_>, colour: Rgba8) {
     }
     if mark.label && mark.track.traffic.vs_fpm.abs() >= TREND_FPM {
         // Clear of the white disc of what is picked out.
-        let aside = if mark.chosen { CHOSEN_PX + 8.0 } else { 16.5 };
+        let aside = if mark.chosen {
+            mark.selection_radius() + 8.0
+        } else {
+            16.5
+        };
         let climbs = mark.track.traffic.vs_fpm > 0.0;
         trend(c, pt(at.x + aside, at.y), climbs, colour);
     }
