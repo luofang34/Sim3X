@@ -14,8 +14,8 @@ const INSTRUMENTS: Part = [0.0, 0.0, 0.48, 1.0];
 const BENEATH: Part = [0.21, 0.42, 0.45, 0.52];
 /// The ground of the map, clear of what stands along its edges.
 const MAP: Part = [0.66, 0.3, 0.92, 0.8];
-/// Within the window that comes up when the terrain threatens.
-const ALERT: Part = [0.51, 0.7, 0.63, 0.86];
+/// The terrain alert below its title, at the foot of the map (page 222).
+const ALERT: Part = [0.564, 0.78, 0.684, 0.94];
 
 /// The pixels of `part` of the screen, row by row.
 fn part(bench: &Bench, [left, top, right, bottom]: Part) -> Vec<[u8; 3]> {
