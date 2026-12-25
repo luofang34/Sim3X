@@ -2,14 +2,14 @@
 
 use sim_glass::{PageCaps, Rect, Theme, Ui, pt};
 
-use sim3x_avionics::navdata::{AltitudeLimit, PointKind, ProcedureKind};
-use sim3x_avionics::suite::fms::{FlightPlan, PlanCommand, PlanEdit, PlanPoint, PointOrigin};
+use sim3x_avionics::navdata::{AltitudeLimit, NavPoint, PointKind, ProcedureKind};
+use sim3x_avionics::suite::fms::{FlightPlan, PlanCommand, PlanEdit, PlanLeg, PointOrigin};
 
 use super::super::View;
 use super::super::act::{Act, Entry, ListId, NumberFor, PlanWindow, PointFor, Popup, TextFor};
 use super::super::forms::{self, Row, Tile};
+use super::super::leg_name::leg_name;
 use super::super::page::of_approach;
-use super::super::planning::Worked;
 use super::super::style::bold;
 
 /// An altitude limit as it is written in the plan.
@@ -37,20 +37,18 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect, what
 fn point(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect, index: usize) {
     let worked = view.state.worked_on();
     let plan = worked.plan(view.suite);
-    let Some((plan, planned)) = plan.and_then(|plan| Some((plan, plan.points.get(index)?))) else {
+    let Some((plan, planned)) = plan.and_then(|plan| Some((plan, plan.legs.get(index)?))) else {
         let inside = ui.window(window, "Waypoint", Some(Act::Nothing));
         forms::nothing(ui, inside, "Not in the flight plan");
         return;
     };
-    let inside = ui.window(window, &planned.point.ident, Some(Act::Nothing));
+    let title = leg_name(view.suite, planned.leg());
+    let inside = ui.window(window, &title, Some(Act::Nothing));
     let (head, body) = inside.split_top(30.0);
     let name = pt(head.centre().x, head.y + 12.0);
-    ui.canvas.text_fitted(
-        name,
-        bold(PageCaps::LABEL, Theme::WHITE),
-        head.w,
-        &planned.point.name,
-    );
+    let long = planned.point().map_or("", |point| &point.name);
+    ui.canvas
+        .text_fitted(name, bold(PageCaps::LABEL, Theme::WHITE), head.w, long);
     let mut tiles = Vec::new();
     if worked.flown(view.suite).is_some() {
         tiles.extend(flown(view, planned, index));
@@ -71,50 +69,54 @@ fn point(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect, index: usize) 
 }
 
 /// Flying to a point of a plan that is flown.
-fn flown(view: &View<'_>, planned: &PlanPoint, index: usize) -> Vec<Tile> {
+fn flown(view: &View<'_>, planned: &PlanLeg, index: usize) -> Vec<Tile> {
     let worked = view.state.worked_on();
     let open = worked.is_open(view.suite);
-    let ident = &planned.point.ident;
+    let ident = leg_name(view.suite, planned.leg());
     let leg = Popup::asking(
         format!("Activate the leg to {ident}?"),
         Act::Send(worked.command(PlanCommand::ActivateLeg(index))),
     );
-    let mut tiles = vec![
-        Tile::new("Activate\nLeg", Act::Instead(leg)).enabled(open && index > 0),
-        Tile::new(
-            "Direct-To",
-            Act::Take(PointFor::Direct, Box::new(planned.point.clone())),
-        )
-        .enabled(open),
-    ];
+    let mut tiles = vec![Tile::new("Activate\nLeg", Act::Instead(leg)).enabled(open && index > 0)];
+    if let Some(point) = planned.point() {
+        let direct = Act::Take(PointFor::Direct, Box::new(point.clone()));
+        tiles.push(Tile::new("Direct-To", direct).enabled(open));
+    }
     if of_approach(planned) {
         let act = Act::Send(worked.command(PlanCommand::ActivateApproach));
         let act = Act::All(vec![act, Act::CloseAll]);
         let tile = Tile::new("Activate\nApproach", act);
-        tiles.push(tile.enabled(worked == Worked::Navigator));
+        tiles.push(tile.enabled(worked.takes_approaches(view.suite)));
     }
     tiles
 }
 
 /// Changing the plan at one of its points.
 fn edited(view: &View<'_>, plan: &FlightPlan, index: usize) -> Vec<Tile> {
-    let Some(planned) = plan.points.get(index) else {
+    let Some(planned) = plan.legs.get(index) else {
         return Vec::new();
     };
     let worked = view.state.worked_on();
     let open = worked.is_open(view.suite);
-    let ident = &planned.point.ident;
+    let ident = planned.ident();
     let insert = |place| Act::Enter(Entry::Point(PointFor::Insert(place)));
     let own = planned.origin == PointOrigin::Pilot;
-    let altitude = planned.limit.map_or_else(|| "____".to_owned(), limit);
-    let airport = planned.point.kind == PointKind::Airport;
+    let altitude = planned.limit().map_or_else(|| "____".to_owned(), limit);
+    let airport = planned
+        .point()
+        .is_some_and(|point| point.kind == PointKind::Airport);
     let approaches = Popup::Procedures {
-        airport: ident.clone(),
+        airport: ident.to_owned(),
         kind: ProcedureKind::Approach,
     };
+    let look = |point: &NavPoint| Act::Take(PointFor::Look, Box::new(point.clone()));
+    let look = planned.point().map_or(Act::Nothing, look);
     let up = PlanEdit::Move(index, index.saturating_sub(1));
     let remove = Popup::asking(
-        format!("Remove {ident} from the flight plan?"),
+        format!(
+            "Remove {} from the flight plan?",
+            leg_name(view.suite, planned.leg())
+        ),
         Act::Edit(PlanEdit::Remove(index)),
     );
     vec![
@@ -131,13 +133,9 @@ fn edited(view: &View<'_>, plan: &FlightPlan, index: usize) -> Vec<Tile> {
         )
         .value(altitude)
         .enabled(open),
-        Tile::new(
-            "Waypoint\nInfo",
-            Act::Take(PointFor::Look, Box::new(planned.point.clone())),
-        ),
-        // The display's own plan takes none.
+        Tile::new("Waypoint\nInfo", look).enabled(planned.point().is_some()),
         Tile::new("Select\nApproach", Act::Instead(approaches))
-            .enabled(airport && worked != Worked::Active),
+            .enabled(airport && worked.takes_approaches(view.suite)),
         Tile::new("Move\nUp", Act::All(vec![Act::Edit(up), Act::CloseAll]))
             .enabled(open && own && index > 0),
         Tile::new("Remove", Act::Instead(remove)).enabled(open && !plan.is_fixed(index)),

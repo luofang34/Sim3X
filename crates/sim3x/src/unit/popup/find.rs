@@ -34,7 +34,7 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect, what
             nearest(ui, view, body, what);
             return;
         }
-        2 => fms.plan.points.iter().map(|p| p.point.clone()).collect(),
+        2 => fms.plan.points().cloned().collect(),
         3 => fms.user_points.clone(),
         4 => {
             search(ui, "Search by Facility Name", TextFor::SearchName(what));

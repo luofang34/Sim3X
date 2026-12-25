@@ -8,6 +8,7 @@ use sim3x_avionics::suite::radios::{Isolation, TransponderMode};
 use sim3x_avionics::suite::settings::{MapSetup, MapType};
 
 use super::album::{keypad, show_page};
+use super::checklists::{file, insert, ours};
 use super::choosing::opens_list;
 use super::crew::Crew;
 use super::drawn::projection;
@@ -195,7 +196,7 @@ fn the_list_of_the_plan_follows_the_active_leg_and_stays_where_it_is_drawn() {
     };
     crew.flier.send(Worked::Navigator.command(load));
     crew.look();
-    let last = crew.flier.suite.fms.plan.points.len() - 1;
+    let last = crew.flier.suite.fms.plan.legs.len() - 1;
     show_page(&mut crew, Page::Plan);
     assert!(crew.offers(is_point(0)) && !crew.offers(is_point(last)));
     let activate = PlanCommand::ActivateLeg(last);
@@ -460,8 +461,9 @@ fn a_button_has_its_name_at_the_top_and_a_menu_ends_with_its_rows() {
     assert!((at - 16.5).abs() <= NEAR_PX, "{at}");
     assert!((beneath - 49.3).abs() <= NEAR_PX, "{beneath}");
 
-    for (page, rows) in [(Page::Waypoint, 3.0), (Page::Checklists, 1.0)] {
+    for (page, rows) in [(Page::Waypoint, 3.0), (Page::Checklists, 2.0)] {
         let mut crew = Crew::aboard();
+        insert(&mut crew, file(&ours()));
         show_page(&mut crew, page);
         crew.key(Key::Menu);
         let menu = window_above(&crew, 100.0);

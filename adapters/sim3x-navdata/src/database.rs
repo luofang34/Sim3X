@@ -13,10 +13,10 @@ use std::sync::Arc;
 use flightbag_core::{AirportDatabase, CommIndex};
 use sim3x_avionics::earth::{FEET_PER_METRE, LatLon};
 use sim3x_avionics::navdata::{
-    AIRPORTS_JUDGED, Airport, AirportCriteria, AirportFrequency, AirportMark, Airspace, AirwayLeg,
-    AirwayLevel, Database, DirectoryEntry, Edition, NavDb, NavPoint, NavaidMark, Obstacle,
-    PointKind, ProcedureFix, ProcedureHead, StationFacts, Surface, SurfacePart, TerminalChart,
-    UserSymbol,
+    Airport, AirportCriteria, AirportFrequency, AirportMark, Airspace, AirwayLeg, AirwayLevel,
+    Database, DirectoryEntry, Edition, NEAREST_NM, NavDb, NavPoint, NavaidMark, Obstacle,
+    PathPoint, PointKind, ProcedureHead, ProcedureLeg, StationFacts, Surface, SurfacePart,
+    TerminalChart, UserSymbol,
 };
 use world_core::{DecimalYear, GeodeticPosition};
 
@@ -29,11 +29,12 @@ use crate::grid::Bounds;
 use crate::landings::Landings;
 use crate::marks::Navaids;
 use crate::obstacles::Obstacles;
+use crate::off_route::OffRoute;
 use crate::parts::Parts;
 use crate::places::Places;
-use crate::procedures::{Procedures, Step};
+use crate::procedures::{Procedures, PublishedLeg, Step};
 use crate::published::Published;
-use crate::terrain::TerrainHeights;
+use crate::terrain::{TerrainHeights, is_ground};
 use crate::zones::Zones;
 use airport_parts::AirportParts;
 pub(crate) use build::read_procedures;
@@ -62,6 +63,7 @@ pub struct Sim3xNavDb {
     airports_have: AirportParts,
     zones: Zones,
     obstacles: Obstacles,
+    off_route: OffRoute,
     terrain: Option<Arc<dyn TerrainHeights>>,
     year: DecimalYear,
     editions: Vec<Edition>,
@@ -122,6 +124,30 @@ impl Sim3xNavDb {
         db
     }
 
+    /// The legs of a procedure as they are published, its courses made true.
+    ///
+    /// None where there is no such procedure or transition, or where the text file of the
+    /// procedures is not installed.
+    ///
+    /// # Errors
+    ///
+    /// The first leg that is not readable, and why. A procedure without one of its legs
+    /// would lead elsewhere than it is published.
+    pub fn legs(
+        &self,
+        airport: &str,
+        key: &str,
+        transition: Option<&str>,
+    ) -> Result<Vec<ProcedureLeg>, NavDataError> {
+        let ident = self.airport_ident(airport);
+        let Some(procedures) = &self.procedures else {
+            return Ok(Vec::new());
+        };
+        let legs = procedures.published_legs(&ident, key, transition)?;
+        let legs = legs.into_iter();
+        Ok(legs.map(|leg| self.published_leg(&ident, leg)).collect())
+    }
+
     fn published(&self) -> Option<&Published> {
         self.airports_have
             .directory
@@ -156,16 +182,42 @@ impl Sim3xNavDb {
         self.describe(&fix.ident, PointKind::Fix, fix.at)
     }
 
-    fn procedure_fix(&self, airport: &str, step: Step) -> ProcedureFix {
-        let mut point = self.describe(&step.ident, step.kind, step.at);
-        if step.kind == PointKind::Runway {
-            point.elevation_ft = self.threshold_ft(airport, &step.ident);
+    /// The fix of a leg of a procedure of `airport`.
+    fn procedure_point(&self, airport: &str, ident: &str, kind: PointKind, at: LatLon) -> NavPoint {
+        let mut point = self.describe(ident, kind, at);
+        if kind == PointKind::Runway {
+            point.elevation_ft = self.threshold_ft(airport, ident);
         }
-        ProcedureFix {
-            point,
-            limit: step.limit,
-            role: step.role,
-        }
+        point
+    }
+
+    /// A leg as it is published, with its fix.
+    fn published_leg(&self, airport: &str, published: PublishedLeg) -> ProcedureLeg {
+        let PublishedLeg { leg, kind, .. } = published;
+        let fix = leg.fix();
+        let point = fix.map(|fix| self.procedure_point(airport, &fix.ident, kind, fix.at));
+        ProcedureLeg { leg, point }
+    }
+
+    /// A procedure of `airport` as a row of its fixes, for when its legs are not known.
+    fn row_of_fixes(
+        &self,
+        airport: &str,
+        key: &str,
+        transition: Option<&str>,
+    ) -> Vec<ProcedureLeg> {
+        let procedures = self.procedures.as_ref();
+        let steps = procedures.map(|procedures| procedures.steps(airport, key, transition));
+        let steps = steps.into_iter().flatten();
+        steps.map(|step| self.straight_leg(airport, step)).collect()
+    }
+
+    /// The straight way to a fix.
+    fn straight_leg(&self, airport: &str, step: Step) -> ProcedureLeg {
+        let point = self.procedure_point(airport, &step.ident, step.kind, step.at);
+        let mut to = ProcedureLeg::to(point, step.role);
+        to.leg.altitude = step.limit;
+        to
     }
 
     /// The height of the threshold of the runway a fix such as `RW27` stands on.
@@ -247,17 +299,34 @@ impl NavDb for Sim3xNavDb {
         self.places.nearest(kind, near, limit)
     }
 
+    fn airports_within(&self, near: LatLon, radius_nm: f64) -> Vec<NavPoint> {
+        self.places.around(PointKind::Airport, near, radius_nm)
+    }
+
+    fn landings_within(&self, near: LatLon, radius_nm: f64) -> Vec<NavPoint> {
+        let measured = self.places.measured_outward(near, radius_nm);
+        measured.map(|(_, point)| point.clone()).collect()
+    }
+
+    fn surface(&self, ident: &str) -> Surface {
+        self.landings.surface(ident)
+    }
+
     fn nearest_airports(
         &self,
         near: LatLon,
         criteria: &AirportCriteria,
         limit: usize,
     ) -> Vec<Airport> {
-        let mut points = self.places.nearest_measured(near, AIRPORTS_JUDGED);
         let others = self.landings.others();
-        points.extend(others.nearest(PointKind::Airport, near, AIRPORTS_JUDGED));
-        points.sort_by(|a, b| a.at.distance_nm(near).total_cmp(&b.at.distance_nm(near)));
-        let airports = points.iter().filter_map(|point| self.airport(&point.ident));
+        let mut others = others.measured_outward(near, NEAREST_NM).peekable();
+        let mut airports = self.places.measured_outward(near, NEAREST_NM).peekable();
+        let points = std::iter::from_fn(|| {
+            let other_nm = others.peek().map(|(distance, _)| *distance);
+            let nearer = |(airport_nm, _): &_| other_nm.is_none_or(|other| *airport_nm <= other);
+            airports.next_if(nearer).or_else(|| others.next())
+        });
+        let airports = points.filter_map(|(_, point)| self.airport(&point.ident));
         let admitted = airports.filter(|airport| criteria.admit(airport));
         admitted.take(limit).collect()
     }
@@ -297,6 +366,10 @@ impl NavDb for Sim3xNavDb {
         self.published()?.station(point)
     }
 
+    fn localizer(&self, ident: &str, near: LatLon) -> Option<LatLon> {
+        self.procedures.as_ref()?.localizer(ident, near)
+    }
+
     fn has_directory(&self) -> bool {
         self.airports_have.directory.is_some()
     }
@@ -326,17 +399,23 @@ impl NavDb for Sim3xNavDb {
             .unwrap_or_default()
     }
 
-    fn procedure(&self, ident: &str, key: &str, transition: Option<&str>) -> Vec<ProcedureFix> {
-        let ident = self.airport_ident(ident);
-        let steps = self
-            .procedures
-            .as_ref()
-            .map(|procedures| procedures.steps(&ident, key, transition))
-            .unwrap_or_default();
-        steps
-            .into_iter()
-            .map(|step| self.procedure_fix(&ident, step))
-            .collect()
+    fn procedure(&self, ident: &str, key: &str, transition: Option<&str>) -> Vec<ProcedureLeg> {
+        let published = self.legs(ident, key, transition).unwrap_or_else(|error| {
+            tracing::warn!(
+                error = &error as &dyn std::error::Error,
+                "a procedure is loaded as a row of its fixes"
+            );
+            Vec::new()
+        });
+        if published.is_empty() {
+            return self.row_of_fixes(&self.airport_ident(ident), key, transition);
+        }
+        published
+    }
+
+    fn path_point(&self, ident: &str, key: &str) -> Option<PathPoint> {
+        let procedures = self.procedures.as_ref()?;
+        procedures.path_point(&self.airport_ident(ident), key)
     }
 
     fn airway_through(&self, route: &str, through: &str) -> Vec<NavPoint> {
@@ -381,7 +460,12 @@ impl NavDb for Sim3xNavDb {
     }
 
     fn terrain_ft(&self, at: LatLon) -> Option<f64> {
-        self.terrain.as_ref()?.height_msl_ft(at)
+        let height_ft = self.terrain.as_ref()?.height_msl_ft(at)?;
+        is_ground(height_ft).then_some(height_ft)
+    }
+
+    fn grid_altitude_ft(&self, corner: [i16; 2]) -> Option<f64> {
+        self.off_route.of(corner)
     }
 
     fn variation_deg(&self, at: LatLon) -> f64 {

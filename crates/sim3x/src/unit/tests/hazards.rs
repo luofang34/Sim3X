@@ -2,6 +2,8 @@
 
 mod colours;
 mod many;
+mod order;
+mod sign;
 mod terrain;
 mod traffic;
 mod weather;
@@ -105,15 +107,16 @@ fn the_traffic_window_stays_away_while_taxiing_and_on_the_approach() {
     });
     assert!(crew.flier.suite.hazards.traffic_alert().is_some());
     assert!(crew.offers(|act| *act == window));
-    crew.flier
-        .suite
-        .sensed
-        .gps
-        .as_mut()
-        .unwrap()
-        .ground_speed_kt = 25.0;
-    crew.look();
-    assert!(!crew.offers(|act| *act == window));
+    for (ground_speed_kt, shown) in [(35.0, true), (25.0, false)] {
+        let fix = crew.flier.suite.sensed.gps.as_mut().unwrap();
+        fix.ground_speed_kt = ground_speed_kt;
+        crew.look();
+        assert_eq!(
+            crew.offers(|act| *act == window),
+            shown,
+            "{ground_speed_kt}"
+        );
+    }
     let mut crew = on_approach();
     crew.flier.fault = |sensed| {
         sensed.traffic = Some(vec![other(sensed, "N1", [0.15, 10.0, 200.0])]);

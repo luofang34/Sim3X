@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use sim_glass::{Faces, Knob, KnobRing, Point, Rect, Rgba8, TouchPhase, UnitInput, pt};
+use sim_glass::{Faces, Knob, KnobRing, Point, Rect, Rgba8, Theme, TouchPhase, UnitInput, pt};
 use sim3x::unit::DisplayUnit;
 use sim3x_avionics::Suite;
 use sim3x_avionics::command::Command;
@@ -133,15 +133,84 @@ impl Screen {
     }
 
     /// Touches a tab of the page, whose name begins with `name`. A tab further down is drawn
-    /// up first: two at a time, so that each of them comes in sight.
+    /// up first, by as many strokes as a crew needs for it.
     pub(crate) fn tab(&mut self, name: &str, aboard: Aboard<'_>) {
-        for _ in 0..TAB_STROKES {
+        for _ in 0..3 {
             if self.words(TABS).contains(&name) {
                 break;
             }
-            self.finger([pt(1_240.0, 500.0), pt(1_240.0, 256.0)], aboard);
+            self.finger([pt(1_240.0, 680.0), pt(1_240.0, 80.0)], aboard);
         }
         self.tap(self.place_of(name, TABS), aboard);
+    }
+
+    /// The two ends of the line of the horizon, the left one first: the longest white line
+    /// there is.
+    pub(crate) fn horizon(&self) -> [Point; 2] {
+        let lines = self.ink.lines_of(Theme::WHITE);
+        let ends = lines.filter_map(|line| <[Point; 2]>::try_from(line.points.as_slice()).ok());
+        let long = |[a, b]: &[Point; 2]| (a.x - b.x).hypot(a.y - b.y);
+        let mut ends = ends.max_by(|a, b| long(a).total_cmp(&long(b))).unwrap();
+        ends.sort_by(|a, b| a.x.total_cmp(&b.x));
+        ends
+    }
+
+    /// Where the deviation bar of `colour` stands on the compass, from the middle to the right
+    /// as a part of the way to the outer dot.
+    pub(crate) fn deviation(&self, colour: Rgba8) -> f32 {
+        let rings = self.ink.rings.iter();
+        let dots = rings.filter(|ring| ring.colour == Theme::WHITE && ring.radius == 4.2);
+        let dots: Vec<Point> = dots.map(|dot| dot.at).collect();
+        assert_eq!(dots.len(), 4, "the course and its scale");
+        let of = |part: fn(&Point) -> f32| dots.iter().map(part).sum::<f32>() / 4.0;
+        let middle = pt(of(|dot| dot.x), of(|dot| dot.y));
+        let away = |at: &Point| (at.x - middle.x).hypot(at.y - middle.y);
+        let outer = dots.iter().map(away).fold(0.0, f32::max);
+        let fills = self.ink.fills.iter();
+        let bars = fills.filter(|fill| {
+            let long = fill.over.w.hypot(fill.over.h);
+            let bar = fill.corners == 4 && (135.0..150.0).contains(&long);
+            bar && fill.colour == colour && away(&fill.at) < 1.2 * outer
+        });
+        let bars: Vec<Point> = bars.map(|bar| bar.at).collect();
+        let [bar] = bars[..] else {
+            panic!("one bar of {colour:?} and not {bars:?}");
+        };
+        // The course is to lie up the display, or right and left mean nothing.
+        assert!((bar.y - middle.y).abs() < 0.2 * outer, "{bar:?}");
+        (bar.x - middle.x) / outer
+    }
+
+    /// Which way the arrows of `colour` in `place` point, from the left one on: to the right
+    /// and down.
+    pub(crate) fn arrows(&self, place: Rect, colour: Rgba8) -> Vec<[i32; 2]> {
+        let heads = self.ink.fills.iter();
+        let heads = heads
+            .filter(|fill| fill.colour == colour && fill.corners == 3 && place.contains(fill.at));
+        let mut found: Vec<(f32, [i32; 2])> = heads
+            .map(|head| {
+                let far = |line: &&ink::Line| {
+                    let [a, b] = [line.points[0], line.points[1]];
+                    let middle = pt((a.x + b.x) / 2.0, (a.y + b.y) / 2.0);
+                    (middle.x - head.at.x).hypot(middle.y - head.at.y)
+                };
+                let shafts = self.ink.lines_of(colour);
+                let shaft = shafts.min_by(|a, b| far(a).total_cmp(&far(b))).unwrap();
+                let [a, b] = [shaft.points[0], shaft.points[1]];
+                let from = pt((a.x + b.x) / 2.0, (a.y + b.y) / 2.0);
+                let [right, down] = [head.at.x - from.x, head.at.y - from.y];
+                let way = [right, down].map(|part| {
+                    if part.abs() < 0.5 {
+                        0
+                    } else {
+                        part.signum() as i32
+                    }
+                });
+                (from.x, way)
+            })
+            .collect();
+        found.sort_by(|a, b| a.0.total_cmp(&b.0));
+        found.into_iter().map(|(_, way)| way).collect()
     }
 
     /// The words in `place`.

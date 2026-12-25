@@ -1,7 +1,7 @@
 //! The engine monitor: the fuel computer, the hours and lean assist.
 
 use super::{heard, told};
-use crate::aircraft::c172s;
+use crate::aircraft::{TotalTime, c172s};
 use crate::command::{Command, Setting};
 use crate::demo::{Flier, STEP_S};
 use crate::navdata::EmptyNavDb;
@@ -61,7 +61,7 @@ fn the_flow_is_corrected_by_what_was_used_or_by_a_percentage() {
     ask(&mut suite, EngineCommand::CalibrateFlow(33.5)).unwrap();
     assert!((suite.engine.flow_factor - 0.957).abs() < 0.001);
     ask(&mut suite, EngineCommand::AdjustFlow(0.1)).unwrap();
-    assert!((suite.engine.fuel_estimated_gal() - 35.0).abs() < 0.01);
+    assert!((suite.engine.fuel_estimated().unwrap() - 35.0).abs() < 0.01);
     assert!((suite.engine.fuel_used_gal - 38.5).abs() < 0.01);
     let flow = suite.engine.flow_gph(&sensed.engine).unwrap();
     assert!((flow - 38.5).abs() < 0.01);
@@ -76,6 +76,92 @@ fn nothing_is_known_of_the_fuel_until_the_pilot_says_what_is_in_the_tanks() {
     assert_eq!(suite.engine.endurance_h(&sensed.engine), None);
     ask(&mut suite, EngineCommand::FuelRemaining(20.0)).unwrap();
     assert_eq!(suite.engine.fuel_remaining(), Some(20.0));
+}
+
+/// An engine that has burnt ten gallons an hour for half an hour, with 25 left and 5 used.
+fn half_an_hour() -> Suite {
+    let mut suite = Suite::new(c172s("N12345"));
+    ask(&mut suite, EngineCommand::FuelRemaining(30.0)).unwrap();
+    run(&mut suite, &running(10.0), 1_800);
+    suite
+}
+
+/// What is left and what was used, gallons.
+fn counts(suite: &Suite) -> [Option<f64>; 2] {
+    let rounded = |gal: Option<f64>| gal.map(|gal| libm::round(gal * 1_000.0) / 1_000.0);
+    [suite.engine.fuel_remaining(), suite.engine.fuel_used()].map(rounded)
+}
+
+/// The engine runs, and nobody measures its flow.
+fn unmeasured() -> Sensed {
+    let mut sensed = running(10.0);
+    sensed.engine.fuel_flow_gph = None;
+    sensed
+}
+
+#[test]
+fn a_flow_that_is_missing_for_a_moment_is_counted_as_it_was() {
+    let mut suite = half_an_hour();
+    for _ in 0..180 {
+        run(&mut suite, &unmeasured(), 2);
+        run(&mut suite, &running(10.0), 2);
+    }
+    assert_eq!(counts(&suite), [Some(23.0), Some(7.0)]);
+}
+
+#[test]
+fn nobody_knows_the_fuel_after_an_engine_ran_without_its_flow_until_the_crew_sets_it() {
+    let mut suite = half_an_hour();
+    run(&mut suite, &unmeasured(), 3);
+    assert_eq!(counts(&suite), [None; 2]);
+    let sensed = running(10.0);
+    run(&mut suite, &sensed, 60);
+    assert_eq!(counts(&suite), [None; 2], "some of it is missing");
+    assert_eq!(suite.engine.endurance_h(&sensed.engine), None);
+    let calibrated = ask(&mut suite, EngineCommand::CalibrateFlow(5.0));
+    assert_eq!(
+        calibrated,
+        Err(Refusal::NoSuchItem),
+        "by what was not counted"
+    );
+    // It is no computer that was never set, whose first amount the host gives.
+    assert!(suite.engine.fuel_set);
+    let mut after = Suite::new(c172s("N12345"));
+    after.engine.restore(&suite.engine.log());
+    assert_eq!(counts(&after), [None; 2]);
+    assert!(after.engine.fuel_set);
+    ask(&mut suite, EngineCommand::FuelRemaining(20.0)).unwrap();
+    assert_eq!(counts(&suite), [Some(20.0), None]);
+    ask(&mut suite, EngineCommand::ResetUsed).unwrap();
+    assert_eq!(counts(&suite), [Some(20.0), Some(0.0)]);
+}
+
+#[test]
+fn a_silent_engine_unit_loses_the_fuel_only_while_the_engine_may_run() {
+    let kept = [Some(25.0), Some(5.0)];
+    let silent = Sensed::default();
+    // It was running when it was last heard.
+    let mut suite = half_an_hour();
+    run(&mut suite, &silent, 3);
+    assert_eq!(counts(&suite), [None; 2]);
+    // Readings that are thrown away were too old before.
+    let mut suite = half_an_hour();
+    let mut old = running(10.0);
+    old.ages.engine_s = 2.5;
+    run(&mut suite, &old, 1);
+    assert_eq!(counts(&suite), [None; 2]);
+    // It stands still.
+    let mut suite = half_an_hour();
+    let mut stopped = unmeasured();
+    stopped.engine.rpm = Some(0.0);
+    run(&mut suite, &stopped, 60);
+    run(&mut suite, &silent, 60);
+    assert_eq!(counts(&suite), kept);
+    // Power has just come on.
+    let mut after = Suite::new(c172s("N12345"));
+    after.engine.restore(&half_an_hour().engine.log());
+    run(&mut after, &silent, 60);
+    assert_eq!(counts(&after), kept);
 }
 
 #[test]
@@ -111,6 +197,35 @@ fn engine_hours_need_a_speed_and_total_hours_oil_pressure() {
     run(&mut suite, &sensed, 360);
     assert!((suite.engine.tach_h - 0.1).abs() < 0.001);
     assert!((suite.engine.total_h - 0.1).abs() < 0.001);
+}
+
+#[test]
+fn the_installation_chooses_while_what_the_total_time_runs() {
+    let runs = |total_time, rpm: f64, oil_psi: f64, airborne: bool| {
+        let mut suite = Suite::new(c172s("N12345"));
+        suite.aircraft.total_time = total_time;
+        let sensors = EngineSensors {
+            rpm: Some(rpm),
+            oil_psi: Some(oil_psi),
+            ..EngineSensors::default()
+        };
+        let aircraft = &suite.aircraft;
+        suite.engine.step((&sensors, 0.0), aircraft, airborne, 1.0);
+        suite.engine.total_h > 0.0
+    };
+    // The propeller stands, but the engine still has pressure; it turns without any; and the
+    // aircraft glides without the engine.
+    let while_only = |total_time| {
+        [
+            runs(total_time, 0.0, 5.1, false),
+            runs(total_time, 700.0, 5.0, false),
+            runs(total_time, 0.0, 0.0, true),
+        ]
+    };
+    assert_eq!(while_only(TotalTime::OilPressure), [true, false, false]);
+    assert_eq!(while_only(TotalTime::EngineRunning), [false, true, false]);
+    assert_eq!(while_only(TotalTime::InFlight), [false, false, true]);
+    assert!(!runs(TotalTime::None, 2_400.0, 60.0, true));
 }
 
 #[test]

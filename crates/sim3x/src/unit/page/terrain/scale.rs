@@ -1,6 +1,6 @@
 //! What the colours of the terrain mean.
 
-use sim_glass::{Align, Lost, PageCaps, Rect, Theme, Ui, pt};
+use sim_glass::{Align, PageCaps, Rect, Theme, Ui, pt};
 
 use super::super::super::View;
 use super::super::super::act::Act;
@@ -24,18 +24,18 @@ pub(crate) fn height(view: &View<'_>) -> f32 {
     STEP * (steps + 1) as f32 + FOOT + 4.0
 }
 
-/// The heights above the aircraft from which on terrain has a colour, and the colour of ground
-/// that is not known, at the left edge of `rect` above its `foot`. It is crossed out while
-/// nothing is coloured after them.
-pub(crate) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, rect: Rect, foot: f32) {
-    let plate = colours(ui, view, rect, foot);
+/// The scale on a map that shows more than terrain: crossed out while nothing is coloured after
+/// it. The page of the terrain is crossed out as a whole then.
+pub(crate) fn on_map(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, rect: Rect, foot: f32) {
+    let plate = draw(ui, view, rect, foot);
     if Bands::of(view.suite).is_none() {
-        ui.canvas.crossed(plate, Lost::ON_GROUND);
+        layers::crossed(ui.canvas, plate.inset(2.0), 4.0);
     }
 }
 
-/// The same on a page that is crossed out as a whole; returns where it stands.
-pub(super) fn colours(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, rect: Rect, foot: f32) -> Rect {
+/// The heights above the aircraft from which on terrain has a colour, and the colour of ground
+/// that is not known, at the left edge of `rect` above its `foot`. Gives the plate they stand on.
+pub(crate) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, rect: Rect, foot: f32) -> Rect {
     let steps = Bands::steps(view.suite);
     let top = rect.bottom() - foot - height(view) + 4.0;
     let known = STEP * (steps.len() + 2) as f32;

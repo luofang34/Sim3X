@@ -10,7 +10,7 @@ use sim3x_avionics::navdata::NavDb;
 use sim3x_avionics::suite::nav::NavSource;
 use sim3x_avionics::suite::settings::{KnobAction, Side};
 
-use super::act::{Act, Entry, Popup};
+use super::act::{Act, Entry, Page, Popup};
 use super::input::KnobJob;
 use super::painter::{Painter, SCREEN};
 use super::state::instruments_left;
@@ -82,6 +82,7 @@ fn hint(unit: &DisplayUnit, knob: Knob, suite: &Suite, now_s: f64) -> [&'static 
             Some(_) => ["Move Selector", "Move Selector"],
             None if unit.changes_weather() => ["Zoom Map / Push Change Wx", "Select Page"],
             None if unit.maps() => ["Zoom Map", "Select Page"],
+            None if unit.state.page == Page::Checklists => ["Scroll List", "Select Page"],
             None => [
                 unit.on_airport(suite).unwrap_or("Move Selector"),
                 "Select Page",
@@ -97,6 +98,9 @@ pub(super) fn draw(
     db: &dyn NavDb,
     now_s: f64,
 ) -> Result<UnitFrame, GlassError> {
+    if !suite.status.display.is_on() {
+        return dark(unit);
+    }
     unit.state.follow(suite, now_s);
     unit.state.volumes.follow(suite, now_s);
     unit.cache.refresh(suite, db, &unit.state, now_s);
@@ -135,6 +139,16 @@ pub(super) fn draw(
     notice::draw(unit, frame, now_s)
 }
 
+/// The display without power, or before it has started: nothing is shown, nothing can be
+/// touched, and what the pilot had open is gone.
+fn dark(unit: &mut DisplayUnit) -> Result<UnitFrame, GlassError> {
+    unit.go_dark();
+    let mut p = Painter::new(&mut unit.buffers, None);
+    p.scene(|ui: &mut Ui<'_, '_, Act>| ui.canvas.fill(SCREEN, Theme::BLACK))?;
+    p.frame.brightness = 0.0;
+    Ok(p.frame)
+}
+
 type Composed = (Option<sim_glass::MapProjection>, usize);
 
 /// The whole screen in use. Returns the map that can be dragged and where the regions of
@@ -169,16 +183,18 @@ fn compose(
         station: &station,
         volumes: view.state.volumes,
     };
-    let [left, right] = hints;
-    let hints = data_bar::Hints {
-        left,
-        right,
-        now_s: view.now_s,
-    };
     p.pane(panes.engine);
     p.scene(|ui| eis::draw(ui, view, panes.engine))?;
     p.pane(bar);
     p.scene(|ui| data_bar::draw(ui, suite, bar, look))?;
+    let emergency = Act::Open(Popup::Emergency);
+    let [left, right] = hints;
+    let hints = data_bar::Hints {
+        left,
+        right,
+        emergency_above: p.hits.iter().any(|hit| hit.action == emergency),
+        now_s: view.now_s,
+    };
     p.pane(foot);
     p.scene(|ui| data_bar::status(ui, suite, foot, hints))?;
     let mut top_from = p.hits.len();
@@ -247,17 +263,15 @@ fn instruments(
     at: &pfd::Layout,
     baro_on_knob: bool,
 ) -> Result<(), GlassError> {
-    let host = view.state.terrain != HostTerrain::Absent;
+    let host = view.state.host.terrain != HostTerrain::Absent;
     let ahead = pfd::terrain_ahead(view.suite, at).filter(|_| host);
-    let synthetic = pfd::synthetic(view);
     let scene = pfd::Scene {
         suite: view.suite,
         db: view.db,
         cache: view.cache,
         at: *at,
         now_s: view.now_s,
-        synthetic,
-        terrain_drawn: synthetic && ahead.is_some(),
+        synthetic: pfd::synthetic(view, at),
         g_away: view.state.g_away,
         traffic_since_s: view.state.traffic_since_s,
         baro_on_knob,
@@ -316,7 +330,7 @@ fn focus(unit: &mut DisplayUnit, frame: UnitFrame) -> Result<UnitFrame, GlassErr
         unit.state.focus = None;
     }
     let at = unit.on_knob();
-    let on = at.and_then(|at| unit.focusable().nth(at).map(|hit| hit.rect));
+    let on = at.and_then(|at| unit.focusable().nth(at).map(page::outlined));
     let zoomed = unit.zoomed_by_ring();
     if on.is_none() && zoomed.is_none() {
         return Ok(frame);

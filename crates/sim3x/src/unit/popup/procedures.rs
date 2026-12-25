@@ -2,15 +2,16 @@
 
 use sim_glass::{ButtonLook, PageCaps, Rect, Theme, Ui, pt};
 
-use sim3x_avionics::navdata::{ApproachGuidance, ProcedureFix, ProcedureKind};
+use sim3x_avionics::navdata::{ApproachGuidance, ProcedureKind, ProcedureLeg, final_course};
 use sim3x_avionics::suite::fms::{PlanCommand, PlanEdit, StoredCommand};
 
 use super::super::View;
 use super::super::act::{Act, Entry, ListId, PointFor, Popup, Tabs};
 use super::super::forms::{self, Tile};
-use super::super::page::role;
+use super::super::leg_name::{leg_name, leg_part};
 use super::super::planning::Worked;
 use super::super::style::bold;
+use super::radios::{frequency, offer};
 
 const KINDS: [(ProcedureKind, &str); 3] = [
     (ProcedureKind::Approach, "Approach"),
@@ -46,7 +47,14 @@ pub(super) fn list(
     airport: &str,
     kind: ProcedureKind,
 ) {
-    let inside = ui.window(window, "Procedures", Some(Act::Nothing));
+    let worked = view.state.worked_on();
+    let final_only = worked.takes_final_only(view.suite);
+    let title = if final_only {
+        "Select Approach"
+    } else {
+        "Procedures"
+    };
+    let inside = ui.window(window, title, Some(Act::Nothing));
     let (top, inside) = inside.split_top(50.0);
     let detail = view.cache.detail(airport);
     let named = detail.map_or("", |detail| detail.airport.point.name.as_str());
@@ -56,18 +64,12 @@ pub(super) fn list(
     let button = Rect::new(top.x, top.y, top.w, 44.0);
     let other = Act::Enter(Entry::Point(PointFor::Procedures(kind)));
     ui.button(button, &format!("{airport}  {named}"), look, other);
-    let (bar, body) = inside.split_top(50.0);
-    let tiles = KINDS
-        .map(|(each, name)| {
-            let popup = Popup::Procedures {
-                airport: airport.to_owned(),
-                kind: each,
-            };
-            Tile::new(name, Act::Instead(popup)).selected(each == kind)
-        })
-        .to_vec();
-    forms::grid(ui, bar, 3, 42.0, tiles);
-    let worked = view.state.worked_on();
+    let mut body = inside;
+    if !final_only {
+        let (bar, rest) = inside.split_top(50.0);
+        kinds(ui, bar, airport, kind);
+        body = rest;
+    }
     let loaded = worked.plan(view.suite);
     let loaded = loaded.and_then(|plan| plan.procedure(kind));
     let foot = loaded_tiles(view, kind, loaded.is_some());
@@ -98,7 +100,8 @@ pub(super) fn list(
             cell.w - 130.0,
             &head.title,
         );
-        if kind == ProcedureKind::Approach {
+        // The final course alone is flown without any guidance down.
+        if kind == ProcedureKind::Approach && !final_only {
             ui.canvas.text(
                 pt(cell.right() - 12.0, y),
                 bold(PageCaps::LABEL, Theme::GREEN).right(),
@@ -113,27 +116,46 @@ pub(super) fn list(
     });
 }
 
+/// The three kinds of procedures of `airport`, with the `kind` that is listed selected.
+fn kinds(ui: &mut Ui<'_, '_, Act>, bar: Rect, airport: &str, kind: ProcedureKind) {
+    let tiles = KINDS
+        .map(|(each, name)| {
+            let popup = Popup::Procedures {
+                airport: airport.to_owned(),
+                kind: each,
+            };
+            Tile::new(name, Act::Instead(popup)).selected(each == kind)
+        })
+        .to_vec();
+    forms::grid(ui, bar, 3, 42.0, tiles);
+}
+
 /// What can be done with the procedure of a kind that is in the plan being worked on.
 fn loaded_tiles(view: &View<'_>, kind: ProcedureKind, has: bool) -> Vec<Tile> {
     let worked = view.state.worked_on();
     let remove = Act::Edit(PlanEdit::RemoveProcedure(kind));
     let remove = Tile::new("Remove\nLoaded", remove);
     let mut foot = vec![remove.enabled(has && worked.is_open(view.suite))];
-    if kind == ProcedureKind::Approach && worked == Worked::Navigator {
+    let flown = worked.flown(view.suite).is_some();
+    if kind == ProcedureKind::Approach && flown && worked.takes_approaches(view.suite) {
         let plan = |command| Act::All(vec![Act::Send(worked.command(command)), Act::CloseAll]);
         let acts = [
             ("Activate\nApproach", PlanCommand::ActivateApproach),
             ("Activate\nVectors", PlanCommand::VectorsToFinal),
             ("Activate\nMissed", PlanCommand::MissedApproach),
         ];
+        let there = if worked.takes_final_only(view.suite) {
+            2
+        } else {
+            acts.len()
+        };
         let tiles = acts.map(|(name, command)| Tile::new(name, plan(command)).enabled(has));
-        foot.extend(tiles);
+        foot.extend(tiles.into_iter().take(there));
     }
     foot
 }
 
-/// The buttons that load a procedure into the plan being worked on. The display's own
-/// receiver takes none, and into the external navigator's plan they are loaded there.
+/// The buttons that load a procedure into the plan being worked on.
 fn loading(
     worked: Worked,
     [airport, key]: [&str; 2],
@@ -158,18 +180,14 @@ fn loading(
         });
         Act::All(vec![Act::Send(command), Act::CloseAll])
     };
-    let mut tiles = match (worked, approach) {
+    match (worked, approach) {
         (Worked::Stored(_), true) => vec![Tile::new("Select\nApproach", load(false))],
         (Worked::Active | Worked::Navigator, true) => vec![
             Tile::new("Load\nApproach", load(false)),
             Tile::new("Activate\nApproach", load(true)),
         ],
         (_, false) => vec![Tile::new("Load", load(false))],
-    };
-    if worked == Worked::Active {
-        tiles = tiles.into_iter().map(|tile| tile.enabled(false)).collect();
     }
-    tiles
 }
 
 /// One procedure: its transitions, its fixes and loading it.
@@ -201,14 +219,36 @@ pub(super) fn one(
         .filter(|name| !matches!(name.as_str(), "VECTORS" | "NONE"))
         .cloned();
     let worked = view.state.worked_on();
+    let takes = worked.takes_approaches(view.suite);
     let foot = loading(worked, [airport, key], transition.clone(), approach);
+    let foot = foot.into_iter().map(|tile| tile.enabled(takes)).collect();
     let mut body = super::footer(ui, inside, foot);
-    if worked == Worked::Active {
+    if !takes {
         let (rest, note) = body.split_bottom(24.0);
         ui.lines(note, AT_THE_NAVIGATOR, bold(PageCaps::LABEL, Theme::YELLOW));
         body = rest;
     }
-    let (top, fixes) = body.split_top(64.0);
+    let mut legs = view.db.procedure(airport, key, transition.as_deref());
+    let last = final_course(legs.clone());
+    if worked.takes_final_only(view.suite) {
+        legs.clone_from(&last);
+    } else {
+        body = way_in(ui, body, &names, chosen);
+    }
+    let aid = detail.and_then(|detail| head.aid(&detail.airport, &last));
+    if let Some((name, khz)) = aid.filter(|_| !view.suite.aircraft.navigators.external) {
+        let (row, rest) = body.split_top(56.0);
+        let tuned = offer(view.suite, &format!("{airport} {name}"), khz);
+        frequency(ui, row.inset(2.0), &name, khz, tuned);
+        body = rest;
+    }
+    path(ui, view, body, &legs);
+}
+
+/// The transition that is `chosen` of these `names`, and choosing another. Returns the room
+/// that is left below.
+fn way_in(ui: &mut Ui<'_, '_, Act>, area: Rect, names: &[String], chosen: usize) -> Rect {
+    let (top, rest) = area.split_top(64.0);
     let options = names
         .iter()
         .enumerate()
@@ -226,26 +266,31 @@ pub(super) fn one(
         54.0,
         vec![pick],
     );
-    let legs = view.db.procedure(airport, key, transition.as_deref());
-    path(ui, view, fixes, &legs);
+    rest
 }
 
-/// The fixes of a procedure, in order.
-fn path(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect, legs: &[ProcedureFix]) {
+/// The legs of a procedure, in order.
+fn path(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect, legs: &[ProcedureLeg]) {
     let place = (ListId::Popup, area, 32.0);
     forms::list(ui, view.state, place, legs.len(), |ui, index, cell| {
-        let Some(leg) = legs.get(index) else { return };
+        let Some(ProcedureLeg { leg, .. }) = legs.get(index) else {
+            return;
+        };
+        let next = legs.get(index.wrapping_add(1)).map(|next| &next.leg);
         let y = cell.centre().y;
         ui.canvas.runs(
             pt(cell.x + 12.0, y),
             sim_glass::Align::Left,
             &[
-                (bold(PageCaps::ROW, Theme::WHITE), &leg.point.ident),
+                (
+                    bold(PageCaps::ROW, Theme::WHITE),
+                    &leg_name(view.suite, leg),
+                ),
                 (bold(PageCaps::LABEL, Theme::LABEL), "  "),
-                (bold(PageCaps::LABEL, Theme::LABEL), role(leg.role)),
+                (bold(PageCaps::LABEL, Theme::LABEL), &leg_part(leg, next)),
             ],
         );
-        if let Some(limit) = leg.limit {
+        if let Some(limit) = leg.altitude {
             let text = super::plan::limit(limit);
             let right = pt(cell.right() - 12.0, y);
             ui.canvas

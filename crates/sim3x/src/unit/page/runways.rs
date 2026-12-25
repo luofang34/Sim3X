@@ -13,10 +13,10 @@ use super::super::View;
 use super::super::act::{Act, Tabs};
 use super::super::forms;
 use super::super::painter::Painter;
-use super::super::popup::chooser;
+use super::super::popup::{chooser, offer};
 use super::super::style::bold;
 use super::beside;
-use super::waypoint::{Frame, radios};
+use super::waypoint::Frame;
 
 /// Between the sides of the panel and what is in it, pixels.
 const SIDES: f32 = 9.5;
@@ -95,7 +95,7 @@ fn facts(
         RunwayLights::FullTime => "Full Time Lights",
         RunwayLights::Unknown => "Lights Unknown",
         RunwayLights::Piloted(khz) => {
-            tuner(ui, below, point, khz);
+            tuner(ui, view, below, point, khz);
             "Pilot Controlled Lights"
         }
     };
@@ -129,7 +129,7 @@ fn traffic(runway: &Runway) -> String {
 }
 
 /// The button that offers the frequency of the lights to a radio.
-fn tuner(ui: &mut Ui<'_, '_, Act>, below: Rect, point: &NavPoint, khz: u32) {
+fn tuner(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, below: Rect, point: &NavPoint, khz: u32) {
     let ([tall, down], [_, wide, from]) = (BUTTON, WIDE);
     let button = below.part([from, down], [wide, tall]);
     let text = format!("{:.3}", f64::from(khz) / 1_000.0);
@@ -140,7 +140,8 @@ fn tuner(ui: &mut Ui<'_, '_, Act>, below: Rect, point: &NavPoint, khz: u32) {
     for (place, words) in places.into_iter().zip(["Lights Freq", &text]) {
         ui.canvas.text_fitted(place.centre(), style, place.w, words);
     }
-    ui.hit(button, radios(&format!("{} Lights", point.ident), khz));
+    let act = offer(view.suite, &format!("{} Lights", point.ident), khz);
+    ui.hit(button, act);
 }
 
 /// The wind along and across each end; the end it favours is green.

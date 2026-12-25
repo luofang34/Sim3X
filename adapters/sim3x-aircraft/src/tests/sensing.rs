@@ -2,6 +2,7 @@
 
 use sim_core::{AirframeArticulation, EngineReadout};
 use sim_geo::LocalFrame;
+use sim3x_avionics::aircraft::CoDetector;
 use sim3x_avionics::command::{AudioSwitch, RadioCommand};
 
 use super::*;
@@ -72,6 +73,50 @@ fn the_fuel_computer_begins_with_the_tanks_and_then_keeps_its_own_count() {
     flown.fly(5.0);
     let counted = flown.deck.suite.engine.fuel_remaining().unwrap();
     assert!((11.9..=12.0).contains(&counted), "{counted}");
+}
+
+/// Whoever filled the tanks did not do it in flight.
+#[test]
+fn a_fuel_count_that_was_lost_is_not_taken_from_the_tanks() {
+    let mut flown = Flown::at(FIELD, 70.0);
+    flown.fly(5.0);
+    assert!(flown.deck.failures.switch("probe-fuel-flow", true));
+    flown.fly(3.0);
+    assert_eq!(flown.deck.suite.engine.fuel_remaining(), None);
+    assert!(flown.deck.failures.switch("probe-fuel-flow", false));
+    flown.fly(5.0);
+    assert!(flown.deck.suite.sensed.engine.fuel_left_gal.is_some());
+    assert_eq!(flown.deck.suite.engine.fuel_remaining(), None);
+}
+
+#[test]
+fn a_detector_in_the_cabin_measures_the_pressure_outside() {
+    let mut flown = Flown::at(FIELD, 0.0);
+    assert_eq!(flown.deck.suite.sensed.cabin, None, "none is fitted");
+    flown.deck.suite.aircraft.fitted.co_detector = Some(CoDetector::default());
+    // Its sensor is its own.
+    flown.broken.static_port = true;
+    flown.fly(1.0);
+    let sensed = &flown.deck.suite.sensed;
+    let (cabin, standby) = (sensed.cabin.unwrap(), sensed.standby.unwrap());
+    let outside_ft = standby.air.unwrap().pressure_alt_ft;
+    assert!((cabin.altitude_ft - outside_ft).abs() < 60.0, "{cabin:?}");
+    assert!(cabin.co_ppm < 1.0);
+}
+
+#[test]
+fn a_landing_gear_that_is_still_moving_is_not_down() {
+    let mut flown = Flown::at(FIELD, 0.0);
+    flown.deck.suite.aircraft.fitted.retractable_gear = true;
+    let down = |flown: &Flown| {
+        let alerts = flown.deck.suite.alerts.crew.iter();
+        alerts.filter(|alert| alert.text == "GEAR DOWN").count() == 1
+    };
+    flown.fly(0.1);
+    assert!(down(&flown), "this aeroplane's does not move");
+    flown.gear_out = Some(0.9);
+    flown.fly(0.1);
+    assert!(!down(&flown));
 }
 
 #[test]

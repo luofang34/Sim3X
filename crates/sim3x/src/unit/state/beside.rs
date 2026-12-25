@@ -81,7 +81,7 @@ impl State {
     /// The waypoint the direct-to window offers: the one chosen, else the one being flown to.
     pub(crate) fn offered<'a>(&'a self, suite: &'a Suite) -> Option<&'a NavPoint> {
         let leg = self.flown(suite).leg.as_ref();
-        self.direct.as_ref().or(leg.map(|leg| &leg.to.point))
+        self.direct.as_ref().or(leg.and_then(|leg| leg.to.point()))
     }
 
     /// Zooms the map beside the open page or window in, or out when negative.

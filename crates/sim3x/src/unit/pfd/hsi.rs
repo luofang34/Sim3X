@@ -9,7 +9,7 @@ use sim3x_avionics::suite::afcs::Lateral;
 use super::super::act::{Act, Entry, Popup};
 use super::super::style::{PLATE, PLATE_EDGE, compass, flight};
 use super::airspeed::crossed;
-use super::{Scene, framed, needles, source};
+use super::{Scene, framed, needles, plates, source, steering};
 
 /// Radius of the compass card.
 pub(super) const RADIUS: f32 = 134.5;
@@ -179,17 +179,7 @@ fn turn_rate(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
 fn bug(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, card: &Card) {
     let angle = card.angle(scene.suite.selections.heading_deg);
     ui.canvas.placed(card.centre, angle, |c| {
-        let (inner, notch, outer) = (4.0 - RADIUS, -RADIUS - 0.5, -RADIUS - 7.5);
-        let shape = [
-            pt(-12.0, inner),
-            pt(-12.0, outer),
-            pt(-7.0, outer),
-            pt(0.0, notch),
-            pt(7.0, outer),
-            pt(12.0, outer),
-            pt(12.0, inner),
-        ];
-        c.edged_polygon(&shape, Theme::CYAN, 1.4, Theme::BLACK);
+        steering::bug(c, pt(0.0, -RADIUS), scene.suite.selections.gps_steering);
     });
 }
 
@@ -315,6 +305,12 @@ fn heading_box(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
     let digits = ui.canvas.width(style, "000");
     let at = pt(x - digits / 2.0, plate.centre().y + 0.5);
     ui.canvas.text(at, style, &text);
+    if doubtful {
+        // The supplement names the caution and shows no place for it; here it stands before
+        // the figure it is about.
+        let before = Rect::centred(pt(plate.x - 21.0, plate.centre().y), 36.0, 18.0);
+        plates::plate(ui, before, [Theme::YELLOW, Theme::BLACK], "HDG", 0.0);
+    }
 }
 
 /// A selected value. Its plate has a frame while a finger can set it.

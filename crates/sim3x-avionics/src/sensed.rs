@@ -24,11 +24,15 @@ pub use data_link::{DataLink, GroundStation, ReceiverState, Traffic, TrafficServ
 pub use faults::{Fault, FaultKind, Unit};
 pub use navigator::{Navigator, NavigatorLink};
 pub use validity::Ages;
+pub(crate) use validity::ENGINE_S;
 pub use weather::{
     Advisory, AdvisoryKind, AirmetKind, Aloft, AloftStation, Forecast, Intensity, Metar, Notam,
     Observed, PilotReport, RadarLoop, Reported, SkyCover, Weather, WeatherGrid, WeatherProduct,
     WeatherSlice,
 };
+
+/// Slower than this over the ground the aircraft stands, knots.
+const STANDS_KT: f64 = 3.0;
 
 /// Cylinders the engine monitor reads.
 pub const CYLINDERS: usize = 4;
@@ -121,7 +125,8 @@ pub struct EngineSensors {
     pub oil_f: Option<f64>,
     /// Cylinder head temperatures, Fahrenheit.
     pub cht_f: [Option<f64>; CYLINDERS],
-    /// Exhaust gas temperatures, Fahrenheit.
+    /// Exhaust gas temperatures, Fahrenheit. Where the engine measures it at the inlet of the
+    /// turbine, that is the first.
     pub egt_f: [Option<f64>; CYLINDERS],
     /// Usable fuel in the left tank, gallons.
     pub fuel_left_gal: Option<f64>,
@@ -193,6 +198,15 @@ pub struct Servos {
     pub trim_failed: bool,
 }
 
+/// What the detector in the cabin measures.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+pub struct CabinAir {
+    /// Carbon monoxide, parts per million.
+    pub co_ppm: f64,
+    /// Pressure altitude of the cabin, feet.
+    pub altitude_ft: f64,
+}
+
 /// What the independent standby instrument measures.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
 pub struct Standby {
@@ -227,6 +241,12 @@ pub struct Sensed {
     pub satellites: Vec<Satellite>,
     /// Engine and airframe.
     pub engine: EngineSensors,
+    /// The air in the cabin, where a detector is fitted and works.
+    pub cabin: Option<CabinAir>,
+    /// The unit that makes the landing and the taxi lights flash is heard, where there is one.
+    pub lights_controller: bool,
+    /// Every leg of the landing gear is down and locked.
+    pub gear_down: bool,
     /// The external navigator.
     pub navigator: Navigator,
     /// The two navigation receivers.
@@ -261,6 +281,8 @@ pub struct Sensed {
     pub faults: Vec<Fault>,
     /// The display cannot read its terrain and obstacles right: nothing watches the ground.
     pub terrain_failed: bool,
+    /// The display has no power.
+    pub display_unpowered: bool,
     /// Nobody has renewed the databases: every edition aboard is past its day, whatever its
     /// files say.
     pub databases_expired: bool,
@@ -268,4 +290,13 @@ pub struct Sensed {
     pub demonstration: bool,
     /// How long ago all this was measured.
     pub ages: Ages,
+}
+
+impl Sensed {
+    /// The aircraft stands on the ground.
+    #[must_use]
+    pub fn stands(&self) -> bool {
+        let moves = |fix: GpsFix| fix.ground_speed_kt >= STANDS_KT;
+        self.on_ground && !self.gps.is_some_and(moves)
+    }
 }

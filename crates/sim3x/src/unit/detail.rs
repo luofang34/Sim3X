@@ -33,8 +33,9 @@ const fn until(auto_nm: f64, step: u8) -> Until {
 const LARGE_AIRPORTS: Until = until(120.0, 2);
 const MEDIUM_AIRPORTS: Until = until(30.0, 2);
 const SMALL_AIRPORTS: Until = until(8.0, 2);
-const AIRPORT_NAMES: Until = until(3.0, 2);
-const RUNWAYS: Until = until(1.2, DECLUTTERED);
+const AIRPORT_NAMES: Until = until(5.0, 2);
+const SMALL_AIRPORT_NAMES: Until = until(3.0, 2);
+const RUNWAYS: Until = until(0.8, DECLUTTERED);
 const RUNWAY_EXTENSIONS: Until = until(5.0, 2);
 const RUNWAY_NUMBERS: Until = until(5.0, 2);
 const VISUAL_POINTS: Until = until(5.0, 2);
@@ -70,8 +71,8 @@ pub(crate) struct Shows {
     ground: Ground,
     /// It is coloured for the night.
     night: bool,
-    /// The obstacles aboard cannot be read right.
-    failed: bool,
+    /// The obstacles aboard cannot be read right, or there is no position to show them about.
+    without_obstacles: bool,
 }
 
 impl Shows {
@@ -101,7 +102,7 @@ impl Shows {
                 Ground::Coloured
             },
             night: super::page::night(suite, suite.settings.display.map_colours),
-            failed: suite.sensed.terrain_failed,
+            without_obstacles: suite.sensed.terrain_failed || suite.sensed.gps.is_none(),
         }
     }
 
@@ -140,9 +141,13 @@ impl Shows {
         self.airports_of(mark.size())
     }
 
-    /// Whether airports have their names under their identifiers.
-    pub(crate) fn airport_names(&self) -> bool {
-        !self.small && self.shows(Shown::Auto, AIRPORT_NAMES)
+    /// Whether an airport has its name under its identifier.
+    pub(crate) fn airport_name(&self, mark: &AirportMark) -> bool {
+        let until = match mark.size() {
+            AirportSize::Large | AirportSize::Medium => AIRPORT_NAMES,
+            AirportSize::Small => SMALL_AIRPORT_NAMES,
+        };
+        !self.small && self.shows(Shown::Auto, until)
     }
 
     /// Whether navaids of any kind are shown.
@@ -233,7 +238,7 @@ impl Shows {
     }
 
     pub(crate) fn obstacles(&self) -> bool {
-        if self.failed {
+        if self.without_obstacles {
             false
         } else if self.terrain {
             self.range_nm <= TERRAIN_OBSTACLES_NM

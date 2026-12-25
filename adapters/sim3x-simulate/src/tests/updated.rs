@@ -4,13 +4,12 @@ use std::net::{Ipv4Addr, SocketAddr};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use flightbag_core::AirportDatabase;
-use sim_avionics_bay::Ground;
 use sim_glass_link::Station;
 use sim3x_avionics::suite::updates::{DatabaseCommand, Standing, UpdateOutcome};
 use sim3x_panel::{CrewAction, PROTOCOL, Received};
 use tempfile::TempDir;
 
+use super::dated::effective;
 use super::disk::{in_folder, store_a_route, stored};
 use super::*;
 
@@ -44,14 +43,6 @@ impl Desk {
             ..in_folder(self.unit.path())
         })
     }
-}
-
-/// The first day of what the avionics fly with that is called `coverage`.
-fn effective(bench: &Bench, coverage: &str) -> String {
-    let editions = deck(bench).unwrap().database().editions();
-    let mut called = editions.into_iter();
-    let called = called.find(|one| one.coverage == coverage);
-    called.unwrap().effective
 }
 
 /// The day of the areas the avionics fly with.
@@ -151,34 +142,4 @@ fn a_device_is_let_go_and_comes_back_to_what_was_installed() {
     let station = connected(&mut bench);
     let folder = tempfile::tempdir().unwrap();
     assert!(fetched(&station, folder.path()).contains("2026/12/24"));
-}
-
-/// The unit goes by the time it was told last until its receiver tells it the time. Here that
-/// was on a flight in 2040.
-#[test]
-fn the_airports_are_those_in_force_at_the_time_the_receiver_tells() {
-    const IN_2040: i64 = 2_212_000_000;
-    let desk = Desk::new();
-    let mut records = sim_scenery::builtin_airport_database().records().to_vec();
-    records.truncate(3);
-    for record in &mut records {
-        record.effective_ymd = [2040, 1, 5];
-    }
-    let pack = AirportDatabase::from_records(records).to_pack_bytes();
-    std::fs::write(desk.data.path().join("global_airports.bin"), pack.unwrap()).unwrap();
-    let airports = |bench: &Bench| effective(bench, "Airports and Runways");
-    let mut bench = desk.fly();
-    fly(&mut bench, 0.2);
-    let now = airports(&bench);
-    assert_ne!(now, "05-JAN-2040");
-
-    store_a_route(&mut bench);
-    let deck = deck(&bench).unwrap();
-    assert!(deck.aboard.learn_time(IN_2040, deck.database()));
-    deck.aboard.read_database(&Ground::new(|_| None));
-    bench.restart().unwrap();
-    assert_eq!(airports(&bench), "05-JAN-2040");
-    fly(&mut bench, 0.2);
-    assert_eq!(airports(&bench), now);
-    assert_eq!(stored(&bench), 1, "the unit keeps its memory");
 }

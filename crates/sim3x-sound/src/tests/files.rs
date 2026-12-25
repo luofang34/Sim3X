@@ -4,6 +4,8 @@ use std::format;
 use std::path::PathBuf;
 use std::vec::Vec;
 
+use sim3x_avionics::suite::alerts::{Away, Sound, WhereTo};
+
 use crate::bank::{ALL, render};
 
 const RATE_HZ: u32 = 48_000;
@@ -37,8 +39,23 @@ fn wave(sound: &[f32], rate_hz: u32) -> Vec<u8> {
 fn write_sounds() {
     let folder = PathBuf::from(std::env::var_os("SIM3X_SOUNDS").unwrap());
     std::fs::create_dir_all(&folder).unwrap();
-    for sound in ALL {
+    let to = |hour, nm| WhereTo {
+        hour,
+        away: Away::of(nm),
+    };
+    let sentences = [
+        Sound::AirportAt(to(3, 7.0)),
+        Sound::AirportAt(to(11, 24.0)),
+        Sound::AirportAt(to(10, 12.5)),
+        Sound::AirportAt(to(4, 1.0)),
+        Sound::AirportAt(to(9, 44.0)),
+        Sound::AirportAt(to(8, 0.6)),
+        Sound::Land(to(12, 2.0)),
+        Sound::Land(to(6, 1.5)),
+    ];
+    for sound in ALL.into_iter().chain(sentences) {
         let file = wave(&render(sound, RATE_HZ), RATE_HZ);
-        std::fs::write(folder.join(format!("{sound:?}.wav")), file).unwrap();
+        let name = format!("{sound:?}.wav").replace([' ', ':', '{', '}'], "");
+        std::fs::write(folder.join(name), file).unwrap();
     }
 }

@@ -10,7 +10,7 @@ pub(super) const STEADY_S: f64 = 2.0;
 /// Least distance ahead at which the ground must be known, nautical miles. An aircraft that
 /// stands sees as far as one that flies.
 const LEAST_NM: f64 = 2.0;
-/// Seconds of flight between two places looked at, as the look ahead for alerts has them.
+/// Seconds of flight between two places looked at.
 const STEP_S: f64 = 5.0;
 /// The directions looked in, degrees right of the nose: the view reaches about as far to each
 /// side.

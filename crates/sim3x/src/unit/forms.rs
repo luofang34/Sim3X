@@ -376,7 +376,8 @@ pub(crate) fn wrapped(
             } else {
                 format!("{line} {word}")
             };
-            if ui.canvas.width(style, &longer) <= width {
+            // A word that is wider than the line has one to itself.
+            if line.is_empty() || ui.canvas.width(style, &longer) <= width {
                 line = longer;
             } else {
                 lines.push(std::mem::replace(&mut line, word.to_owned()));

@@ -5,7 +5,7 @@ use sim_glass::{ButtonLook, PageCaps, Rect, Rgba8, Theme, Ui, pt};
 use super::super::super::super::View;
 use super::super::super::super::act::{Act, ListId};
 use super::super::super::super::forms;
-use super::super::super::super::style::{bold, signed};
+use super::super::super::super::style::bold;
 use super::{ASIDE, Carried, DOWN, FOOT, LINE, Scale};
 
 /// From one station to the next, height of its frame, and of the button in it, pixels.
@@ -16,7 +16,12 @@ const BUTTON: [f32; 2] = [219.0, 80.0];
 const FROM: [f32; 2] = [5.0, 5.0];
 
 /// The empty aircraft, then every station.
-pub(super) fn stations(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, panel: Rect, fuel_gal: f64) {
+pub(super) fn stations(
+    ui: &mut Ui<'_, '_, Act>,
+    view: &View<'_>,
+    panel: Rect,
+    fuel_gal: Option<f64>,
+) {
     let suite = view.suite;
     let layout = &suite.aircraft.mass;
     let scale = Scale::new(suite);
@@ -26,10 +31,10 @@ pub(super) fn stations(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, panel: Rect, f
     );
     let place = (ListId::Popup, area, PITCH);
     let count = layout.stations.len() + 1;
-    let placed = |arm_in: f64, lb: f64| {
-        let mut told = vec![format!("Arm {}", signed(format!("{arm_in:+.1}")))];
+    let placed = |arm_in: f64, lb: Option<f64>| {
+        let mut told = vec![format!("Arm {arm_in:+.1}")];
         if suite.load.by_moment {
-            told.push(format!("Moment {}", scale.moment(lb * arm_in)));
+            told.push(format!("Moment {}", scale.moment(lb.map(|lb| lb * arm_in))));
         }
         told
     };
@@ -43,9 +48,9 @@ pub(super) fn stations(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, panel: Rect, f
                 ui,
                 cell,
                 Theme::WHITE,
-                &placed(layout.empty_arm_in, layout.empty_lb),
+                &placed(layout.empty_arm_in, Some(layout.empty_lb)),
             );
-            let weight = scale.weight(layout.empty_lb);
+            let weight = scale.weight(Some(layout.empty_lb));
             let style = bold(PageCaps::ROW, Theme::WHITE);
             for (side, words) in [(-0.5, "Aircraft Empty"), (0.5, weight.as_str())] {
                 let at = pt(button.centre().x, cell.centre().y + side * LINE);
@@ -57,7 +62,7 @@ pub(super) fn stations(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, panel: Rect, f
             return;
         };
         let carried = Carried::at(suite, index, station, fuel_gal);
-        let [ink, value] = if station.holds(carried.lb) {
+        let [ink, value] = if carried.lb.is_none_or(|lb| station.holds(lb)) {
             [Theme::WHITE, Theme::CYAN]
         } else {
             [Theme::YELLOW; 2]

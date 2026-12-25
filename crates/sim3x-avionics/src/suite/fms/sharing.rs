@@ -1,14 +1,17 @@
 //! What passes between the display's own plan and that of the external navigator.
 
+use alloc::vec::Vec;
+
 use serde::{Deserialize, Serialize};
 
-use crate::navdata::{FixRole, NavDb};
+use crate::navdata::NavDb;
 use crate::refusal::{PlanRefusal, Refusal};
 use crate::sensed::NavigatorLink;
 
+use super::plan::is_at;
 use super::steering::{Health, Steering};
 use super::{
-    Answer, FlightPlan, Fms, Here, LegKind, Navigation, PlanPoint, PlanSource, PointOrigin,
+    ActiveLeg, Answer, FlightPlan, Fms, Here, LegKind, Navigation, PlanLeg, PlanSource, PointOrigin,
 };
 
 /// How far the navigator is behind the display's own plan.
@@ -25,77 +28,102 @@ pub(super) enum Apart {
 
 impl FlightPlan {
     /// The plan as the display's own receiver can fly it: its procedures are a row of
-    /// waypoints and its altitudes are gone.
-    fn converted(&self) -> Self {
-        let plain = |p: &PlanPoint| PlanPoint {
-            point: p.point.clone(),
-            limit: None,
-            role: FixRole::Enroute,
-            origin: match &p.origin {
-                PointOrigin::Procedure(_) => PointOrigin::Pilot,
-                origin => origin.clone(),
-            },
-        };
-        Self {
-            points: self.points.iter().map(plain).collect(),
-            procedures: alloc::vec::Vec::new(),
-            ..self.clone()
+    /// waypoints and its altitudes are gone. With it the place in that row of every leg: that
+    /// of the point it ends at, or of the next one.
+    fn converted(&self) -> (Self, Vec<usize>) {
+        let mut row: Vec<PlanLeg> = Vec::with_capacity(self.legs.len());
+        let mut places = Vec::with_capacity(self.legs.len());
+        for leg in &self.legs {
+            let Some(end) = leg.ends_at() else {
+                places.push(row.len());
+                continue;
+            };
+            let before = row.last().and_then(PlanLeg::point);
+            if before.is_none_or(|before| !is_at(before, end)) {
+                let origin = match &leg.origin {
+                    PointOrigin::Procedure(_) => PointOrigin::Pilot,
+                    origin => origin.clone(),
+                };
+                row.push(PlanLeg::to(end.clone()).put_by(origin));
+            }
+            places.push(row.len().saturating_sub(1));
         }
+        let plan = Self {
+            legs: row,
+            procedures: Vec::new(),
+            ..self.clone()
+        };
+        (plan, places)
     }
 }
 
 impl Navigation {
-    /// The navigator's plan as the display's `own` receiver flies it on, along the same leg.
-    fn handed_to(&self, own: &Self) -> Self {
+    /// The navigator's plan as the display's `own` receiver flies it on `here`: along the
+    /// same leg if that is a line to a point, else to the next point.
+    fn handed_to(&self, own: &Self, here: Here) -> Self {
         if own.flies_procedures {
             return Self {
                 source: own.source,
                 ..self.clone()
             };
         }
-        let plan = self.plan.converted();
-        let mut leg = self.leg.clone();
-        if let Some(leg) = &mut leg {
-            if let LegKind::Vectors(index) = leg.kind {
-                leg.kind = LegKind::Plan(index);
-            }
-            leg.to = match leg.kind {
-                LegKind::DirectTo => PlanPoint::new(leg.to.point.clone()),
-                LegKind::Plan(index) | LegKind::DirectToPlan(index) | LegKind::Vectors(index) => {
-                    plan.points.get(index).unwrap_or(&leg.to).clone()
-                }
-            };
-        }
-        Self {
+        let (plan, places) = self.plan.converted();
+        let place = |index: usize| places.get(index).copied();
+        let kind = self.leg.as_ref().and_then(|leg| match leg.kind {
+            LegKind::DirectTo => Some(LegKind::DirectTo),
+            LegKind::DirectToPlan(index) => place(index).map(LegKind::DirectToPlan),
+            LegKind::Plan(index) | LegKind::Vectors(index) => place(index).map(LegKind::Plan),
+        });
+        let mut next = Self {
             plan,
-            leg,
-            sequence: self.sequence,
             ..own.emptied()
+        };
+        let Some((leg, kind)) = self.leg.as_ref().zip(kind) else {
+            return next;
+        };
+        match kind {
+            LegKind::DirectTo => {
+                let to = leg.to.point().cloned().map(PlanLeg::to);
+                next.leg = to.map(|to| ActiveLeg { to, ..leg.clone() });
+            }
+            LegKind::Plan(index) | LegKind::DirectToPlan(index) | LegKind::Vectors(index) => {
+                next.fly_leg(index, here.at);
+                if let Some(own) = next.leg.as_mut().filter(|_| leg.from.is_some()) {
+                    own.kind = kind;
+                    own.from = leg.from;
+                    own.from_ident.clone_from(&leg.from_ident);
+                }
+            }
         }
+        // What was waited for on the way round a hold or on a heading is not in that plan.
+        if self.ends_at_a_place() && !leg.to.is_hold() {
+            next.sequence = self.sequence;
+        }
+        next
     }
 
-    /// Goes on with the plan of `other`: along the leg to the same point if that is in it,
+    /// Goes on with the plan of `other`: along the same leg if that is in it,
     /// else along the leg `other` flies.
     fn take(&mut self, other: &Self, here: Here) {
         let was_flying = self.active_index();
-        let flown = was_flying.and_then(|index| self.plan.points.get(index).cloned());
+        let flown = was_flying.and_then(|index| self.plan.legs.get(index).cloned());
         self.plan = other.plan.clone();
-        let stays = flown.as_ref().is_some_and(|end| {
-            let mut points = self.plan.points.iter();
-            points.any(|p| p.point.ident == end.point.ident && p.role == end.role)
+        let stays = flown.as_ref().is_some_and(|flown| {
+            let mut legs = self.plan.legs.iter();
+            legs.any(|leg| leg.is_same(flown))
         });
         if stays {
             self.rejoin(flown.as_ref(), was_flying, here);
         } else {
             let next = other.active_index().unwrap_or(1);
-            self.fly_leg(next.min(self.plan.points.len().saturating_sub(1)), here.at);
+            self.fly_leg(next.min(self.plan.legs.len().saturating_sub(1)), here.at);
         }
         self.final_path = other.final_path;
     }
 
     /// There is nothing to fly.
     fn is_idle(&self) -> bool {
-        self.leg.is_none() && self.plan.points.is_empty()
+        self.leg.is_none() && self.plan.legs.is_empty()
     }
 }
 
@@ -122,10 +150,10 @@ impl Fms {
         match (core::mem::replace(&mut self.steering, next), next) {
             (Steering::External, Steering::Internal | Steering::Reverted) => {
                 if !self.navigator.flown.is_idle() {
-                    self.own = self.navigator.flown.handed_to(&self.own);
+                    self.own = self.navigator.flown.handed_to(&self.own, here);
                 } else if next == Steering::Reverted {
                     // Nothing was flown, and nothing is begun without the pilot.
-                    self.own.leg = None;
+                    self.own.stop();
                 } else {
                     self.own.resume(here.at);
                 }
@@ -148,7 +176,7 @@ impl Fms {
     }
 
     /// After the pilot has changed the display's own plan, or how it is flown, from what it
-    /// `was`: only plans of more than one point are shared, and never a leg by itself.
+    /// `was`: only plans of more than one leg are shared, and never a leg by itself.
     pub(super) fn changed_from(&mut self, was: &Navigation, here: Here) {
         if self.own.plan != was.plan {
             self.apart = Apart::Plan;
@@ -165,7 +193,7 @@ impl Fms {
 
     /// Sends the navigator the plan it has not, when plans are shared.
     pub(super) fn catch_up(&mut self, here: Here) {
-        let shares = self.crossfill && self.own.plan.points.len() > 1;
+        let shares = self.crossfill && self.own.plan.legs.len() > 1;
         if self.apart == Apart::Plan && shares && self.reaches_navigator() {
             self.navigator.flown.take(&self.own, here);
             self.apart = Apart::InStep;
@@ -174,7 +202,7 @@ impl Fms {
 
     /// Sends the navigator the display's own plan because the pilot says so.
     pub(super) fn send(&mut self, here: Here) -> Result<(), Refusal> {
-        if self.own.plan.points.is_empty() {
+        if self.own.plan.legs.is_empty() {
             return Err(Refusal::NoSuchPlan);
         }
         if !self.reaches_navigator() {
@@ -187,7 +215,7 @@ impl Fms {
         Ok(())
     }
 
-    /// A plan comes in from outside, for the unit that steers, with as many points as there
+    /// A plan comes in from outside, for the unit that steers, with as many legs as there
     /// is room for.
     pub(super) fn receive(&mut self, mut plan: alloc::boxed::Box<FlightPlan>) {
         plan.cut_to_length();
@@ -229,7 +257,7 @@ impl Fms {
     ) {
         let mut fresh = self.unit(unit).emptied();
         fresh.plan = plan;
-        fresh.plan.look_up_again(db);
+        fresh.plan.look_up_again(fresh.final_course_only, db);
         fresh.settle(None, None, here, db);
         *self.unit_mut(unit) = fresh;
     }

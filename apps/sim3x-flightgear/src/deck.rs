@@ -43,7 +43,7 @@ pub(crate) struct Deck {
     servos: Servos,
     course: Course,
     uptime_s: f64,
-    /// They have been told the time since their power came on.
+    /// They have been told the time since their power came on, and go by it.
     knows_time: bool,
     /// When the last record of use came.
     heard: Option<Instant>,
@@ -84,7 +84,7 @@ impl Deck {
         }
         let aircraft = c172s(REGISTRATION);
         let suite = match memory {
-            Some(memory) => Suite::remembering(aircraft, memory, database.as_ref()),
+            Some(memory) => Suite::remembering(aircraft, memory),
             None => Suite::new(aircraft),
         };
         Self {
@@ -207,11 +207,23 @@ impl Deck {
         self.suite.step(sensed, dt_s, self.database.as_ref());
     }
 
-    /// The time in seconds from 1970 that they were told first since their power came on; once.
-    pub fn first_time(&mut self) -> Option<i64> {
-        let utc_s = self.suite.sensed.utc_s.filter(|_| !self.knows_time)?;
+    /// The time in seconds from 1970 that FlightGear told last, whether or not the avionics have
+    /// a receiver that works.
+    #[must_use]
+    pub fn utc_s(&self) -> Option<i64> {
+        self.sensed.utc_s.map(|utc_s| utc_s as i64)
+    }
+
+    /// That time, until the plans that were kept have been [looked up](Self::look_up_plans).
+    #[must_use]
+    pub fn first_utc_s(&self) -> Option<i64> {
+        self.utc_s().filter(|_| !self.knows_time)
+    }
+
+    /// Looks the plans that were kept up, now that the database is known to be in force.
+    pub fn look_up_plans(&mut self) {
         self.knows_time = true;
-        Some(utc_s as i64)
+        self.suite.look_up_plans(self.database.as_ref());
     }
 
     /// Starts the avionics again, with another `database`.
@@ -223,8 +235,7 @@ impl Deck {
     /// Takes the power from the avionics and gives it back, as for every new flight. They
     /// know what they do after any night in the hangar.
     fn restart(&mut self) {
-        let memory = self.suite.memory();
-        self.suite = Suite::remembering(c172s(REGISTRATION), memory, self.database.as_ref());
+        self.suite = self.suite.restarted();
         self.sensing = Sensing::default();
         self.servos = Servos::default();
         self.uptime_s = 0.0;

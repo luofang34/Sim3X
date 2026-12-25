@@ -2,7 +2,10 @@
 
 mod ahead;
 mod airspaces;
+mod chart_symbols;
 mod charted;
+mod crowded;
+mod failed;
 mod foot;
 mod keys;
 mod lettering;
@@ -69,7 +72,7 @@ fn touching_a_symbol_names_it_and_leads_to_its_page() {
     crew.unit.state.map.zoom(-1);
     crew.look();
     let map = crew.unit.projection.unwrap();
-    let waypoint = crew.flier.suite.fms.plan.points[0].point.clone();
+    let waypoint = crew.flier.suite.fms.plan.legs[0].point().unwrap().clone();
     crew.finger(&[map.project(waypoint.at.lat_deg, waypoint.at.lon_deg)]);
     crew.tap(&Act::Take(PointFor::Look, Box::new(waypoint.clone())));
     assert_eq!(crew.unit.state.page, Page::Waypoint);

@@ -192,6 +192,7 @@ fn a_chart_that_is_not_to_scale_has_no_aircraft() {
     let mut crew = looking_at(DEPARTURE);
     fly_to(&mut crew, FIELD);
     assert_eq!(aircraft(&crew), None);
+    assert_eq!(crossed(&crew), 2, "the icon says so");
 }
 
 #[test]
@@ -229,23 +230,24 @@ fn an_airport_without_charts_says_so() {
     assert!(is_lettered(&crew, "AIRPORT DIAGRAM") && is_lettered(&crew, "Freq"));
 }
 
+/// The strokes of the icon in the corner of the chart: two in red over a grey aircraft.
+fn crossed(crew: &Crew) -> usize {
+    let rect = sheet(crew).unwrap().rect;
+    let ink = Ink::of(crew.frame());
+    let strokes = ink.lines_of(Rgba8::rgb(232, 32, 32));
+    strokes.filter(|line| rect.contains(line.points[0])).count()
+}
+
 #[test]
 fn an_icon_says_that_the_aircraft_is_not_on_the_chart() {
     let mut crew = looking_at(APPROACH);
-    // Two red strokes over a grey aircraft in the corner of the chart.
-    let crossed = |crew: &Crew| {
-        let rect = sheet(crew).unwrap().rect;
-        let ink = Ink::of(crew.frame());
-        let strokes = ink.lines_of(Rgba8::rgb(232, 32, 32));
-        strokes.filter(|line| rect.contains(line.points[0])).count()
-    };
     fly_to(&mut crew, FIELD.moved(250.0, 7.0));
     assert!(aircraft(&crew).is_some());
     assert_eq!(crossed(&crew), 0);
     fly_to(&mut crew, FIELD.moved(250.0, 90.0));
     assert!(aircraft(&crew).is_none());
     assert_eq!(crossed(&crew), 2);
-    // Where the aircraft is may also not be known, or the chart not be to scale.
+    // Where the aircraft is may also not be known.
     fly_to(&mut crew, FIELD.moved(250.0, 7.0));
     crew.flier.gps = false;
     crew.pass(1.0);

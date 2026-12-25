@@ -4,8 +4,8 @@ use serde::{Deserialize, Serialize};
 
 use super::settings::AlarmSetup;
 
-/// What has passed since the crew was last reminded. It is kept while the power is off, as
-/// the fuel used is.
+/// What has passed since the crew was last reminded. It is kept while the power is off, but
+/// for the fuel when the fuel used is [reset](super::settings::EngineSetup) by itself.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
 pub struct TankTimer {
     /// Time since the last reminder, or since the trip began, seconds.

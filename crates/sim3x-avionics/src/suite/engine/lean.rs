@@ -13,7 +13,7 @@ const PEAK_FALL_F: f64 = 7.0;
 const FALSE_PEAK_F: f64 = 100.0;
 
 /// Lean assist for one cylinder.
-#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct CylinderPeak {
     lowest_f: Option<f64>,
     highest_f: f64,
@@ -22,12 +22,18 @@ pub struct CylinderPeak {
 }
 
 impl CylinderPeak {
+    const NONE: Self = Self {
+        lowest_f: None,
+        highest_f: 0.0,
+        peak_f: None,
+    };
+
     /// Follows the temperature. A peak stays where it was found, however the mixture is
     /// changed afterward, until the temperature shows that it was none.
     fn follow(&mut self, now_f: f64) {
         if let Some(peak) = self.peak_f {
             if now_f > peak + FALSE_PEAK_F {
-                *self = Self::default();
+                *self = Self::NONE;
             }
             return;
         }
@@ -56,15 +62,26 @@ struct Peaked {
 }
 
 /// Lean assist.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LeanAssist {
     /// The cylinders.
     pub cylinders: [CylinderPeak; CYLINDERS],
+    /// How many of them have a probe.
+    probes: u8,
     /// Those that have peaked, in the order they did.
     order: Vec<Peaked>,
 }
 
 impl LeanAssist {
+    /// Lean assist for the first `probes` cylinders.
+    pub(super) const fn of(probes: u8) -> Self {
+        Self {
+            cylinders: [CylinderPeak::NONE; CYLINDERS],
+            probes,
+            order: Vec::new(),
+        }
+    }
+
     pub(super) fn follow(&mut self, sensors: &EngineSensors) {
         for (index, (cylinder, egt)) in (0_u8..).zip(self.cylinders.iter_mut().zip(sensors.egt_f)) {
             let Some(egt) = egt else { continue };
@@ -90,7 +107,7 @@ impl LeanAssist {
     /// The last cylinder to peak, once all have.
     #[must_use]
     pub fn last(&self) -> Option<u8> {
-        let all = self.order.len() == CYLINDERS;
+        let all = self.order.len() == usize::from(self.probes);
         self.order
             .last()
             .filter(|_| all)

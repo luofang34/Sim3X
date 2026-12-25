@@ -8,15 +8,18 @@ use crate::command::{
     AlertCommand, Command, NavCommand, RadioCommand, Select, Setting, TunerId, VnavCommand,
 };
 use crate::earth::wrap_360;
-use crate::navdata::{FixRole, NavDb, ProcedureKind};
-use crate::refusal::Refusal;
+use crate::navdata::NavDb;
+use crate::refusal::{PlanRefusal, Refusal};
 use crate::sensed::NavGuidance;
 use libm::round;
 
 use super::Suite;
 use super::afcs::AfcsKey;
+use super::emergency_glide::Ending;
 use super::flight::altimeter_for;
-use super::fms::{Fms, NavigatorCommand, PlanCommand, PointOrigin};
+use super::fms::{Fms, NavigatorCommand, PlanCommand};
+use super::logs::LogCommand;
+use super::logs::track::TrackCommand;
 use super::messages::Notice;
 use super::nav::{NavSource, SourceKind};
 
@@ -60,16 +63,25 @@ impl Suite {
     }
 
     fn act(&mut self, command: Command, db: &dyn NavDb) -> Result<(), Refusal> {
+        if !self.reaches(&command) {
+            return Err(Refusal::UnitSilent);
+        }
         match command {
             Command::Select(select) => return self.select(select),
-            Command::Nav(nav) => return self.command_nav(nav),
+            Command::Nav(nav) => return self.command_nav(nav, db),
             Command::Radio(radio) => return self.command_radio(radio),
             Command::Plan(plan) => return self.command_plan(plan, db),
             Command::Navigator(navigator) => return self.command_navigator(navigator, db),
             Command::Afcs(key) => return self.press(key),
+            Command::EmergencyGlide(glide) => return self.command_glide(glide, db),
             Command::Check(check) => return self.check(check),
             Command::Load(load) => return self.load.command(load),
             Command::Databases(databases) => return self.updates.command(databases),
+            Command::Log(LogCommand::Track(TrackCommand::Export(index))) => {
+                let track = self.logs.track.saved.get(index);
+                let title = &track.ok_or(Refusal::NoSuchItem)?.name;
+                return self.fms.card.export_track(index, title);
+            }
             Command::Log(log) => return self.logs.command(log, self.sensed.utc_s),
             Command::Proximity(proximity) => return self.proximity.command(proximity),
             Command::Gps(gps) => return self.receiver.command(gps),
@@ -81,7 +93,7 @@ impl Suite {
             }
             Command::Alert(AlertCommand::SeeMessages) => self.alerts.see_messages(),
             Command::Alert(AlertCommand::SilenceTerrain) => {
-                self.hazards.terrain_silenced = self.hazards.terrain.is_some();
+                self.hazards.silence_terrain();
             }
             Command::Alert(AlertCommand::SilenceTraffic) => {
                 self.hazards.traffic_silenced = self.hazards.traffic_alert().is_some();
@@ -93,6 +105,7 @@ impl Suite {
             }
             Command::Set(setting) => self.set(setting),
             Command::MemoryFull(full) => self.status.memory_full = full,
+            Command::RestartDisplay => self.restart_display(),
         }
         Ok(())
     }
@@ -100,11 +113,14 @@ impl Suite {
     /// Whether the director would do something with `key` now.
     #[must_use]
     pub fn would_take(&self, key: AfcsKey) -> bool {
-        self.afcs.clone().press(key, &self.situation()).is_ok()
+        self.aircraft.has_own_autopilot() && self.afcs.clone().press(key, &self.situation()).is_ok()
     }
 
     /// Presses a key on a copy of the director, which is kept if the key did something.
     fn press(&mut self, key: AfcsKey) -> Result<(), Refusal> {
+        if !self.aircraft.has_own_autopilot() {
+            return Err(Refusal::NotInstalled);
+        }
         let mut afcs = self.afcs.clone();
         afcs.press(key, &self.situation())?;
         self.go_on_with(afcs);
@@ -117,15 +133,12 @@ impl Suite {
     /// Going around on an approach with guidance starts its missed approach.
     fn go_missed(&mut self) {
         let mut fms = self.fms.clone();
-        let origin = PointOrigin::Procedure(ProcedureKind::Approach);
         // Not on the missed approach itself, nor on the way to an approach only loaded.
-        let on_approach = fms
-            .leg
-            .as_ref()
-            .is_some_and(|leg| leg.to.origin == origin && leg.to.role != FixRole::Missed);
-        let steers = self.nav.cdi.right.is_some();
+        let on_approach = fms.approach_active() && !fms.on_missed();
+        let steers = self.nav.cdi.is_guided();
         if on_approach && steers && fms.fly_missed(self.here()).is_ok() {
             self.fms = fms;
+            self.show(NavSource::Gps, None);
             self.navigate();
         }
     }
@@ -139,13 +152,24 @@ impl Suite {
 
     /// Changes a copy of the plan, which is kept if all of it could be done.
     fn command_plan(&mut self, plan: PlanCommand, db: &dyn NavDb) -> Result<(), Refusal> {
+        self.may_change_plan(&plan)?;
+        let direct = matches!(plan, PlanCommand::DirectTo(..));
         let long = matches!(&plan, PlanCommand::Receive(plan) if plan.is_too_long());
         let mut fms = self.fms.clone();
         fms.command(plan, self.here(), db)?;
+        let transferred = fms.card.has_transferred_since(&self.fms.card);
+        let long = long || fms.card.has_cut_since(&self.fms.card);
         self.go_on_along(fms);
+        if transferred {
+            let told = Notice::TransferComplete.text();
+            self.alerts.tell(told, self.sensed.uptime_s);
+        }
         if long {
             let told = Notice::RouteTruncated.text();
             self.alerts.tell(told, self.sensed.uptime_s);
+        }
+        if direct {
+            self.end_glide(Ending::ElsewhereBound, db);
         }
         Ok(())
     }
@@ -155,18 +179,39 @@ impl Suite {
         command: NavigatorCommand,
         db: &dyn NavDb,
     ) -> Result<(), Refusal> {
+        if !self.aircraft.navigators.external {
+            return Err(PlanRefusal::NavigatorOff.into());
+        }
+        if let NavigatorCommand::Plan(plan) = &command {
+            self.may_change_plan(plan)?;
+        }
+        let direct = matches!(command, NavigatorCommand::Plan(PlanCommand::DirectTo(..)));
+        if let NavigatorCommand::Plan(PlanCommand::DirectTo(point, _)) = &command
+            && self.glides_on_to(point, db)
+        {
+            return Ok(());
+        }
         let mut fms = self.fms.clone();
         fms.command_navigator(command, self.flight.variation_deg, db)?;
         self.go_on_along(fms);
+        if direct {
+            self.end_glide(Ending::ElsewhereBound, db);
+        }
         Ok(())
     }
 
     /// Takes the plans as the pilot has now made them. The director must not follow another
     /// navigator than it was told to.
-    fn go_on_along(&mut self, fms: Fms) {
+    pub(super) fn go_on_along(&mut self, fms: Fms) {
         let switched = fms.source != self.fms.source && self.nav.source == NavSource::Gps;
+        let on_approach = self.fms.approach_active() && !self.fms.on_missed();
         self.fms = fms;
         self.check_descent();
+        // The missed approach is flown by satellite, whatever led down the approach (navigator's
+        // guide, "Automatic CDI Source Selection & Missed Approaches").
+        if on_approach && self.fms.on_missed() {
+            self.show(NavSource::Gps, None);
+        }
         if switched {
             self.navigate();
             let mut afcs = self.afcs.clone();
@@ -180,7 +225,7 @@ impl Suite {
         let flown = |ident: &str| {
             let leg_end = self.fms.leg.as_ref().map(|leg| &leg.to);
             let mut ahead = self.fms.ahead().iter().chain(leg_end);
-            ahead.any(|p| p.point.ident == ident)
+            ahead.any(|leg| leg.ends_at().is_some_and(|end| end.ident == ident))
         };
         let profile = self.vnav.profile.as_ref();
         if profile.is_some_and(|profile| !flown(&profile.waypoint)) {
@@ -250,6 +295,10 @@ impl Suite {
                 selections.minimums_ft = ft.map(number).transpose()?;
             }
             Select::ResetG => self.flight.reset_g(),
+            Select::GpsSteering(_) if self.aircraft.has_own_autopilot() => {
+                return Err(Refusal::NotInstalled);
+            }
+            Select::GpsSteering(on) => selections.gps_steering = on,
         }
         Ok(())
     }
@@ -286,34 +335,39 @@ impl Suite {
         Ok(())
     }
 
-    fn command_nav(&mut self, nav: NavCommand) -> Result<(), Refusal> {
+    fn command_nav(&mut self, nav: NavCommand, db: &dyn NavDb) -> Result<(), Refusal> {
         let fitted = self.aircraft.nav_receivers;
-        let before = self.nav.source;
         match nav {
             NavCommand::NextSource => {
-                let mut source = before.next();
+                let mut source = self.nav.source.next();
                 while matches!(source, NavSource::Vloc(n) if n >= fitted) {
                     source = source.next();
                 }
-                self.nav.choose(source, &self.sensed, &self.fms);
+                self.show(source, Some(db));
             }
             NavCommand::Source(NavSource::Vloc(n)) if n >= fitted => {
                 return Err(Refusal::NoSuchRadio);
             }
-            NavCommand::Source(source) => self.nav.choose(source, &self.sensed, &self.fms),
+            NavCommand::Source(source) => self.show(source, Some(db)),
             NavCommand::Bearing(pointer, source) => {
                 let chosen = self.nav.bearing_sources.get_mut(usize::from(pointer));
                 *chosen.ok_or(Refusal::NoSuchItem)? = source;
             }
         }
-        // The director must not go on along a course that is no longer the one shown.
+        Ok(())
+    }
+
+    /// Shows `source` on the needle. The director must not go on along a course that is no
+    /// longer the one shown.
+    fn show(&mut self, source: NavSource, db: Option<&dyn NavDb>) {
+        let before = self.nav.source;
+        self.nav.choose(source, &self.sensed, &self.fms, db);
         if self.nav.source != before {
             self.navigate();
             let mut afcs = self.afcs.clone();
             afcs.source_chosen(before, &self.situation());
             self.afcs = afcs;
         }
-        Ok(())
     }
 
     fn retuned(&mut self, id: TunerId) {
@@ -328,11 +382,14 @@ impl Suite {
     }
 
     fn command_radio(&mut self, radio: RadioCommand) -> Result<(), Refusal> {
+        if radio.radio().is_some_and(|id| !self.aircraft.has_radio(id)) {
+            return Err(Refusal::NoSuchRadio);
+        }
         let tuned = match radio {
             RadioCommand::Swap(id) | RadioCommand::Active(id, _) => Some(id),
             _ => None,
         };
-        self.radios.command(radio)?;
+        self.radios.command(radio, &self.sensed)?;
         if let Some(id) = tuned {
             self.retuned(id);
         }
@@ -349,6 +406,7 @@ impl Suite {
             Setting::Time(time) => settings.time = time,
             Setting::Position(position) => settings.position = position,
             Setting::Alarms(alarms) => settings.alarms = alarms,
+            Setting::Engine(engine) => settings.engine = engine,
             Setting::DataBar(bar) => settings.data_bar = bar,
             Setting::Map(map) => settings.map = map,
             Setting::Hazards(hazards) => settings.hazards = hazards,

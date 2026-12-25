@@ -60,10 +60,14 @@ impl DisplayUnit {
         if self.blind && !matches!(input, UnitInput::Key(_) | UnitInput::HoldKey(_)) {
             return out;
         }
+        if !suite.status.display.is_on() {
+            return out;
+        }
         let now_s = now.as_secs_f64();
         match *input {
             UnitInput::Touch { finger, phase, at } => {
                 if let Some(gesture) = self.touch.touch(finger, phase, at, now) {
+                    self.press_navigator(gesture, suite, now);
                     self.gesture(gesture, suite, db, &mut out);
                 }
             }
@@ -74,16 +78,7 @@ impl DisplayUnit {
             } => self.turn(Ring { knob, ring }, detents, suite, now_s, &mut out),
             UnitInput::Press(knob) => self.press(knob, suite, db, now_s, &mut out),
             UnitInput::Key(key) => self.key(key, suite, db, &mut out),
-            // The start-up page is left with its button and with any key, held or not.
-            UnitInput::HoldKey(Key::Back) if !self.state.starting => self.state.toggle_split(),
-            UnitInput::HoldKey(Key::Menu) => {
-                self.screenshot = suite.settings.display.screenshots;
-            }
-            UnitInput::HoldKey(Key::Nearest) if !self.state.starting => {
-                self.state.popups.clear();
-                self.state.open(Popup::Emergency);
-            }
-            UnitInput::HoldKey(key) => self.key(key, suite, db, &mut out),
+            UnitInput::HoldKey(key) => self.hold(key, suite, db, &mut out),
         }
         out
     }
@@ -279,7 +274,7 @@ impl DisplayUnit {
             }
             (KnobJob::Other(KnobAction::DirectorBaro), true) => {
                 // The wheel's sense is nose down for a faster airspeed.
-                let faster = suite.afcs.vertical == Vertical::Airspeed;
+                let faster = matches!(suite.afcs.vertical, Vertical::Airspeed | Vertical::Glide);
                 let clicks = if faster { -detents } else { detents };
                 out.push(Command::Afcs(AfcsKey::Wheel(clicks)));
             }
@@ -365,7 +360,7 @@ impl DisplayUnit {
         out.push(Command::Select(synced));
     }
 
-    fn key(&mut self, key: Key, suite: &Suite, db: &dyn NavDb, out: &mut Vec<Command>) {
+    pub(super) fn key(&mut self, key: Key, suite: &Suite, db: &dyn NavDb, out: &mut Vec<Command>) {
         if self.key_at_power_on(key, suite, out) {
             return;
         }

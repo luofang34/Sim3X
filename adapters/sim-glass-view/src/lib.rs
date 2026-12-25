@@ -6,6 +6,7 @@
 //! unit's backlight. The texture goes wherever the host shows the unit: a window, a dock
 //! beside the outside view, or the panel of a modelled cockpit.
 
+mod cutter;
 mod error;
 #[cfg(test)]
 mod tests;

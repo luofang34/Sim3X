@@ -64,7 +64,7 @@ impl DisplayUnit {
         let charts = detail.is_some_and(|detail| !detail.charts.is_empty());
         if state.tab(Tabs::Waypoint) != CHARTS || !charts {
             Some("Tab / Edit WPT")
-        } else if state.chart.expanded && state.charts_drawn {
+        } else if state.chart.expanded && state.host.charts {
             Some("Zoom Chart")
         } else {
             Some("Tab / Chart")

@@ -2,15 +2,19 @@
 
 use sim3x_avionics::Suite;
 use sim3x_avionics::earth::LatLon;
-use sim3x_avionics::navdata::{NavDb, NavPoint, PointKind};
+use sim3x_avionics::navdata::{NEAREST_NM, NavDb, NavPoint, PointKind};
 
-use super::{Cache, NEAR_S, NEAREST};
+use super::{Cache, NEAR_S};
+
+#[cfg(test)]
+mod tests;
 
 /// The runway of a large airport is at least this long, feet.
 const LARGE_FT: f64 = 6_000.0;
 
 /// The nearest place of a kind, or the best there is: a large airport, an en route beacon,
-/// a city, in that order.
+/// a city, in that order. The large airport is looked for as far as the list of the
+/// nearest goes.
 fn nearest(
     kind: Option<PointKind>,
     here: LatLon,
@@ -26,7 +30,8 @@ fn nearest(
         }
         Some(kind) => first(kind),
         None => {
-            let airports = db.nearest(PointKind::Airport, here, NEAREST);
+            // Any number of small fields can lie nearer.
+            let airports = db.airports_within(here, NEAREST_NM);
             let long = |point: &NavPoint| point.longest_runway_ft.is_some_and(|ft| ft >= LARGE_FT);
             let large = airports
                 .into_iter()

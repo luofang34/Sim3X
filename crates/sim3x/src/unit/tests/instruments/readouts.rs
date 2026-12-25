@@ -5,13 +5,16 @@ use sim_glass::{Rect, Theme};
 
 use sim3x_avionics::Command;
 use sim3x_avionics::command::{Select, Setting};
-use sim3x_avionics::sensed::Standby;
+use sim3x_avionics::demo::Flier;
+use sim3x_avionics::sensed::{Sensed, Standby};
 use sim3x_avionics::suite::selections::Selections;
 use sim3x_avionics::suite::settings::{TimeFormat, WindView};
 use sim3x_avionics::suite::timers::TimerCommand;
 
 use super::super::painted::{Mark, Shape};
 use super::{Crew, faulty, full, layout, set_up};
+use crate::unit::Key;
+use crate::unit::act::{Act, Popup, Setup};
 
 fn words_in(crew: &Crew, area: Rect, colour: sim_glass::Rgba8) -> Vec<String> {
     let marks = crew.painted_in(area, colour).into_iter();
@@ -66,6 +69,29 @@ fn round_gauges_have_the_same_dashes_and_no_mark() {
     assert!(crew.reads("4", Theme::CYAN) && crew.reads("500", Theme::CYAN));
 }
 
+/// Not faster than 20 knots the true airspeed says nothing. The indicated airspeed, which the
+/// tape shows from 30 knots on, does not decide that.
+#[test]
+fn a_true_airspeed_of_no_more_than_20_knots_has_dashes() {
+    for round_gauges in [false, true] {
+        let mut crew = full();
+        set_up(&mut crew, |pfd| pfd.round_gauges = round_gauges);
+        let mut shows = |fault: fn(&mut Sensed)| {
+            crew.flier.fault = fault;
+            crew.pass(0.5);
+            let label = crew.words("TAS ").into_iter().chain(crew.words("TAS"));
+            let at = label.last().unwrap().middle();
+            let beside = Rect::centred(at, 160.0, 12.0);
+            let words = words_in(&crew, beside, Theme::WHITE);
+            words[0].clone()
+        };
+        let slow = shows(|sensed| sensed.air.as_mut().unwrap().ias_kt = 15.0);
+        assert_eq!(slow, "___", "{round_gauges}");
+        let faster = shows(|sensed| sensed.air.as_mut().unwrap().ias_kt = 25.0);
+        assert!(faster.parse::<u32>().is_ok_and(|kt| kt > 20), "{faster}");
+    }
+}
+
 /// The arrowheads in the window of the wind, each from its tip.
 fn heads(crew: &Crew) -> Vec<Mark> {
     let compass = layout().compass;
@@ -78,39 +104,54 @@ fn heads(crew: &Crew) -> Vec<Mark> {
     marks
 }
 
+/// On the way east, with 20 knots of wind from each of four sides: ten of them blow across
+/// and 17 along. An arrow points where its part of the wind goes.
 #[test]
 fn the_crosswind_stands_above_the_headwind_and_their_arrows_cross() {
-    let mut crew = full();
-    set_up(&mut crew, |pfd| pfd.wind = WindView::Components);
-    let mut blown = |north: f64, east: f64| {
-        crew.flier.wind = [north, east];
+    const LEFT: f32 = -1.0;
+    const RIGHT: f32 = 1.0;
+    const UP: f32 = -1.0;
+    const DOWN: f32 = 1.0;
+    for (from_true, across, along) in [
+        (120.0_f64, LEFT, DOWN),
+        (60.0, RIGHT, DOWN),
+        (240.0, LEFT, UP),
+        (300.0, RIGHT, UP),
+    ] {
+        let mut crew = full();
+        crew.flier = Flier::at(270.0, 20.0, 90.0);
+        set_up(&mut crew, |pfd| pfd.wind = WindView::Components);
+        let from = from_true.to_radians();
+        crew.flier.wind = [-20.0 * from.cos(), -20.0 * from.sin()];
         crew.pass(40.0);
-        let heading = crew.flier.heading_true;
-        let wind = crew.flier.suite.flight.wind.unwrap();
-        let kt = |value: f64| format!("{:.0}", value.abs());
-        let (cross, head) = (wind.from_right_kt(heading), wind.head_kt(heading));
-        let at = |text: &str| {
+        let turned = crew.flier.heading_true - 90.0;
+        assert!(turned.abs() < 0.5, "it has turned {turned}");
+        let at = |knots: f64| {
             let compass = layout().compass;
             let window = Rect::new(compass.x - 248.0, compass.y - 132.0, 92.0, 48.0);
-            let words = crew.words(text).into_iter();
-            let mut inside = words.filter(|word| window.contains(word.at[0]));
-            inside.next().unwrap().at[0]
+            let mut words = crew.painted_in(window, Theme::WHITE);
+            words.retain(|mark| match &mark.shape {
+                Shape::Word(word) => word.parse().is_ok_and(|kt: f64| (kt - knots).abs() <= 1.0),
+                _ => false,
+            });
+            assert_eq!(words.len(), 1, "{knots} knots from {from_true}");
+            words.remove(0).at[0]
         };
-        assert_ne!(kt(cross), kt(head));
-        let [vertical, level] = <[Mark; 2]>::try_from(heads(&crew)).unwrap();
-        let tips = [vertical.at[0], level.at[0]];
-        // A headwind points down the display, one from the right to the left.
-        assert!((tips[0].x - tips[1].x).signum() == cross.signum() as f32);
-        assert!((tips[0].y - tips[1].y).signum() == head.signum() as f32);
+        let [upright, level] = <[Mark; 2]>::try_from(heads(&crew)).unwrap();
+        // The third corner of a head is where it sits on its line.
+        let points = |head: &Mark| {
+            let (tip, neck) = (head.at[0], head.at[2]);
+            [tip.x - neck.x, tip.y - neck.y]
+        };
+        let ([level_x, level_y], [upright_x, upright_y]) = (points(&level), points(&upright));
+        assert!(level_y.abs() < 0.1 && upright_x.abs() < 0.1);
+        assert_eq!(level_x.signum(), across, "from {from_true}");
+        assert_eq!(upright_y.signum(), along, "from {from_true}");
         // Each value stands at its own arrow: beside the level one, under the other.
-        let (beside, under) = (at(&kt(cross)), at(&kt(head)));
-        assert!((beside.y - tips[1].y).abs() < 0.1 && beside.x > tips[1].x);
-        assert!(under.y > tips[0].y + 6.0 && under.y > beside.y);
-        [cross > 0.0, head > 0.0]
-    };
-    // The aircraft flies about east-northeast.
-    let felt = [blown(-6.0, -14.0), blown(18.0, 9.0)];
-    assert_eq!(felt[0].map(|at| !at), felt[1], "both turned round");
+        let (beside, under) = (at(10.0), at(17.3));
+        assert!((beside.y - level.at[0].y).abs() < 0.1 && beside.x > level.at[0].x);
+        assert!(under.y > upright.at[0].y + 6.0 && under.y > beside.y);
+    }
 }
 
 #[test]
@@ -214,4 +255,48 @@ fn the_airspeed_is_yellow_while_its_trend_crosses_the_limit_and_red_beyond_it() 
     crew.flier.fault = |sensed| sensed.air.as_mut().unwrap().ias_kt = 164.0;
     crew.pass(20.0);
     assert_eq!(pointer(&crew), (false, true));
+}
+
+/// Pages 77 and 78: the temperature stands in the bar in the unit that was chosen for it.
+#[test]
+fn the_temperature_is_told_in_the_unit_that_was_chosen() {
+    let mut crew = full();
+    crew.flier.fault = |sensed| {
+        if let Some(air) = &mut sensed.air {
+            air.oat_c = Some(-10.0);
+        }
+    };
+    for (name, told) in [("Fahrenheit (°F)", "14°F"), ("Celsius (°C)", "-10°C")] {
+        crew.open(Popup::Setup(Setup::Units));
+        crew.set("Air Temperature", name);
+        crew.unit.state.popups.clear();
+        crew.pass(0.1);
+        let words = crew.words(told).into_iter();
+        let below = words.filter(|word| layout_bar().contains(word.at[0]));
+        assert_eq!(below.count(), 1, "{told}");
+    }
+}
+
+/// Page 78: the timer is a button of the main menu, and to reset it stops it as well.
+#[test]
+fn the_timer_is_in_the_main_menu_and_a_reset_stops_it() {
+    let mut crew = full();
+    crew.key(Key::Menu);
+    crew.key(Key::Menu);
+    crew.finger(&[crew.words("Timer")[0].middle()]);
+    assert_eq!(crew.top(), Some(&Popup::Timer));
+    let sends = |act: &Act, wanted| *act == Act::Send(Command::Timer(wanted));
+    assert!(crew.is_called(|act| sends(act, TimerCommand::Start), "Start"));
+    crew.tap_on(|act| sends(act, TimerCommand::Start));
+    crew.pass(4.0);
+    assert!(crew.is_called(|act| sends(act, TimerCommand::Stop), "Stop"));
+    crew.key(Key::Back);
+    crew.pass(1.0);
+    let timer = |crew: &Crew| crew.flier.suite.timers.user;
+    assert!((timer(&crew).elapsed_s - 5.0).abs() < 0.2, "it runs on");
+    crew.open(Popup::Timer);
+    assert!(crew.is_called(|act| sends(act, TimerCommand::Reset), "Reset"));
+    crew.tap_on(|act| sends(act, TimerCommand::Reset));
+    crew.pass(2.0);
+    assert!(!timer(&crew).running && timer(&crew).elapsed_s == 0.0);
 }

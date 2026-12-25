@@ -1,13 +1,15 @@
 //! The table of keys. A row names the page of the guide it comes from; the first row of a
 //! key that fits holds.
 
-use super::super::super::super::{AfcsKey, ArmedDescent, Lateral, Vertical};
+use super::super::super::super::{AfcsKey, Lateral, Vertical};
 use super::super::facts::Fact::*;
 use super::super::facts::Facts;
 use super::{Alert, LOC, Modes, course_given};
 use crate::refusal::{DirectorRefusal, Refusal};
 use Lateral::{GoAround, Gps, Heading as Hdg, Level, Roll, Takeoff, Track as Trk};
-use Vertical::{Glidepath, Glideslope, Pitch, Profile};
+use Vertical::{Glidepath, Glideslope, Pitch};
+
+mod descent;
 
 /// What a key does.
 enum Does {
@@ -196,7 +198,12 @@ const KEYS: &[Row] = &[
         }),
     ),
     // The lateral modes.
-    row(AfcsKey::Heading, 303, no_attitude, NO_DATA),
+    row(
+        AfcsKey::Heading,
+        303,
+        |m, f| no_attitude(m, f) || (!f.has(Heading) && m.lateral != Hdg),
+        NO_DATA,
+    ),
     row(
         AfcsKey::Heading,
         319,
@@ -212,6 +219,12 @@ const KEYS: &[Row] = &[
         296,
         |_, f| !f.has(TrackMode),
         Does::Refuses(Refusal::NotInstalled),
+    ),
+    row(
+        AfcsKey::Track,
+        303,
+        |m, f| !f.has(Track) && m.lateral != Trk,
+        Does::Refuses(Refusal::NoPosition),
     ),
     row(
         AfcsKey::Track,
@@ -249,6 +262,12 @@ const KEYS: &[Row] = &[
     ),
     row(
         AfcsKey::Nav,
+        325,
+        |_, f| !f.has(GpsSource) && f.has(NoNavdata),
+        Does::Refuses(Refusal::NoDatabase),
+    ),
+    row(
+        AfcsKey::Nav,
         321,
         |_, f| !has_course(f),
         Does::Refuses(Refusal::NoGuidance),
@@ -283,6 +302,12 @@ const KEYS: &[Row] = &[
     ),
     row(
         AfcsKey::Approach,
+        325,
+        |_, f| !f.has(GpsSource) && f.has(NoNavdata) && !approach_given(f),
+        Does::Refuses(Refusal::NoDatabase),
+    ),
+    row(
+        AfcsKey::Approach,
         321,
         |_, f| !has_course(f) && !f.has(Localizer),
         Does::Refuses(Refusal::NoGuidance),
@@ -292,6 +317,12 @@ const KEYS: &[Row] = &[
         316,
         |_, f| approach_given(f) && !f.has(Position),
         Does::Refuses(Refusal::NoPosition),
+    ),
+    row(
+        AfcsKey::Approach,
+        325,
+        |_, f| f.has(Localizer) && f.has(NoNavdata),
+        Does::Refuses(Refusal::NoDatabase),
     ),
     row(
         AfcsKey::Approach,
@@ -327,43 +358,6 @@ const KEYS: &[Row] = &[
         311,
         always,
         Does::Changes(|m, _| chooses(m, Vertical::Airspeed)),
-    ),
-    row(AfcsKey::VerticalNav, 303, no_air, NO_DATA),
-    row(
-        AfcsKey::VerticalNav,
-        302,
-        |m, _| m.vertical == Profile,
-        Does::Changes(|m, _| m.vertical = Pitch),
-    ),
-    row(
-        AfcsKey::VerticalNav,
-        302,
-        |m, _| m.descent_armed.is_some(),
-        Does::Changes(|m, _| m.descent_armed = None),
-    ),
-    row(
-        AfcsKey::VerticalNav,
-        84,
-        |m, _| matches!(m.vertical, Glidepath | Glideslope),
-        refuses(DirectorRefusal::OnApproachPath),
-    ),
-    row(
-        AfcsKey::VerticalNav,
-        313,
-        |_, f| !f.has(DescentAhead) || !f.has(Position),
-        Does::Refuses(Refusal::NoVerticalProfile),
-    ),
-    row(
-        AfcsKey::VerticalNav,
-        84,
-        |m, f| !f.has(FreeDescent) && m.lateral != Gps,
-        refuses(DirectorRefusal::NotOnGps),
-    ),
-    row(
-        AfcsKey::VerticalNav,
-        313,
-        always,
-        Does::Changes(|m, _| (m.director, m.descent_armed) = (true, Some(ArmedDescent::InScale))),
     ),
     // The references.
     row(AfcsKey::Wheel(0), 303, no_attitude, NO_DATA),
@@ -444,9 +438,8 @@ pub(in super::super) fn pressed(
     modes: Modes,
     facts: Facts,
 ) -> Option<(u16, Result<Modes, Refusal>)> {
-    let row = KEYS
-        .iter()
-        .find(|row| same_key(row.key, key) && (row.when)(&modes, facts))?;
+    let mut rows = KEYS.iter().chain(descent::KEY);
+    let row = rows.find(|row| same_key(row.key, key) && (row.when)(&modes, facts))?;
     let after = match row.does {
         Does::Refuses(why) => Err(why),
         Does::Changes(change) => {

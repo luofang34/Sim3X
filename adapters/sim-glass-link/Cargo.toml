@@ -3,6 +3,7 @@ name = "sim-glass-link"
 description = "Shows a glass panel on another device: the avionics' state goes out over the local network, the crew's actions and the panel's wish for files come back"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [lints]

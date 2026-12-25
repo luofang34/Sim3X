@@ -14,7 +14,7 @@ use super::super::super::detail::Shows;
 use super::super::super::fields::{day, time_of_day};
 use super::super::super::forms::{self, Row};
 use super::super::super::page::{
-    Framing, flown, ground, looking_at, scale, small_map, zoom_buttons,
+    Framing, cross_failed, flown, ground, looking_at, scale, small_map, zoom_buttons,
 };
 use super::super::super::painter::Painter;
 use super::super::super::state::{BARS, RANGES_NM, Sight, State};
@@ -202,22 +202,23 @@ pub(crate) fn draw_flight_map(
             forms::nothing(ui, chart, "No such flight");
             return;
         };
-        if let Some(map) = map {
-            ui.clip(chart, |ui| small_map(ui.canvas, view, &map));
-            let zoom = |by: i32| {
-                let steps = steps.saturating_add(by).clamp(-20, 20);
-                Act::Instead(Popup::Tool(Tool::FlightMap(index, steps)))
-            };
-            zoom_buttons(ui, chart, [zoom(1), zoom(-1)]);
-            scale(ui, &map, Shows::on(view, &map).ground(), 0.0);
-        }
         let [x, y] = FACTS;
         told(ui, suite, flight, pt(area.x + x, area.y + y));
     })?;
-    if let Some((flight, map)) = flight.zip(map) {
-        p.scene(|ui| ui.clip(chart, |ui| flown::flight(ui.canvas, &map, &flight.path)))?;
-    }
-    Ok(())
+    let Some((flight, map)) = flight.zip(map) else {
+        return Ok(());
+    };
+    small_map(p, view, &map)?;
+    p.scene(|ui| {
+        let zoom = |by: i32| {
+            let steps = steps.saturating_add(by).clamp(-20, 20);
+            Act::Instead(Popup::Tool(Tool::FlightMap(index, steps)))
+        };
+        cross_failed(ui, view, chart);
+        zoom_buttons(ui, chart, [zoom(1), zoom(-1)]);
+        scale(ui, &map, Shows::on(view, &map).ground(), 0.0);
+    })?;
+    p.scene(|ui| ui.clip(chart, |ui| flown::flight(ui.canvas, &map, &flight.path)))
 }
 
 /// The lines beneath the map.

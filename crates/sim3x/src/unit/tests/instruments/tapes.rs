@@ -96,7 +96,14 @@ fn the_minimums_change_colour_as_they_near_and_rearm_above() {
         let scale = layout().altitude;
         let words = crew.words("2500").into_iter();
         let mut in_the_box = words.filter(|word| !scale.contains(word.middle()));
-        in_the_box.next().unwrap().colour
+        let of_the_box = in_the_box.next().unwrap().colour;
+        // The bug on the tape: a bracket whose middle stands at its altitude.
+        let mut bugs = crew.painted();
+        bugs.retain(|mark| mark.shape == Shape::Filled && mark.at.len() == 10);
+        bugs.retain(|mark| scale.contains(mark.middle()) && mark.at[0].x < scale.x + 20.0);
+        assert_eq!(bugs.len(), 1, "at {altitude_ft}");
+        assert_eq!(bugs[0].colour, of_the_box, "at {altitude_ft}");
+        of_the_box
     };
     assert_eq!(colour_at(2_700.0), Theme::CYAN);
     assert_eq!(colour_at(2_590.0), Theme::WHITE);
@@ -225,7 +232,7 @@ fn a_descent_can_be_set_up_on_a_course_direct_to_a_point() {
     let direct = PlanCommand::DirectTo(Box::new(field), None);
     crew.flier.send(Command::Plan(direct));
     crew.pass(0.3);
-    assert!(crew.flier.suite.fms.plan.points.is_empty());
+    assert!(crew.flier.suite.fms.plan.legs.is_empty());
     crew.open(Popup::Vnav);
     crew.tap(&Act::Enter(Entry::Number(NumberFor::VnavAltitude)));
     crew.enter("800");

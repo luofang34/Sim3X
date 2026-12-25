@@ -12,16 +12,14 @@ use std::collections::HashMap;
 use sim3x_avionics::Suite;
 use sim3x_avionics::earth::{LatLon, wrap_180};
 use sim3x_avionics::navdata::{NavPoint, PointKind};
-use sim3x_avionics::suite::fms::Navigation;
 use sim3x_avionics::suite::settings::{DisplaySetup, Inset, Side, StartupPage};
 
-use super::HostTerrain;
 use super::act::{ListId, Nearest, Page, PointFor, Popup, Tabs};
 use super::cache::Cache;
 use super::draft::Draft;
+use super::host::Host;
 use super::level::VolumeWatch;
 use super::notice::Advised;
-use super::planning::Worked;
 
 pub(crate) use beside::Beside;
 pub(crate) use chart::{ChartAct, ChartLook, Extent};
@@ -106,10 +104,8 @@ pub(crate) struct State {
     pub(crate) direct: Option<NavPoint>,
     /// Why the last entry was not taken.
     pub(crate) refused: Option<&'static str>,
-    /// What the host draws of the ground beneath the attitude indicator.
-    pub(crate) terrain: HostTerrain,
-    /// The host draws the pages of the terminal charts.
-    pub(crate) charts_drawn: bool,
+    /// What it was told of its host.
+    pub(crate) host: Host,
     /// What it shows of the hazards.
     pub(crate) hazards: HazardLook,
     /// The volumes that changed lately.
@@ -151,8 +147,7 @@ impl State {
             looked_up: None,
             direct: None,
             refused: None,
-            terrain: HostTerrain::Absent,
-            charts_drawn: true,
+            host: Host::new(),
             hazards: HazardLook::default(),
             volumes: VolumeWatch::default(),
             heading: None,
@@ -163,6 +158,15 @@ impl State {
             landmark: None,
             plan_leg: None,
         }
+    }
+
+    /// Begins anew, as when power comes on. What the host draws stays as it is.
+    pub(crate) fn restart(&mut self) {
+        let host = std::mem::replace(&mut self.host, Host::new());
+        *self = Self {
+            host,
+            ..Self::new()
+        };
     }
 
     /// Follows what the avionics did since the last frame.
@@ -189,19 +193,6 @@ impl State {
         self.traffic_since_s = traffic.map(|_| self.traffic_since_s.unwrap_or(now_s));
         let window = self.starting || !self.popups.is_empty();
         self.advised = Advised::follow(self.advised, suite, window, now_s);
-    }
-
-    /// The list of the flight plan shows the active leg as the page comes up and as the leg
-    /// changes. In between it stays where the pilot draws it.
-    fn follow_plan(&mut self, suite: &Suite) {
-        let on_page = self.split && self.page == Page::Plan;
-        let leg = Worked::Active.flown(suite).filter(|_| on_page);
-        let leg = leg.and_then(Navigation::active_index);
-        if leg != self.plan_leg {
-            self.plan_leg = leg;
-            let up = leg.map_or(0.0, |leg| super::page::plan_drawn_up(suite, leg));
-            self.scrolls.insert(ListId::Page, up);
-        }
     }
 
     /// The heading comes up on the compass arc with the map, and again after a turn.
@@ -272,8 +263,8 @@ impl State {
         let here = suite.sensed.gps.map(|fix| fix.at);
         let far = |point: &NavPoint| here.map_or(0.0, |at| at.distance_nm(point.at));
         let plan = &suite.fms.plan;
-        let points = plan.points.iter().map(|planned| &planned.point);
-        let planned = points
+        let planned = plan
+            .points()
             .chain(plan.destination())
             .filter(|point| point.is_airport())
             .min_by(|a, b| far(a).total_cmp(&far(b)));
@@ -434,12 +425,14 @@ pub(crate) fn main_pages(suite: &Suite) -> Vec<Page> {
         Page::Terrain,
         Page::Traffic,
         Page::Info,
+        Page::Checklists,
         Page::Engine,
     ];
-    pages.retain(|page| *page != Page::Traffic || suite.settings.hazards.traffic.page);
-    if suite.settings.display.checklist_page && !suite.checklists().is_empty() {
-        pages.push(Page::Checklists);
-    }
+    pages.retain(|page| match page {
+        Page::Traffic => suite.settings.hazards.traffic.page,
+        Page::Checklists => suite.settings.display.checklist_page && suite.checks.has_file(),
+        _ => true,
+    });
     pages
 }
 

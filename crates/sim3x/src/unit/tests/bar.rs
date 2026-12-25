@@ -3,13 +3,14 @@
 mod fields;
 mod foot;
 
-use sim_glass::{Knob, Rect};
+use sim_glass::{Knob, Rect, Theme};
 
 use super::crew::Crew;
 use crate::unit::act::{Act, Entry, FieldPlace, Popup, RadioWindow, Setup, Slider, Tabs};
 use crate::unit::level::Level;
 use sim3x_avionics::command::{AudioSwitch, Command, RadioCommand, Setting, TunerId};
-use sim3x_avionics::sensed::units::{ComFault, NavFault, TransponderFault};
+use sim3x_avionics::sensed::Sensed;
+use sim3x_avionics::sensed::units::{ComFault, NavFault, RadioUnits, TransponderFault};
 use sim3x_avionics::suite::radios::{AudioPanel, Isolation};
 use sim3x_avionics::suite::settings::{DataBarSetup, Side};
 use sim3x_avionics::suite::timers::TimerCommand;
@@ -153,7 +154,9 @@ fn the_audio_panel_selects_splits_and_listens() {
     crew.tap(&Act::Tab(Tabs::Audio, 0));
     crew.tap(&send(RadioCommand::Hear(TunerId::Nav(1), true)));
     assert_eq!(audio(&crew).nav_heard, [false, true]);
-    crew.tap(&switch(AudioSwitch::Split));
+    let split = switch(AudioSwitch::Split);
+    assert!(crew.is_called(|act| *act == split, "Split COM"));
+    crew.tap(&split);
     assert_eq!(crew.lettered("1 / 2"), 1, "the bar tells of it");
     assert!(audio(&crew).keys(0) && audio(&crew).keys(1));
     crew.tap(&switch(AudioSwitch::Split));
@@ -260,6 +263,44 @@ fn the_bar_marks_what_the_radios_do() {
     assert_eq!(marks(&crew), [1, 1]);
 }
 
+/// What a radio does stands beside its own name.
+#[test]
+fn the_marks_of_a_radio_are_in_its_own_box() {
+    for (index, faults) in [
+        (0, [first_sends as fn(&mut Sensed), first_hears]),
+        (1, [second_sends, second_hears]),
+    ] {
+        for (fault, mark) in faults.into_iter().zip(["TX", "RX"]) {
+            let mut crew = Crew::aboard();
+            crew.flier.fault = fault;
+            crew.pass(0.2);
+            let swap = send(RadioCommand::Swap(TunerId::Com(index)));
+            let own = on_bar(&crew, &swap).unwrap();
+            let words = crew.words(mark);
+            let [word] = &words[..] else {
+                panic!("{mark} of radio {index}: {words:?}");
+            };
+            assert!(own.contains(word.middle()), "{mark} of radio {index}");
+        }
+    }
+}
+
+fn first_sends(sensed: &mut Sensed) {
+    sensed.com_transmitting = [true, false];
+}
+
+fn second_sends(sensed: &mut Sensed) {
+    sensed.com_transmitting = [false, true];
+}
+
+fn first_hears(sensed: &mut Sensed) {
+    sensed.com_receiving = [true, false];
+}
+
+fn second_hears(sensed: &mut Sensed) {
+    sensed.com_receiving = [false, true];
+}
+
 #[test]
 fn a_radio_that_needs_attention_says_so() {
     let mut crew = Crew::aboard();
@@ -285,39 +326,63 @@ fn a_radio_that_needs_attention_says_so() {
     assert_eq!(crew.lettered(ComFault::Hot.message()), 0);
 }
 
-/// The longest of them are as wide as the boxes, which have no other place for them.
+/// The words of the guide. The longest of them are as wide as the boxes, which have no other
+/// place for them.
 #[test]
-fn whatever_is_wrong_with_a_radio_is_read_to_its_end() {
-    let mut crew = Crew::aboard();
-    set_bar(&mut crew, |bar| bar.most_fields = 1);
-    let whole = |crew: &mut Crew, message: &str| {
-        crew.look();
-        assert_eq!(crew.lettered(message), 1, "{message}");
-    };
-    for fault in [
-        ComFault::PilotKeyStuck,
-        ComFault::CopilotKeyStuck,
-        ComFault::BothKeysStuck,
-        ComFault::Transmitter,
-        ComFault::Hot,
-        ComFault::LowSupply,
-    ] {
-        crew.flier.suite.sensed.units.com[0] = Some(fault);
-        whole(&mut crew, fault.message());
+fn whatever_is_wrong_with_a_radio_is_read_to_its_end_in_its_own_box() {
+    let com = [
+        (ComFault::PilotKeyStuck, "PILOT PTT STUCK"),
+        (ComFault::CopilotKeyStuck, "COPILOT PTT STUCK"),
+        (ComFault::BothKeysStuck, "BOTH PTT STUCK"),
+        (ComFault::Transmitter, "TX HARDWARE FAULT"),
+        (ComFault::Hot, "TEMP TOO HIGH"),
+        (ComFault::LowSupply, "SUPPLY VOLTAGE LOW"),
+    ];
+    let nav = [
+        (NavFault::NeedsService, "VLOC NEEDS SERVICE"),
+        (NavFault::Failed, "VLOC FAIL"),
+        (NavFault::GlideslopeNeedsService, "GS NEEDS SERVICE"),
+        (NavFault::GlideslopeFailed, "GS FAIL"),
+        (NavFault::TransferKeyStuck, "RMT TRANSFER STUCK"),
+    ];
+    let transponder = [
+        (TransponderFault::Failed, "XPDR FAULT"),
+        (TransponderFault::Misconfigured, "XPDR CONFIG ERROR"),
+    ];
+    for index in [0, 1] {
+        let place = usize::from(index);
+        let whole = |units: RadioUnits, radio: TunerId, words: &str| {
+            let mut crew = Crew::aboard();
+            set_bar(&mut crew, |bar| bar.most_fields = 1);
+            crew.flier.suite.sensed.units = units;
+            crew.look();
+            let active = on_bar(&crew, &send(RadioCommand::Swap(radio))).unwrap();
+            let standby = on_bar(&crew, &Act::Enter(Entry::Frequency(radio))).unwrap();
+            let read = crew.words(words);
+            let [word] = &read[..] else {
+                panic!("{words} once: {read:?}");
+            };
+            // It stands across both halves of the box.
+            let across = active.x..standby.right();
+            assert!(across.contains(&word.middle().x), "{words} of {radio:?}");
+        };
+        for (fault, words) in com {
+            let mut units = RadioUnits::default();
+            units.com[place] = Some(fault);
+            whole(units, TunerId::Com(index), words);
+        }
+        for (fault, words) in nav {
+            let mut units = RadioUnits::default();
+            units.nav[place] = Some(fault);
+            whole(units, TunerId::Nav(index), words);
+        }
     }
-    for fault in [
-        NavFault::NeedsService,
-        NavFault::Failed,
-        NavFault::GlideslopeNeedsService,
-        NavFault::GlideslopeFailed,
-        NavFault::TransferKeyStuck,
-    ] {
-        crew.flier.suite.sensed.units.nav[1] = Some(fault);
-        whole(&mut crew, fault.message());
-    }
-    for fault in [TransponderFault::Failed, TransponderFault::Misconfigured] {
+    for (fault, words) in transponder {
+        let mut crew = Crew::aboard();
+        set_bar(&mut crew, |bar| bar.most_fields = 1);
         crew.flier.suite.sensed.units.transponder = Some(fault);
-        whole(&mut crew, fault.message());
+        crew.look();
+        assert_eq!(crew.lettered(words), 1, "{words}");
     }
 }
 
@@ -348,6 +413,11 @@ fn the_transponder_shows_its_mode_and_its_replies() {
     assert!(crew.flier.failures.switch("navigator-position", true));
     crew.pass(0.2);
     assert_eq!([crew.marked("GND"), crew.marked("R")], [1, 1]);
+    let place = on_bar(&crew, &Act::Enter(Entry::Code)).unwrap();
+    let mut replies = crew.words("R");
+    replies.retain(|word| place.contains(word.middle()));
+    assert_eq!(replies.len(), 1, "in the box of the transponder");
+    assert_eq!(replies[0].colour, Theme::GREEN);
     assert_eq!(crew.lettered("NO ADSB"), 1, "without a position");
     assert!(crew.flier.suite.radios.transponder.replied());
 }
@@ -382,4 +452,21 @@ fn the_mode_button_goes_with_the_page_unless_it_is_told_to_stay() {
     assert!(left(&crew));
     choose(&mut crew, "Mode Button Screen Side", 2);
     assert!(!left(&crew));
+}
+
+#[test]
+fn two_fields_leave_room_for_the_full_radio_boxes_and_the_first_receiver() {
+    let mut crew = Crew::aboard();
+    set_bar(&mut crew, |bar| bar.most_fields = 2);
+    assert_eq!(shown_fields(&crew), 2);
+    let width = |act| on_bar(&crew, &act).unwrap().w;
+    for id in [COM, TunerId::Com(1), TunerId::Nav(0)] {
+        let active = width(send(RadioCommand::Swap(id)));
+        let standby = width(Act::Enter(Entry::Frequency(id)));
+        assert_eq!(active + standby, 240.0);
+    }
+    let code = width(Act::Enter(Entry::Code));
+    assert_eq!(code + width(send(RadioCommand::Ident)), 213.0);
+    // The hit target includes three pixels on either side of the split button.
+    assert_eq!(width(Act::ToggleSplit) - 6.0, 78.0);
 }

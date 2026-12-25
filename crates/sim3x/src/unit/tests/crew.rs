@@ -9,7 +9,7 @@ use super::ink::Ink;
 use super::painted::follows;
 use crate::unit::act::{Act, KeyCap, PlanWindow, Popup};
 use crate::unit::data_bar::HEIGHT;
-use crate::unit::{DisplayUnit, Key};
+use crate::unit::{DisplayUnit, HostTerrain, Key};
 use sim3x_avionics::command::Command;
 use sim3x_avionics::demo::Flier;
 use sim3x_avionics::suite::fms::{PlanCommand, PlanSource};
@@ -58,11 +58,19 @@ impl Crew {
         self.tap(&Act::Instead(Popup::Plan(PlanWindow::Navigator)));
     }
 
+    /// Has its host draw all the ground ahead from now on.
+    pub(super) fn over_ground(mut self) -> Self {
+        self.unit.set_terrain(HostTerrain::Whole);
+        self.look();
+        self
+    }
+
     /// Draws the display.
     pub(super) fn look(&mut self) {
         let Self { unit, flier, .. } = self;
         self.frame = unit.draw(&flier.suite, &flier.world, self.now).unwrap();
         assert_eq!(unit.refused(), None);
+        assert_eq!(unit.buffers.rimless(), None);
     }
 
     /// Flies on for `seconds` and looks again.
@@ -178,6 +186,29 @@ impl Crew {
 
     pub(super) fn offers(&self, wanted: impl Fn(&Act) -> bool) -> bool {
         self.place(wanted).is_some()
+    }
+
+    /// Whether what `wanted` accepts has every word of `text` lettered on it.
+    pub(super) fn is_called(&self, wanted: impl Fn(&Act) -> bool, text: &str) -> bool {
+        let at = self.place(&wanted).unwrap();
+        let mut hits = self.unit.hits.iter().rev();
+        let button = hits.find(|hit| wanted(&hit.action) && hit.rect.contains(at));
+        let button = button.unwrap().rect;
+        let on_it = Ink::of(self.frame());
+        let on_it: Vec<_> = on_it.words_in(button).collect();
+        let mut words = text.split_whitespace();
+        words.all(|word| {
+            let mut lines = on_it.iter();
+            lines.any(|line| line.text.split_whitespace().any(|part| part == word))
+        })
+    }
+
+    /// Whether `name` is lettered to the left of what `wanted` accepts, in the same row.
+    pub(super) fn is_row_of(&self, wanted: impl Fn(&Act) -> bool, name: &str) -> bool {
+        let field = self.place(wanted).unwrap();
+        let names = self.words(name);
+        let mut names = names.iter().map(super::painted::Mark::middle);
+        names.any(|at| at.x < field.x && (at.y - field.y).abs() < 2.0)
     }
 
     /// Touches what `wanted` accepts.

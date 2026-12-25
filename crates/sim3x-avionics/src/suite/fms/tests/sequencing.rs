@@ -3,11 +3,14 @@
 
 use super::eastbound;
 use super::steering::{at_navigator, plan};
+use crate::aircraft::OwnProcedures;
 use crate::demo::{Flier, point};
 use crate::navdata::{FixRole, PointKind};
 use crate::refusal::Refusal;
-use crate::suite::fms::Sequence::{Held, Running, Suspended};
-use crate::suite::fms::sequence::SequenceEvent::{Hold, NewLeg, ReachedMissedApproach, Release};
+use crate::suite::fms::Sequence::{Held, Running, Stopped, Suspended};
+use crate::suite::fms::sequence::SequenceEvent::{
+    Hold, NewLeg, ReachedMissedApproach, Release, Resume, Suspend,
+};
 use crate::suite::fms::{FlightPhase, PlanCommand, PlanEdit, PlanSource, Transition};
 use alloc::borrow::ToOwned;
 use alloc::boxed::Box;
@@ -31,8 +34,8 @@ fn on_final() -> Flier {
 }
 
 fn role_at(flier: &Flier, role: FixRole) -> usize {
-    let mut points = flier.suite.fms.plan.points.iter();
-    points.position(|p| p.role == role).unwrap()
+    let mut points = flier.suite.fms.plan.legs.iter();
+    points.position(|p| p.role() == role).unwrap()
 }
 
 #[test]
@@ -42,14 +45,26 @@ fn every_event_in_every_state() {
         (Running, Release, Running),
         (Running, ReachedMissedApproach, Suspended),
         (Running, NewLeg, Running),
+        (Running, Suspend, Stopped),
+        (Running, Resume, Running),
         (Held(90.0), Hold(95.0), Held(95.0)),
         (Held(90.0), Release, Running),
         (Held(90.0), ReachedMissedApproach, Held(90.0)),
         (Held(90.0), NewLeg, Running),
+        (Held(90.0), Suspend, Held(90.0)),
+        (Held(90.0), Resume, Held(90.0)),
+        (Stopped, Hold(90.0), Held(90.0)),
+        (Stopped, Release, Stopped),
+        (Stopped, ReachedMissedApproach, Suspended),
+        (Stopped, NewLeg, Running),
+        (Stopped, Suspend, Stopped),
+        (Stopped, Resume, Running),
         (Suspended, Hold(90.0), Held(90.0)),
         (Suspended, Release, Suspended),
         (Suspended, ReachedMissedApproach, Suspended),
         (Suspended, NewLeg, Running),
+        (Suspended, Suspend, Suspended),
+        (Suspended, Resume, Suspended),
     ];
     for (before, event, after) in table {
         assert_eq!(before.after(event), after, "{before:?} {event:?}");
@@ -73,7 +88,7 @@ fn a_plan_waits_at_the_missed_approach_point_until_the_crew_flies_on() {
         (Running, Some(missed + 1))
     );
     let leg = fms.leg.as_ref().unwrap();
-    assert_eq!(leg.to.role, FixRole::Missed);
+    assert_eq!(leg.to.role(), FixRole::Missed);
 }
 
 #[test]
@@ -104,7 +119,7 @@ fn without_a_missed_approach_there_is_nothing_to_fly_on_to() {
     let mut flier = on_final();
     assert!(flier.fly_until(120.0, |f| f.suite.fms.is_suspended()));
     let last = role_at(&flier, FixRole::Missed);
-    flier.suite.fms.navigator.flown.plan.points.truncate(last);
+    flier.suite.fms.navigator.flown.plan.legs.truncate(last);
     let on = at_navigator(PlanCommand::Resume);
     assert_eq!(flier.ask(on), Err(Refusal::NoMissedApproach));
     // The way out is any other leg.
@@ -128,7 +143,7 @@ fn a_leg_gives_way_at_the_distance_the_pilot_set() {
         flier
             .ask(plan(PlanCommand::SetTransition(transition)))
             .unwrap();
-        let bravo = flier.suite.fms.plan.points[1].point.at;
+        let bravo = flier.suite.fms.plan.legs[1].place().unwrap();
         assert!(flier.fly_until(400.0, |f| f.suite.fms.active_index() == Some(2)));
         flier.at.distance_nm(bravo)
     };
@@ -141,32 +156,52 @@ fn a_leg_gives_way_at_the_distance_the_pilot_set() {
 }
 
 #[test]
-fn the_scale_follows_the_phase_of_the_flight() {
+fn the_displays_own_scale_follows_the_phase_of_the_flight() {
+    let mut aircraft = crate::aircraft::c172s("N12345");
+    aircraft.navigators.own_procedures = OwnProcedures::All;
     let mut flier = Flier::at(270.0, 60.0, 90.0);
+    flier.suite = crate::suite::Suite::new(aircraft);
+    flier
+        .ask(plan(PlanCommand::Source(PlanSource::Internal)))
+        .unwrap();
+    flier.fly(0.2);
     let airport = point("KTST", PointKind::Airport, 0.0, 0.0);
     let direct = PlanCommand::DirectTo(Box::new(airport), None);
-    flier.ask(at_navigator(direct)).unwrap();
+    flier.ask(plan(direct)).unwrap();
     flier.fly(0.2);
     let scale = |flier: &Flier| {
         let guidance = flier.suite.fms.guidance.unwrap();
         (guidance.phase, guidance.full_scale_nm)
     };
     assert_eq!(scale(&flier), (FlightPhase::Enroute, 5.0));
-    flier.at = crate::demo::FIELD.moved(270.0, 29.0);
-    flier.fly(0.2);
-    assert_eq!(scale(&flier), (FlightPhase::Terminal, 1.25));
-    assert_eq!(scale(&on_final()), (FlightPhase::Approach, 0.25));
-    // On the way to the final approach fix the needle narrows two miles before it.
-    let mut before = on_final();
-    let fix = role_at(&before, FixRole::Final);
-    let to = before.suite.fms.plan.points[fix].point.at;
-    before
-        .ask(at_navigator(PlanCommand::ActivateLeg(fix)))
-        .unwrap();
-    for (nm, scale_nm) in [(2.2, 1.25), (1.8, 0.25)] {
-        before.at = to.moved(270.0, nm);
-        before.fly(0.1);
-        let guidance = before.suite.fms.guidance.unwrap();
-        assert_eq!(guidance.full_scale_nm, scale_nm, "{nm}");
+    for (nm, wanted) in [
+        (30.5, (FlightPhase::Enroute, 5.0)),
+        (29.5, (FlightPhase::Terminal, 1.25)),
+    ] {
+        flier.at = crate::demo::FIELD.moved(270.0, nm);
+        flier.fly(0.2);
+        assert_eq!(scale(&flier), wanted, "{nm}");
     }
+    let load = PlanCommand::Load {
+        airport: "KTST".to_owned(),
+        key: "R09".to_owned(),
+        transition: None,
+        activate: false,
+    };
+    flier.ask(plan(load)).unwrap();
+    // On the way to the final approach fix the needle narrows two miles before it.
+    let fix = role_at(&flier, FixRole::Final);
+    let to = flier.suite.fms.plan.legs[fix].place().unwrap();
+    flier.ask(plan(PlanCommand::ActivateLeg(fix))).unwrap();
+    for (nm, wanted) in [
+        (2.2, (FlightPhase::Terminal, 1.25)),
+        (1.8, (FlightPhase::Approach, 0.25)),
+    ] {
+        flier.at = to.moved(270.0, nm);
+        flier.fly(0.1);
+        assert_eq!(scale(&flier), wanted, "{nm}");
+    }
+    flier.ask(plan(PlanCommand::ActivateLeg(fix + 1))).unwrap();
+    flier.fly(0.1);
+    assert_eq!(scale(&flier), (FlightPhase::Approach, 0.25));
 }

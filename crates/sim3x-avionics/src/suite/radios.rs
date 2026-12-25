@@ -22,7 +22,7 @@ pub use tuner::{
 pub use wireless::{DEVICE_NAME, DeviceLink, LinkCommand, LinkStage, PairedDevice, Wireless};
 
 use crate::sensed::units::{ComFault, NavFault};
-use crate::sensed::{NavGuidance, Sensed};
+use crate::sensed::{Broadcasts, NavGuidance, Sensed};
 
 /// Emergency frequency, kilohertz.
 pub const GUARD_KHZ: u32 = 121_500;
@@ -67,12 +67,20 @@ impl Radios {
     /// Follows the units, and takes away what one that has failed cannot give.
     pub(super) fn step(&mut self, sensed: &mut Sensed, dt_s: f64) {
         let units = sensed.units;
+        for (receiving, fault) in sensed.com_receiving.iter_mut().zip(units.com) {
+            *receiving &= fault != Some(ComFault::Silent);
+        }
+        for (words, fault) in sensed.broadcasts.iter_mut().zip(units.com) {
+            if fault == Some(ComFault::Silent) {
+                *words = Broadcasts::default();
+            }
+        }
         for (sending, fault) in sensed.com_transmitting.iter_mut().zip(units.com) {
             *sending &= !fault.is_some_and(ComFault::silences);
         }
         for (signal, fault) in sensed.nav.iter_mut().zip(units.nav) {
             match fault {
-                Some(NavFault::Failed) => *signal = None,
+                Some(NavFault::Failed | NavFault::Silent) => *signal = None,
                 Some(NavFault::GlideslopeFailed) => {
                     if let Some(NavGuidance::Localizer { up_deg, .. }) =
                         signal.as_mut().map(|signal| &mut signal.guidance)

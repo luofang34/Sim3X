@@ -73,30 +73,39 @@ impl Load {
         }
     }
 
-    /// The weight at station `index` with `computed_gal` in the fuel computer, pounds.
+    /// The weight at station `index` with `computed_gal` in the fuel computer, pounds. That of
+    /// the fuel is not known as long as neither the pilot nor the fuel computer has one.
     #[must_use]
-    pub fn weight_at(&self, index: usize, aircraft: &Aircraft, computed_gal: f64) -> f64 {
+    pub fn weight_at(
+        &self,
+        index: usize,
+        aircraft: &Aircraft,
+        computed_gal: Option<f64>,
+    ) -> Option<f64> {
         let station = aircraft.mass.stations.get(index);
         if station.is_some_and(|station| station.kind == StationKind::Fuel) {
-            return self.fuel_gal.unwrap_or(computed_gal).max(0.0) * aircraft.fuel_lb_per_gal;
+            let gal = self.fuel_gal.or(computed_gal)?;
+            return Some(gal.max(0.0) * aircraft.fuel_lb_per_gal);
         }
-        self.stations_lb.get(index).copied().unwrap_or_default()
+        Some(self.stations_lb.get(index).copied().unwrap_or_default())
     }
 
-    /// Works the balance out with `computed_gal` in the fuel computer.
+    /// Works the balance out with `computed_gal` in the fuel computer, if all that is aboard
+    /// is known.
     #[must_use]
-    pub fn balance(&self, aircraft: &Aircraft, computed_gal: f64) -> Balance {
+    pub fn balance(&self, aircraft: &Aircraft, computed_gal: Option<f64>) -> Option<Balance> {
         let layout = &aircraft.mass;
         let empty = (layout.empty_lb, layout.empty_lb * layout.empty_arm_in);
-        let stations = layout.stations.iter().enumerate();
-        let (weight_lb, moment) = stations.fold(empty, |(weight, moment), (index, station)| {
-            let here = self.weight_at(index, aircraft, computed_gal);
-            (weight + here, moment + here * station.arm_in)
-        });
-        Balance {
+        let mut stations = layout.stations.iter().enumerate();
+        let (weight_lb, moment) =
+            stations.try_fold(empty, |(weight, moment), (index, station)| {
+                let here = self.weight_at(index, aircraft, computed_gal)?;
+                Some((weight + here, moment + here * station.arm_in))
+            })?;
+        Some(Balance {
             weight_lb,
             arm_in: moment / weight_lb,
-        }
+        })
     }
 
     pub(super) fn command(&mut self, command: LoadCommand) -> Result<(), Refusal> {

@@ -238,9 +238,8 @@ fn limits(c: &mut Canvas<'_>, at: Point, laid: &Laid<'_>, ground: Ground) {
         Ground::Coloured => lighter(line.colour),
         Ground::White => darker(line.colour),
     };
-    // Eight copies of the letters make the edge, so a faint one is fainter still.
     let (letters, edge) = if laid.faint {
-        (faded(letters), Theme::with_alpha(ground.edge(), 24))
+        (faded(letters), Theme::with_alpha(ground.edge(), 139))
     } else {
         (letters, ground.edge())
     };

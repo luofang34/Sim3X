@@ -7,14 +7,16 @@ use sim3x_avionics::suite::load::{Balance, LoadCommand};
 
 use super::choosing::asks;
 use super::crew::Crew;
+use super::ink::{Ink, Word};
 use super::painted::{Mark, Shape};
 use crate::unit::Key;
 use crate::unit::act::{Act, Entry, NumberFor, Popup, Tool};
+use crate::unit::painter::SCREEN;
 
 fn balance(crew: &Crew) -> Balance {
     let suite = &crew.flier.suite;
-    let fuel_gal = suite.engine.fuel_remaining_gal;
-    suite.load.balance(&suite.aircraft, fuel_gal)
+    let fuel_gal = suite.engine.fuel_remaining();
+    suite.load.balance(&suite.aircraft, fuel_gal).unwrap()
 }
 
 fn load(crew: &mut Crew, station: usize, typed: &str) {
@@ -49,6 +51,52 @@ fn stations_are_loaded_and_the_graph_follows() {
     assert_eq!(crew.lettered(&format!("{:+.1}", after.arm_in)), 1);
     assert!(crew.reads("Normal Category", Theme::WHITE));
     assert_eq!(crew.lettered("Out Of Range"), 0);
+}
+
+/// What a scale of the graph says at `at`, by its first and its last figure: where each stands
+/// and its value.
+fn read(figures: impl Iterator<Item = (f32, f64)>, at: f32) -> f64 {
+    let figures: Vec<_> = figures.collect();
+    let [(from, least), .., (to, most)] = figures[..] else {
+        panic!("{figures:?}");
+    };
+    least + f64::from((at - from) / (to - from)) * (most - least)
+}
+
+/// The empty aircraft weighs 1691 pounds at 39.9 inches, the front seats are at 37, the rear
+/// ones at 73 and the fuel, six pounds a gallon, at 48.
+#[test]
+fn the_mark_in_the_graph_stands_at_the_weight_and_the_arm() {
+    let mut crew = Crew::aboard();
+    open(&mut crew);
+    for (front_lb, rear_lb, fuel_gal, [weight_lb, arm_in]) in [
+        (150.0, 0.0, 20.0, [1_961.0, 40.174]),
+        (200.0, 0.0, 53.0, [2_209.0, 40.804]),
+        (170.0, 150.0, 40.0, [2_251.0, 42.750]),
+    ] {
+        for load in [
+            LoadCommand::Station(0, front_lb),
+            LoadCommand::Station(1, rear_lb),
+            LoadCommand::Fuel(fuel_gal),
+        ] {
+            crew.flier.send(Command::Load(load));
+        }
+        crew.look();
+        let ink = Ink::of(crew.frame());
+        let named = |text: &str| ink.words.iter().rfind(|word| word.text == text).unwrap().at;
+        // One figure of each scale tells where the others stand.
+        let (across, up) = (named("40"), named("2000"));
+        let says = |word: &Word| word.text.parse::<f64>().ok();
+        let words = || ink.words.iter();
+        let arms = words().filter(|word| word.at.y == across.y);
+        let weights = words().filter(|word| word.at.x == up.x);
+        let mut discs = ink.fills.iter().filter(|fill| fill.colour == Theme::CYAN);
+        let mark = discs.rfind(|fill| fill.corners == 0).unwrap().at;
+        let arm = read(arms.filter_map(|w| Some((w.at.x, says(w)?))), mark.x);
+        let weight = read(weights.filter_map(|w| Some((w.at.y, says(w)?))), mark.y);
+        assert!((arm - arm_in).abs() < 0.02, "{arm} for {arm_in}");
+        assert!((weight - weight_lb).abs() < 2.0, "{weight} for {weight_lb}");
+    }
 }
 
 #[test]
@@ -178,8 +226,46 @@ fn the_fuel_to_plan_with_is_typed_in_gallons() {
     crew.enter("30");
     assert_eq!(crew.flier.suite.load.fuel_gal, Some(30.0));
     let suite = &crew.flier.suite;
-    let fuel_lb = suite.load.weight_at(4, &suite.aircraft, 0.0);
+    let fuel_lb = suite.load.weight_at(4, &suite.aircraft, None).unwrap();
     assert!((fuel_lb - 180.0).abs() < 1.0, "{fuel_lb}");
+}
+
+/// An aircraft whose fuel nobody knows may be too heavy or not.
+#[test]
+fn without_an_amount_of_fuel_nothing_is_said_of_the_balance() {
+    let mut crew = Crew::aboard();
+    assert!(crew.flier.failures.switch("probe-fuel-flow", true));
+    crew.pass(3.0);
+    let moments = Command::Load(LoadCommand::ByMoment(true));
+    // Over the whole display every station is in sight.
+    crew.hold(Key::Back);
+    open(&mut crew);
+    let dot = |crew: &Crew| crew.painted_in(SCREEN, Theme::CYAN).len();
+    // Dashes in the line of `name`.
+    let dashes = |crew: &Crew, name: &str| {
+        let line = crew.words(name)[0].middle().y;
+        let dashes = crew.words("___");
+        dashes
+            .iter()
+            .any(|dash| (dash.middle().y - line).abs() < 2.0)
+    };
+    assert_eq!((crew.lettered("___lbs"), crew.lettered("___gal")), (1, 1));
+    assert!(dashes(&crew, "CG"));
+    for words in ["Out Of Range", "Normal Category", "Utility Category"] {
+        assert_eq!(crew.lettered(words), 0, "{words}");
+    }
+    crew.flier.send(moments);
+    crew.look();
+    assert_eq!(crew.lettered("Moment ___"), 1, "that of the fuel");
+    assert!(dashes(&crew, "Moment"), "that of the aircraft");
+    let unknown = dot(&crew);
+    let fuel = Entry::Number(NumberFor::LoadedFuel);
+    crew.tap(&Act::Enter(fuel));
+    crew.enter("30");
+    assert_eq!(crew.lettered("___lbs") + crew.lettered("___gal"), 0);
+    assert!(!dashes(&crew, "Moment"));
+    assert_eq!(crew.lettered("Utility Category"), 1);
+    assert!(dot(&crew) > unknown);
 }
 
 #[test]

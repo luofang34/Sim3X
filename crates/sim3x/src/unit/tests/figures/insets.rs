@@ -80,11 +80,8 @@ fn the_plan_shows_the_point_that_was_left_and_those_ahead() {
     let y = |word: &Word| word.at.y - window.y;
     assert!((y(at("DTK / DIST")) - 16.0).abs() < 1.0);
     assert!((y(at("Active Flight Plan")) - 16.0).abs() < 1.0);
-    let points = &crew.flier.suite.fms.plan.points;
-    let names: Vec<_> = points[1..5]
-        .iter()
-        .map(|p| p.point.ident.as_str())
-        .collect();
+    let points = crew.flier.suite.fms.plan.points().collect::<Vec<_>>();
+    let names: Vec<_> = points[1..5].iter().map(|p| p.ident.as_str()).collect();
     for (row, name) in names.into_iter().enumerate() {
         let word = at(name);
         let place = [word.at.x - window.x, y(word)];

@@ -66,17 +66,19 @@ fn everything_lettered_on_a_white_map_stands_out_from_it() {
             let range = crew.unit.state.map.scale_nm();
             for word in ink.words_in(map.rect) {
                 let Word {
-                    text, at, colour, ..
+                    text,
+                    at,
+                    colour,
+                    edge,
+                    ..
                 } = word;
                 // A plate or a symbol, not the ground of a whole window.
                 let beneath = |fill: &Fill| fill.over.w < 250.0 && fill.over.contains(*at);
                 let mut fills = ink.fills.iter().filter(|fill| beneath(fill));
-                // Letters that are pale themselves have a dark edge.
-                let edged = |edge: Rgba8| {
-                    contrast(edge, Theme::WHITE) > READ && contrast(edge, *colour) > READ
-                };
-                let read = contrast(*colour, Theme::WHITE) > READ
-                    || word.edge.is_some_and(edged)
+                // Letters stand out from their edge, and with it from the ground.
+                let edge = edge.unwrap_or(Theme::WHITE);
+                let shows = [*colour, edge].map(|ink| contrast(ink, Theme::WHITE) > READ);
+                let read = contrast(*colour, edge) > READ && shows.contains(&true)
                     || fills.any(|fill| contrast(*colour, over_white(fill.colour)) > READ);
                 assert!(read, "{text} in {colour:?} at {range} NM");
             }
@@ -224,13 +226,13 @@ fn rays(crew: &Crew, ground: Rgba8) -> Vec<f32> {
     });
     lit.filter(|top| map.rect.inset(20.0).contains(*top))
         .map(|top| {
-            let upright = [top, pt(top.x, top.y - 6.35)];
-            let is_ray = |line: &&Line| {
-                let ends = line.points.iter().zip(upright);
-                line.points.len() == 2
-                    && ends.fold(true, |all, (a, b)| all && near(*a, b, [0.5; 2]))
+            // The ray that points up, with its edge.
+            let middle = pt(top.x, top.y - 3.175);
+            let is_ray = |fill: &&Fill| {
+                let across = fill.over;
+                near(fill.at, middle, [0.5, 1.0]) && across.w < across.h && across.w < 7.0
             };
-            let seen = ink.lines.iter().filter(is_ray);
+            let seen = ink.fills.iter().filter(is_ray);
             seen.map(|ray| contrast(ray.colour, ground))
                 .fold(0.0, f32::max)
         })
@@ -279,8 +281,8 @@ fn the_letters_of_a_point_are_as_high_as_it_matters() {
     // Page 142: an airport with a tower or a long runway.
     crew.unit.state.map.range = 13;
     crew.pass(0.5);
-    let points = &crew.flier.suite.fms.plan.points;
-    let planned = |ident: &str| points.iter().any(|planned| planned.point.ident == ident);
+    let plan = &crew.flier.suite.fms.plan;
+    let planned = |ident: &str| plan.points().any(|planned| planned.ident == ident);
     let map = projection(&crew);
     let ink = Ink::of(crew.frame());
     let mut marks = crew.unit.cache.around.marks.iter();
@@ -302,7 +304,8 @@ fn the_plate_of_a_point_of_the_plan_stands_over_its_symbol() {
     crew.look();
     let map = projection(&crew);
     let ink = Ink::of(crew.frame());
-    let point = &crew.flier.suite.fms.leg.as_ref().unwrap().to.point;
+    let leg = crew.flier.suite.fms.leg.as_ref().unwrap();
+    let point = leg.to.point().unwrap();
     let symbol = map.project(point.at.lat_deg, point.at.lon_deg);
     let mut words = ink.words_in(map.rect);
     let word = words.find(|word| word.text == point.ident).unwrap();

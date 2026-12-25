@@ -12,6 +12,7 @@
 
 mod air_data;
 mod alignment;
+mod cabin;
 mod data_link;
 mod daylight;
 mod demand;
@@ -24,6 +25,7 @@ mod satellites;
 mod standby;
 #[cfg(test)]
 mod tests;
+mod transponder;
 mod voice;
 
 pub use demand::{servo_demand, servos_told};

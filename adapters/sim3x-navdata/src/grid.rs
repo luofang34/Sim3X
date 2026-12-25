@@ -3,6 +3,9 @@
 #[cfg(test)]
 mod tests;
 
+use std::cmp::Ordering;
+use std::iter::successors;
+
 use sim3x_avionics::earth::LatLon;
 
 const ROWS: usize = 180;
@@ -126,28 +129,42 @@ impl Grid {
         .flat_map(|cell| self.cell(cell).iter().copied())
     }
 
-    /// Up to `limit` items nearest to `near`, nearest first, with their distances. `place`
-    /// says where an item is, or that it is not wanted.
+    /// The items within `reach_nm` of `near`, nearest first, with their distances. `place`
+    /// says where an item is, or that it is not wanted. It looks ring after ring, and no
+    /// farther than its items are asked for.
+    pub(crate) fn outward(
+        &self,
+        near: LatLon,
+        reach_nm: f64,
+        place: impl Fn(u32) -> Option<LatLon>,
+    ) -> impl Iterator<Item = (f64, u32)> {
+        let last = reach_nm.min(WHOLE_WORLD_NM);
+        let first = (f64::NEG_INFINITY, FIRST_REACH_NM.min(last));
+        let rings = successors(Some(first), move |(_, outer)| {
+            (*outer < last).then(|| (*outer, (outer * 2.0).min(last)))
+        });
+        rings.flat_map(move |(inner, outer)| {
+            let mut ring: Vec<(f64, u32)> = self
+                .about(&Bounds::around(near, outer))
+                .filter_map(|item| Some((place(item)?.distance_nm(near), item)))
+                .filter(|(distance, _)| *distance > inner)
+                .filter(|(distance, _)| *distance <= outer || outer >= WHOLE_WORLD_NM)
+                .collect();
+            ring.sort_unstable_by(nearer);
+            ring
+        })
+    }
+
+    /// Up to `limit` items nearest to `near`, however far, nearest first, with their
+    /// distances. `place` says where an item is, or that it is not wanted.
     pub(crate) fn nearest(
         &self,
         near: LatLon,
         limit: usize,
         place: impl Fn(u32) -> Option<LatLon>,
     ) -> Vec<(f64, u32)> {
-        let mut reach = FIRST_REACH_NM;
-        while limit > 0 && !self.items.is_empty() {
-            let mut found: Vec<(f64, u32)> = self
-                .about(&Bounds::around(near, reach))
-                .filter_map(|item| Some((place(item)?.distance_nm(near), item)))
-                .filter(|(distance, _)| *distance <= reach || reach >= WHOLE_WORLD_NM)
-                .collect();
-            if found.len() >= limit || reach >= WHOLE_WORLD_NM {
-                keep_nearest(&mut found, limit);
-                return found;
-            }
-            reach = (reach * 2.0).min(WHOLE_WORLD_NM);
-        }
-        Vec::new()
+        let all = self.outward(near, WHOLE_WORLD_NM, place);
+        all.take(limit).collect()
     }
 
     fn cell(&self, cell: usize) -> &[u32] {
@@ -158,14 +175,18 @@ impl Grid {
     }
 }
 
-/// Cuts `found` to its `limit` nearest, nearest first; the item's number settles a tie.
+/// The nearer of two items first; their numbers settle a tie.
+fn nearer(a: &(f64, u32), b: &(f64, u32)) -> Ordering {
+    a.0.total_cmp(&b.0).then(a.1.cmp(&b.1))
+}
+
+/// Cuts `found` to its `limit` nearest, nearest first.
 pub(crate) fn keep_nearest(found: &mut Vec<(f64, u32)>, limit: usize) {
-    let order = |a: &(f64, u32), b: &(f64, u32)| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1));
     if limit < found.len() {
-        found.select_nth_unstable_by(limit, order);
+        found.select_nth_unstable_by(limit, nearer);
         found.truncate(limit);
     }
-    found.sort_unstable_by(order);
+    found.sort_unstable_by(nearer);
 }
 
 fn row(lat_deg: f64) -> usize {

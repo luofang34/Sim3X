@@ -3,6 +3,7 @@
 use sim_glass::{Rect, Theme, pt};
 
 use sim3x_avionics::Command;
+use sim3x_avionics::aircraft::LoadDial;
 use sim3x_avionics::command::{NavCommand, RadioCommand, Select, TunerId};
 use sim3x_avionics::demo::{FIELD, Flier, VOR_KHZ};
 use sim3x_avionics::navdata::NavDb;
@@ -14,6 +15,7 @@ use sim3x_avionics::suite::settings::GMeterView;
 
 use super::super::album::instruments::approaching;
 use super::super::painted::Shape;
+use super::super::setup::drag_up;
 use super::{Crew, card, faulty, follow_localizer, full, hold_attitude, layout, set_up};
 use crate::unit::act::{Act, Entry, Popup};
 use crate::unit::planning::Worked;
@@ -24,12 +26,21 @@ fn a_heading_in_doubt_is_yellow_and_one_lost_is_crossed() {
     let crew = full();
     let heading = format!("{:03.0}°", crew.flier.heading());
     assert!(crew.reads(&heading, Theme::WHITE));
+    assert!(!crew.reads("HDG", Theme::BLACK));
     let crew = faulty(|sensed| {
         if let Some(attitude) = &mut sensed.attitude {
             attitude.heading_doubtful = true;
         }
     });
     assert!(crew.reads(&heading, Theme::YELLOW));
+    // The word itself stands beside it on an amber ground.
+    let word = crew.words("HDG").into_iter();
+    let word = word.filter(|mark| mark.colour == Theme::BLACK);
+    let word: Vec<_> = word.map(|mark| mark.at[0]).collect();
+    assert_eq!(word.len(), 1);
+    let mut beneath = crew.painted();
+    beneath.retain(|mark| mark.covers(word[0]) && mark.shape == Shape::Filled);
+    assert_eq!(beneath.last().unwrap().colour, Theme::YELLOW);
     let crew = faulty(|sensed| {
         if let Some(attitude) = &mut sensed.attitude {
             attitude.heading_deg = None;
@@ -120,17 +131,31 @@ fn a_card_that_knows_no_direction_has_no_letters() {
 fn the_scale_has_two_decimals_and_the_phase_stands_right() {
     let mut crew = full();
     let centre = layout().compass;
-    let phase = crew.words("TERM")[0].middle();
-    assert!(phase.x > centre.x && phase.y < centre.y);
+    // The source in the upper left of the compass, scale and phase in the upper right.
+    let place = |crew: &Crew, word: &str| {
+        let mut words = crew.words(word);
+        words.retain(|word| card().contains(word.middle()) && word.colour == Theme::MAGENTA);
+        assert_eq!(words.len(), 1, "{word}");
+        let at = words[0].middle();
+        [at.x > centre.x, at.y < centre.y]
+    };
+    assert_eq!(place(&crew, "GPS"), [false, true]);
+    assert_eq!(place(&crew, "TERM"), [true, true]);
     crew.flier
         .send(Command::Plan(PlanCommand::Source(PlanSource::Internal)));
     crew.pass(0.5);
     assert!(crew.reads("INT", Theme::CYAN) && crew.reads("VFR", Theme::MAGENTA));
     assert!(crew.reads("1.25", Theme::MAGENTA) && crew.reads("NM", Theme::MAGENTA));
-    let wide = CdiScale::Fixed(FlightPhase::Enroute);
-    crew.flier.send(Command::Plan(PlanCommand::Scale(wide)));
-    crew.pass(0.5);
-    assert!(crew.reads("5.00", Theme::MAGENTA));
+    for (phase, scale) in [
+        (FlightPhase::Enroute, "5.00"),
+        (FlightPhase::Terminal, "1.25"),
+        (FlightPhase::Approach, "0.25"),
+    ] {
+        let fixed = CdiScale::Fixed(phase);
+        crew.flier.send(Command::Plan(PlanCommand::Scale(fixed)));
+        crew.pass(0.5);
+        assert_eq!(place(&crew, scale), [true, true]);
+    }
 }
 
 #[test]
@@ -231,11 +256,12 @@ fn a_course_is_held_only_after_the_pilot_said_yes_and_entered_it() {
     assert_eq!(held(&crew), Some(95.0));
     crew.tap(&Act::Key(crate::unit::act::KeyCap::Enter));
     let suite = &crew.flier.suite;
-    let bearing = suite.fms.guidance.unwrap().bearing_deg - suite.flight.variation_deg;
+    let bearing = suite.fms.guidance.unwrap().bearing_deg.unwrap() - suite.flight.variation_deg;
     assert!((held(&crew).unwrap() - bearing.rem_euclid(360.0)).abs() < 1.0);
     crew.tap(&Act::Enter(Entry::Obs(Worked::Active)));
-    let release = Command::Plan(PlanCommand::Obs(None));
-    crew.tap(&Act::SendClose(release));
+    let release = Act::SendClose(Command::Plan(PlanCommand::Obs(None)));
+    assert!(crew.is_called(|act| *act == release, "Release OBS Hold"));
+    crew.tap(&release);
     assert_eq!(held(&crew), None);
     assert!(crew.words("OBS").is_empty());
 }
@@ -322,6 +348,45 @@ fn the_accelerometer_is_put_away_by_a_touch_until_it_is_called_again() {
 }
 
 #[test]
+fn the_installation_sets_the_scale_and_the_lines_of_the_accelerometer() {
+    let mut crew = full();
+    set_up(&mut crew, |pfd| pfd.g_meter = GMeterView::On);
+    let round = Rect::centred(layout().compass, 269.0, 269.0);
+    let lines = |crew: &Crew, colour| {
+        let marks = crew.painted_in(round, colour);
+        let bars = marks.iter().filter(|mark| mark.shape == Shape::Filled);
+        bars.filter(|mark| mark.at.len() == 4).count()
+    };
+    assert_eq!(
+        [Theme::RED, Theme::YELLOW].map(|it| lines(&crew, it)),
+        [2, 0]
+    );
+    crew.flier.suite.aircraft.load_dial = Some(LoadDial {
+        scale_g: [-3.0, 6.0],
+        red_g: Some([-3.0, 6.0]),
+        yellow_g: Some([-1.0, 4.4]),
+    });
+    crew.look();
+    assert_eq!(
+        [Theme::RED, Theme::YELLOW].map(|it| lines(&crew, it)),
+        [2, 2]
+    );
+    assert_eq!(crew.words("-3").len(), 1);
+}
+
+#[test]
+fn without_a_dial_the_display_never_shows_the_loads() {
+    let mut crew = full();
+    crew.flier.suite.aircraft.load_dial = None;
+    set_up(&mut crew, |pfd| pfd.g_meter = GMeterView::On);
+    hold_attitude(&mut crew, 70.0, 0.0);
+    assert!(crew.words("G UNITS").is_empty());
+    assert_eq!(crew.words("W").len(), 1);
+    crew.open(Popup::Setup(crate::unit::act::Setup::Pfd));
+    assert!(!crew.offers(|act| sends(act, &Command::Select(Select::ResetG))));
+}
+
+#[test]
 fn the_accelerometer_marks_its_extremes_in_white_until_reset() {
     let mut crew = full();
     set_up(&mut crew, |pfd| pfd.g_meter = GMeterView::On);
@@ -337,7 +402,15 @@ fn the_accelerometer_marks_its_extremes_in_white_until_reset() {
     };
     assert_eq!(marks(&crew), 2);
     crew.open(Popup::Setup(crate::unit::act::Setup::Pfd));
-    crew.tap_on(|act| sends(act, &Command::Select(Select::ResetG)));
+    // The dial can be touched as well; here it is the button that lies further down.
+    for _ in 0..12 {
+        if crew.lettered("Reset G Meter") > 0 {
+            break;
+        }
+        drag_up(&mut crew);
+    }
+    let button = crew.words("Reset G Meter")[0].middle();
+    crew.finger(&[button]);
     crew.unit.state.popups.clear();
     crew.look();
     assert!(recorded(&crew).iter().all(|g| (g - 1.0).abs() < 0.05));

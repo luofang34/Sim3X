@@ -11,7 +11,9 @@ pub enum Sequence {
     /// The pilot holds this course through the active point, degrees magnetic, and the plan
     /// waits for its release.
     Held(f64),
-    /// The missed approach point is reached, and the plan waits for the pilot to fly on.
+    /// The pilot has stopped it on the active leg, which is flown on beyond its end.
+    Stopped,
+    /// It waits at the missed approach point for the pilot to fly on.
     Suspended,
 }
 
@@ -24,6 +26,10 @@ pub(super) enum SequenceEvent {
     Release,
     /// The aircraft is at the missed approach point.
     ReachedMissedApproach,
+    /// The pilot stops the plan on the active leg.
+    Suspend,
+    /// The pilot lets it go on.
+    Resume,
     /// Another leg is flown, by the pilot's choice or because its turn has come.
     NewLeg,
 }
@@ -35,9 +41,16 @@ impl Sequence {
             // A course is held from wherever the plan is, and turned while it is held.
             (_, SequenceEvent::Hold(course)) => Self::Held(course),
             (_, SequenceEvent::NewLeg) | (Self::Held(_), SequenceEvent::Release) => Self::Running,
-            (Self::Running, SequenceEvent::ReachedMissedApproach) => Self::Suspended,
-            // What is not held cannot be let go, and what waits already goes on waiting.
-            (Self::Running | Self::Suspended, SequenceEvent::Release)
+            (Self::Running, SequenceEvent::Suspend) => Self::Stopped,
+            (Self::Running | Self::Stopped, SequenceEvent::ReachedMissedApproach) => {
+                Self::Suspended
+            }
+            (Self::Stopped, SequenceEvent::Resume) => Self::Running,
+            // What is not held cannot be let go, what waits already goes on waiting, and from
+            // the missed approach point only another leg leads on.
+            (Self::Running | Self::Stopped | Self::Suspended, SequenceEvent::Release)
+            | (Self::Running | Self::Held(_) | Self::Suspended, SequenceEvent::Resume)
+            | (Self::Stopped | Self::Held(_) | Self::Suspended, SequenceEvent::Suspend)
             | (Self::Held(_) | Self::Suspended, SequenceEvent::ReachedMissedApproach) => self,
         }
     }

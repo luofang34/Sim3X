@@ -38,7 +38,7 @@ pub fn run(arguments: &Arguments) -> Result<(), DisplayError> {
         tracing::warn!(%error, "nothing will be kept for the next time");
     }
     let mut app = App {
-        session: Session::begin(folder, DEFAULT_PORT, arguments.failures.clone()),
+        session: Session::begin(folder, DEFAULT_PORT, arguments.clone()),
         sound: Sound::new(),
         tiles: library.join("Caches/Sim3X Display/tiles"),
         stage: None,

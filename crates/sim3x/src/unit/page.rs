@@ -32,15 +32,15 @@ use super::painter::Painter;
 pub(crate) use alerting::sensitivity;
 pub(crate) use beside::draw as beside;
 pub(crate) use chart_frame::{
-    Framing, INSET_KEYS_W, frame, frame_keys, ground, inset_chrome, inset_keys, looking_at, night,
-    scale, scale_nm, zoom_buttons,
+    Framing, INSET_KEYS_W, cross_failed, frame, frame_keys, ground, inset_chrome, inset_keys,
+    looking_at, night, scale, scale_nm, zoom_buttons,
 };
-pub(crate) use engine::cylinders;
+pub(crate) use checklists::{emergency as emergency_checklists, outlined};
+pub(crate) use engine::temperatures;
 pub(crate) use features::{pointed, waypoints_at};
 #[cfg(test)]
 pub(crate) use layers::Bands;
-pub(crate) use layers::Shading;
-pub(crate) use layers::flown;
+pub(crate) use layers::{Shading, crossed_map, flown};
 pub(crate) use map::{MAP_OPTIONS, map_options, small as small_map};
 pub(crate) use map_setup::{map_setup, menu as map_setup_menu, turned_to as turned_to_tab};
 pub(crate) use nearest::airspaces::{
@@ -49,8 +49,7 @@ pub(crate) use nearest::airspaces::{
 pub(crate) use nearest::{called, figures};
 pub(crate) use picking::picked;
 pub(crate) use plan::{
-    Listed, choices as plan_choices, of_approach, plan_drawn_up, plan_list, role,
-    source as plan_source,
+    Listed, choices as plan_choices, of_approach, plan_drawn_up, plan_list, source as plan_source,
 };
 pub(crate) use traffic::Scope;
 pub(crate) use warning::draw as warn;
@@ -85,11 +84,14 @@ pub(crate) fn draw(
             nearest::draw(p, view, body, nearest)?;
             None
         }
+        Page::Traffic => {
+            traffic::draw(p, view, body)?;
+            None
+        }
         page => {
             p.scene(|ui| {
                 ui.canvas.fill(body, Theme::PANEL);
                 match page {
-                    Page::Traffic => traffic::draw(ui, view, body),
                     Page::Info => info::draw(ui, view, body),
                     Page::Engine => engine::draw(ui, view, body),
                     _ => checklists::draw(ui, view, body),
@@ -115,7 +117,7 @@ pub(crate) fn menu(view: &View<'_>) -> Vec<Row> {
         Page::Traffic => traffic::menu(view),
         Page::Info => info::menu(view),
         Page::Engine => engine::menu(view),
-        Page::Checklists => checklists::menu(),
+        Page::Checklists => checklists::menu(view),
         Page::Nearest(nearest) => nearest::menu(view, nearest),
     }
 }

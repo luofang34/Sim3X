@@ -20,7 +20,7 @@ use crate::unit::{HostTerrain, Key};
 
 /// On the approach `key` over the country, `nm` out and `off_nm` left of its middle.
 pub(in crate::unit::tests) fn approaching(key: &str, nm: f64, off_nm: f64, high: f64) -> Crew {
-    let mut crew = Crew::aboard();
+    let mut crew = Crew::aboard().over_ground();
     let mut flier = Flier::at(270.0, nm, 90.0);
     flier.world = World::country();
     flier.at = FIELD.moved(270.0, nm).moved(0.0, off_nm);
@@ -31,10 +31,10 @@ pub(in crate::unit::tests) fn approaching(key: &str, nm: f64, off_nm: f64, high:
         transition: None,
         activate: false,
     }));
-    let points = &flier.suite.fms.plan.points;
+    let points = &flier.suite.fms.plan.legs;
     let next = points
         .iter()
-        .position(|p| p.point.at.distance_nm(FIELD) < nm);
+        .position(|p| p.place().unwrap().distance_nm(FIELD) < nm);
     flier.send(Command::Plan(PlanCommand::ActivateLeg(next.unwrap())));
     flier.send(Command::Select(Select::Altitude(2_000.0)));
     crew.flier = flier;
@@ -127,7 +127,7 @@ fn mast(at: LatLon, ground_ft: f64, height_ft: f64) -> Obstacle {
 
 /// Low over the plain toward three masts, `ahead_nm` before the nearest.
 pub(in crate::unit::tests) fn masts(ahead_nm: f64) -> Crew {
-    let mut crew = Crew::aboard();
+    let mut crew = Crew::aboard().over_ground();
     let mut flier = Flier::at(200.0, 8.0, 90.0);
     let here = flier.at;
     flier.world.obstacles = [
@@ -146,7 +146,7 @@ pub(in crate::unit::tests) fn masts(ahead_nm: f64) -> Crew {
 
 /// Low toward ground that stands `ridge_ft` high.
 pub(in crate::unit::tests) fn ridge(ridge_ft: f64, heading: f64) -> Crew {
-    let mut crew = Crew::aboard();
+    let mut crew = Crew::aboard().over_ground();
     let mut flier = Flier::at(90.0, 8.6, heading);
     flier.world.ridge_ft = ridge_ft;
     flier.altitude_ft = 900.0;
@@ -244,10 +244,12 @@ pub(super) const SHOTS: &[Shot] = &[
         crew.pass(0.5);
     }),
     ("11-view-traffic", |crew| {
+        *crew = Crew::aboard().over_ground();
         full_with(crew, busy_sky);
         crew.pass(6.0);
     }),
     ("11-view-traffic-behind", |crew| {
+        *crew = Crew::aboard().over_ground();
         full_with(crew, |sensed| {
             let Some(fix) = sensed.gps else { return };
             sensed.traffic = Some(vec![Traffic {
@@ -340,8 +342,14 @@ pub(super) const SHOTS: &[Shot] = &[
         full_with(crew, |sensed| incidence(sensed, 0.95));
     }),
     ("13-protection-in-roll", |crew| hands(crew, [52.0, 3.0])),
-    ("13-protection-nose-low", |crew| hands(crew, [0.0, -19.0])),
-    ("13-protection-nose-high", |crew| hands(crew, [0.0, 26.0])),
+    ("13-protection-nose-low", |crew| {
+        crew.unit.set_terrain(HostTerrain::Whole);
+        hands(crew, [0.0, -19.0]);
+    }),
+    ("13-protection-nose-high", |crew| {
+        crew.unit.set_terrain(HostTerrain::Whole);
+        hands(crew, [0.0, 26.0]);
+    }),
     ("14-obs-asked", |crew| {
         crew.on_own_plan();
         crew.hold(Key::Back);
@@ -419,10 +427,10 @@ pub(super) const SHOTS: &[Shot] = &[
             above_waypoint: true,
             before_nm: 2.0,
         };
-        let points = &crew.flier.suite.fms.plan.points;
-        let to = points.iter().rfind(|p| p.point.ident == "RW09");
+        let points = &crew.flier.suite.fms.plan.legs;
+        let to = points.iter().rfind(|p| p.ident() == "RW09");
         let profile = VnavProfile {
-            waypoint: to.map_or(profile.waypoint, |p| p.point.ident.clone()),
+            waypoint: to.map_or(profile.waypoint, |p| p.ident().to_owned()),
             above_waypoint: false,
             ..profile
         };

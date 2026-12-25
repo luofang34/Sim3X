@@ -23,12 +23,16 @@ pub enum Refusal {
     NoVerticalProfile,
     /// The aircraft has no such radio.
     NoSuchRadio,
+    /// Nothing is heard from the unit that would have to do it.
+    UnitSilent,
     /// The radio does not cover the frequency, or it is not one of its channels.
     FrequencyOutOfRange,
     /// The code is not four digits from 0 to 7.
     CodeOutOfRange,
     /// The satellite receiver has no position.
     NoPosition,
+    /// There is no navigation database.
+    NoDatabase,
     /// The plan has no such waypoint.
     NoSuchWaypoint,
     /// The airway does not join the waypoints.
@@ -43,6 +47,8 @@ pub enum Refusal {
     NoFinalCourse,
     /// The loaded approach has no missed approach.
     NoMissedApproach,
+    /// No leg follows the one that is flown.
+    NoNextLeg,
     /// The memory of flight plans is full.
     MemoryFull,
     /// The memory of the crew's own frequencies is full.
@@ -55,6 +61,8 @@ pub enum Refusal {
     NothingMeasured,
     /// There is no such item.
     NoSuchItem,
+    /// The function is not armed.
+    NotArmed,
     /// The flight director does not take the key now.
     Director(DirectorRefusal),
     /// The logs or the proximity waypoints cannot take it.
@@ -109,6 +117,16 @@ pub enum DirectorRefusal {
     NotOnGps,
     /// The path of an approach is being flown, and no other descent goes on from there.
     OnApproachPath,
+    /// A descent is not flown on the ground.
+    OnGround,
+    /// A descent is not flown while the needle follows a receiver.
+    SourceNotGps,
+    /// A descent is not flown while the crew holds a course to a waypoint.
+    CourseHeld,
+    /// A descent is not flown from the final approach fix to the missed approach point.
+    PastFinalFix,
+    /// The autopilot does not take the controls from so steep an attitude.
+    TooSteep,
 }
 
 impl From<DirectorRefusal> for Refusal {
@@ -128,6 +146,11 @@ impl DirectorRefusal {
             Self::NoPath => "No glideslope or glidepath here",
             Self::NotOnGps => "VNAV needs GPS as the lateral mode",
             Self::OnApproachPath => "No VNAV on the approach path",
+            Self::OnGround => "No VNAV on the ground",
+            Self::SourceNotGps => "VNAV needs GPS as the source",
+            Self::CourseHeld => "No VNAV while OBS holds a course",
+            Self::PastFinalFix => "No VNAV past the final approach fix",
+            Self::TooSteep => "Attitude too steep for autopilot",
         }
     }
 }
@@ -181,6 +204,8 @@ pub enum PlanRefusal {
     NavigatorOff,
     /// The external navigator chooses its deviation scale itself.
     NavigatorScale,
+    /// The emergency glide has put the plan aside until it is cancelled.
+    PutAside,
     /// Another stored waypoint has the name.
     WaypointExists,
     /// Another stored flight plan has the name.
@@ -209,6 +234,7 @@ impl PlanRefusal {
             Self::NavigatorLost => "External GPS navigator not available",
             Self::NavigatorOff => "The GPS navigator is not working",
             Self::NavigatorScale => "The GPS navigator sets the CDI scale",
+            Self::PutAside => "Flight plan not available in an emergency glide",
             Self::WaypointExists => "Waypoint Already Exists",
             Self::PlanExists => "Route Already Exists",
             Self::NoCard => "No memory card",
@@ -222,9 +248,12 @@ impl Refusal {
     #[must_use]
     pub const fn message(self) -> Option<&'static str> {
         Some(match self {
-            Self::KeyInhibited | Self::NoReference | Self::NothingMeasured | Self::NoSuchItem => {
-                return None;
-            }
+            Self::KeyInhibited
+            | Self::NoReference
+            | Self::NothingMeasured
+            | Self::UnitSilent
+            | Self::NoSuchItem
+            | Self::NotArmed => return None,
             Self::AttitudeOrAirDataInvalid => "Attitude or air data invalid",
             Self::ServosUnavailable => "Autopilot servos not available",
             Self::PreflightTest => "Autopilot preflight test in progress",
@@ -234,6 +263,7 @@ impl Refusal {
             Self::NoSuchRadio => "No such radio",
             Self::FrequencyOutOfRange => "Frequency out of range",
             Self::CodeOutOfRange => "Invalid transponder code",
+            Self::NoDatabase => "Navigation database missing",
             Self::NoPosition => "No GPS position",
             Self::NoSuchWaypoint => "No such waypoint",
             Self::AirwayNotJoined => "Airway does not join those waypoints",
@@ -242,6 +272,7 @@ impl Refusal {
             Self::NoApproach => "No approach is loaded",
             Self::NoFinalCourse => "The approach has no final course",
             Self::NoMissedApproach => "No missed approach is loaded",
+            Self::NoNextLeg => "No leg follows this one",
             Self::MemoryFull => "Flight plan memory is full",
             Self::FrequenciesFull => "User frequency memory is full",
             Self::NoSuchPlan => "No such flight plan",

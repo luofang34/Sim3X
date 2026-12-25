@@ -25,6 +25,7 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
             AlertLevel::Warning => (Theme::RED, "WARNING"),
             AlertLevel::Caution => (Theme::YELLOW, "CAUTION"),
             AlertLevel::Advisory => (Theme::WHITE, "ADVISORY"),
+            AlertLevel::Safe => (Theme::GREEN, "SAFE"),
         };
         let y = cell.centre().y;
         let style = bold(PageCaps::ROW, colour).left();

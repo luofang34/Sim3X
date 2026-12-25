@@ -3,12 +3,14 @@
 use sim_glass::{Point, Rect, Rgba8, Theme, Ui, pt};
 
 use sim3x_avionics::Suite;
-use sim3x_avionics::earth::{FEET_PER_NM, LatLon, wrap_180};
+use sim3x_avionics::earth::{FEET_PER_NM, LatLon};
+use sim3x_avionics::legs::{End, Path};
 use sim3x_avionics::navdata::FixRole;
-use sim3x_avionics::suite::fms::FlightPhase;
+use sim3x_avionics::suite::fms::{ActiveLeg, FlightPhase, LegLine, PlanLeg};
 use sim3x_avionics::suite::nav::{NavSource, SourceKind};
 
 use super::super::act::Act;
+use super::super::symbols;
 use super::Scene;
 use super::eye::Eye;
 
@@ -21,6 +23,8 @@ const MOST: usize = 8;
 const WIDE_FT: f64 = 700.0;
 /// Half its height.
 const HALF_TALL_FT: f64 = 100.0;
+/// How thick its frame is, as a share of its height on the screen.
+const THICK: f32 = 0.057;
 /// A gate nearer than this fills the view and is left out, nautical miles.
 const NEAREST_NM: f64 = 0.25;
 /// Room between the last gate of a leg and the first of the next, nautical miles.
@@ -39,7 +43,7 @@ pub(super) struct Gate {
     /// Height of its middle above mean sea level by the satellite receiver, feet.
     pub(super) altitude_ft: f64,
     /// True course through it, degrees.
-    course_deg: f64,
+    pub(super) course_deg: f64,
     pub(super) half_wide_ft: f64,
     pub(super) colour: Rgba8,
     /// Its corners point along the way: the aircraft has yet to meet it.
@@ -88,49 +92,83 @@ fn along_plan(suite: &Suite, eye: &Eye) -> Vec<Gate> {
     } else {
         WIDE_FT / 2.0
     };
-    let across_ft = guidance.across_nm.abs() * FEET_PER_NM;
+    let across_ft = guidance.across_nm.unwrap_or(0.0).abs() * FEET_PER_NM;
     let high = (selected - eye.altitude_ft).abs() / HALF_TALL_FT;
     let most = count((across_ft / half_wide_ft).max(high) - 1.0);
-    let held = fms.obs_deg().is_some();
-    let turn = wrap_180(guidance.bearing_deg - guidance.course_deg).to_radians();
-    let to = leg.to.point.at;
-    let from = if held {
-        to.moved(guidance.course_deg + 180.0, guidance.distance_nm.max(1.0))
-    } else {
-        leg.from
-    };
-    let before = (guidance.distance_nm * turn.cos()).min(from.distance_nm(to));
-    let mut legs = vec![(from, &leg.to, before, true)];
-    if !held && !fms.is_suspended() && leg.to.role != FixRole::MissedApproachPoint {
-        let ahead = fms.ahead();
-        for (start, end) in ahead.iter().zip(ahead.iter().skip(1)) {
-            let from = start.point.at;
-            // The whole of a leg not yet flown is ahead. Where it starts the leg before
-            // has its last gate.
-            let whole = from.distance_nm(end.point.at) + NEAREST_NM - JOIN_NM;
-            legs.push((from, end, whole, false));
-            if end.role == FixRole::MissedApproachPoint {
-                break;
-            }
-        }
-    }
-    let gates = legs.into_iter().flat_map(|(from, end, before, active)| {
-        let to = end.point.at;
-        let (course, back) = (from.course_deg(to), to.course_deg(from));
-        stations(before).map(move |to_go| {
-            let centre = to.moved(back, to_go);
-            let published = fms.published_ft(end, centre);
-            Gate {
-                centre,
+    let gates = ways(suite, leg).into_iter().flat_map(|way| {
+        let gates = stations(way.before_nm);
+        gates.filter_map(move |to_go| {
+            let place = way.line.before_end(to_go)?;
+            let index = way.line.index;
+            let published = index.and_then(|index| fms.published_ft(index, place.at));
+            let is_active = way.line.is_active;
+            Some(Gate {
+                centre: place.at,
                 altitude_ft: published.map_or(selected, |ft| ft.min(selected)),
-                course_deg: course,
+                course_deg: place.course_deg,
                 half_wide_ft,
-                colour: if active { Theme::MAGENTA } else { Theme::WHITE },
-                pointed: active && across_ft > half_wide_ft,
-            }
+                colour: if is_active {
+                    Theme::MAGENTA
+                } else {
+                    Theme::WHITE
+                },
+                pointed: is_active && across_ft > half_wide_ft,
+            })
         })
     });
     gates.take(most).collect()
+}
+
+/// A leg gates stand along.
+struct WayAhead {
+    line: LegLine,
+    /// How far before its end the gates begin, nautical miles.
+    before_nm: f64,
+}
+
+/// Whether gates stand along a leg. Round a hold and a procedure turn, on a heading and along
+/// a radial there are none.
+const fn has_gates(leg: &PlanLeg) -> bool {
+    let is_along = matches!(
+        leg.leg().path(),
+        Path::Start | Path::Direct | Path::Track | Path::Course { .. } | Path::Arc { .. }
+    );
+    is_along && !matches!(leg.leg().end(), End::Radial { .. })
+}
+
+/// The leg being flown and those behind it, up to the first that has no gates.
+fn ways(suite: &Suite, active: &ActiveLeg) -> Vec<WayAhead> {
+    let fms = &suite.fms;
+    let held = fms.obs_deg().is_some();
+    let mut lines = suite.plan_lines();
+    lines.sort_by_key(|line| (!line.is_active, line.index));
+    let mut ways = Vec::new();
+    for mut line in lines {
+        let leg = match line.index {
+            _ if line.is_active => Some(&active.to),
+            Some(index) if Some(index) > fms.active_index() => fms.plan.legs.get(index),
+            _ => continue,
+        };
+        let Some(leg) = leg.filter(|leg| has_gates(leg)) else {
+            break;
+        };
+        if held {
+            // No gates lead beyond the point of a held course.
+            line.pieces.truncate(1);
+        }
+        // The whole of a leg not yet flown is ahead. Where it starts the leg before has its
+        // last gate.
+        let ahead_nm = line.length_nm() + NEAREST_NM - JOIN_NM;
+        let before_nm = line.to_go_nm.unwrap_or(ahead_nm);
+        let is_last = held
+            || leg.role() == FixRole::MissedApproachPoint
+            || (line.is_active && fms.is_suspended());
+        ways.push(WayAhead { line, before_nm });
+        if is_last {
+            break;
+        }
+    }
+    ways
 }
 
 /// Down the localizer and the glide slope of the approach in the plan.
@@ -138,27 +176,23 @@ fn along_localizer(suite: &Suite, eye: &Eye) -> Vec<Gate> {
     let (Some(path), Some(right)) = (suite.fms.final_path, suite.nav.cdi.right) else {
         return Vec::new();
     };
-    let place = eye.at.about(path.threshold, path.course_deg);
+    let place = eye.at.about(path.end, path.course_deg);
     let out_nm = -place.along_nm;
     if !(0.0..LOCALIZER_NM).contains(&out_nm) {
         return Vec::new();
     }
     let selected = selected_ft(suite, eye);
-    let slope = suite.nav.vdi.is_some_and(|vdi| vdi.up.is_some());
+    let is_led_down = suite.nav.vdi.is_some_and(|vdi| vdi.up.is_some());
     let [at_threshold, a_mile] = LOCALIZER_FT;
     let half_wide = |nm: f64| WIDE_FT.min((at_threshold + a_mile * nm) / 2.0) / 2.0;
     let across_ft = place.across_nm.abs() * FEET_PER_NM;
     let pointed = across_ft > half_wide(out_nm) && right.abs() > 0.1;
     let most = count(across_ft / half_wide(out_nm) - 1.0);
     let gates = stations(out_nm).map(|to_go| {
-        let path_ft = path.height_ft(to_go);
+        let path_ft = path.height_ft(to_go).filter(|_| is_led_down);
         Gate {
-            centre: path.threshold.moved(path.course_deg + 180.0, to_go),
-            altitude_ft: if slope {
-                path_ft.min(selected)
-            } else {
-                selected
-            },
+            centre: path.end.moved(path.course_deg + 180.0, to_go),
+            altitude_ft: path_ft.map_or(selected, |ft| ft.min(selected)),
             course_deg: path.course_deg,
             half_wide_ft: half_wide(to_go),
             colour: Theme::GREEN,
@@ -185,30 +219,36 @@ impl Gate {
         ])
     }
 
-    fn draw(&self, ui: &mut Ui<'_, '_, Act>, eye: &Eye) {
-        let Some(corners) = self.corners(eye, 0.0) else {
-            return;
-        };
-        ui.canvas.outline(&corners, 2.0, self.colour);
+    /// The frame as it appears, and its line's width: the nearer the thicker, as if it were
+    /// a thing in the sky.
+    fn frame(&self, eye: &Eye) -> Option<([Point; 4], f32)> {
+        let corners = self.corners(eye, 0.0)?;
+        let [top, .., foot] = corners;
+        let tall = (top.x - foot.x).hypot(top.y - foot.y);
+        Some((corners, (tall * THICK).clamp(2.0, 7.0)))
+    }
+
+    /// The arrowheads at the corners of its frame.
+    fn heads(&self, eye: &Eye, corners: [Point; 4]) -> Vec<[Point; 3]> {
         let Some(tips) = self.corners(eye, 0.12).filter(|_| self.pointed) else {
-            return;
+            return Vec::new();
         };
-        for (corner, tip) in corners.into_iter().zip(tips) {
+        let heads = corners.into_iter().zip(tips).filter_map(|(corner, tip)| {
             let (dx, dy) = (tip.x - corner.x, tip.y - corner.y);
             let long = dx.hypot(dy);
             if long < 1.0 {
-                continue;
+                return None;
             }
             // Long enough to show where they point, however near or far the gate.
             let size = long.clamp(7.0, 16.0) / long;
             let (dx, dy) = (dx * size, dy * size);
-            let head = [
+            Some([
                 pt(corner.x + dx, corner.y + dy),
                 pt(corner.x - dy * 0.35, corner.y + dx * 0.35),
                 pt(corner.x + dy * 0.35, corner.y - dx * 0.35),
-            ];
-            ui.canvas.polygon(&head, self.colour);
-        }
+            ])
+        });
+        heads.collect()
     }
 }
 
@@ -216,12 +256,26 @@ impl Gate {
 pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, eye: &Eye) {
     let area = scene.at.area;
     let view = Rect::new(area.x - area.w, area.y - area.h, area.w * 3.0, area.h * 3.0);
-    for gate in gates(scene.suite, eye).iter().rev() {
-        if eye
-            .place(gate.centre, gate.altitude_ft)
-            .is_some_and(|at| view.contains(at))
-        {
-            gate.draw(ui, eye);
+    let gates = gates(scene.suite, eye);
+    let seen = gates.iter().rev().filter_map(|gate| {
+        let middle = eye.place(gate.centre, gate.altitude_ft)?;
+        let (corners, width) = gate.frame(eye).filter(|_| view.contains(middle))?;
+        Some((gate.colour, corners, width, gate.heads(eye, corners)))
+    });
+    let seen: Vec<_> = seen.collect();
+    // The edge of one gate must not cover another.
+    for (colour, corners, width, heads) in &seen {
+        let edge = symbols::edge_colour(*colour);
+        let edge_px = 2.0 * symbols::EDGE_PX;
+        ui.canvas.outline(corners, width + edge_px, edge);
+        for head in heads {
+            ui.canvas.outline(head, edge_px, edge);
+        }
+    }
+    for (colour, corners, width, heads) in &seen {
+        ui.canvas.outline(corners, *width, *colour);
+        for head in heads {
+            ui.canvas.polygon(head, *colour);
         }
     }
 }

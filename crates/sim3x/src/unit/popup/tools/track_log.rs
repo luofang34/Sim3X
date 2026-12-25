@@ -14,6 +14,7 @@ use super::super::super::act::{Act, Entry, ListId, Popup, SavePart, TextFor, Too
 use super::super::super::fields::{dated, offset_s};
 use super::super::super::forms::{self, Row, Tile};
 use super::super::super::style::bold;
+use super::super::card;
 use super::flight_log::titled;
 
 fn send(command: TrackCommand) -> Act {
@@ -151,10 +152,11 @@ pub(super) fn saved_menu(view: &View<'_>, index: usize) -> Vec<Row> {
     let delete = send(TrackCommand::Delete(index));
     let gone = Act::All(vec![delete, Act::Close]);
     let question = format!("Delete {}?", track.name);
-    vec![Row::Button(
-        "Delete Saved Track".to_owned(),
-        Act::Instead(Popup::asking(question, gone)),
-    )]
+    let sure = Act::Instead(Popup::asking(question, gone));
+    vec![
+        card::export_track(index),
+        Row::Button("Delete Saved Track".to_owned(), sure),
+    ]
 }
 
 /// Seconds the pilot's days begin after those of universal time.

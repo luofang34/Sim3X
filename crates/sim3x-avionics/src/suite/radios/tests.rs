@@ -9,7 +9,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use super::{Band, UserFrequencyCommand, written};
-use crate::command::{Command, RadioCommand, TunerId};
+use crate::command::{AudioSwitch, Command, RadioCommand, TunerId};
 use crate::demo::Flier;
 use crate::refusal::Refusal;
 use crate::sensed::NavGuidance;
@@ -21,6 +21,79 @@ fn level() -> Flier {
 
 fn ask(flier: &mut Flier, command: RadioCommand) -> Result<(), Refusal> {
     flier.ask(Command::Radio(command))
+}
+
+#[test]
+fn a_radio_that_is_not_fitted_takes_no_command() {
+    let second = TunerId::Com(1);
+    let commands = [
+        RadioCommand::Swap(second),
+        RadioCommand::Standby(second, 124_700),
+        RadioCommand::Active(second, 124_700),
+        RadioCommand::Monitor(second, true),
+        RadioCommand::Volume(second, 0.2),
+        RadioCommand::Squelch(second, true),
+        RadioCommand::Hear(second, true),
+        RadioCommand::Microphone(1),
+        RadioCommand::Audio(AudioSwitch::Split),
+        RadioCommand::Standby(TunerId::Nav(1), 113_400),
+    ];
+    let mut flier = level();
+    (
+        flier.suite.aircraft.com_radios,
+        flier.suite.aircraft.nav_receivers,
+    ) = (1, 1);
+    let before = flier.suite.radios.clone();
+    for command in &commands {
+        let refused = ask(&mut flier, command.clone());
+        assert_eq!(refused, Err(Refusal::NoSuchRadio), "{command:?}");
+    }
+    assert_eq!(flier.suite.radios, before);
+    let first = RadioCommand::Standby(TunerId::Com(0), 124_700);
+    assert_eq!(ask(&mut flier, first), Ok(()));
+    let mut whole = level();
+    for command in commands {
+        assert_eq!(ask(&mut whole, command.clone()), Ok(()), "{command:?}");
+    }
+}
+
+#[test]
+fn a_radio_that_is_not_fitted_neither_fails_nor_is_logged() {
+    let mut flier = level();
+    let failing = |flier: &Flier| {
+        let aircraft = &flier.suite.aircraft;
+        let offered = flier
+            .failures
+            .switches(aircraft)
+            .map(|(listed, _)| listed.name);
+        let mut offered: Vec<&str> = offered.collect();
+        let second = ["com2", "nav2", "radio2"];
+        offered.retain(|name| second.iter().any(|of| name.starts_with(of)));
+        offered
+    };
+    let logged = |flier: &Flier| {
+        let cells = flier.suite.log_row().cells.into_iter();
+        let radios = cells.filter(|cell| ["COM2", "NAV2"].contains(&&*cell.name));
+        radios.count()
+    };
+    assert_eq!((failing(&flier).len(), logged(&flier)), (9, 2));
+    flier.suite.aircraft.com_radios = 1;
+    let left = [
+        "nav2",
+        "nav2-glideslope",
+        "nav2-power",
+        "radio2-link",
+        "radio2-course",
+    ];
+    assert_eq!(
+        failing(&flier),
+        left,
+        "what holds the second receiver is there"
+    );
+    assert_eq!(logged(&flier), 1);
+    flier.suite.aircraft.nav_receivers = 1;
+    assert!(failing(&flier).is_empty());
+    assert_eq!(logged(&flier), 0);
 }
 
 #[test]

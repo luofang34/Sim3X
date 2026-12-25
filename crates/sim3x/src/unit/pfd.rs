@@ -2,6 +2,9 @@
 
 mod afcs;
 mod airspeed;
+pub(crate) fn crossed(ui: &mut Ui<'_, '_, Act>, area: Rect, name: &str) {
+    airspeed::crossed(ui, area, (name, sim_glass::FlightCaps::MARK));
+}
 mod altitude;
 mod attitude;
 mod bearings;
@@ -24,6 +27,7 @@ mod rounds;
 mod scale;
 mod slip;
 mod source;
+mod steering;
 mod symbol;
 #[cfg(test)]
 mod tests;
@@ -147,10 +151,8 @@ pub(crate) struct Scene<'a> {
     pub(crate) at: Layout,
     /// The display's clock, seconds.
     pub(crate) now_s: f64,
-    /// The ground is shown as the eye would see it.
+    /// The ground is shown as the eye would see it: the host draws it beneath the instruments.
     pub(crate) synthetic: bool,
-    /// It is, and the host draws it beneath the instruments.
-    pub(crate) terrain_drawn: bool,
     /// The pilot put the accelerometer away that came up by itself.
     pub(crate) g_away: bool,
     /// When the present traffic alert began, seconds.
@@ -182,6 +184,9 @@ pub(crate) fn calls_for_g(suite: &Suite) -> bool {
 
 /// The accelerometer takes the compass's place.
 fn shows_g(scene: &Scene<'_>) -> bool {
+    if scene.suite.aircraft.load_dial.is_none() {
+        return false;
+    }
     match scene.suite.settings.pfd.g_meter {
         GMeterView::Off => false,
         GMeterView::On => true,
@@ -189,12 +194,9 @@ fn shows_g(scene: &Scene<'_>) -> bool {
     }
 }
 
-/// What the pilot's eye sees outside, while the synthetic view shows it and the attitude
-/// indicator has room for it.
+/// What the pilot's eye sees outside, while the synthetic view shows it.
 fn eye(scene: &Scene<'_>) -> Option<Eye> {
-    let round = scene.suite.settings.pfd.round_attitude && scene.at.wide;
-    let shown = scene.synthetic && !round;
-    Eye::of(scene.suite, &scene.at).filter(|_| shown)
+    Eye::of(scene.suite, &scene.at).filter(|_| scene.synthetic)
 }
 
 /// Draws what lies behind the instruments.
@@ -216,6 +218,7 @@ pub(crate) fn draw_upper(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
     ui.canvas.layer(LayerId::Annunciation);
     plates::draw(ui, scene, eye(scene).as_ref());
     afcs::draw(ui, scene);
+    steering::draw(ui, scene);
 }
 
 /// Draws the compass and the readouts round it.
@@ -258,14 +261,14 @@ const fn wants_ground(suite: &Suite) -> bool {
     suite.settings.pfd.synthetic_vision && !suite.sensed.terrain_failed
 }
 
-/// The ground is shown as the eye would see it: the crew wants that, the position is known
-/// and with it the ground here and ahead, and a host that draws it has all of it. Ground that
-/// is missing would look like low ground.
-pub(crate) fn synthetic(view: &View<'_>) -> bool {
-    wants_ground(view.suite)
-        && view.suite.sensed.gps.is_some()
+/// The ground is shown as the eye would see it: it can be asked for, its heights are known
+/// here and ahead, and the host has drawn all of it. Ground that is missing would look like
+/// low ground, and what stands on the ground or flies over it tells nothing without it: the
+/// whole view goes, and the standard sky and ground come in its place.
+pub(crate) fn synthetic(view: &View<'_>, at: &Layout) -> bool {
+    view.state.host.terrain == HostTerrain::Whole
         && view.cache.ahead.charted()
-        && view.state.terrain != HostTerrain::Coming
+        && terrain_ahead(view.suite, at).is_some()
 }
 
 /// The view of the terrain ahead the host is to draw beneath the instruments, when the

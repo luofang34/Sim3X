@@ -124,17 +124,25 @@ fn selections() -> Vec<Row> {
 
 /// Rows in which not everybody hears the same.
 fn separations() -> Vec<Row> {
+    let split = |what, before: &[Radio]| {
+        let mut commands = before.to_vec();
+        commands.push(Audio(AudioSwitch::Split));
+        let heard = [
+            vec![(Com(0), 0.1), VOICES[0], VOICES[1], ALERTS],
+            vec![(Com(1), 0.2), VOICES[2], VOICES[3], ALERTS],
+            VOICES[4..].to_vec(),
+        ];
+        (what, commands, QUIET, [Some(0), Some(1)], heard)
+    };
     vec![
-        (
-            "a split",
-            vec![Audio(AudioSwitch::Split)],
-            QUIET,
-            [Some(0), Some(1)],
-            [
-                vec![(Com(0), 0.1), VOICES[0], VOICES[1], ALERTS],
-                vec![(Com(1), 0.2), VOICES[2], VOICES[3], ALERTS],
-                VOICES[4..].to_vec(),
-            ],
+        split("a split", &[]),
+        split(
+            "a split after the second radio was talked on",
+            &[Microphone(1)],
+        ),
+        split(
+            "a split after both radios were heard",
+            &[Microphone(1), Hear(TunerId::Com(0), true)],
         ),
         (
             "the pilot alone",

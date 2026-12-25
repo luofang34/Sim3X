@@ -29,6 +29,8 @@ pub struct Selections {
     pub course_deg: [f64; 2],
     /// Minimum descent altitude, feet.
     pub minimums_ft: Option<f64>,
+    /// An autopilot of another maker is turned along the plan in place of onto the heading.
+    pub gps_steering: bool,
 }
 
 impl Default for Selections {
@@ -40,6 +42,7 @@ impl Default for Selections {
             baro_inhg: STANDARD_INHG,
             course_deg: [360.0; 2],
             minimums_ft: None,
+            gps_steering: false,
         }
     }
 }

@@ -15,10 +15,9 @@ const PERIHELION_DEG: f64 = 102.9372;
 /// light by the air, degrees.
 const RIM_DEG: f64 = -0.833;
 
-/// When the sun rises and sets at `at` on the day it is there at `utc_s`, seconds since
-/// 1970, to about a minute; none where the sun stays up or down all day.
-#[must_use]
-pub fn rise_and_set(at: LatLon, utc_s: f64) -> Option<[f64; 2]> {
+/// The day it is at `at` at `utc_s`, seconds since 1970: when the sun stands highest, days
+/// since the noon of [`NOON_2000_S`], and the sine and the cosine of its declination.
+fn day(at: LatLon, utc_s: f64) -> (f64, [f64; 2]) {
     let east_days = at.lon_deg / 360.0;
     let noon = round((utc_s - NOON_2000_S) / DAY_S + east_days) - east_days;
     let anomaly = (357.5291 + 0.985_600_28 * noon).to_radians();
@@ -27,6 +26,25 @@ pub fn rise_and_set(at: LatLon, utc_s: f64) -> Option<[f64; 2]> {
     let transit = noon + 0.0053 * sin(anomaly) - 0.0069 * sin(2.0 * longitude);
     let sin_declination = sin(longitude) * sin(TILT_DEG.to_radians());
     let cos_declination = libm::sqrt(1.0 - sin_declination * sin_declination);
+    (transit, [sin_declination, cos_declination])
+}
+
+/// Whether the sun is below the horizon at `at` at `utc_s`, seconds since 1970.
+#[must_use]
+pub fn is_down(at: LatLon, utc_s: f64) -> bool {
+    let (transit, [sin_declination, cos_declination]) = day(at, utc_s);
+    let since = (utc_s - NOON_2000_S) / DAY_S - transit;
+    let lat = at.lat_deg.to_radians();
+    let turned = cos(since * core::f64::consts::TAU);
+    let sin_height = sin(lat) * sin_declination + cos(lat) * cos_declination * turned;
+    sin_height < sin(RIM_DEG.to_radians())
+}
+
+/// When the sun rises and sets at `at` on the day it is there at `utc_s`, seconds since
+/// 1970, to about a minute; none where the sun stays up or down all day.
+#[must_use]
+pub fn rise_and_set(at: LatLon, utc_s: f64) -> Option<[f64; 2]> {
+    let (transit, [sin_declination, cos_declination]) = day(at, utc_s);
     let lat = at.lat_deg.to_radians();
     let cos_hour =
         (sin(RIM_DEG.to_radians()) - sin(lat) * sin_declination) / (cos(lat) * cos_declination);
@@ -72,6 +90,28 @@ mod tests {
         let day = [12.0 + 19.0 / 60.0, 21.0 + 40.0 / 60.0];
         near(hours((2026, 12, 21), wilmington, 6.0), day);
         near(hours((2026, 12, 21), wilmington, 28.0), day);
+    }
+
+    #[test]
+    fn the_sun_is_down_from_its_setting_to_its_rising() {
+        let noon_s = |date: (i32, u8, u8)| {
+            let (year, month, day) = date;
+            Date { year, month, day }.begins_s().unwrap() + 12.0 * 3_600.0
+        };
+        let wilmington = LatLon::new(39.68, -75.61);
+        let [rises, sets] = rise_and_set(wilmington, noon_s((2026, 12, 21))).unwrap();
+        for (utc_s, down) in [
+            (rises - 60.0, true),
+            (rises + 60.0, false),
+            (sets - 60.0, false),
+            (sets + 60.0, true),
+            (sets + 6.0 * 3_600.0, true),
+        ] {
+            assert_eq!(is_down(wilmington, utc_s), down, "{utc_s}");
+        }
+        let north = LatLon::new(78.0, 15.0);
+        assert!(is_down(north, noon_s((2026, 12, 21))));
+        assert!(!is_down(north, noon_s((2026, 6, 21)) + 12.0 * 3_600.0));
     }
 
     #[test]

@@ -29,14 +29,32 @@ fn range(crew: &Crew) -> usize {
 
 /// Puts the aircraft `nm` from the active waypoint.
 fn go(crew: &mut Crew, nm: f64) {
-    let to = crew.flier.suite.fms.leg.as_ref().unwrap().to.point.at;
+    let to = crew
+        .flier
+        .suite
+        .fms
+        .leg
+        .as_ref()
+        .unwrap()
+        .to
+        .place()
+        .unwrap();
     crew.flier.at = to.moved(270.0, nm);
     crew.pass(0.5);
 }
 
 /// Whether the active waypoint is on the map.
 fn shows_waypoint(crew: &Crew) -> bool {
-    let to = crew.flier.suite.fms.leg.as_ref().unwrap().to.point.at;
+    let to = crew
+        .flier
+        .suite
+        .fms
+        .leg
+        .as_ref()
+        .unwrap()
+        .to
+        .place()
+        .unwrap();
     let map = projection(crew);
     map.rect.contains(on_screen(&map, to))
 }
@@ -77,14 +95,30 @@ fn the_smallest_range_that_shows_the_waypoint_is_taken_as_it_nears() {
         assert!(shows_waypoint(&crew), "{nm} NM off at {}", RANGES_NM[now]);
         assert!(now < was, "{nm} NM off: {now} after {was}");
         was = now;
-        // Two ranges closer it is off the map.
+        assert!(way_to_edge(&crew) < 0.9, "{nm}: {}", way_to_edge(&crew));
+        // One range closer it is off the map or hardly to be seen at its edge.
         let mut closer = guided();
         go(&mut closer, nm);
-        for _ in 0..2 {
-            closer.tap(&Act::Map(MapAct::Zoom(1)));
-        }
-        assert!(!shows_waypoint(&closer), "{nm} NM off");
+        closer.tap(&Act::Map(MapAct::Zoom(1)));
+        assert!(way_to_edge(&closer) > 0.8, "{nm}: {}", way_to_edge(&closer));
     }
+}
+
+/// How far the active waypoint is from the aircraft, as a part of the way to the edge of the
+/// map.
+fn way_to_edge(crew: &Crew) -> f32 {
+    let map = projection(crew);
+    let suite = &crew.flier.suite;
+    let from = on_screen(&map, suite.sensed.gps.unwrap().at);
+    let leg = suite.fms.leg.as_ref().unwrap();
+    let to = on_screen(&map, leg.to.place().unwrap());
+    let part = |from: f32, to: f32, [low, high]: [f32; 2]| {
+        let edge = if to < from { low } else { high };
+        (to - from) / (edge - from)
+    };
+    let across = part(from.x, to.x, [map.rect.x, map.rect.right()]);
+    let along = part(from.y, to.y, [map.rect.y, map.rect.bottom()]);
+    across.max(along)
 }
 
 #[test]
@@ -103,6 +137,9 @@ fn a_range_the_crew_sets_holds_until_the_next_waypoint() {
 #[test]
 fn a_range_the_crew_sets_holds_until_an_alert() {
     let mut crew = guided();
+    // Farther from the airport beside its way: near a runway nothing is said of the ground.
+    crew.flier.at = crew.flier.at.moved(180.0, 5.0);
+    crew.pass(1.0);
     let chosen = range(&crew);
     zoom_out(&mut crew, 2);
     crew.pass(1.0);

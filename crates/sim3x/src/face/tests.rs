@@ -2,6 +2,9 @@
 
 use super::*;
 use crate::unit::Key;
+use indicate_instrument_scene::{Cmd, SceneCmds};
+use sim3x_avionics::command::Command;
+use sim3x_avionics::demo::Flier;
 use sim3x_avionics::suite::afcs::{Lateral, Vertical};
 
 const NOW: Duration = Duration::from_secs(10);
@@ -99,21 +102,94 @@ fn a_key_is_pressed_once_or_held() {
 }
 
 #[test]
-fn the_key_of_what_is_nearest_calls_for_help_after_two_seconds() {
+fn the_keys_that_call_for_help_do_so_after_two_seconds() {
+    for key in [Key::Nearest, Key::DirectTo] {
+        let mut face = face();
+        let of = |(other, ..): &&(Key, &str, f32)| *other == key;
+        let (_, _, x) = layout::KEYS.iter().find(of).unwrap();
+        let at = layout::key_rect(*x).centre();
+        face.finger(1, TouchPhase::Down, at, NOW);
+        let slow = NOW + Duration::from_millis(1_900);
+        assert_eq!(face.held(slow), None);
+        let pressed = Some(Worked::Display(UnitInput::Key(key)));
+        assert_eq!(face.finger(1, TouchPhase::Up, at, slow), pressed);
+        face.finger(1, TouchPhase::Down, at, NOW);
+        let held = Some(Worked::Display(UnitInput::HoldKey(key)));
+        assert_eq!(face.held(NOW + Duration::from_secs(2)), held);
+    }
+}
+
+#[test]
+fn three_keys_pressed_together_start_the_display_again() {
+    let keys = [Key::Back, Key::Menu, Key::Nearest].map(|key| {
+        let (_, _, x) = layout::KEYS.iter().find(|(of, _, _)| *of == key).unwrap();
+        layout::key_rect(*x).centre()
+    });
+    for first in 0..3 {
+        let mut face = face();
+        let mut order = keys;
+        order.rotate_left(first);
+        let mut down = |id: u32| face.finger(id, TouchPhase::Down, order[id as usize], NOW);
+        assert_eq!(
+            [down(0), down(1), down(2)],
+            [None, None, Some(Worked::Restart)]
+        );
+        // They do nothing else, whether they are let go or held on.
+        assert_eq!(face.held(NOW + Duration::from_secs(3)), None);
+        for (id, at) in (0..).zip(order) {
+            assert_eq!(face.finger(id, TouchPhase::Up, at, NOW), None);
+        }
+        // Two are two keys, and one after the other are three.
+        face.finger(0, TouchPhase::Down, order[0], NOW);
+        assert_eq!(face.finger(1, TouchPhase::Down, order[1], NOW), None);
+        let pressed = face.finger(0, TouchPhase::Up, order[0], NOW);
+        assert!(matches!(pressed, Some(Worked::Display(UnitInput::Key(_)))));
+        assert_eq!(face.finger(2, TouchPhase::Down, order[2], NOW), None);
+    }
+}
+
+#[test]
+fn the_switch_of_the_glide_is_there_where_it_is_fitted() {
     let mut face = face();
-    let (_, _, x) = *layout::KEYS
-        .iter()
-        .find(|key| key.0 == Key::Nearest)
-        .unwrap();
-    let at = layout::key_rect(x).centre();
-    face.finger(1, TouchPhase::Down, at, NOW);
-    let slow = NOW + Duration::from_millis(1_900);
-    assert_eq!(face.held(slow), None);
-    let pressed = Some(Worked::Display(UnitInput::Key(Key::Nearest)));
-    assert_eq!(face.finger(1, TouchPhase::Up, at, slow), pressed);
-    face.finger(1, TouchPhase::Down, at, NOW);
-    let held = Some(Worked::Display(UnitInput::HoldKey(Key::Nearest)));
-    assert_eq!(face.held(NOW + Duration::from_secs(2)), held);
+    let afcs = Afcs::default();
+    let at = layout::GLIDE.centre();
+    let press = |face: &mut Face| {
+        face.finger(1, TouchPhase::Down, at, NOW);
+        face.finger(1, TouchPhase::Up, at, NOW)
+    };
+    face.draw(&afcs).unwrap();
+    assert_eq!(press(&mut face), None);
+    face.set_glide_switch(true);
+    assert!(face.draw(&afcs).unwrap().is_some(), "it can be seen");
+    assert_eq!(press(&mut face), Some(Worked::Glide));
+}
+
+#[test]
+fn a_display_without_an_autopilot_has_no_controller() {
+    let mut face = face();
+    let afcs = Afcs::default();
+    face.draw(&afcs).unwrap();
+    face.set_controller(false);
+    assert!(face.draw(&afcs).unwrap().is_some(), "it can be seen");
+    let (_, _, mode) = layout::MODE_KEYS[0];
+    let (_, _, selector) = layout::SELECTORS[0];
+    let (_, _, trim) = layout::TRIM[0];
+    let wheel = layout::WHEEL.centre();
+    let yoke = [layout::DISCONNECT.centre(), trim.centre()];
+    for at in [mode, selector, wheel].into_iter().chain(yoke) {
+        assert_eq!(face.finger(1, TouchPhase::Down, at, NOW), None);
+        assert_eq!(face.finger(1, TouchPhase::Up, at, NOW), None);
+        assert_eq!(face.scroll(at, 1), None);
+    }
+    face.set_glide_switch(true);
+    let glide = layout::GLIDE.centre();
+    face.finger(1, TouchPhase::Down, glide, NOW);
+    let pressed = face.finger(1, TouchPhase::Up, glide, NOW);
+    assert_eq!(
+        pressed,
+        Some(Worked::Glide),
+        "the switch is the navigator's"
+    );
 }
 
 #[test]
@@ -146,6 +222,65 @@ fn the_controller_gives_its_buttons_and_the_disconnect_button_both_ways() {
         assert_eq!(down, Some(Worked::Trim(toward)));
         let up = face.finger(1, TouchPhase::Up, red, NOW);
         assert_eq!(up, Some(Worked::Trim(0)));
+    }
+}
+
+/// Where the face is lettered so.
+fn lettered(letters: &str) -> Point {
+    let drawn = face().draw(&Afcs::default()).unwrap().unwrap();
+    let mut commands = SceneCmds::new(&drawn.scene).unwrap();
+    let place = commands.find_map(|command| match command.unwrap() {
+        Cmd::Text { x, y, text, .. } if text == letters => Some(pt(x, y)),
+        _ => None,
+    });
+    place.unwrap_or_else(|| panic!("no {letters}"))
+}
+
+/// What the guide has each button and knob do, by the letters in its figure.
+#[test]
+fn the_controller_does_what_is_lettered_on_it() {
+    let mut face = face();
+    for (letters, key) in [
+        ("HDG", AfcsKey::Heading),
+        ("TRK", AfcsKey::Track),
+        ("NAV", AfcsKey::Nav),
+        ("APR", AfcsKey::Approach),
+        ("AP", AfcsKey::Autopilot),
+        ("FD", AfcsKey::Director),
+        ("LVL", AfcsKey::Level),
+        ("IAS", AfcsKey::Airspeed),
+        ("VS", AfcsKey::VerticalSpeed),
+        ("VNAV", AfcsKey::VerticalNav),
+        ("ALT", AfcsKey::Altitude),
+        ("GA", AfcsKey::TakeoffGoAround),
+    ] {
+        let at = lettered(letters);
+        face.finger(1, TouchPhase::Down, at, NOW);
+        let given = face.finger(1, TouchPhase::Up, at, NOW);
+        assert_eq!(given, Some(Worked::Autopilot(key)), "{letters}");
+    }
+    for (letters, turned, pressed) in [
+        (
+            "HDG / TRK",
+            Select::TurnHeading(3),
+            Select::HeadingToCurrent,
+        ),
+        (
+            "ALT SEL",
+            Select::TurnAltitude(3),
+            Select::AltitudeToCurrent,
+        ),
+    ] {
+        let below = lettered(letters);
+        let centre = pt(below.x, below.y + 46.0);
+        let on = |turn: f32| sim_glass::polar(centre, 28.0, turn * std::f32::consts::TAU);
+        face.finger(1, TouchPhase::Down, on(0.0), NOW);
+        let given = face.finger(1, TouchPhase::Move, on(0.126), NOW);
+        assert_eq!(given, Some(Worked::Select(turned)), "{letters} turned");
+        face.finger(1, TouchPhase::Up, on(0.126), NOW);
+        face.finger(1, TouchPhase::Down, centre, NOW);
+        let given = face.finger(1, TouchPhase::Up, centre, NOW);
+        assert_eq!(given, Some(Worked::Select(pressed)), "{letters} pressed");
     }
 }
 
@@ -202,7 +337,10 @@ fn the_light_of_a_mode_that_lost_its_source_flashes() {
         (None, Some(Vertical::Airspeed), AfcsKey::Airspeed),
         (None, Some(Vertical::VerticalSpeed), AfcsKey::VerticalSpeed),
         (None, Some(Vertical::Altitude), AfcsKey::Altitude),
+        (None, Some(Vertical::Level), AfcsKey::Level),
     ] {
+        let others = layout::MODE_KEYS.iter().map(|(other, _, _)| *other);
+        let others = others.filter(|other| *other != key && *other != AfcsKey::Director);
         let mut afcs = Afcs::default();
         afcs.director = true;
         assert!(!light(key, &afcs));
@@ -211,19 +349,46 @@ fn the_light_of_a_mode_that_lost_its_source_flashes() {
             afcs.flashing.lost_lateral = lateral.map(|mode| (mode, left_s));
             afcs.flashing.lost_vertical = vertical.map(|mode| (mode, left_s));
             seen[usize::from(light(key, &afcs))] = true;
-            assert!(!light(AfcsKey::Level, &afcs), "only its own");
+            let strays = others.clone().find(|other| light(*other, &afcs));
+            assert_eq!(strays, None, "only its own");
         }
         assert_eq!(seen, [true, true], "{key:?}");
     }
 }
 
 #[test]
-fn the_course_light_is_on_for_every_course() {
-    let mut afcs = Afcs::default();
-    afcs.director = true;
-    let mut shown = |lateral| {
-        afcs.lateral = lateral;
-        light(AfcsKey::Nav, &afcs)
+fn the_key_beside_a_flashing_light_puts_it_out_though_its_mode_has_nothing_to_follow() {
+    let mut flier = Flier::at(270.0, 20.0, 90.0);
+    let shines = |flier: &mut Flier| {
+        (0..20).any(|_| {
+            flier.fly(0.1);
+            light(AfcsKey::Heading, &flier.suite.afcs)
+        })
+    };
+    flier.send(Command::Afcs(AfcsKey::Heading));
+    assert!(shines(&mut flier));
+    flier.fault = |sensed| {
+        if let Some(attitude) = &mut sensed.attitude {
+            attitude.heading_deg = None;
+        }
+    };
+    assert!(shines(&mut flier), "it flashes");
+    flier.send(Command::Afcs(AfcsKey::Heading));
+    assert!(!shines(&mut flier));
+}
+
+#[test]
+fn the_course_light_is_on_for_every_course_flown_or_armed() {
+    let shown = |lateral| {
+        let mut flown = Afcs::default();
+        flown.director = true;
+        let mut armed = flown.clone();
+        flown.lateral = lateral;
+        armed.lateral = Lateral::Roll;
+        armed.lateral_armed = Some(lateral);
+        let [flown, armed] = [flown, armed].map(|afcs| light(AfcsKey::Nav, &afcs));
+        assert_eq!(flown, armed, "{lateral:?}");
+        flown
     };
     for course in [
         Lateral::Gps,
@@ -238,7 +403,8 @@ fn the_course_light_is_on_for_every_course() {
 
 #[test]
 fn nothing_on_the_face_lies_on_anything_else() {
-    let mut places: Vec<sim_glass::Rect> = vec![SCREEN, layout::WHEEL, layout::DISCONNECT];
+    let mut places: Vec<sim_glass::Rect> =
+        vec![SCREEN, layout::WHEEL, layout::DISCONNECT, layout::GLIDE];
     places.extend(layout::KEYS.map(|(_, _, x)| layout::key_rect(x)));
     places.extend(layout::MODE_KEYS.map(|(_, _, at)| layout::mode_key_rect(at)));
     places.extend(layout::TRIM.map(|(_, _, half)| half));

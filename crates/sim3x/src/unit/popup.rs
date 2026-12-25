@@ -2,7 +2,6 @@
 
 mod boards;
 mod card;
-mod checklist;
 mod cleaning;
 mod crew_alerts;
 mod databases;
@@ -33,7 +32,9 @@ pub(crate) use find::row as find_row;
 pub(crate) use menus::{has_menu, procedures_airport};
 pub(crate) use options::chooser;
 pub(crate) use plan::limit;
-pub(crate) use radios::{choose_radio, frequency};
+#[cfg(test)]
+pub(crate) use radios::choose_radio;
+pub(crate) use radios::{frequency, offer};
 pub(crate) use setup::{devices_menu, position_menu};
 pub(crate) use tools::flight_look;
 pub(crate) use user_points::{deleting, editing, is_stored, mark_here, new_user_point, storing};
@@ -116,6 +117,7 @@ fn outline(view: &View<'_>, popup: &Popup) -> Rect {
     let [w, h] = match popup {
         Popup::PageMenu => menus::page_size(view),
         Popup::WindowMenu => menus::window_size(view),
+        Popup::Emergency => emergency::size(view.suite),
         Popup::Hazard(about) => hazards::size(view, about),
         Popup::PfdOptions => options::size(view.suite),
         popup => size(popup),
@@ -145,7 +147,6 @@ fn size(popup: &Popup) -> [f32; 2] {
         Popup::Card(_) => [440.0, 420.0],
         Popup::ModeController => modes::SIZE,
         Popup::Feature(_) => feature::SIZE,
-        Popup::Emergency => [480.0, 470.0],
         Popup::Point(
             PointWindow::Airspace(_) | PointWindow::Frequency(..) | PointWindow::Controllers(_),
         ) => [440.0, 360.0],
@@ -219,7 +220,6 @@ pub(crate) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, popup: &Popup) {
         Popup::Radio(which) => radios::draw(ui, view, window, which),
         Popup::Setup(page) => setup::draw(ui, view, window, *page),
         Popup::Tool(tool) => tools::draw(ui, view, window, *tool),
-        Popup::Checklist(index) => checklist::draw(ui, view, window, *index),
         Popup::LeanAssist => lean::draw(ui, view, window),
         Popup::Hazard(about) => hazards::draw(ui, view, window, about),
         // It has a map: see `draw_mapped`.

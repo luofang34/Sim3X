@@ -77,7 +77,9 @@ impl VoiceRadios {
         let mut voices = Voices::default();
         let parts = voices.transmitting.iter_mut().zip(&mut voices.faults);
         let parts = parts.zip(voices.receiving.iter_mut().zip(&mut voices.broadcasts));
-        let radios = suite.radios.com.iter().zip(cockpit.others_send);
+        let fitted = suite.radios.com.iter();
+        let fitted = fitted.take(suite.aircraft.com_radios.into());
+        let radios = fitted.zip(cockpit.others_send);
         for (n, (((sends, fault), (receives, said)), (tuner, others))) in
             (0_u8..).zip(parts.zip(radios))
         {

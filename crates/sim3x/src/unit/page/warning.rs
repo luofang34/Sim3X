@@ -86,7 +86,7 @@ pub(crate) fn draw(p: &mut Painter<'_>, view: &View<'_>, page: Rect) -> Result<(
             ("Terrain", AlertCommand::SilenceTerrain)
         }
         About::Traffic => {
-            p.scene(|ui| others(ui, view.suite, inside))?;
+            others(p, view.suite, inside)?;
             ("Traffic", AlertCommand::SilenceTraffic)
         }
     };
@@ -179,7 +179,7 @@ fn reach(suite: &Suite, inside: Rect) -> (f32, f64) {
 }
 
 /// The traffic round the aircraft, as far out as every one that threatens.
-fn others(ui: &mut Ui<'_, '_, Act>, suite: &Suite, inside: Rect) {
+fn others(p: &mut Painter<'_>, suite: &Suite, inside: Rect) -> Result<(), GlassError> {
     let (radius, miles) = reach(suite, inside);
     let scope = traffic::Scope {
         centre: inside.centre(),
@@ -190,10 +190,12 @@ fn others(ui: &mut Ui<'_, '_, Act>, suite: &Suite, inside: Rect) {
         chosen: None,
         ringed: false,
     };
-    ui.clip(inside, |ui| {
-        if suite.sensed.gps.is_some() {
-            rings(ui, inside, scope.centre, radius / miles as f32);
-        }
-        scope.draw(ui, suite);
-    });
+    p.scene(|ui| {
+        ui.clip(inside, |ui| {
+            if suite.sensed.gps.is_some() {
+                rings(ui, inside, scope.centre, radius / miles as f32);
+            }
+        })
+    })?;
+    scope.draw(p, suite, inside).map(|_| ())
 }

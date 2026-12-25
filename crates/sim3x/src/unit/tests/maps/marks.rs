@@ -5,19 +5,23 @@ use sim_glass::{Point, Rgba8, Theme, pt};
 use super::super::album::set_map;
 use super::super::crew::Crew;
 use super::super::drawn::{on_screen, projection};
-use super::super::ink::Ink;
+use super::super::ink::{Ink, Line, Word};
+use super::setting_up::range;
 use crate::unit::act::MapAct;
+use crate::unit::symbols;
 use sim3x_avionics::demo::{FIELD, point};
 use sim3x_avionics::earth::LatLon;
-use sim3x_avionics::navdata::{Airspace, AirspaceClass, NavDb, PointKind};
+use sim3x_avionics::navdata::{AirportSize, Airspace, AirspaceClass, NavDb, PointKind};
 use sim3x_avionics::suite::settings::{MapType, Shown};
 
 const TOWERED: Rgba8 = Rgba8::rgb(72, 118, 188);
 const UNTOWERED: Rgba8 = Rgba8::rgb(158, 112, 180);
+/// A runway with a hard surface.
+const PAVED: Rgba8 = Rgba8::rgb(196, 200, 204);
 const VISUAL: Rgba8 = Rgba8::rgb(124, 92, 78);
 
 /// Looks at the place of `ident` from close by, where nothing crowds it.
-fn look_at(crew: &mut Crew, ident: &str) -> Point {
+pub(super) fn look_at(crew: &mut Crew, ident: &str) -> Point {
     let everywhere = [FIELD.moved(225.0, 90.0), FIELD.moved(45.0, 90.0)];
     let world = &crew.flier.world;
     let airports = world.airport_marks(everywhere, 99).into_iter();
@@ -31,7 +35,7 @@ fn look_at(crew: &mut Crew, ident: &str) -> Point {
     on_screen(&projection(crew), place)
 }
 
-fn apart(a: Point, b: Point) -> f32 {
+pub(super) fn apart(a: Point, b: Point) -> f32 {
     (a.x - b.x).hypot(a.y - b.y)
 }
 
@@ -48,7 +52,7 @@ fn mark(crew: &mut Crew, ident: &str) -> (Vec<Rgba8>, Vec<String>) {
 }
 
 /// The country with every kind of airport and station, and nothing else on the map.
-fn country() -> Crew {
+pub(super) fn country() -> Crew {
     let mut crew = Crew::aboard();
     crew.flier.world.airspaces.clear();
     set_map(&mut crew, |map| {
@@ -75,6 +79,80 @@ fn an_airport_is_marked_by_its_tower_its_runway_and_who_may_use_it() {
     }
     let (fills, words) = mark(&mut crew, "XU1");
     assert!(fills.contains(&UNTOWERED) && words.is_empty());
+}
+
+/// The airports of the country that have a name, with their size.
+fn named_airports(crew: &Crew) -> Vec<(String, String, AirportSize)> {
+    let everywhere = [FIELD.moved(225.0, 90.0), FIELD.moved(45.0, 90.0)];
+    let marks = crew.flier.world.airport_marks(everywhere, 99).into_iter();
+    // The one flown to stands on a plate of the plan, without a name.
+    let known = marks.filter(|mark| !mark.point.name.is_empty() && mark.point.ident != "KTST");
+    known
+        .map(|mark| {
+            let size = mark.size();
+            (mark.point.ident, mark.point.name, size)
+        })
+        .collect()
+}
+
+/// Whether the name of the airport stands above its place, under its identifier.
+fn is_named(crew: &mut Crew, ident: &str, name: &str) -> bool {
+    let at = look_at(crew, ident);
+    let ink = Ink::of(crew.frame());
+    let above = |word: &&Word| (word.at.x - at.x).abs() < 1.0 && word.at.y < at.y;
+    let mut words = ink.words.iter().filter(above);
+    words.any(|word| word.text != ident && name.to_uppercase().contains(&word.text))
+}
+
+/// As in the pictures of the guide: at five miles San Diego, Miramar and Gillespie have their
+/// names, and at three every field has.
+#[test]
+fn small_airports_have_their_names_only_closer_by() {
+    let mut crew = country();
+    // A station beside an airport takes the room of its name.
+    set_map(&mut crew, |map| {
+        map.navaids.vors = Shown::Off;
+        map.navaids.ndbs = Shown::Off;
+    });
+    let airports = named_airports(&crew);
+    for size in [AirportSize::Large, AirportSize::Medium, AirportSize::Small] {
+        assert!(airports.iter().any(|(_, _, own)| *own == size), "{size:?}");
+    }
+    for (range_nm, small, others) in [(3.0, true, true), (5.0, false, true), (8.0, false, false)] {
+        range(&mut crew, range_nm);
+        for (ident, name, size) in &airports {
+            let expected = if *size == AirportSize::Small {
+                small
+            } else {
+                others
+            };
+            let named = is_named(&mut crew, ident, name);
+            assert_eq!(named, expected, "{ident} {size:?} at {range_nm} NM");
+        }
+    }
+}
+
+/// In the guide's picture at 1.2 miles every airport is still a symbol, also the one flown to.
+/// The plan draws its own points over the runways at every range.
+#[test]
+fn an_airport_is_drawn_as_its_runways_only_from_very_near() {
+    let mut crew = country();
+    for (range_nm, near) in [(1.2, false), (0.8, true)] {
+        range(&mut crew, range_nm);
+        for (ident, symbol) in [("KELM", !near), ("KTST", true)] {
+            let at = look_at(&mut crew, ident);
+            let ink = Ink::of(crew.frame());
+            let mut runways = ink.lines_of(PAVED).filter(|line| line.points.len() == 2);
+            let through = |line: &Line| {
+                let [a, b] = [line.points[0], line.points[1]];
+                (apart(a, at) + apart(at, b) - apart(a, b)).abs() < 1.0
+            };
+            assert_eq!(runways.any(through), near, "{ident} at {range_nm} NM");
+            let mut fills = ink.fills.iter().filter(|fill| apart(fill.at, at) < 1.0);
+            let marked = fills.any(|fill| [TOWERED, UNTOWERED].contains(&fill.colour));
+            assert_eq!(marked, symbol, "{ident} at {range_nm} NM");
+        }
+    }
 }
 
 #[test]
@@ -212,8 +290,10 @@ fn relative_motion_points_where_each_aircraft_will_be_seen() {
     let mut crew = Crew::aboard();
     let vectors = |crew: &Crew| {
         let ink = Ink::of(crew.frame());
-        // Each dashed vector lies on an unbroken dark line.
-        let lines = ink.lines_of(Theme::SHADE).filter(|line| line.width == 4.0);
+        // Each dashed vector lies on an unbroken black line, its edge.
+        let edge = 2.2 + 2.0 * symbols::EDGE_PX;
+        let lines = ink.lines_of(Theme::BLACK);
+        let lines = lines.filter(|line| line.width == edge);
         let rect = projection(crew).rect;
         let lines = lines.filter(|line| rect.contains(line.points[0]));
         lines.map(|line| line.points.clone()).collect::<Vec<_>>()
@@ -231,7 +311,9 @@ fn relative_motion_points_where_each_aircraft_will_be_seen() {
     let mut seen = 0;
     for track in &crew.flier.suite.hazards.traffic {
         let other = &track.traffic;
-        let start = on_screen(&map, other.at);
+        // A sign stands in the middle of the pixel that its place falls in.
+        let place = on_screen(&map, other.at);
+        let start = pt(place.x.floor() + 0.5, place.y.floor() + 0.5);
         let Some(vector) = drawn.iter().find(|line| apart(line[0], start) < 0.5) else {
             continue;
         };
@@ -243,6 +325,7 @@ fn relative_motion_points_where_each_aircraft_will_be_seen() {
             .at
             .moved(own_then.course_deg(then), own_then.distance_nm(then));
         let end = on_screen(&map, as_seen);
+        let end = pt(end.x + start.x - place.x, end.y + start.y - place.y);
         assert!(apart(vector[1], end) < 2.0, "{:?} {end:?}", vector[1]);
     }
     assert_eq!(seen, drawn.len());

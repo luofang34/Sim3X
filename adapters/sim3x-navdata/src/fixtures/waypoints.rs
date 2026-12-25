@@ -4,11 +4,11 @@ use flightbag_core::{CommIndex, waypoints::AUX_NONE};
 
 /// One record of a pack: identifier, kind code, state, description, place, flags and
 /// longest runway in hundreds of feet.
-pub(crate) struct Waypoint(
-    pub(crate) &'static str,
+pub(crate) struct Waypoint<'a>(
+    pub(crate) &'a str,
     pub(crate) u8,
-    pub(crate) &'static str,
-    pub(crate) &'static str,
+    pub(crate) &'a str,
+    pub(crate) &'a str,
     pub(crate) [f64; 2],
     pub(crate) u32,
     pub(crate) u16,

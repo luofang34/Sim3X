@@ -74,6 +74,33 @@ fn a_route_that_only_the_panel_remembers_is_shown_on_the_tablet() {
     assert_eq!(on_panel(&again), ["KDOV", "KPHL"]);
 }
 
+#[test]
+fn the_aircraft_has_its_checklists_with_a_folder_that_is_new_and_without_any() {
+    let new = tempfile::tempdir().unwrap();
+    let used = tempfile::tempdir().unwrap();
+    std::fs::create_dir(used.path().join("card")).unwrap();
+    let nothing = Options {
+        keeps: Keeps::Nothing,
+        ..Options::default()
+    };
+    for (options, has) in [
+        (Options::default(), true),
+        (nothing, true),
+        (in_folder(new.path()), true),
+        (in_folder(used.path()), false),
+    ] {
+        let keeps = options.keeps.clone();
+        let mut bench = n642sp(options);
+        for flight in 0..2 {
+            fly(&mut bench, 0.25);
+            let suite = suite(&bench);
+            let lists = has.then_some(&suite.aircraft.checklists);
+            assert_eq!(suite.checks.lists(), lists, "{keeps:?}, flight {flight}");
+            bench.restart().unwrap();
+        }
+    }
+}
+
 /// What a person puts on the card is found by the avionics that fly.
 #[test]
 fn a_file_put_on_the_card_is_listed_on_the_panel() {

@@ -4,6 +4,7 @@ use alloc::borrow::ToOwned;
 use alloc::collections::VecDeque;
 use alloc::string::String;
 use alloc::vec::Vec;
+use libm::round;
 
 use serde::{Deserialize, Serialize};
 
@@ -32,6 +33,8 @@ const MINIMUMS_AWAY_FT: f64 = 150.0;
 /// How urgent a crew alert is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum AlertLevel {
+    /// Tells that something is as it should be.
+    Safe,
     /// For information.
     Advisory,
     /// Needs awareness.
@@ -67,6 +70,44 @@ pub struct Message {
     urgency: u8,
     /// Seconds since the pilot has read it.
     read_s: f64,
+}
+
+/// Where to look for an airport.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WhereTo {
+    /// The hour of a clock whose twelve is ahead, one to twelve.
+    pub hour: u8,
+    /// How far it is.
+    pub away: Away,
+}
+
+/// How far away an airport is, as it is said.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Away {
+    /// Less than one nautical mile.
+    Nearer,
+    /// So many half nautical miles, two to sixty.
+    HalfMiles(u8),
+    /// More than thirty nautical miles.
+    Farther,
+}
+
+impl Away {
+    /// The most half miles that are counted.
+    const COUNTED: f64 = 60.0;
+
+    /// What is said of `nm`.
+    #[must_use]
+    pub fn of(nm: f64) -> Self {
+        let halves = round(nm * 2.0);
+        if nm < 1.0 {
+            Self::Nearer
+        } else if halves > Self::COUNTED {
+            Self::Farther
+        } else {
+            Self::HalfMiles(halves as u8)
+        }
+    }
 }
 
 /// A sound for the headset.
@@ -118,6 +159,32 @@ pub enum Sound {
     PullUp,
     /// The tone of the yaw damper letting go.
     YawDamper,
+    /// "Airport, three o'clock, seven miles."
+    AirportAt(WhereTo),
+    /// "Maneuver and land. Airport, one o'clock, two miles."
+    Land(WhereTo),
+    /// "Approaching airport."
+    ApproachingAirport,
+    /// "Disconnect autopilot."
+    DisconnectAutopilot,
+    /// "Airport out of range."
+    AirportOutOfRange,
+    /// "No airports within glide range."
+    NoAirports,
+    /// "Emergency glide active."
+    GlideActive,
+    /// "Emergency glide disabled."
+    GlideDisabled,
+    /// "Emergency glide disabled. Low altitude."
+    GlideTooLow,
+    /// "Emergency glide canceled."
+    GlideCancelled,
+    /// "Emergency glide failure. Consider alternate landing area."
+    GlideFailed,
+    /// "Two thousand."
+    TwoThousand,
+    /// "One thousand."
+    OneThousand,
 }
 
 /// The altitude alerter.
@@ -144,6 +211,15 @@ impl AltitudeAlerter {
     #[must_use]
     pub fn deviated(&self) -> bool {
         self.stage == Stage::Deviated
+    }
+
+    /// What its last tone told of is still so: the selected altitude is near and not reached, or
+    /// it was left.
+    pub(super) const fn is_told(&self) -> bool {
+        matches!(
+            self.stage,
+            Stage::Approaching | Stage::Near | Stage::Deviated
+        )
     }
 
     /// Follows the altitude; true when the tone is due.

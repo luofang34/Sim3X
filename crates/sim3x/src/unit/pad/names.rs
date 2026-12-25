@@ -28,7 +28,7 @@ pub(super) fn title(entry: &Entry) -> &'static str {
             TextFor::SearchName(_) => "Search Name",
             TextFor::SearchCity(_) => "Search City",
             TextFor::Airway(_) => "Airway",
-            TextFor::DisplayName => "GDU Name",
+            TextFor::DisplayName => "Display Name",
         },
         Entry::Number(number) => match number {
             NumberFor::FuelRemaining => "Fuel Remaining",

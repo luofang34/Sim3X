@@ -2,7 +2,7 @@
 
 use alloc::vec::Vec;
 
-use crate::aircraft::{BandKind, EngineLimits, Gauge};
+use crate::aircraft::{BandKind, EngineLimits, ExhaustProbes, Gauge};
 use crate::sensed::EngineSensors;
 use crate::suite::alerts::AlertLevel;
 use crate::suite::engine::RUNNING_RPM;
@@ -52,6 +52,10 @@ pub(super) fn causes(
     let running = engine.rpm.is_some_and(|rpm| rpm > RUNNING_RPM);
     let run = |reading: Option<f64>| [reading.filter(|_| running)];
     let one = |name| [name, name];
+    let exhaust = match limits.probes.exhaust() {
+        ExhaustProbes::Cylinders(_) => ["LOW EGT", "HIGH EGT"],
+        ExhaustProbes::TurbineInlet => ["LOW TIT", "HIGH TIT"],
+    };
     let gauges = [
         judge(&limits.oil_pressure, one("OIL PRESS"), run(engine.oil_psi)),
         judge(&limits.oil_temperature, one("OIL TEMP"), [engine.oil_f]),
@@ -67,7 +71,7 @@ pub(super) fn causes(
             run(engine.manifold_inhg),
         ),
         judge(&limits.cht, ["LOW CHT", "HIGH CHT"], engine.cht_f),
-        judge(&limits.egt, ["LOW EGT", "HIGH EGT"], engine.egt_f),
+        judge(&limits.egt, exhaust, engine.egt_f),
         judge(
             &limits.fuel_flow,
             one("FUEL FLOW"),

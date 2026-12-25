@@ -2,6 +2,8 @@
 
 use std::path::PathBuf;
 
+pub use crate::procedures::LegProblem;
+
 /// Data that cannot be used.
 #[derive(Debug, thiserror::Error)]
 pub enum NavDataError {
@@ -13,6 +15,28 @@ pub enum NavDataError {
         /// Why.
         #[source]
         source: std::io::Error,
+    },
+    /// A folder has no manifest, so nobody knows which cycle it is.
+    #[error("the folder has no manifest")]
+    NoManifest,
+    /// A manifest is damaged, or says nothing of the time.
+    #[error("the manifest {} is not readable", path.display())]
+    Manifest {
+        /// The file.
+        path: PathBuf,
+        /// What was wrong, and where.
+        #[source]
+        source: serde_json::Error,
+    },
+    /// A manifest does not say a time that begins and ends.
+    #[error("the manifest {} is of the time from {from:?} until {until:?}", path.display())]
+    Window {
+        /// The file.
+        path: PathBuf,
+        /// When it begins, as it is written.
+        from: String,
+        /// When it ends, as it is written.
+        until: String,
     },
     /// The airport pack is damaged.
     #[error("the airport pack is not readable: {detail}")]
@@ -87,6 +111,27 @@ pub enum NavDataError {
     ServiceLevels {
         /// Lines it has.
         lines: usize,
+    },
+    /// A record of a leg ends before what it has to say of the leg.
+    #[error("line {line} of the procedure text file is a leg record of only {columns} columns")]
+    LegRecord {
+        /// Which line, counted from one.
+        line: usize,
+        /// Its columns.
+        columns: usize,
+    },
+    /// A published leg cannot be made out.
+    #[error("leg {sequence} of {procedure} at {airport} is not readable")]
+    Leg {
+        /// The airport.
+        airport: String,
+        /// The procedure.
+        procedure: String,
+        /// The number of the leg in its branch.
+        sequence: String,
+        /// Why.
+        #[source]
+        source: LegProblem,
     },
     /// The service levels are of another cycle than the procedures. An approach may have
     /// lost its glidepath since.

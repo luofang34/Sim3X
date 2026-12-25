@@ -107,7 +107,11 @@ fn window_rows(view: &View<'_>) -> Vec<Row> {
         Some(Popup::Plan(PlanWindow::Options(index) | PlanWindow::Stored(index))) => {
             super::stored::plan_menu(view, *index)
         }
-        Some(Popup::Plan(PlanWindow::Navigator)) => page::plan_choices(view, Worked::Navigator),
+        Some(Popup::Plan(PlanWindow::Navigator)) => {
+            let mut rows = page::plan_choices(view, Worked::Navigator);
+            rows.push(super::navigator::scale_row(view.suite));
+            rows
+        }
         Some(Popup::Vnav) => super::vnav::menu(view),
         _ => Vec::new(),
     }

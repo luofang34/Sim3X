@@ -1,6 +1,6 @@
 //! What the weather is at the place on a map that is being looked at.
 
-use sim_glass::MapProjection;
+use sim_glass::{MapProjection, Point};
 
 use sim3x_avionics::earth::{LatLon, wrap_360};
 use sim3x_avionics::navdata::{NavDb, PointKind};
@@ -42,6 +42,8 @@ pub(crate) struct Pointed<'a> {
     pub(crate) text: String,
     /// Where it is, when it is at one place.
     pub(crate) at: Option<LatLon>,
+    /// Where its sign stands on the screen, when it has one.
+    pub(crate) sign: Option<Point>,
     /// The area it covers.
     pub(crate) area: Option<&'a Advisory>,
     /// The report it is.
@@ -62,6 +64,7 @@ impl Pointed<'_> {
             name,
             text,
             at,
+            sign: None,
             area: None,
             report: None,
         }
@@ -102,17 +105,24 @@ pub(crate) fn pointed<'a>(
         return Vec::new();
     };
     let pointer = map.project(at.lat_deg, at.lon_deg);
-    let near = |place: LatLon, reach: f32| {
-        let p = map.project(place.lat_deg, place.lon_deg);
-        (p.x - pointer.x).hypot(p.y - pointer.y) < reach
-    };
+    let place = |at: LatLon| map.project(at.lat_deg, at.lon_deg);
+    let off = |p: Point| (p.x - pointer.x).hypot(p.y - pointer.y);
+    let near = |at: LatLon, reach: f32| off(place(at)) < reach;
     let mut found = Vec::new();
     for product in products {
         match product {
             Product::Metars => {
-                let metars = weather.metars.iter().filter(|m| near(m.at, REACH_PX));
-                found.extend(metars.map(|metar| Pointed {
+                // The flag stands beside its airport, and either leads to the report.
+                let flags = weather.metars.iter().map(|metar| {
+                    let airport = place(metar.at);
+                    (metar, airport, layers::report_place(map, metar.at))
+                });
+                let touched = |[airport, flag]: [Point; 2]| off(airport).min(off(flag)) < REACH_PX;
+                let mut touched: Vec<_> = flags.filter(|(_, a, f)| touched([*a, *f])).collect();
+                touched.sort_by(|(.., a), (.., b)| off(*a).total_cmp(&off(*b)));
+                found.extend(touched.into_iter().map(|(metar, _, flag)| Pointed {
                     report: Some(Report::Airport(metar)),
+                    sign: Some(flag),
                     ..Pointed::new(
                         format!("{} METAR", metar.ident),
                         metar.text.clone(),

@@ -65,8 +65,7 @@ fn asked(crew: &Crew) -> [f64; 2] {
 
 #[test]
 fn dashed_lines_show_the_sides_of_the_synthetic_view_if_the_crew_wants_them() {
-    let mut crew = Crew::aboard();
-    crew.unit.set_terrain(HostTerrain::Whole);
+    let mut crew = Crew::aboard().over_ground();
     for orientation in [MapOrientation::NorthUp, MapOrientation::TrackUp] {
         set_map(&mut crew, |map| map.orientation = orientation);
         crew.pass(0.5);
@@ -86,7 +85,7 @@ fn dashed_lines_show_the_sides_of_the_synthetic_view_if_the_crew_wants_them() {
 
 #[test]
 fn there_are_no_such_lines_without_a_synthetic_view() {
-    let mut crew = Crew::aboard();
+    let mut crew = Crew::aboard().over_ground();
     set_map(&mut crew, |map| map.field_of_view = true);
     crew.pass(0.5);
     assert_eq!(drawn(&crew, &projection(&crew)).len(), 2);

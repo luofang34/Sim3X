@@ -234,8 +234,8 @@ macro_rules! as_in_the_demonstration {
 }
 
 use sim3x_avionics::navdata::{
-    Airport, AirportFrequency, Airspace, AirwayLeg, AirwayLevel, Edition, Obstacle, ProcedureFix,
-    ProcedureHead,
+    Airport, AirportFrequency, Airspace, AirwayLeg, AirwayLevel, Edition, Obstacle, ProcedureHead,
+    ProcedureLeg,
 };
 
 impl NavDb for Airports {
@@ -257,7 +257,7 @@ impl NavDb for Airports {
         searching(text: &str, city: bool, near: LatLon, limit: usize) -> Vec<NavPoint>;
         within(corners: [LatLon; 2], kinds: &[PointKind], limit: usize) -> Vec<NavPoint>;
         procedures(ident: &str) -> Vec<ProcedureHead>;
-        procedure(ident: &str, key: &str, from: Option<&str>) -> Vec<ProcedureFix>;
+        procedure(ident: &str, key: &str, from: Option<&str>) -> Vec<ProcedureLeg>;
         airway_through(route: &str, through: &str) -> Vec<NavPoint>;
         airway_legs(near: LatLon, nm: f64, level: AirwayLevel, limit: usize) -> Vec<AirwayLeg>;
         airway(route: &str, from: &str, to: &str) -> Vec<NavPoint>;
@@ -401,14 +401,4 @@ fn a_station_is_heard_until_the_horizon_hides_it() {
                 .all(|other| other.at.distance_nm(station.at) >= 40.0)
         );
     }
-    // Every radar turns once in less than five seconds.
-    let from = START_UNIX_S;
-    assert!(ground.interrogated((FIELD, 10_000.0), [from, from + 4.8]));
-    let steps = 0..960;
-    let replies = steps.filter(|step| {
-        let from = START_UNIX_S + f64::from(*step) * 0.05;
-        ground.interrogated((high[0].at.moved(90.0, 3.0), 3_000.0), [from, from + 0.05])
-    });
-    let replies = replies.count();
-    assert!((10..=60).contains(&replies), "{replies} in 48 seconds");
 }

@@ -90,7 +90,7 @@ pub(super) fn signs(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, eye: &Eye) {
             continue;
         }
         let head = pt(foot.x, foot.y - POLE_PX);
-        ui.canvas.line(foot, head, 2.0, Theme::WHITE);
+        symbols::line(ui.canvas, [foot, head], 2.0, Theme::WHITE);
         let name = if nm <= named {
             airport.point.ident.as_str()
         } else {

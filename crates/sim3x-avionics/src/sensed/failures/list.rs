@@ -4,9 +4,9 @@ use crate::sensed::units::{ComFault, NavFault, TransponderFault};
 use crate::suite::alerts::AlertLevel::{self, Advisory, Caution, Warning};
 
 use super::{
-    AirDataFailure as Air, AttitudeFailure as Att, DataLinkFailure as Link, DisplayFailure as Disp,
-    Failure, HeadingFailure as Hdg, Listed, NavigatorFailure as Navigator, NetworkFailure as Net,
-    Probe, SatelliteFailure as Sat, StandbyFailure as Stby,
+    AirDataFailure as Air, AttitudeFailure as Att, CabinFailure, DataLinkFailure as Link,
+    DisplayFailure as Disp, Failure, HeadingFailure as Hdg, Listed, NavigatorFailure as Navigator,
+    NetworkFailure as Net, Probe, SatelliteFailure as Sat, StandbyFailure as Stby,
 };
 
 const fn row(
@@ -27,19 +27,19 @@ const fn row(
 
 /// Every failure once.
 #[rustfmt::skip]
-pub(super) const ALL: [Listed; 93] = [
+pub(super) const ALL: [Listed; 103] = [
     row(Failure::Adahrs, "adahrs", "Air data and attitude unit", Caution, "attitude, heading, airspeed, altitude and vertical speed"),
     row(Failure::Attitude(Att::Lost), "attitude", "Attitude reference", Caution, "attitude and heading"),
     row(Failure::Attitude(Att::Aligning), "attitude-aligning", "Attitude reference finds its level in flight", Caution, "attitude and heading, until it has found it"),
     row(Failure::Attitude(Att::Upset), "attitude-upset", "Attitude reference doubts its level", Caution, "nothing, but the attitude is to be checked"),
     row(Failure::Attitude(Att::Wrong), "attitude-wrong", "Attitude reference errs", Caution, "the right pitch and bank"),
-    row(Failure::Attitude(Att::NotCalibrated), "attitude-not-calibrated", "Attitude reference not calibrated", Advisory, "trust in the attitude"),
+    row(Failure::Attitude(Att::NotCalibrated), "attitude-not-calibrated", "Attitude reference not calibrated", Caution, "attitude and heading"),
     row(Failure::AirData(Air::Lost), "air-data", "Air data computer", Caution, "airspeed, altitude and vertical speed"),
     row(Failure::AirData(Air::Wrong), "air-data-wrong", "Air data computer errs", Caution, "the right airspeed and altitude"),
     row(Failure::AirData(Air::Temperature), "outside-air-probe", "Outside air temperature probe", Advisory, "outside air temperature, true airspeed and wind"),
     row(Failure::AirData(Air::AngleOfAttack), "angle-of-attack", "Angle of attack probe", Advisory, "angle of attack and its tone"),
     row(Failure::Heading(Hdg::Lost), "magnetometer", "Magnetometer", Caution, "heading"),
-    row(Failure::Heading(Hdg::Doubtful), "magnetometer-disturbed", "Magnetic field disturbed", Caution, "trust in the heading"),
+    row(Failure::Heading(Hdg::Disturbed), "magnetometer-disturbed", "Magnetic field disturbed", Caution, "the accuracy of the heading, and on the ground at times the heading itself"),
     row(Failure::Heading(Hdg::Wrong), "magnetometer-wrong", "Magnetometer errs", Caution, "the right heading"),
     row(Failure::Heading(Hdg::NotCalibrated), "magnetometer-not-calibrated", "Magnetometer not calibrated", Caution, "heading"),
     row(Failure::Heading(Hdg::FieldModelInvalid), "field-model", "Magnetic field model invalid", Caution, "heading"),
@@ -53,6 +53,7 @@ pub(super) const ALL: [Listed; 93] = [
     row(Failure::Satellites(Sat::Receiver), "gps-receiver", "Display's satellite receiver", Caution, "the display's own position and the satellites in view; the navigator lends its position"),
     row(Failure::Navigator(Navigator::Lost), "navigator", "External navigator", Caution, "its plan and its guidance"),
     row(Failure::Navigator(Navigator::PlanLine), "navigator-link", "Line of the external navigator's plan", Caution, "its plan"),
+    row(Failure::Navigator(Navigator::Setting), "navigator-setting", "External navigator's guidance set up wrongly", Caution, "the plan's guidance"),
     row(Failure::Navigator(Navigator::Position), "navigator-position", "Position of the external navigator", Caution, "the plan's guidance"),
     row(Failure::Navigator(Navigator::Message), "navigator-message", "Message waits at the external navigator", Advisory, "nothing"),
     row(Failure::Standby(Stby::Lost), "standby", "Standby instrument", Advisory, "the standby and all comparison with it"),
@@ -68,7 +69,7 @@ pub(super) const ALL: [Listed; 93] = [
     row(Failure::EngineInterface, "engine-box", "Engine interface", Warning, "every engine and fuel reading"),
     row(Failure::Probe(Probe::Rpm), "probe-rpm", "Tachometer", Advisory, "engine speed and power"),
     row(Failure::Probe(Probe::Manifold), "probe-manifold", "Manifold pressure probe", Advisory, "manifold pressure and power"),
-    row(Failure::Probe(Probe::FuelFlow), "probe-fuel-flow", "Fuel flow transducer", Advisory, "fuel flow, range and endurance"),
+    row(Failure::Probe(Probe::FuelFlow), "probe-fuel-flow", "Fuel flow transducer", Advisory, "fuel flow, and the fuel remaining and used until they are set again"),
     row(Failure::Probe(Probe::FuelPressure), "probe-fuel-pressure", "Fuel pressure probe", Advisory, "fuel pressure"),
     row(Failure::Probe(Probe::OilPressure), "probe-oil-pressure", "Oil pressure probe", Advisory, "oil pressure and its warning"),
     row(Failure::Probe(Probe::OilTemperature), "probe-oil-temperature", "Oil temperature probe", Advisory, "oil temperature and its warning"),
@@ -89,9 +90,13 @@ pub(super) const ALL: [Listed; 93] = [
     row(Failure::RollServo, "roll-servo", "Roll servo", Warning, "the autopilot"),
     row(Failure::PitchServo, "pitch-servo", "Pitch servo", Warning, "the autopilot"),
     row(Failure::PitchTrim, "pitch-trim", "Pitch trim motor", Warning, "electric trim"),
+    row(Failure::Cabin(CabinFailure::Detector), "co-detector", "Carbon monoxide detector", Caution, "carbon monoxide and cabin altitude, where a detector is fitted"),
+    row(Failure::Cabin(CabinFailure::Exhaust), "exhaust-leak", "Exhaust leaks into the cabin", Caution, "clean air, which a detector tells where one is fitted"),
+    row(Failure::LightsController, "lights-controller", "Controller of the lights", Caution, "the flashing of the landing and taxi lights, where it is fitted"),
     row(Failure::Terrain, "terrain", "Terrain function", Caution, "all warning of ground and obstacles"),
     row(Failure::Display(Disp::Cooling), "display-cooling", "Cooling of the display", Advisory, "nothing yet"),
     row(Failure::Display(Disp::Supply), "display-supply", "Supply and backup battery of the display", Advisory, "nothing yet"),
+    row(Failure::Display(Disp::Power), "display-power", "Power of the display", Warning, "the display, its sounds and the flight director; it starts again when the power is back"),
     row(Failure::Display(Disp::ConfigurationError), "configuration-error", "Configuration module unreadable", Advisory, "nothing yet"),
     row(Failure::Display(Disp::ConfigurationMissing), "configuration-missing", "Configuration module not connected", Advisory, "nothing yet"),
     row(Failure::Display(Disp::SoundsMissing), "sounds-missing", "Sounds not installed", Advisory, "voices and tones"),
@@ -106,19 +111,24 @@ pub(super) const ALL: [Listed; 93] = [
     row(Failure::Com(1, ComFault::Transmitter), "com1-transmitter", "COM 1: transmitter", Caution, "transmission"),
     row(Failure::Com(1, ComFault::Hot), "com1-hot", "COM 1: too hot", Caution, "nothing yet"),
     row(Failure::Com(1, ComFault::LowSupply), "com1-supply", "COM 1: supply too low", Caution, "nothing yet"),
+    row(Failure::Com(1, ComFault::Silent), "com1-power", "COM 1: no power", Caution, "COM 1"),
     row(Failure::Com(2, ComFault::Transmitter), "com2-transmitter", "COM 2: transmitter", Caution, "transmission"),
     row(Failure::Com(2, ComFault::Hot), "com2-hot", "COM 2: too hot", Caution, "nothing yet"),
     row(Failure::Com(2, ComFault::LowSupply), "com2-supply", "COM 2: supply too low", Caution, "nothing yet"),
+    row(Failure::Com(2, ComFault::Silent), "com2-power", "COM 2: no power", Caution, "COM 2"),
     row(Failure::Nav(1, NavFault::Failed), "nav1", "NAV 1: receiver", Caution, "its needle, glideslope and ident"),
     row(Failure::Nav(1, NavFault::NeedsService), "nav1-service", "NAV 1: receiver needs service", Caution, "nothing yet"),
     row(Failure::Nav(1, NavFault::GlideslopeFailed), "nav1-glideslope", "NAV 1: glideslope receiver", Caution, "the glideslope"),
     row(Failure::Nav(1, NavFault::GlideslopeNeedsService), "nav1-glideslope-service", "NAV 1: glideslope needs service", Caution, "nothing yet"),
     row(Failure::Nav(1, NavFault::TransferKeyStuck), "nav1-transfer-key", "NAV 1: remote transfer key stuck", Caution, "that key"),
+    row(Failure::Nav(1, NavFault::Silent), "nav1-power", "NAV 1: no power", Caution, "NAV 1"),
     row(Failure::Nav(2, NavFault::Failed), "nav2", "NAV 2: receiver", Caution, "its needle, glideslope and ident"),
     row(Failure::Nav(2, NavFault::GlideslopeFailed), "nav2-glideslope", "NAV 2: glideslope receiver", Caution, "the glideslope"),
+    row(Failure::Nav(2, NavFault::Silent), "nav2-power", "NAV 2: no power", Caution, "NAV 2"),
     row(Failure::RadioLine(1), "radio1-link", "Line of radio 1", Advisory, "NAV 1 and what COM 1 does"),
     row(Failure::RadioLine(2), "radio2-link", "Line of radio 2", Advisory, "NAV 2 and what COM 2 does"),
     row(Failure::RadioCourse(1), "radio1-course", "Radio 1 answers with another course", Advisory, "trust in the course of NAV 1"),
     row(Failure::RadioCourse(2), "radio2-course", "Radio 2 answers with another course", Advisory, "trust in the course of NAV 2"),
     row(Failure::AudioPanel, "audio-panel", "Audio panel", Caution, "all but COM 1 in the pilot's headset"),
+    row(Failure::AudioPanelPower, "audio-panel-power", "Audio panel: no power", Caution, "all but COM 1 in the pilot's headset"),
 ];

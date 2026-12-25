@@ -1,6 +1,8 @@
 //! The health of the sensors, and the crew alerts it causes.
 
+mod display;
 mod engine;
+mod heading;
 
 use alloc::borrow::ToOwned;
 use alloc::string::String;
@@ -12,6 +14,9 @@ use crate::earth::wrap_180;
 use crate::sensed::{Sensed, Standby};
 
 use super::alerts::AlertLevel;
+
+pub use display::DisplayPower;
+use heading::DisturbedHeading;
 
 /// Whether the standby instrument stands in for a primary sensor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -51,8 +56,11 @@ pub struct Status {
     pub aligning: bool,
     /// What the attitude reference does not receive.
     pub lacking: Vec<AhrsInput>,
+    /// The display itself.
+    pub display: DisplayPower,
     /// What the unit remembers cannot be saved.
     pub memory_full: bool,
+    disturbed: DisturbedHeading,
     /// A standby instrument is fitted: it has been heard since the power came on.
     has_standby: bool,
     /// A probe for the angle of attack is fitted: it has been heard since the power came on.
@@ -74,9 +82,10 @@ fn choose<T>(primary: &mut Option<T>, standby: Option<T>) -> Reversion {
 impl Status {
     /// Lets the standby stand in for what the primary sensors do not give, and compares
     /// the two where both do.
-    pub(super) fn stand_in(&mut self, sensed: &mut Sensed) {
+    pub(super) fn stand_in(&mut self, sensed: &mut Sensed, dt_s: f64) {
         self.aligning = sensed.aligning.is_some();
         self.depend(sensed);
+        self.disturbed.step(sensed, dt_s);
         self.has_standby |= sensed.standby.is_some();
         self.has_incidence |= sensed.air.is_some_and(|air| air.aoa.is_some());
         let standby = sensed.standby.unwrap_or_default();

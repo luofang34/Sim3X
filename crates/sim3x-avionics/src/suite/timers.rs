@@ -1,9 +1,13 @@
 //! The user timer, the flight timer and the tank timer.
 
+#[cfg(test)]
+mod tests;
+
 use serde::{Deserialize, Serialize};
 
-/// Ground speed or airspeed a flight begins at, knots.
-const FLYING_KT: f64 = 35.0;
+/// Speed over the ground, or airspeed without it, that a flight begins at off the ground and
+/// ends below on it, knots.
+const FLYING_KT: f64 = 30.0;
 /// Seconds on the ground at low speed that end a flight.
 const LANDED_S: f64 = 20.0;
 

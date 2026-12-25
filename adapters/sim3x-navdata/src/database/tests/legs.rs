@@ -1,0 +1,105 @@
+//! The legs of a procedure, as they are published for the cycle of the pack.
+
+use sim3x_avionics::earth::LatLon;
+use sim3x_avionics::navdata::{NavDb, PointKind, ProcedureLeg};
+
+use super::parts;
+use crate::database::Sim3xNavDb;
+use crate::fixtures::LEG_TEXT;
+use crate::parts::Parts;
+
+/// The published text as if it were of the cycle of the procedure pack.
+fn legs_of_the_cycle() -> Vec<u8> {
+    let text = std::str::from_utf8(LEG_TEXT).expect("it is text");
+    text.replacen("2612 ", "2611 ", 1).into_bytes()
+}
+
+#[test]
+fn the_legs_of_a_procedure_are_those_published_for_it() {
+    let db = Sim3xNavDb::new(Parts {
+        service_levels: Some(legs_of_the_cycle()),
+        ..parts()
+    });
+    let db = db.expect("every part is sound");
+    let legs = |key: &str, transition| {
+        let legs = db.legs("ILG", key, transition).expect("each is readable");
+        let codes = legs.iter().map(|to| to.leg.code().letters());
+        codes.collect::<Vec<_>>().join(" ")
+    };
+    assert_eq!(legs("I01", Some("BAINS")), "IF TF HF CF CA DF HM");
+    assert_eq!(legs("I01", None), "IF CF CF CA DF HM");
+    // No way in of that name, and no such approach.
+    assert_eq!(legs("I01", Some("NOWHERE")), "");
+    assert_eq!(legs("I99", None), "");
+}
+
+#[test]
+fn legs_of_another_cycle_or_none_are_not_known() {
+    let legs = |db: &Sim3xNavDb| db.legs("KILG", "I01", None).expect("nothing to misread");
+    let db = Sim3xNavDb::new(parts()).expect("every part is sound");
+    assert!(legs(&db).is_empty());
+    let of_another = || Parts {
+        service_levels: Some(LEG_TEXT.to_vec()),
+        ..parts()
+    };
+    assert!(Sim3xNavDb::new(of_another()).is_err());
+    let db = Sim3xNavDb::from_parts_that_read(of_another());
+    assert!(!db.procedures("KILG").is_empty() && legs(&db).is_empty());
+}
+
+#[test]
+fn a_procedure_is_loaded_by_its_published_legs_or_else_by_its_fixes() {
+    let with_text = Parts {
+        service_levels: Some(legs_of_the_cycle()),
+        ..parts()
+    };
+    let db = Sim3xNavDb::new(with_text).expect("every part is sound");
+    let legs = db.procedure("KILG", "I01", Some("BAINS"));
+    let named = |legs: &[ProcedureLeg]| {
+        let named = legs.iter().map(|to| {
+            let ident = to.point.as_ref().map_or("", |point| &point.ident);
+            format!("{} {ident}", to.leg.code().letters())
+        });
+        named.collect::<Vec<_>>().join(", ")
+    };
+    let published = "IF BAINS, TF HADIN, HF HADIN, CF RW01, CA , DF HADIN, HM HADIN";
+    assert_eq!(named(&legs), published);
+    let points = || legs.iter().filter_map(|to| to.point.as_ref());
+    let runway = points().find(|point| point.kind == PointKind::Runway);
+    assert!(runway.is_some_and(|point| point.elevation_ft.is_some()));
+    // What the rest of the database knows of a fix comes along.
+    assert!(points().any(|point| point.ident == "HADIN" && point.region == "DE"));
+
+    let db = Sim3xNavDb::new(parts()).expect("every part is sound");
+    let row = db.procedure("KILG", "I01", Some("BAINS"));
+    assert_eq!(
+        named(&row),
+        "TF BAINS, TF HADIN, TF CASTL, TF RW01, TF HADIN"
+    );
+}
+
+#[test]
+fn the_antenna_of_a_localizer_stands_where_the_text_has_it() {
+    const WILMINGTON: LatLon = LatLon::new(39.691_24, -75.601_30);
+    const MEDFORD: LatLon = LatLon::new(42.361_16, -122.866_06);
+    let text = String::from_utf8(legs_of_the_cycle()).expect("it is text");
+    // Medford's goes by the name of Wilmington's.
+    let twice = text.replace("SUSAP KMFRK1IIMFR1", "SUSAP KMFRK1IIILG1");
+    assert_ne!(twice, text);
+    let with = |text: String| Parts {
+        service_levels: Some(text.into_bytes()),
+        ..parts()
+    };
+    let is_at = |found: Option<LatLon>, at: LatLon| {
+        found.is_some_and(|found| found.distance_nm(at) < 0.001)
+    };
+    let db = Sim3xNavDb::new(with(twice)).expect("every part is sound");
+    for near in [WILMINGTON, MEDFORD] {
+        let there = near.moved(200.0, 12.0);
+        assert!(is_at(db.localizer("IILG", there), near));
+    }
+    assert_eq!(db.localizer("IMFR", MEDFORD), None);
+    assert_eq!(db.localizer("A NAME TOO LONG", MEDFORD), None);
+    let db = Sim3xNavDb::new(parts()).expect("every part is sound");
+    assert_eq!(db.localizer("IILG", WILMINGTON), None);
+}

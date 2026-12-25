@@ -8,7 +8,7 @@ use sim_render::{
     PinholeProjection, RenderError, ViewportRect,
 };
 
-use super::{StorageError, at};
+use super::{StorageError, at, folder_blocking};
 use crate::Gpu;
 
 /// Writes `screen` to the first free number in `folder`.
@@ -18,7 +18,7 @@ pub(super) fn save_blocking(
     size: [u32; 2],
     folder: &Path,
 ) -> Result<PathBuf, StorageError> {
-    std::fs::create_dir_all(folder).map_err(at(folder))?;
+    folder_blocking(folder).map_err(at(folder))?;
     let mut paths = (1_u32..).map(|number| folder.join(format!("screenshot-{number:04}.png")));
     let path = paths.find(|path| !path.exists()).unwrap_or_default();
     let rows = pixels_blocking(gpu, screen, size)?;

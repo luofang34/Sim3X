@@ -53,7 +53,7 @@ pub(super) fn approach(ident: &str, route_type: u8) -> ApproachName {
         3 => ApproachName {
             title: format!("COPTER {word} {number}°"),
             runway: None,
-            guidance: to_no_runway(guidance),
+            guidance,
         },
         _ => ApproachName {
             title: match rest.split_once('-') {
@@ -61,22 +61,13 @@ pub(super) fn approach(ident: &str, route_type: u8) -> ApproachName {
                 None => format!("{word} {rest}").trim_end().to_owned(),
             },
             runway: None,
-            guidance: to_no_runway(guidance),
+            guidance,
         },
     }
 }
 
-/// No descent is aligned with a runway here, so there is no glidepath to advise.
-const fn to_no_runway(guidance: ApproachGuidance) -> ApproachGuidance {
-    match guidance {
-        ApproachGuidance::LnavPlusV => ApproachGuidance::Lnav,
-        other => other,
-    }
-}
-
 /// What the charts call a kind of approach, and its guidance. The pack does not say which
-/// satellite approaches have an approved glidepath, so none is claimed: the avionics' own
-/// advisory one is the most that can be said of an approach to a runway.
+/// satellite approaches have a glidepath, nor how steep one is, so none is claimed.
 const fn word(kind: char) -> (&'static str, ApproachGuidance) {
     match kind {
         'I' => ("ILS", ApproachGuidance::Ils),
@@ -84,10 +75,9 @@ const fn word(kind: char) -> (&'static str, ApproachGuidance) {
         'B' => ("LOC BC", ApproachGuidance::Localizer),
         'X' => ("LDA", ApproachGuidance::Localizer),
         'U' => ("SDF", ApproachGuidance::Localizer),
-        'R' => ("RNAV (GPS)", ApproachGuidance::LnavPlusV),
-        // Every one of these is flown on a barometric glidepath its authorization approves.
-        'H' => ("RNAV (RNP)", ApproachGuidance::LnavVnav),
-        'P' => ("GPS", ApproachGuidance::LnavPlusV),
+        'R' => ("RNAV (GPS)", ApproachGuidance::Lnav),
+        'H' => ("RNAV (RNP)", ApproachGuidance::Lnav),
+        'P' => ("GPS", ApproachGuidance::Lnav),
         'J' => ("GLS", ApproachGuidance::Lpv),
         'V' | 'S' => ("VOR", ApproachGuidance::Vor),
         'D' => ("VOR/DME", ApproachGuidance::Vor),

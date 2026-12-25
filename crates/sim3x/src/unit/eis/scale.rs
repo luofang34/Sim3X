@@ -192,26 +192,62 @@ impl Scale {
         far: bool,
         (body, letter): (Rgba8, &str),
     ) {
-        let [long, half, blunt] = POINTER;
-        let tip = if self.both { BAND / 2.0 } else { BAND };
-        let base = if far { tip + long } else { tip - long };
-        let along = self.at(gauge, value);
-        let place = |along: f32, across: f32| match self.run {
-            Run::Level => pt(along, self.band.y + across),
-            Run::Upright => pt(self.band.x + across, along),
-        };
-        let corners = [
-            place(along - blunt, tip),
-            place(along - half, base),
-            place(along + half, base),
-            place(along + blunt, tip),
-        ];
-        c.edged_polygon(&corners, body, 1.0, Theme::BLACK);
+        c.edged_polygon(&self.pointer((gauge, value), far), body, 1.0, Theme::BLACK);
         if !letter.is_empty() {
             let inward = if far { -5.5 } else { 5.5 };
+            let at = self.place(self.at(gauge, value), self.base(far) + inward);
             let style = bold(PageCaps::UNIT, Theme::BLACK);
-            c.text(place(along, base + inward), style, letter);
+            c.text(at, style, letter);
         }
+    }
+
+    /// The hollow pointer at a value that was reached, from the near side or from the far one.
+    pub(crate) fn hollow(
+        &self,
+        c: &mut Canvas<'_>,
+        (gauge, value): (&Gauge, f64),
+        far: bool,
+        colour: Rgba8,
+    ) {
+        let corners = self.pointer((gauge, value), far);
+        c.outline(&corners, 4.0, Theme::BLACK);
+        c.outline(&corners, 2.0, colour);
+    }
+
+    /// How far across the scale the tip of a pointer is.
+    const fn tip(&self) -> f32 {
+        if self.both { BAND / 2.0 } else { BAND }
+    }
+
+    /// How far across the scale the base of a pointer is.
+    const fn base(&self, far: bool) -> f32 {
+        let [long, ..] = POINTER;
+        if far {
+            self.tip() + long
+        } else {
+            self.tip() - long
+        }
+    }
+
+    /// The place so far along the scale and across it.
+    const fn place(&self, along: f32, across: f32) -> Point {
+        match self.run {
+            Run::Level => pt(along, self.band.y + across),
+            Run::Upright => pt(self.band.x + across, along),
+        }
+    }
+
+    /// The corners of a pointer.
+    fn pointer(&self, (gauge, value): (&Gauge, f64), far: bool) -> [Point; 4] {
+        let [_, half, blunt] = POINTER;
+        let (tip, base) = (self.tip(), self.base(far));
+        let along = self.at(gauge, value);
+        [
+            self.place(along - blunt, tip),
+            self.place(along - half, base),
+            self.place(along + half, base),
+            self.place(along + blunt, tip),
+        ]
     }
 
     /// The part of the scale that belongs to value `index` of `count`, wherever its pointer

@@ -5,18 +5,14 @@ use serde::{Deserialize, Serialize};
 use super::capture::within_a_dot;
 use super::laws::State;
 use super::modes::held_bank;
-use super::reversion::course_of;
 use super::{Afcs, ArmedDescent, Disconnect, FLASH_S, Lateral, Situation, Vertical};
 use crate::refusal::{DirectorRefusal, Refusal};
-use crate::sensed::GpsFix;
 use crate::suite::nav::SourceKind;
 
 /// Farthest the wheel moves altitude hold from where it began, feet.
 const ALTITUDE_TRIM_FT: f64 = 200.0;
 /// Limits of the vertical speed reference, feet per minute.
 const VS_LIMIT_FPM: f64 = 2_000.0;
-/// Slower than this over the ground the aircraft stands, knots.
-const STANDS_KT: f64 = 3.0;
 
 /// A key of the mode controller, or a button on the yoke.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -100,14 +96,19 @@ impl Afcs {
             AfcsKey::Disconnect if self.engaged || self.yaw_damper => self.disconnect_by_hand(),
             AfcsKey::Disconnect | AfcsKey::Acknowledge => self.acknowledge(),
             _ => {
+                // A key that answers an alert has done something, even where it can do no more:
+                // that of a mode that lost its source, and the autopilot's own after it was
+                // disconnected.
+                let answers = self.answer_loss(key);
                 let alerted = self.disconnect.is_some() || self.yaw_disconnect.is_some();
                 let done = self.press_with_attitude(key, situation);
-                // The autopilot's key pressed again silences the alert of its disconnection
-                // even while the autopilot cannot come back.
-                if key != AfcsKey::Autopilot || done.is_ok() || !alerted {
+                let silences = key == AfcsKey::Autopilot && alerted && done.is_err();
+                if silences {
+                    self.acknowledge();
+                }
+                if !answers && !silences {
                     return done;
                 }
-                self.acknowledge();
             }
         }
         Ok(())
@@ -136,8 +137,8 @@ impl Afcs {
             }
             AfcsKey::Level => self.level(situation, &state)?,
             AfcsKey::TakeoffGoAround => self.takeoff_go_around(situation, &state),
-            AfcsKey::Heading => self.toggle_lateral(Lateral::Heading, situation, &state),
-            AfcsKey::Track => self.toggle_lateral(Lateral::Track, situation, &state),
+            AfcsKey::Heading => self.toggle_lateral(Lateral::Heading, situation, &state)?,
+            AfcsKey::Track => self.toggle_lateral(Lateral::Track, situation, &state)?,
             AfcsKey::Nav => self.navigate(situation, &state)?,
             AfcsKey::Approach => self.approach(situation, &state)?,
             AfcsKey::Altitude => self.toggle_vertical(Vertical::Altitude, &state),
@@ -145,7 +146,7 @@ impl Afcs {
             AfcsKey::Airspeed => {
                 self.toggle_vertical(Vertical::Airspeed, &state);
                 // Before the takeoff the only speed worth holding is the one to climb at.
-                if self.vertical == Vertical::Airspeed && stands(situation) {
+                if self.vertical == Vertical::Airspeed && situation.sensed.stands() {
                     self.reference.ias_kt = situation.limits.climb_kt;
                 }
             }
@@ -158,13 +159,20 @@ impl Afcs {
         Ok(())
     }
 
-    fn engage(&mut self, situation: &Situation<'_>, state: &State) -> Result<(), Refusal> {
+    pub(super) fn engage(
+        &mut self,
+        situation: &Situation<'_>,
+        state: &State,
+    ) -> Result<(), Refusal> {
         let servos = situation.sensed.servos;
         if !servos.available || servos.disconnect_held {
             return Err(Refusal::ServosUnavailable);
         }
         if self.testing {
             return Err(Refusal::PreflightTest);
+        }
+        if !state.is_within(situation.limits) {
+            return Err(DirectorRefusal::TooSteep.into());
         }
         self.turn_on(state);
         self.engaged = true;
@@ -186,7 +194,7 @@ impl Afcs {
     }
 
     /// Turns the director on in its default modes, if it is off.
-    fn turn_on(&mut self, state: &State) {
+    pub(super) fn turn_on(&mut self, state: &State) {
         if !self.director {
             self.director = true;
             self.clear_modes();
@@ -215,15 +223,28 @@ impl Afcs {
         Ok(())
     }
 
-    fn toggle_lateral(&mut self, mode: Lateral, situation: &Situation<'_>, state: &State) {
-        self.turn_on(state);
+    fn toggle_lateral(
+        &mut self,
+        mode: Lateral,
+        situation: &Situation<'_>,
+        state: &State,
+    ) -> Result<(), Refusal> {
         let chosen = if self.lateral == mode {
             Lateral::Roll
         } else {
             mode
         };
+        match chosen {
+            Lateral::Heading if state.heading_deg.is_none() => {
+                return Err(Refusal::AttitudeOrAirDataInvalid);
+            }
+            Lateral::Track if state.track_deg.is_none() => return Err(Refusal::NoPosition),
+            _ => {}
+        }
+        self.turn_on(state);
         self.select_lateral(chosen, state);
         self.leave_paths(situation, state);
+        Ok(())
     }
 
     fn toggle_vertical(&mut self, mode: Vertical, state: &State) {
@@ -259,7 +280,6 @@ impl Afcs {
     }
 
     fn navigate(&mut self, situation: &Situation<'_>, state: &State) -> Result<(), Refusal> {
-        self.flashing.lost_lateral = None;
         // The first press gives up the path of the approach and keeps its course.
         if self.on_approach_path() {
             self.leave_approach_path(state);
@@ -280,11 +300,12 @@ impl Afcs {
     /// Arms the course of the selected source, or flies it where it is near.
     fn arm_course(&mut self, situation: &Situation<'_>, state: &State) -> Result<(), Refusal> {
         let cdi = &situation.nav.cdi;
-        if cdi.kind != SourceKind::Gps && situation.sensed.gps.is_none() {
-            return Err(Refusal::NoPosition);
+        if cdi.kind != SourceKind::Gps {
+            situation.may_receive()?;
         }
         let mode = Self::lateral_for_source(situation, state).ok_or(Refusal::NoGuidance)?;
         self.turn_on(state);
+        self.flashing.lost_lateral = None;
         self.lateral_armed = Some(mode);
         self.capture_at_key(situation, state);
         Ok(())
@@ -317,10 +338,12 @@ impl Afcs {
             }
             return self.navigate(situation, state);
         };
-        if situation.nav.cdi.right.is_none() {
+        if !situation.nav.cdi.is_guided() {
             return Err(Refusal::NoGuidance);
         }
-        if situation.sensed.gps.is_none() {
+        if lateral == Lateral::Localizer {
+            situation.may_receive()?;
+        } else if situation.sensed.gps.is_none() {
             return Err(Refusal::NoPosition);
         }
         if state.air.is_none() {
@@ -343,29 +366,6 @@ impl Afcs {
     /// The glide slope or glidepath of an approach is being flown or waited for.
     const fn on_approach_path(&self) -> bool {
         self.path_armed.is_some() || self.vertical.is_approach_path()
-    }
-
-    /// Arms the descent, which is captured where it begins.
-    fn descend(&mut self, situation: &Situation<'_>, state: &State) -> Result<(), Refusal> {
-        if self.vertical == Vertical::Profile {
-            self.select_vertical(Vertical::Pitch, state);
-            return Ok(());
-        }
-        if self.descent_armed.take().is_some() {
-            return Ok(());
-        }
-        if self.vertical.is_approach_path() {
-            return Err(DirectorRefusal::OnApproachPath.into());
-        }
-        situation.vnav.path.ok_or(Refusal::NoVerticalProfile)?;
-        // A course that is only armed does not lead along the descent yet.
-        if course_of(Vertical::Profile, situation).is_some_and(|course| self.lateral != course) {
-            return Err(DirectorRefusal::NotOnGps.into());
-        }
-        self.turn_on(state);
-        self.descent_armed = Some(ArmedDescent::InScale);
-        self.flashing.lost_vertical = None;
-        Ok(())
     }
 
     fn takeoff_go_around(&mut self, situation: &Situation<'_>, state: &State) {
@@ -407,8 +407,8 @@ impl Afcs {
                 reference.vs_fpm = turned.clamp(-VS_LIMIT_FPM, VS_LIMIT_FPM);
             }
             // Nose up is slower.
-            Vertical::Airspeed => {
-                let turned = reference.ias_kt - clicks;
+            Vertical::Airspeed | Vertical::Glide => {
+                let turned = situation.speed_unit.stepped_kt(reference.ias_kt, -clicks);
                 reference.ias_kt = turned.clamp(limits.speed_kt[0], limits.speed_kt[1]);
             }
             _ => return Err(DirectorRefusal::NothingToAdjust.into()),
@@ -430,11 +430,4 @@ impl Afcs {
         *bank = held_bank(kept * bank.signum());
         Ok(())
     }
-}
-
-/// The aircraft stands on the ground.
-fn stands(situation: &Situation<'_>) -> bool {
-    let sensed = situation.sensed;
-    let moves = |fix: GpsFix| fix.ground_speed_kt >= STANDS_KT;
-    sensed.on_ground && !sensed.gps.is_some_and(moves)
 }

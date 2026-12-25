@@ -4,6 +4,8 @@ mod charts;
 
 use sim_glass::{Rgba8, Theme, pt};
 
+use sim3x_avionics::navdata::AirportService;
+
 use super::album::show_page;
 use super::crew::Crew;
 use super::ink::{Ink, Word};
@@ -61,6 +63,14 @@ fn signs_mark_the_services_the_directory_knows_of() {
     let places = signs.map(|colour| ink.fills.iter().find(|fill| fill.colour == colour));
     let places = places.map(|fill| fill.unwrap().at.x);
     assert!(places.is_sorted(), "{places:?}");
+    // A field that only has fuel to sell has only the sign for that.
+    let detail = crew.unit.cache.details.get_mut("KTST").unwrap();
+    let entry = detail.as_mut().unwrap().directory.as_mut().unwrap();
+    entry.services = vec![AirportService::SelfServeFuel];
+    crew.look();
+    let ink = Ink::of(crew.frame());
+    let shown = signs.map(|colour| ink.fills.iter().any(|fill| fill.colour == colour));
+    assert_eq!(shown, [false, true, false]);
 }
 
 #[test]

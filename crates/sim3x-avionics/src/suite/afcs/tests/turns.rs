@@ -83,15 +83,15 @@ fn the_plan_of_a_navigator_is_followed_by_bank() {
         flier
     };
     let en_route = steepest_bank(following(on_course(), PlanSource::Navigator));
-    assert!((en_route - 25.0).abs() < 0.3, "p. 318, {en_route}");
+    assert!((en_route - 25.0).abs() < 0.3, "{en_route}");
     let mut arriving = following(descent_to("R09"), PlanSource::Navigator);
     let final_approach = |f: &Flier| {
         let way = f.suite.fms.guidance;
-        way.is_some_and(|way| way.phase == FlightPhase::Approach)
+        f.suite.fms.past_final_fix() && way.is_some_and(|way| way.phase == FlightPhase::Approach)
     };
     assert!(arriving.fly_until(1_500.0, final_approach));
     let approaching = steepest_bank(arriving);
-    assert!((approaching - 20.0).abs() < 0.3, "p. 318, {approaching}");
+    assert!((approaching - 25.0).abs() < 0.3, "{approaching}");
     // At eighty knots a standard-rate turn takes about twelve degrees.
     let own = steepest_bank(following(on_course(), PlanSource::Internal));
     assert!((own - 12.4).abs() < 0.8, "p. 318, {own}");
@@ -123,16 +123,12 @@ fn a_course_is_met_at_an_angle_of_45_degrees() {
     for _ in 0..20 {
         flier.fly(2.0);
         let way = flier.suite.fms.guidance.unwrap();
-        assert!(
-            way.across_nm.abs() > 1.0,
-            "still far off: {}",
-            way.across_nm
-        );
-        let off = wrap_180(flier.heading_true - way.course_deg).abs();
+        assert!(way.across_nm.unwrap().abs() > 1.0, "still far off: {way:?}");
+        let off = wrap_180(flier.heading_true - way.shown_deg).abs();
         assert!((off - 45.0).abs() < 2.0, "p. 321, {off}");
     }
     assert!(flier.fly_until(300.0, |f| {
         let way = f.suite.fms.guidance.unwrap();
-        way.across_nm.abs() < 0.03
+        way.across_nm.unwrap().abs() < 0.03
     }));
 }

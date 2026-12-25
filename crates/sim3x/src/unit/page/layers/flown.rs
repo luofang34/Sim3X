@@ -10,6 +10,7 @@ use sim3x_avionics::suite::settings::{TrackColour, TrackVector};
 
 use super::super::super::View;
 use super::super::super::detail::Shows;
+use super::super::super::symbols;
 use super::super::chart_frame::{Pattern, patterned};
 use super::{may_show, traced};
 
@@ -56,9 +57,7 @@ fn was_flown(
     ink: Rgba8,
     marks: &mut usize,
 ) {
-    let sides = points.iter().zip(points.iter().skip(1));
-    let shown = sides.filter(|(a, b)| may_show(&[**a, **b], map.rect));
-    let long: f32 = shown.map(|(a, b)| (b.x - a.x).hypot(b.y - a.y)).sum();
+    let long = super::super::chart_frame::visible_length(map.rect, points);
     let wanted = (long / BY_TURNS.step).ceil() as usize;
     let Some(left) = marks.checked_sub(wanted) else {
         solid(c, points, ink);
@@ -174,7 +173,7 @@ pub(crate) fn vector(c: &mut Canvas<'_>, suite: &Suite, map: &MapProjection) {
         map.project(at.lat_deg, at.lon_deg)
     };
     let (start, end) = (ahead(0.0), ahead(long_nm));
-    c.edged_line(start, end, 2.0, Theme::CYAN);
+    symbols::line(c, [start, end], 2.0, Theme::CYAN);
     let (dx, dy) = (end.x - start.x, end.y - start.y);
     let length = dx.hypot(dy);
     let apart = length * (tick_nm / long_nm) as f32;
@@ -186,7 +185,7 @@ pub(crate) fn vector(c: &mut Canvas<'_>, suite: &Suite, map: &MapProjection) {
     let ticks = (long_nm / tick_nm + 1e-6).floor() as usize;
     for tick in (1..=ticks).map(|index| ahead(index as f64 * tick_nm)) {
         let side = |by: f32| pt(tick.x + across.x * by, tick.y + across.y * by);
-        c.edged_line(side(-1.0), side(1.0), 2.0, Theme::CYAN);
+        symbols::line(c, [side(-1.0), side(1.0)], 2.0, Theme::CYAN);
     }
 }
 

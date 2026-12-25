@@ -37,6 +37,10 @@ fn a_touch_of_the_compass_opens_the_options_beside_the_map_and_without_it() {
         let lowest = lowest.reduce(|low, at| if at.y > low.y { at } else { low });
         crew.finger(&[lowest.unwrap()]);
         assert_eq!(crew.top(), Some(&Popup::PfdOptions), "split: {split}");
+        let more = |act: &Act| *act == Act::Instead(Popup::Setup(Setup::Pfd));
+        assert!(crew.is_called(more, "More"));
+        crew.tap_on(more);
+        assert_eq!(crew.top(), Some(&Popup::Setup(Setup::Pfd)));
         crew.key(Key::Back);
         crew.hold(Key::Back);
     }
@@ -95,6 +99,9 @@ fn a_page_without_a_menu_says_there_are_no_options() {
 #[test]
 fn the_minimums_are_in_amber_on_their_button_once_they_are_reached() {
     let mut crew = Crew::aboard();
+    crew.open(Popup::PfdOptions);
+    assert!(crew.is_called(|act| *act == Act::Enter(Entry::Minimums), "Set..."));
+    crew.unit.state.popups.clear();
     crew.flier
         .send(Command::Select(Select::Minimums(Some(2_500.0))));
     crew.flier.fault = |sensed| {
@@ -283,4 +290,121 @@ fn a_localizer_is_no_source_of_a_bearing() {
     assert_eq!(crew.words("ILS").len(), usize::from(near));
     assert!(near && crew.words("NAV1").is_empty());
     assert_eq!(crew.flier.suite.nav.bearings[0].bearing_deg, None);
+}
+
+/// Page 20 has the six of them, and a window beside the compass says which it is.
+#[test]
+fn each_window_beside_the_compass_is_the_one_that_was_chosen() {
+    let mut crew = Crew::aboard();
+    crew.hold(Key::Back);
+    let list = |crew: &mut Crew, title: &str, name: &str| {
+        crew.open(Popup::PfdOptions);
+        crew.set(title, name);
+        crew.unit.state.popups.clear();
+        crew.pass(0.1);
+    };
+    for (index, side) in ["Left Inset Window", "Right Inset Window"]
+        .into_iter()
+        .enumerate()
+    {
+        for (name, inset) in [
+            ("Map", Inset::Map),
+            ("Traffic", Inset::Traffic),
+            ("Flight Plan", Inset::FlightPlan),
+            ("Nearest Airports", Inset::NearestAirports),
+            ("G Meter", Inset::GMeter),
+            ("Off", Inset::Off),
+        ] {
+            let left = |crew: &Crew| {
+                if inset == Inset::Map {
+                    let windows = layout().insets(&crew.flier.suite);
+                    let map = crew.unit.hits.iter().find(|hit| {
+                        hit.action == Act::Show(Page::Map) && windows.contains(&hit.rect)
+                    });
+                    return map.map(|hit| hit.rect.centre().x < layout().compass.x);
+                }
+                let title = if inset == Inset::FlightPlan {
+                    "Active Flight Plan"
+                } else {
+                    name
+                };
+                let words = crew.words(title).into_iter();
+                let mut beside = words.filter(|word| word.at[0].y > layout().compass.y - 150.0);
+                beside.next().map(|word| word.at[0].x < layout().compass.x)
+            };
+            assert_eq!(left(&crew), None, "{name} before");
+            list(&mut crew, side, name);
+            assert_eq!(crew.flier.suite.settings.pfd.insets[index], inset);
+            let shown = (inset != Inset::Off).then_some(index == 0);
+            assert_eq!(left(&crew), shown, "{side} {name}");
+        }
+    }
+}
+
+/// Pages 22 and 23: each switch turns what its name says, and the knobs of the other side
+/// have three kinds of work.
+#[test]
+fn each_row_of_the_setup_changes_what_it_names() {
+    let mut crew = Crew::aboard();
+    crew.hold(Key::Back);
+    let pfd = |crew: &Crew| crew.flier.suite.settings.pfd;
+    type Switch = (&'static str, fn(&PfdSetup) -> bool);
+    let switches: [Switch; 5] = [
+        ("Lateral Deviation", |pfd| pfd.lateral_deviation),
+        ("Synthetic Vision", |pfd| pfd.synthetic_vision),
+        ("Flt Path Marker", |pfd| pfd.flight_path_marker),
+        ("Pathways", |pfd| pfd.pathways),
+        ("Traffic", |pfd| pfd.traffic),
+    ];
+    crew.open(Popup::Setup(Setup::Pfd));
+    for (name, _) in switches {
+        for (word, on) in [("Off", false), ("On", true)] {
+            choose(&mut crew, name, word);
+            // The others stay as they were, which is on.
+            for (other, value) in switches {
+                assert_eq!(value(&pfd(&crew)), on || other != name, "{name} {other}");
+            }
+        }
+    }
+    for (name, work) in [
+        ("FD Bug/Baro", KnobAction::DirectorBaro),
+        ("Heading/Altitude", KnobAction::HeadingAltitude),
+        ("Course/Baro", KnobAction::CourseBaro),
+    ] {
+        choose(&mut crew, "Right Side Knob Action", name);
+        assert_eq!(pfd(&crew).other_knob, work);
+    }
+}
+
+/// Page 22: tapes or round gauges, and an attitude over the whole screen or in a round gauge.
+#[test]
+fn the_instruments_are_tapes_or_round_gauges() {
+    let mut crew = Crew::aboard();
+    crew.hold(Key::Back);
+    set_up(&mut crew, |pfd| pfd.synthetic_vision = false);
+    let mut look = |title: &str, name: &str| {
+        crew.open(Popup::Setup(Setup::Pfd));
+        choose(&mut crew, title, name);
+        crew.unit.state.popups.clear();
+        crew.pass(0.1);
+        let marks = crew.painted();
+        let dials = marks
+            .iter()
+            .filter(|mark| matches!(mark.shape, Shape::Disc(radius) if radius > 90.0));
+        // The line of the horizon goes on behind the tapes, or ends at the gauge.
+        let wide = marks.iter().any(|mark| {
+            mark.shape == Shape::Stroke
+                && mark.colour == Theme::WHITE
+                && mark.at.len() == 2
+                && (mark.at[0].x - mark.at[1].x).abs() > 1_000.0
+        });
+        (dials.count(), wide)
+    };
+    assert_eq!(look("PFD Presentation", "Tapes"), (1, true), "the compass");
+    let (dials, wide) = look("PFD Presentation", "Round Gauges");
+    assert!(dials >= 4 && wide, "{dials}");
+    let (round, wide) = look("Attitude Presentation", "Round Gauge");
+    assert!(round >= dials && !wide, "{round}");
+    assert_eq!(look("Attitude Presentation", "Full Screen"), (dials, true));
+    assert_eq!(look("PFD Presentation", "Tapes"), (1, true));
 }

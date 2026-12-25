@@ -3,6 +3,7 @@ name = "sim3x-speaker"
 description = "Plays the voices and tones of the Sim3X flight display on the device the system plays sound on"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [lints]

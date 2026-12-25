@@ -40,7 +40,7 @@ pub struct Received {
 
 /// What the panel is called on the link, and the version of [`Published`] and
 /// [`CrewAction`](crate::CrewAction). A test tells when it must go up.
-pub const PROTOCOL: Protocol = Protocol::new("sim3x", 2);
+pub const PROTOCOL: Protocol = Protocol::new("sim3x", 8);
 
 /// Terrain heights around a place, in sheets.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]

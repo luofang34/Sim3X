@@ -6,6 +6,7 @@ mod tests;
 use std::ffi::OsString;
 use std::net::{AddrParseError, Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
+use std::time::SystemTime;
 
 use sim_glass_link::DEFAULT_PORT;
 use sim3x_avionics::sensed::failures::{Failure, UnreadFailure};
@@ -140,5 +141,5 @@ fn keeps(folder: Option<OsString>) -> Keeps {
 /// The directories a person `named`, and the ones this computer has anyway.
 fn data(named: &OsString) -> Vec<PathBuf> {
     let named = std::env::split_paths(named).filter(|directory| directory.is_dir());
-    named.chain(navigation_data()).collect()
+    named.chain(navigation_data(SystemTime::now())).collect()
 }

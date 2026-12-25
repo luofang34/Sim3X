@@ -102,6 +102,14 @@ pub(crate) fn dashed(c: &mut Canvas<'_>, points: &[Point], width: f32, colour: R
     patterned(c, SCREEN, points, Pattern::DASHES, width, colour);
 }
 
+/// Distance inside the viewport, so distant endpoints cannot exhaust the mark budget.
+pub(crate) fn visible_length(window: Rect, points: &[Point]) -> f32 {
+    sides(points)
+        .filter_map(|side| side.seen(window))
+        .map(|[start, end]| end - start)
+        .sum()
+}
+
 /// Draws a chain of lines in dots.
 pub(crate) fn dotted(c: &mut Canvas<'_>, points: &[Point], width: f32, colour: Rgba8) {
     patterned(c, SCREEN, points, Pattern::DOTS, width, colour);
@@ -224,3 +232,6 @@ fn seen(a: Point, along: [f32; 2], rect: Rect) -> Option<[f32; 2]> {
     }
     (enters < leaves).then_some([enters, leaves])
 }
+
+#[cfg(test)]
+mod tests;

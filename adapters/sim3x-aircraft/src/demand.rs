@@ -32,6 +32,7 @@ pub fn servo_demand(asked: &ServoCommands, yoke: Yoke) -> ServoDemand {
         yoke: YokeButtons {
             disconnect: yoke.disconnect,
             trim: match yoke.trim {
+                _ if asked.trim_dead => TrimSwitch::Released,
                 0 => TrimSwitch::Released,
                 1.. => TrimSwitch::NoseUp,
                 _ => TrimSwitch::NoseDown,

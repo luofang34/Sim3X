@@ -6,6 +6,7 @@
 use super::super::super::{Afcs, ArmedDescent, Disconnect, Lateral, Vertical};
 use super::facts::Fact::*;
 use super::facts::Facts;
+use crate::refusal::DirectorRefusal;
 use Lateral::{BackCourse, Gps, Roll, Vor};
 use Vertical::{Glidepath, Glideslope, Pitch, Profile};
 pub(super) use keys::pressed;
@@ -126,6 +127,22 @@ impl Modes {
             _ => Some(Vertical::SelectedCapture),
         };
         self
+    }
+}
+
+/// What there is no descent with (the autopilot's supplement, section 4, the note about
+/// vertical navigation).
+fn barred(facts: Facts) -> Option<DirectorRefusal> {
+    if facts.has(Ground) {
+        Some(DirectorRefusal::OnGround)
+    } else if !facts.has(GpsSource) {
+        Some(DirectorRefusal::SourceNotGps)
+    } else if facts.has(CourseHeld) {
+        Some(DirectorRefusal::CourseHeld)
+    } else if facts.has(PastFinal) {
+        Some(DirectorRefusal::PastFinalFix)
+    } else {
+        None
     }
 }
 

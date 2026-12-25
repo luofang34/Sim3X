@@ -18,17 +18,46 @@ use tracing::warn;
 /// Longer than the pause between two strokes of any marker's tone, seconds.
 const PAUSE_S: f64 = 0.25;
 
+/// One receiver for ranges and landing systems.
+#[derive(Debug, Clone, PartialEq, Default)]
+struct Nav {
+    receiver: NavReceiver,
+    /// The signals could not be worked out, and none has been heard since.
+    silent: bool,
+}
+
+impl Nav {
+    /// The station on `khz`. A receiver whose signals cannot be worked out hears nothing.
+    fn hear(&mut self, khz: u32, antenna: &Listener, around: RfScene<'_>) -> Option<NavSignal> {
+        match signal(&mut self.receiver, khz, antenna, around) {
+            Ok(heard) => {
+                // Where no station sends nothing is worked out and nothing fails. Only a
+                // station tells that the signals are there again.
+                self.silent &= heard.is_none();
+                heard
+            }
+            Err(error) => {
+                if !self.silent {
+                    warn!(khz, %error, "a navigation receiver is silent");
+                }
+                self.silent = true;
+                None
+            }
+        }
+    }
+}
+
 /// The receivers.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub(crate) struct Receivers {
-    nav: [NavReceiver; 2],
+    nav: [Nav; 2],
     /// The marker beacon heard last, and how long its tone has paused.
     marker: Option<(u8, f64)>,
 }
 
 impl Receivers {
     /// What each receiver of `suite` hears with its antenna at `antenna` in the world `around`
-    /// it. One whose signals cannot be worked out hears nothing.
+    /// it.
     pub(crate) fn receive(
         &mut self,
         suite: &Suite,
@@ -36,12 +65,8 @@ impl Receivers {
         around: RfScene<'_>,
     ) -> [Option<NavSignal>; 2] {
         let mut heard = [None, None];
-        for ((heard, receiver), radio) in heard.iter_mut().zip(&mut self.nav).zip(&suite.radios.nav)
-        {
-            *heard = signal(receiver, radio.active_khz, antenna, around).unwrap_or_else(|error| {
-                warn!(%error, "a navigation receiver is silent");
-                None
-            });
+        for ((heard, nav), radio) in heard.iter_mut().zip(&mut self.nav).zip(&suite.radios.nav) {
+            *heard = nav.hear(radio.active_khz, antenna, around);
         }
         heard
     }

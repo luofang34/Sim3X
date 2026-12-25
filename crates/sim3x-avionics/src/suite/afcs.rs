@@ -5,23 +5,29 @@
 //! The aircraft's own control law moves the surfaces.
 
 mod capture;
+mod descent;
+mod emergency;
 mod keys;
 mod laws;
 mod modes;
 mod protection;
 mod reversion;
+mod speeds;
 mod status;
 #[cfg(test)]
 mod tests;
 
+pub(super) use emergency::GlideModes;
 pub use keys::AfcsKey;
+pub(super) use laws::plan_turn_deg;
 pub use modes::{ArmedDescent, Lateral, Vertical};
 pub use protection::{EnvelopeProtection, EnvelopePush, Push};
 pub use status::{AutopilotStatus, YawDamperStatus};
 
 use serde::{Deserialize, Serialize};
 
-use crate::aircraft::AutopilotLimits;
+use crate::aircraft::{AutopilotLimits, SpeedUnit};
+use crate::refusal::Refusal;
 use crate::sensed::Sensed;
 
 use super::fms::Fms;
@@ -29,6 +35,7 @@ use super::nav::Nav;
 use super::selections::Selections;
 use super::vnav::Vnav;
 use laws::{AirState, Laws, State};
+pub(super) use laws::{BANKED_IN_S, Followed, plan_bank_deg};
 
 /// Seconds a mode change is flashed.
 const FLASH_S: f64 = 10.0;
@@ -87,7 +94,7 @@ pub struct Flashing {
     pub lost_vertical: Option<(Vertical, f64)>,
 }
 
-/// A speed the director will not fly past.
+/// A speed the autopilot will not fly past.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SpeedLimit {
     /// Too slow: the nose is lowered.
@@ -134,7 +141,7 @@ pub struct Afcs {
     pub servos_ready: bool,
     /// Annunciations that flash.
     pub flashing: Flashing,
-    /// The speed limit being held instead of the vertical mode.
+    /// The speed the autopilot flies away from, whatever the vertical mode wants.
     pub limit: Option<SpeedLimit>,
     /// Envelope protection.
     pub protection: EnvelopeProtection,
@@ -160,7 +167,11 @@ pub(super) struct Situation<'a> {
     pub(super) nav: &'a Nav,
     pub(super) fms: &'a Fms,
     pub(super) vnav: &'a Vnav,
+    /// The navigation database can be read, whatever its date.
+    pub(super) has_navdata: bool,
     pub(super) limits: &'a AutopilotLimits,
+    /// A speed to hold is a whole number of this.
+    pub(super) speed_unit: SpeedUnit,
 }
 
 impl Situation<'_> {
@@ -177,11 +188,21 @@ impl Situation<'_> {
         })
     }
 
+    /// What a receiver gives is flown only by an aircraft that knows where it is, and only
+    /// with a navigation database aboard.
+    fn may_receive(&self) -> Result<(), Refusal> {
+        self.sensed.gps.ok_or(Refusal::NoPosition)?;
+        self.has_navdata.then_some(()).ok_or(Refusal::NoDatabase)
+    }
+
     fn air(&self) -> Option<AirState> {
         let air = self.sensed.air?;
         Some(AirState {
             ias_kt: air.ias_kt,
-            tas_kt: self.tas_kt?,
+            whole_ias_kt: self.speed_unit.stepped_kt(air.ias_kt, 0.0),
+            // An autopilot is sent the indicated airspeed and no temperature, so it flies on
+            // while the true airspeed is not known.
+            tas_kt: self.tas_kt.unwrap_or(air.ias_kt),
             accel_kt_s: self.accel_kt_s,
             vs_fpm: air.vs_fpm,
             altitude_ft: self.altitude_ft?,
@@ -209,7 +230,8 @@ impl Afcs {
             self.lose_attitude();
             return;
         };
-        if self.engaged && !(servos.available && state.air.is_some()) {
+        let may_fly = servos.available && state.air.is_some() && state.is_within(situation.limits);
+        if self.engaged && !may_fly {
             self.drop_out();
         }
         if servos.disconnect_held {
@@ -276,6 +298,15 @@ impl Afcs {
         self.protection.release();
     }
 
+    /// Without the display there is no director. The autopilot lets go, and can be engaged
+    /// again.
+    pub(super) fn lose_display(&mut self) {
+        if self.engaged {
+            self.drop_out();
+        }
+        self.turn_off();
+    }
+
     /// Turns the director off. It keeps no mode, so the next key begins afresh.
     pub(super) fn turn_off(&mut self) {
         self.director = false;
@@ -326,6 +357,7 @@ impl Afcs {
         ServoCommands {
             follow: self.engaged.then_some(self.commands).flatten(),
             push: self.protection.push(),
+            trim_dead: !self.attitude_valid,
         }
     }
 }
@@ -337,4 +369,7 @@ pub struct ServoCommands {
     pub follow: Option<Commands>,
     /// Force to apply against the pilot at the edge of the envelope.
     pub push: EnvelopePush,
+    /// The director and the autopilot have failed, and the electric trim with them: the
+    /// switch on the yoke moves nothing.
+    pub trim_dead: bool,
 }

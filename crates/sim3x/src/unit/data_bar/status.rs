@@ -37,6 +37,8 @@ const LOWER: f32 = -0.3;
 pub(crate) struct Hints<'a> {
     pub(crate) left: [&'a str; 2],
     pub(crate) right: [&'a str; 2],
+    /// The bar along the top has the button for emergencies.
+    pub(crate) emergency_above: bool,
     pub(crate) now_s: f64,
 }
 
@@ -93,7 +95,7 @@ pub(crate) fn status(ui: &mut Ui<'_, '_, Act>, suite: &Suite, area: Rect, hints:
     let clock = fields::clock(suite);
     let value = clock.to_the_second();
     field(ui.canvas, time, clock.label, (&value, Theme::WHITE));
-    messages(ui, suite, messages_field(area), hints.now_s);
+    messages(ui, suite, messages_field(area), hints);
     let mut paired = suite.radios.wireless.paired.iter();
     if suite.radios.wireless.on && paired.any(|device| device.link == DeviceLink::Connected) {
         link_sign(
@@ -145,22 +147,29 @@ fn lost(ui: &mut Ui<'_, '_, Act>, place: Rect, name: &str) {
     ui.canvas.layer(LayerId::Annunciation);
 }
 
-/// The way to the messages: a plate that flashes while there is one to read.
-fn messages(ui: &mut Ui<'_, '_, Act>, suite: &Suite, place: Rect, now_s: f64) {
+/// The way to the messages: a plate that flashes while there is one to read. A glide takes
+/// its place until then.
+fn messages(ui: &mut Ui<'_, '_, Act>, suite: &Suite, place: Rect, hints: Hints<'_>) {
     let messages = &suite.alerts.messages;
     let unseen = messages.iter().any(|message| !message.seen);
+    let plate = Rect::new(place.x + 2.0, place.y + 2.0, place.w - 3.0, place.h - 3.0);
+    let at = pt(place.centre().x, place.centre().y + LOWER);
+    let style = |colour| bold(PageCaps::SMALL, colour);
+    if suite.emergency_glide.active.is_some() && !unseen && !hints.emergency_above {
+        ui.canvas.fill(plate, Theme::YELLOW);
+        ui.canvas.text(at, style(Theme::BLACK), "Glide");
+        ui.hit(place.inset(-6.0), Act::Open(Popup::Emergency));
+        return;
+    }
     let colour = if messages.is_empty() {
         NOTHING_TO_SAY
-    } else if unseen && flash(now_s) {
-        let plate = Rect::new(place.x + 2.0, place.y + 2.0, place.w - 3.0, place.h - 3.0);
+    } else if unseen && flash(hints.now_s) {
         ui.canvas.fill(plate, Theme::YELLOW);
         Theme::BLACK
     } else {
         Theme::YELLOW
     };
-    let at = pt(place.centre().x, place.centre().y + LOWER);
-    ui.canvas
-        .text(at, bold(PageCaps::SMALL, colour), "Messages");
+    ui.canvas.text(at, style(colour), "Messages");
     if !messages.is_empty() {
         ui.hit(place.inset(-6.0), Act::Open(Popup::Messages));
     }

@@ -10,13 +10,12 @@ use sim3x_avionics::suite::hazards::HazardKind;
 use super::super::album::instruments::{approaching, busy_sky, masts, ridge};
 use super::super::ink::Ink;
 use super::super::painted::{Mark, Shape};
-use super::{Crew, faulty, follow_localizer, full, hold_attitude, layout, set_up};
-use crate::unit::HostTerrain;
+use super::{Crew, follow_localizer, full, hold_attitude, layout, set_up};
 
 /// The faint colour of the net over the ground.
 pub(super) const NET: Rgba8 = Rgba8::rgba(10, 14, 10, 90);
 /// The board of an airport's sign.
-const BOARD: Rgba8 = Rgba8::rgb(0, 98, 176);
+pub(super) const BOARD: Rgba8 = Rgba8::rgb(0, 98, 176);
 
 pub(super) fn view() -> Rect {
     layout().area
@@ -31,7 +30,7 @@ fn gates(crew: &Crew, colour: Rgba8) -> Vec<Mark> {
 
 #[test]
 fn a_net_lies_over_the_ground_with_synthetic_vision() {
-    let mut crew = full();
+    let mut crew = full().over_ground();
     assert!(crew.painted_in(view(), NET).len() > 10);
     // Its knots stand on whole arc minutes whichever way the aircraft moves.
     set_up(&mut crew, |pfd| pfd.synthetic_vision = false);
@@ -62,8 +61,7 @@ fn the_synthetic_view_gives_way_to_blue_over_brown_without_what_it_needs() {
         ("position", |sensed| sensed.gps = None),
         ("terrain", |sensed| sensed.terrain_failed = true),
     ];
-    let mut crew = full();
-    crew.unit.set_terrain(HostTerrain::Whole);
+    let mut crew = full().over_ground();
     crew.pass(0.5);
     assert!(asks_for_terrain(crew.frame()));
     for (what, fault) in lost {
@@ -93,10 +91,16 @@ fn the_sign_of_an_airport_comes_is_named_and_goes() {
         let boards = crew.painted_in(view(), BOARD).len();
         (boards > 0, !crew.words("KTST").is_empty())
     };
-    assert_eq!(seen(16.0), (false, false));
-    assert_eq!(seen(14.0), (true, false));
-    assert_eq!(seen(7.5), (true, true));
-    assert_eq!(seen(4.0), (false, false));
+    for (nm, sign, name) in [
+        (15.3, false, false),
+        (14.7, true, false),
+        (8.3, true, false),
+        (7.7, true, true),
+        (4.8, true, true),
+        (4.2, false, false),
+    ] {
+        assert_eq!(seen(nm), (sign, name), "{nm}");
+    }
 }
 
 /// Page 259: the box is the edge of the runway itself, and the number stands upright on the
@@ -134,7 +138,7 @@ fn the_runway_of_the_approach_stands_in_a_box_and_bears_its_number() {
     let mut crew = approaching("R09", 8.0, 0.0, 2_000.0);
     assert!(crew.words("09").is_empty(), "too far to be read");
     // No approach leads to it.
-    crew = full();
+    crew = full().over_ground();
     crew.flier.at = sim3x_avionics::demo::FIELD.moved(270.0, 2.0);
     crew.flier.heading_true = 90.0;
     crew.flier.altitude_ft = 700.0;
@@ -144,7 +148,7 @@ fn the_runway_of_the_approach_stands_in_a_box_and_bears_its_number() {
 
 #[test]
 fn a_runway_far_off_the_heading_is_gray() {
-    let mut crew = full();
+    let mut crew = full().over_ground();
     let gray = Rgba8::rgb(138, 142, 146);
     crew.flier.at = sim3x_avionics::demo::FIELD.moved(180.0, 3.0);
     crew.flier.heading_true = 0.0;
@@ -221,7 +225,7 @@ fn ground_in_conflict_is_shaded_in_the_colour_of_its_alert() {
         .find(|mark| (mark.middle().x - layout().centre.x).abs() < 12.0);
     assert!(highest(ahead.unwrap()) < level(&crew));
     assert_eq!(crew.words("TERRAIN").len(), 1);
-    assert!(full().painted_in(view(), shade).is_empty());
+    assert!(full().over_ground().painted_in(view(), shade).is_empty());
 }
 
 #[test]
@@ -242,7 +246,7 @@ fn only_the_ground_that_threatens_is_shaded() {
     let [left, right] = ends(&shade(&ridge(1_100.0, 90.0)));
     assert!(left < view().x + 60.0 && right > view().right() - 60.0);
     // This hill rises to the right of it.
-    let mut crew = full();
+    let mut crew = full().over_ground();
     crew.flier.at = FIELD.moved(270.0, 28.5);
     crew.flier.altitude_ft = 880.0;
     crew.pass(3.0);
@@ -253,7 +257,7 @@ fn only_the_ground_that_threatens_is_shaded() {
 
 #[test]
 fn all_traffic_of_known_height_is_in_the_view() {
-    let mut crew = faulty(busy_sky);
+    let mut crew = over_ground_with(busy_sky);
     let tracks = crew.flier.suite.hazards.traffic.len();
     assert_eq!(tracks, 5);
     // The word of the alert no longer flashes.
@@ -280,6 +284,14 @@ fn all_traffic_of_known_height_is_in_the_view() {
     assert_eq!(traffic, [1, 2, 1]);
 }
 
+/// The same as [`faulty`](super::faulty), over the ground its host draws.
+fn over_ground_with(fault: Fault) -> Crew {
+    let mut crew = full().over_ground();
+    crew.flier.fault = fault;
+    crew.pass(1.0);
+    crew
+}
+
 fn behind(sensed: &mut Sensed) {
     let Some(fix) = sensed.gps else { return };
     // A transponder reports pressure altitude.
@@ -296,17 +308,25 @@ fn behind(sensed: &mut Sensed) {
 
 #[test]
 fn the_word_of_a_traffic_alert_flashes_for_five_seconds_and_then_stays() {
-    let mut crew = full();
+    let mut crew = full().over_ground();
     crew.flier.fault = behind;
-    let mut seen = [[0, 0], [0, 0]];
+    // How often it is gone and there in each second.
+    let mut seen = [[0, 0]; 10];
     for step in 0..100_usize {
         crew.pass(0.1);
         let shown = crew.words("TRAFFIC").len();
-        seen[step / 50][shown] += 1;
+        seen[step / 10][shown] += 1;
     }
-    let [first, then] = seen;
-    assert!(first[0] > 5 && first[1] > 5, "{seen:?}");
-    assert!(then[0] <= 3, "{seen:?}");
+    let [first, then] = [&seen[..5], &seen[5..]];
+    assert!(
+        first.iter().all(|[gone, there]| *gone > 2 && *there > 2),
+        "{seen:?}"
+    );
+    // The time runs from when it was heard, a moment after the first look.
+    assert!(
+        then[0][0] <= 3 && then[1..].iter().all(|[gone, _]| *gone == 0),
+        "{seen:?}"
+    );
     crew.flier.fault = |sensed| sensed.traffic = Some(Vec::new());
     crew.pass(1.0);
     assert!(crew.words("TRAFFIC").is_empty());
@@ -329,8 +349,8 @@ fn an_arrow_points_to_traffic_out_of_the_view() {
         crew.pass(6.0);
         arrow(&crew, "TRAFFIC")
     };
-    assert_eq!(arrow(faulty(behind)), Some(true), "to the left");
-    assert_eq!(arrow(faulty(busy_sky)), None, "it is in the view");
+    assert_eq!(arrow(over_ground_with(behind)), Some(true), "to the left");
+    assert_eq!(arrow(over_ground_with(busy_sky)), None, "it is in the view");
 }
 
 /// The nose far to the right or to the left of the way the aircraft goes.
@@ -408,17 +428,18 @@ fn a_band_of_the_other_half_stays_in_the_view() {
         let over = filled.filter(|mark| inside(&mark.at, at));
         over.map(|mark| mark.colour).next_back().unwrap()
     };
-    let mut crew = full();
-    hold_attitude(&mut crew, 0.0, 40.0);
-    assert_eq!(last_over(&crew, foot), Theme::GROUND_FAR);
-    hold_attitude(&mut crew, 0.0, -40.0);
-    assert_eq!(last_over(&crew, head), Theme::SKY_LOW);
+    // The plain scale is closer, and shows the horizon for longer.
+    for (mut crew, pitch) in [(full().over_ground(), 40.0), (full(), 85.0)] {
+        hold_attitude(&mut crew, 0.0, pitch);
+        assert_eq!(last_over(&crew, foot), Theme::GROUND_FAR, "{pitch}");
+        hold_attitude(&mut crew, 0.0, -pitch);
+        assert_eq!(last_over(&crew, head), Theme::SKY_LOW, "{pitch}");
+    }
 }
 
 /// Over drawn terrain, where the lines of the view must lie on the picture.
 fn over_terrain(roll: f64, pitch: f64) -> Crew {
-    let mut crew = full();
-    crew.unit.set_terrain(HostTerrain::Whole);
+    let mut crew = full().over_ground();
     hold_attitude(&mut crew, roll, pitch);
     crew
 }

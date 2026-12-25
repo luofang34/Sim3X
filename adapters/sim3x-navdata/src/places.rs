@@ -168,31 +168,40 @@ impl Places {
 
     /// Up to `limit` points of `kind`, nearest first.
     pub(crate) fn nearest(&self, kind: PointKind, near: LatLon, limit: usize) -> Vec<NavPoint> {
-        self.nearest_that(kind, near, limit, |place| !place.unlisted)
-    }
-
-    /// Up to `limit` airports of which at least the longest runway is known, nearest first.
-    pub(crate) fn nearest_measured(&self, near: LatLon, limit: usize) -> Vec<NavPoint> {
-        self.nearest_that(PointKind::Airport, near, limit, |place| {
-            !place.unlisted || place.point.longest_runway_ft.is_some()
+        let grid = self.by_kind.get(&kind);
+        grid.map_or_else(Vec::new, |grid| {
+            self.points(&grid.nearest(near, limit, |item| self.listed(item)))
         })
     }
 
-    fn nearest_that(
+    /// The points of `kind` within `reach_nm`, nearest first.
+    pub(crate) fn around(&self, kind: PointKind, near: LatLon, reach_nm: f64) -> Vec<NavPoint> {
+        let grid = self.by_kind.get(&kind).into_iter();
+        let found = grid.flat_map(|grid| grid.outward(near, reach_nm, |item| self.listed(item)));
+        self.points(&found.collect::<Vec<_>>())
+    }
+
+    /// Where the place `item` is, unless it is never offered as one of the nearest.
+    fn listed(&self, item: u32) -> Option<LatLon> {
+        let place = self.get(item)?;
+        (!place.unlisted).then_some(place.point.at)
+    }
+
+    /// The airports within `reach_nm` of which at least the longest runway is known, nearest
+    /// first, with their distances. It looks no farther than they are asked for.
+    pub(crate) fn measured_outward(
         &self,
-        kind: PointKind,
         near: LatLon,
-        limit: usize,
-        wanted: impl Fn(&Place) -> bool,
-    ) -> Vec<NavPoint> {
-        let Some(grid) = self.by_kind.get(&kind) else {
-            return Vec::new();
-        };
+        reach_nm: f64,
+    ) -> impl Iterator<Item = (f64, &NavPoint)> {
         let place = |item| {
             let place = self.get(item)?;
-            wanted(place).then_some(place.point.at)
+            let measured = !place.unlisted || place.point.longest_runway_ft.is_some();
+            measured.then_some(place.point.at)
         };
-        self.points(&grid.nearest(near, limit, place))
+        let grid = self.by_kind.get(&PointKind::Airport).into_iter();
+        grid.flat_map(move |grid| grid.outward(near, reach_nm, place))
+            .filter_map(|(distance, item)| Some((distance, &self.get(item)?.point)))
     }
 
     /// Up to `limit` points of `kinds` in `bounds`, the most important first.

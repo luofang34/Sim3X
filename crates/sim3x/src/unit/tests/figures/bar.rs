@@ -38,6 +38,8 @@ fn list(crew: &Crew) -> ([f32; 2], usize, Vec<String>) {
 #[test]
 fn the_names_of_the_pages_move_in_the_room_of_the_figures() {
     let mut crew = Crew::aboard();
+    use super::super::checklists::{file, insert, ours};
+    insert(&mut crew, file(&ours()));
     for (page, arrows, last) in [
         (Page::Map, 1, "Info"),
         (Page::Waypoint, 1, "Info"),

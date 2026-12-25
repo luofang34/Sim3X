@@ -1,6 +1,7 @@
 //! Which flight plan the windows on the screen work on.
 
 use sim3x_avionics::Suite;
+use sim3x_avionics::aircraft::OwnProcedures;
 use sim3x_avionics::command::Command;
 use sim3x_avionics::earth::wrap_360;
 use sim3x_avionics::suite::fms::{
@@ -65,7 +66,7 @@ impl Worked {
     /// The course of its leg, or the one held in its place, degrees magnetic.
     pub(crate) fn course(self, suite: &Suite) -> Option<f64> {
         let flown = self.flown(suite)?;
-        let along = |guidance: GpsGuidance| guidance.course_deg - suite.flight.variation_deg;
+        let along = |guidance: GpsGuidance| guidance.shown_deg - suite.flight.variation_deg;
         let leg = || flown.guidance.map(|guidance| wrap_360(along(guidance)));
         flown.obs_deg().or_else(leg)
     }
@@ -77,6 +78,19 @@ impl Worked {
             Self::Navigator => suite.fms.navigator.is_on(),
             Self::Stored(_) => true,
         }
+    }
+
+    /// An approach may be loaded into it here. The display's own receiver takes one only
+    /// where the installation has it fly them.
+    pub(crate) fn takes_approaches(self, suite: &Suite) -> bool {
+        let own = suite.aircraft.navigators.own_procedures != OwnProcedures::None;
+        self != Self::Active || own && self.is_open(suite)
+    }
+
+    /// Of an approach it takes the final course and nothing else.
+    pub(crate) fn takes_final_only(self, suite: &Suite) -> bool {
+        let own = suite.aircraft.navigators.own_procedures;
+        self != Self::Navigator && own == OwnProcedures::FinalCourse
     }
 
     /// What asks the navigator it is flown by for `command`.
@@ -127,6 +141,7 @@ fn changes_flight(command: &PlanCommand, flown: &Navigation) -> bool {
         | PlanCommand::ActivateApproach
         | PlanCommand::VectorsToFinal
         | PlanCommand::MissedApproach
+        | PlanCommand::Suspend
         | PlanCommand::Resume
         | PlanCommand::Send
         | PlanCommand::Scale(_)

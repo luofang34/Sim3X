@@ -48,7 +48,13 @@ fn beyond(scene: &Scene<'_>, eye: &Eye, bearing_true: f64, nm: f64, above_ft: f6
 }
 
 /// A plate with a word, and an arrow at the side to look to.
-fn plate(ui: &mut Ui<'_, '_, Act>, at: Rect, [ground, ink]: [Rgba8; 2], word: &str, toward: f64) {
+pub(super) fn plate(
+    ui: &mut Ui<'_, '_, Act>,
+    at: Rect,
+    [ground, ink]: [Rgba8; 2],
+    word: &str,
+    toward: f64,
+) {
     ui.canvas.fill(at, ground);
     let side = toward.signum() as f32;
     let middle = at.centre();
@@ -105,15 +111,15 @@ fn terrain(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, eye: Option<&Eye>) {
     plate(ui, at, colours, word, toward);
 }
 
-/// Why nothing watches the ground: what is aboard of it cannot be read right, or the
-/// position, the ground under it or a part of that ahead is not known.
+/// Why nothing watches the ground. What is aboard of it cannot be read right, or the position is
+/// lost: both are one word in 02472-02r10#tab-5-12. The other word is our own, for a position
+/// where the height of the ground beneath or ahead is not known.
 fn unwatched(scene: &Scene<'_>) -> Option<&'static str> {
     let sensed = &scene.suite.sensed;
-    if sensed.terrain_failed {
+    let Some(fix) = sensed.gps.filter(|_| !sensed.terrain_failed) else {
         return Some("TAWS FAIL");
-    }
-    let ground = sensed.gps.and_then(|fix| scene.db.terrain_ft(fix.at));
-    let unknown = ground.is_none() || scene.suite.hazards.uncharted_ahead;
+    };
+    let unknown = scene.db.terrain_ft(fix.at).is_none() || scene.suite.hazards.uncharted_ahead;
     unknown.then_some("TAWS N/A")
 }
 

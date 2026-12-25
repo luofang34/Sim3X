@@ -10,6 +10,7 @@ use sim3x_avionics::suite::hazards::{Threat, TrafficTrack};
 
 use super::super::super::View;
 use super::super::super::act::{Page, Told};
+use super::super::super::detail::Shows;
 use super::super::super::style::{distance, signed};
 use super::super::weather::{self, Pointed};
 use super::super::{scale_nm, traffic};
@@ -73,7 +74,8 @@ pub(super) fn found<'a>(view: &View<'a>, map: &MapProjection, at: LatLon) -> Vec
     let drawn = traffic::is_drawn(suite, scale_nm(map));
     let traffic = suite.hazards.traffic.iter();
     let traffic = traffic.filter(|track| drawn && close(track.traffic.at));
-    let obstacles = around.obstacles.iter().filter(|o| close(o.at));
+    let obstacles = Shows::on(view, map).obstacles();
+    let obstacles = around.obstacles.iter().filter(|o| obstacles && close(o.at));
     let ground = surface::found(view, map, at).into_iter();
     let on_airway = |leg: &&AirwayLeg| {
         let ends = leg.ends.each_ref().map(|end| place(end.at));
@@ -91,7 +93,10 @@ pub(super) fn found<'a>(view: &View<'a>, map: &MapProjection, at: LatLon) -> Vec
         .chain(spaces.map(Feature::Airspace))
         .collect();
     // Symbols go before what they lie on, the nearest first.
-    let off = |feature: &Feature<'_>| feature.at().map_or(f32::INFINITY, apart);
+    let off = |feature: &Feature<'_>| match feature.sign() {
+        Some(sign) => (sign.x - pointer.x).hypot(sign.y - pointer.y),
+        None => feature.at().map_or(f32::INFINITY, apart),
+    };
     found.sort_by(|a, b| off(a).total_cmp(&off(b)));
     found
 }
@@ -99,8 +104,9 @@ pub(super) fn found<'a>(view: &View<'a>, map: &MapProjection, at: LatLon) -> Vec
 /// The points at the pointer, the nearest first and each once.
 fn points<'a>(view: &View<'a>, apart: impl Fn(LatLon) -> f32) -> Vec<Feature<'a>> {
     let fms = &view.suite.fms;
-    let points = fms.plan.points.iter().map(|planned| &planned.point);
-    let points = points
+    let points = fms
+        .plan
+        .points()
         .chain(view.cache.around.points_shown())
         .chain(&fms.user_points);
     let mut near: Vec<(&NavPoint, f32)> = points
@@ -167,6 +173,14 @@ impl<'a> Feature<'a> {
             Self::Sky(part) => part.at,
             Self::Obstacle(obstacle) => Some(obstacle.at),
             Self::Airway(_) | Self::Airspace(_) | Self::Surface(_) => None,
+        }
+    }
+
+    /// Where its sign stands on the screen, when that is not the place it is at.
+    const fn sign(&self) -> Option<Point> {
+        match self {
+            Self::Sky(part) => part.sign,
+            _ => None,
         }
     }
 

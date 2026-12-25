@@ -1,5 +1,6 @@
 //! What is seen when a picture cannot be drawn.
 
+mod failing;
 mod ground;
 
 use sim_render::HeadlessGpu;
@@ -73,6 +74,7 @@ fn a_screen_that_cannot_be_shown_is_crossed_out_and_comes_back() {
     unreadable.sheets[0].scenes.push(SceneSlot {
         rect: sim_glass::Rect::new(0.0, 0.0, 100.0, 100.0),
         scene: vec![0xff; 8],
+        keep: sim_glass::Keep::Always,
     });
     let gpu = (&bench.gpu.device, &bench.gpu.queue);
     let error = bench.panel.show(gpu, &unreadable).unwrap_err();

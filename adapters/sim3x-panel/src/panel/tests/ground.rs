@@ -36,7 +36,7 @@ impl HttpClient for Plain {
     }
 }
 
-fn maps(gpu: &HeadlessGpu) -> GlassMaps {
+pub(super) fn maps(gpu: &HeadlessGpu) -> GlassMaps {
     let host = HostGpu {
         instance: gpu.instance.clone(),
         adapter: gpu.adapter.clone(),
@@ -79,6 +79,18 @@ fn brown(bench: &Bench) -> f64 {
     f64::from(brown) / f64::from(all)
 }
 
+/// Draws until every map has all its tiles, as `place` calls the moment.
+pub(super) fn settle(bench: &mut Bench, place: &str) {
+    let began = Instant::now();
+    while !bench.panel.settled() {
+        assert!(began.elapsed() < LONGEST, "{place}: never whole");
+        bench.draw();
+        let wait = wgpu::PollType::wait_indefinitely();
+        bench.gpu.device.poll(wait).unwrap();
+    }
+    bench.draw();
+}
+
 /// Nothing in the picture of the maps tells that ground is missing in it: before its tiles
 /// have come it shows a plain at the sea.
 #[test]
@@ -90,14 +102,7 @@ fn the_ground_ahead_is_blue_over_brown_until_it_is_whole_and_again_after_a_jump(
         bench.draw();
         let share = brown(&bench);
         assert!(share > 0.3, "{place}: {share} brown before the tiles");
-        let began = Instant::now();
-        while !bench.panel.settled() {
-            assert!(began.elapsed() < LONGEST, "{place}: never whole");
-            bench.draw();
-            let wait = wgpu::PollType::wait_indefinitely();
-            bench.gpu.device.poll(wait).unwrap();
-        }
-        bench.draw();
+        settle(&mut bench, place);
         let share = brown(&bench);
         assert!(share < 0.02, "{place}: {share} brown over whole ground");
         bench.flier.at = bench.flier.at.moved(0.0, 120.0);

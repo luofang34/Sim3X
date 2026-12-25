@@ -1,16 +1,17 @@
 //! The windows and the keypads.
 
-use sim3x_avionics::Command;
 use sim3x_avionics::command::{RadioCommand, Setting};
 use sim3x_avionics::navdata::{Edition, Holds, ProcedureKind};
 use sim3x_avionics::suite::fms::{PlanCommand, StoredCommand, UserCommand};
+use sim3x_avionics::suite::memory::Memory;
 use sim3x_avionics::suite::radios::LinkCommand;
 use sim3x_avionics::suite::settings::{AlarmSetup, NextWaypointAlarm, Side};
+use sim3x_avionics::{Command, Suite};
 
 use sim_glass::pt;
 
 use super::super::bezel::set_display;
-use super::super::checklists::{OURS, insert};
+use super::super::checklists::{file, insert, ours};
 use super::super::crew::Crew;
 use super::{Shot, map_setup};
 use crate::unit::Key;
@@ -21,6 +22,11 @@ use crate::unit::act::{
 
 fn setup(crew: &mut Crew, page: Setup) {
     crew.open(Popup::Setup(page));
+}
+
+/// The avionics as they come on when nothing of their memory can be read.
+fn without_memory(crew: &Crew) -> Suite {
+    Suite::remembering(crew.flier.suite.aircraft.clone(), Memory::default())
 }
 
 /// Works the link to the crew's own devices.
@@ -102,6 +108,15 @@ pub(super) const SHOTS: &[Shot] = &[
         crew.key(Key::Menu);
     }),
     ("40-messages", |crew| crew.open(Popup::Messages)),
+    ("40-data-lost", |crew| {
+        crew.flier.suite.alerts = without_memory(crew).alerts;
+        crew.pass(1.0);
+    }),
+    ("40-data-lost-in-the-list", |crew| {
+        crew.flier.suite.alerts = without_memory(crew).alerts;
+        crew.pass(1.0);
+        crew.open(Popup::Messages);
+    }),
     ("40-timer", |crew| crew.open(Popup::Timer)),
     ("41-menu-map", |crew| menu_of(crew, Page::Map)),
     ("41-menu-charts", |crew| menu_of(crew, Page::Charts)),
@@ -115,7 +130,10 @@ pub(super) const SHOTS: &[Shot] = &[
     ("41-menu-traffic", |crew| menu_of(crew, Page::Traffic)),
     ("41-menu-info", |crew| menu_of(crew, Page::Info)),
     ("41-menu-engine", |crew| menu_of(crew, Page::Engine)),
-    ("41-menu-checklists", |crew| menu_of(crew, Page::Checklists)),
+    ("41-menu-checklists", |crew| {
+        insert(crew, file(&ours()));
+        menu_of(crew, Page::Checklists);
+    }),
     ("42-setup-menu", |crew| crew.open(Popup::SetupMenu)),
     ("42-setup-data-bar", |crew| setup(crew, Setup::DataBar)),
     ("42-setup-display", |crew| setup(crew, Setup::Display)),
@@ -186,6 +204,7 @@ pub(super) const SHOTS: &[Shot] = &[
     ("42-setup-director", |crew| setup(crew, Setup::Director)),
     ("42-setup-navigation", |crew| setup(crew, Setup::Navigation)),
     ("42-setup-keyboard", |crew| setup(crew, Setup::Keyboard)),
+    ("42-setup-engine", |crew| setup(crew, Setup::Engine)),
     ("42-setup-devices-off", |crew| setup(crew, Setup::Devices)),
     ("42-setup-devices-searching", |crew| {
         with_devices(crew);
@@ -293,15 +312,6 @@ pub(super) const SHOTS: &[Shot] = &[
     }),
     ("47-screen-cleaning-right", |crew| {
         tool(crew, Tool::Cleaning { right: true });
-    }),
-    ("47-checklist", |crew| crew.open(Popup::Checklist(0))),
-    ("47-checklist-note", |crew| {
-        insert(crew, Some(OURS));
-        crew.open(Popup::Checklist(0));
-    }),
-    ("47-checklist-warning", |crew| {
-        insert(crew, Some(OURS));
-        crew.open(Popup::Checklist(1));
     }),
     ("47-fuel-remaining", |crew| {
         keypad(crew, Entry::Number(NumberFor::FuelRemaining));

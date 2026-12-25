@@ -1,14 +1,14 @@
 //! What each failure takes from what the sensors give.
 
 use crate::earth::wrap_360;
-use crate::sensed::units::TransponderFault;
+use crate::sensed::units::{ComFault, NavFault, TransponderFault};
 use crate::sensed::{
     EngineSensors, Fault, FaultKind, GpsFix, Navigator, NavigatorLink, ReceiverState, Sensed, Unit,
 };
 
 use super::{
-    AirDataFailure, AttitudeFailure, DataLinkFailure, DisplayFailure, Failure, HeadingFailure,
-    NavigatorFailure, NetworkFailure, Probe, SatelliteFailure, StandbyFailure,
+    AirDataFailure, AttitudeFailure, CabinFailure, DataLinkFailure, DisplayFailure, Failure,
+    HeadingFailure, NavigatorFailure, NetworkFailure, Probe, SatelliteFailure, StandbyFailure,
 };
 
 /// How far a wrong attitude is off, degrees of pitch and bank.
@@ -17,6 +17,9 @@ const ATTITUDE_OFF_DEG: [f64; 2] = [4.0, 9.0];
 const HEADING_OFF_DEG: f64 = 18.0;
 /// How far wrong air data are off, knots and feet.
 const AIR_OFF: [f64; 2] = [16.0, -320.0];
+/// What an exhaust that leaks adds to the cabin, parts per million: so much that a detector
+/// tells of it at once.
+const LEAK_PPM: f64 = 350.0;
 /// How far a reference that looks for its level has come.
 const HALFWAY: f64 = 0.5;
 /// Position error with three satellites, and without corrections, feet.
@@ -30,6 +33,8 @@ impl Failure {
             Self::Adahrs => {
                 AttitudeFailure::Lost.apply(sensed);
                 AirDataFailure::Lost.apply(sensed);
+                // The transponder is wired to this unit, which speaks for it.
+                sensed.units.transponder = Some(TransponderFault::Silent);
             }
             Self::Attitude(failure) => failure.apply(sensed),
             Self::AirData(failure) => failure.apply(sensed),
@@ -38,7 +43,11 @@ impl Failure {
             Self::Navigator(failure) => failure.apply(sensed),
             Self::Standby(failure) => failure.apply(sensed),
             Self::Transponder(fault) => {
-                sensed.units.transponder = Some(fault);
+                tell(
+                    &mut sensed.units.transponder,
+                    TransponderFault::Silent,
+                    fault,
+                );
                 sensed.units.replying = false;
                 if fault != TransponderFault::Misconfigured {
                     DataLinkFailure::Lost.apply(sensed);
@@ -57,6 +66,13 @@ impl Failure {
             Self::RollServo => servo(sensed, Unit::RollServo),
             Self::PitchServo => servo(sensed, Unit::PitchServo),
             Self::PitchTrim => sensed.servos.trim_failed = true,
+            Self::Cabin(CabinFailure::Detector) => sensed.cabin = None,
+            Self::Cabin(CabinFailure::Exhaust) => {
+                if let Some(cabin) = &mut sensed.cabin {
+                    cabin.co_ppm += LEAK_PPM;
+                }
+            }
+            Self::LightsController => sensed.lights_controller = false,
             Self::Terrain => {
                 sensed.terrain_failed = true;
                 report(sensed, Unit::Display, FaultKind::DatabaseError);
@@ -65,30 +81,37 @@ impl Failure {
             Self::Network(failure) => failure.apply(sensed),
             Self::Com(number, fault) => {
                 if let Some(com) = radio(&mut sensed.units.com, number) {
-                    *com = Some(fault);
+                    tell(com, ComFault::Silent, fault);
+                }
+                if fault == ComFault::Silent {
+                    report(sensed, Unit::NavCom(number), FaultKind::Silent);
                 }
             }
             Self::Nav(number, fault) => {
                 if let Some(nav) = radio(&mut sensed.units.nav, number) {
-                    *nav = Some(fault);
+                    tell(nav, NavFault::Silent, fault);
+                }
+                if fault == NavFault::Silent {
+                    report(sensed, Unit::NavCom(number), FaultKind::Silent);
                 }
             }
             Self::RadioLine(number) => {
-                if let Some(signal) = radio(&mut sensed.nav, number) {
-                    *signal = None;
-                }
-                for talking in [&mut sensed.com_receiving, &mut sensed.com_transmitting] {
-                    if let Some(talking) = radio(talking, number) {
-                        *talking = false;
-                    }
-                }
-                report(sensed, Unit::NavCom(number), FaultKind::Silent);
+                Self::Com(number, ComFault::Silent).apply(sensed);
+                Self::Nav(number, NavFault::Silent).apply(sensed);
             }
             Self::RadioCourse(number) => {
                 report(sensed, Unit::NavCom(number), FaultKind::CourseMismatch);
             }
             Self::AudioPanel => report(sensed, Unit::AudioPanel, FaultKind::Hardware),
+            Self::AudioPanelPower => sensed.units.audio_panel_silent = true,
         }
+    }
+}
+
+/// Has a radio tell of `fault`, unless it is `silent` and tells of nothing.
+fn tell<T: PartialEq>(told: &mut Option<T>, silent: T, fault: T) {
+    if *told != Some(silent) {
+        *told = Some(fault);
     }
 }
 
@@ -131,7 +154,11 @@ impl AttitudeFailure {
                     attitude.roll_deg = (attitude.roll_deg + roll).min(180.0);
                 }
             }
-            Self::NotCalibrated => report(sensed, Unit::Adahrs, FaultKind::NotCalibrated),
+            Self::NotCalibrated => {
+                sensed.attitude = None;
+                sensed.aligning = None;
+                report(sensed, Unit::Adahrs, FaultKind::NotCalibrated);
+            }
         }
     }
 }
@@ -168,7 +195,7 @@ impl HeadingFailure {
     fn apply(self, sensed: &mut Sensed) {
         let told = match self {
             Self::Lost | Self::Wrong => None,
-            Self::Doubtful => Some(FaultKind::MagneticAnomaly),
+            Self::Disturbed => Some(FaultKind::MagneticAnomaly),
             Self::NotCalibrated => Some(FaultKind::MagnetometerNotCalibrated),
             Self::FieldModelInvalid => Some(FaultKind::FieldModelInvalid),
             Self::FieldModelOutOfDate => Some(FaultKind::FieldModelOutOfDate),
@@ -183,12 +210,12 @@ impl HeadingFailure {
             Self::Lost | Self::NotCalibrated | Self::FieldModelInvalid => {
                 attitude.heading_deg = None;
             }
-            Self::Doubtful => attitude.heading_doubtful = true,
             Self::Wrong => {
                 let off = |heading| wrap_360(heading + HEADING_OFF_DEG);
                 attitude.heading_deg = attitude.heading_deg.map(off);
             }
-            Self::FieldModelOutOfDate => {}
+            // The unit itself decides what is left of the heading.
+            Self::Disturbed | Self::FieldModelOutOfDate => {}
         }
     }
 }
@@ -279,6 +306,7 @@ impl NavigatorFailure {
                 navigator.link = NavigatorLink::PlanLost;
             }
             Self::PlanLine => {}
+            Self::Setting => navigator.unreadable = navigator.link != NavigatorLink::Silent,
             Self::Position => lose_navigator_position(sensed),
             Self::Message => navigator.message = navigator.link != NavigatorLink::Silent,
         }
@@ -349,6 +377,11 @@ impl DisplayFailure {
             Self::SoundsIncompatible => FaultKind::AudioDatabaseIncompatible,
             Self::DatabasesExpired => {
                 sensed.databases_expired = true;
+                return;
+            }
+            // There is nothing to tell it with.
+            Self::Power => {
+                sensed.display_unpowered = true;
                 return;
             }
         };

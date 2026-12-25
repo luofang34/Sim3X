@@ -2,25 +2,29 @@
 //! unit's own.
 
 use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use sim3x_navdata::cycles_in_force_blocking;
 
 /// The directories with navigation data and charts this computer has, the most trusted
-/// first: the user's own, the one this workspace prepares for the tablet, and the newest
-/// cycle built beside it.
+/// first: the user's own, the one this workspace prepares for the tablet, and of the cycles
+/// built beside it the one in force `now` with its corrections, or the last one that was.
 #[must_use]
-pub fn navigation_data() -> Vec<PathBuf> {
+pub fn navigation_data(now: SystemTime) -> Vec<PathBuf> {
     let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut directories: Vec<PathBuf> = unit_folder("navdata").into_iter().collect();
     directories.push(workspace.join("target/ipad-bundle-resources"));
     let home = std::env::var_os("HOME").map(PathBuf::from);
-    directories.extend(home.and_then(|home| newest_cycle(&home)));
+    let since = now.duration_since(UNIX_EPOCH);
+    let utc_s = since.map_or(0, |since| since.as_secs().cast_signed());
+    let cycles = home.map(|home| home.join("Flightbag/dist/cycles"));
+    directories.extend(
+        cycles
+            .into_iter()
+            .flat_map(|cycles| cycles_in_force_blocking(&cycles, utc_s)),
+    );
     directories.retain(|directory| directory.is_dir());
     directories
-}
-
-fn newest_cycle(home: &Path) -> Option<PathBuf> {
-    let cycles = std::fs::read_dir(home.join("Flightbag/dist/cycles")).ok()?;
-    let cycles = cycles.filter_map(|cycle| Some(cycle.ok()?.path()));
-    cycles.filter(|cycle| cycle.is_dir()).max()
 }
 
 /// The folder `name` among what programs keep for this user, such as that for the memory

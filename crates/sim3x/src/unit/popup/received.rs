@@ -30,7 +30,7 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect, work
         return;
     };
     let style = bold(PageCaps::ROW, Theme::WHITE);
-    let points = plan.points.iter().map(|p| p.point.ident.as_str());
+    let points = plan.points().map(|p| p.ident.as_str());
     let points: Vec<_> = points.collect();
     let route = forms::wrapped(ui, style, inside.w - 20.0, &points.join(" "));
     let mut lines: Vec<&str> = plan.name.as_deref().into_iter().collect();

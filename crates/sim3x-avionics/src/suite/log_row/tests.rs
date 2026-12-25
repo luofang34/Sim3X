@@ -1,5 +1,7 @@
 use super::*;
+use crate::command::Command;
 use crate::demo::Flier;
+use crate::suite::engine::{EngineCommand, EngineMonitor};
 
 #[test]
 fn a_row_holds_what_the_display_shows() {
@@ -34,6 +36,16 @@ fn what_is_not_measured_is_left_empty_in_its_own_column() {
     assert_eq!(row.header(), whole.header());
     let ias = row.cells.iter().find(|c| c.name == "Indicated airspeed");
     assert_eq!(ias.unwrap().value, "");
+    // Nobody has told a new fuel computer what is in the tanks.
+    let fuel = |suite: &Suite| {
+        let cells = suite.log_row().cells.into_iter();
+        let mut fuel = cells.filter(|cell| cell.name == "Fuel remaining");
+        fuel.next().unwrap().value
+    };
+    flier.suite.engine = EngineMonitor::default();
+    assert_eq!(fuel(&flier.suite), "");
+    flier.send(Command::Engine(EngineCommand::FuelRemaining(31.0)));
+    assert_eq!(fuel(&flier.suite), "31.0");
 }
 
 #[test]

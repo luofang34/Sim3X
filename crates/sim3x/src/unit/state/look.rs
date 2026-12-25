@@ -128,8 +128,8 @@ struct Chosen {
 
 /// The airport the flight leads to.
 fn destination(suite: &Suite) -> Option<&NavPoint> {
-    let planned = suite.fms.plan.points.iter().map(|planned| &planned.point);
-    let direct = suite.fms.leg.iter().map(|leg| &leg.to.point);
+    let planned = suite.fms.plan.points();
+    let direct = suite.fms.leg.iter().filter_map(|leg| leg.to.point());
     let mut airports = planned.chain(direct).filter(|point| point.is_airport());
     airports.next_back()
 }
@@ -138,15 +138,15 @@ impl Chosen {
     /// Notes what happened, and lets go of the pilot's range where that ends it: at the
     /// next waypoint, at an alert, and as the aircraft takes off or lands.
     fn note(&mut self, suite: &Suite) {
-        let waypoint = suite.fms.leg.as_ref().map(|leg| &leg.to.point.ident);
+        let waypoint = suite.fms.leg.as_ref().map(|leg| leg.to.ident());
         let alert = suite.hazards.terrain.is_some() || suite.hazards.traffic_alert().is_some();
         let grounded = suite.sensed.on_ground;
         let took_off = !grounded && !self.flew;
         let landed = grounded && self.flew && at_destination(suite);
-        if waypoint != self.waypoint.as_ref() || (alert && !self.alert) || took_off || landed {
+        if waypoint != self.waypoint.as_deref() || (alert && !self.alert) || took_off || landed {
             self.overridden = false;
         }
-        self.waypoint = waypoint.cloned();
+        self.waypoint = waypoint.map(str::to_owned);
         self.alert = alert;
         self.flew = !grounded;
         self.landed = grounded && (self.landed || landed);
@@ -202,8 +202,8 @@ impl MapLook {
         }
         if self.chosen.landed {
             self.range = DIAGRAM_RANGE;
-        } else if let Some(guidance) = suite.fms.guidance {
-            self.range = self.smallest_showing(guidance.distance_nm);
+        } else if let Some(nm) = suite.fms.guidance.and_then(|guidance| guidance.ahead_nm) {
+            self.range = self.smallest_showing(nm);
         }
     }
 

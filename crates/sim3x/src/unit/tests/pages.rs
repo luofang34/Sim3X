@@ -2,6 +2,7 @@
 
 use sim_glass::{Rect, Theme};
 
+use super::checklists::{damaged, file, insert, ours};
 use super::crew::Crew;
 use super::painted::Shape;
 use crate::unit::Key;
@@ -26,6 +27,7 @@ fn all_within_reach(crew: &Crew) -> Result<(), Box<Act>> {
 fn every_page_is_drawn_and_all_it_offers_can_be_touched() {
     let mut crew = Crew::aboard();
     crew.flier.suite.settings.display.checklist_page = true;
+    insert(&mut crew, file(&ours()));
     let mut pages = main_pages(&crew.flier.suite);
     pages.extend(nearest_pages(&crew.flier.suite));
     assert_eq!(pages.len(), 21);
@@ -93,7 +95,7 @@ fn the_engine_strip_opens_its_page_and_the_fuel_is_set_there() {
     assert!(crew.flier.suite.engine.lean.is_some());
     crew.tap(&Act::Tab(Tabs::Engine, 1));
     crew.tap(&Act::Send(Command::Engine(EngineCommand::ResetUsed)));
-    assert!(crew.flier.suite.engine.fuel_used_gal < 0.05);
+    assert!(crew.flier.suite.engine.fuel_used().unwrap() < 0.05);
 }
 
 #[test]
@@ -120,13 +122,14 @@ fn the_waypoint_page_starts_with_an_airport_and_has_it_whole() {
 }
 
 #[test]
-fn the_checklists_are_offered_only_where_there_are_some() {
+fn the_checklists_are_offered_only_with_a_file_on_the_card() {
     let mut crew = Crew::aboard();
     let list = Act::Show(Page::Checklists);
     let mut setup = crew.flier.suite.settings.display;
     setup.checklist_page = true;
     crew.flier.send(Command::Set(Setting::Display(setup)));
     let offered = |crew: &mut Crew| {
+        crew.unit.state.show(Page::Map);
         crew.open(Popup::MainMenu);
         let menu = crew.offers(|act| *act == list);
         crew.key(Key::Back);
@@ -134,14 +137,13 @@ fn the_checklists_are_offered_only_where_there_are_some() {
         assert_eq!(menu, turns);
         menu
     };
-    assert!(offered(&mut crew));
-    crew.flier.suite.aircraft.checklists.clear();
     assert!(!offered(&mut crew));
-    // A file on the card is enough.
-    super::checklists::insert(&mut crew, Some(super::checklists::OURS));
+    insert(&mut crew, file(&ours()));
     assert!(offered(&mut crew));
-    super::checklists::insert(&mut crew, None);
-    crew.unit.state.show(Page::Map);
+    // The page says what is wrong with one that is damaged.
+    insert(&mut crew, damaged());
+    assert!(offered(&mut crew));
+    insert(&mut crew, None);
     assert!(!offered(&mut crew));
 }
 

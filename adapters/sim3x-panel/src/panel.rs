@@ -13,11 +13,13 @@ use sim3x::DisplayUnit;
 use sim3x::face::{FACE_PX, Face, Worked};
 use sim3x::unit::{HostTerrain, SCREEN_PX};
 use sim3x_avionics::Suite;
+use sim3x_avionics::aircraft::GlideControl;
 use sim3x_avionics::command::Command;
 use sim3x_avionics::navdata::NavDb;
 use sim3x_avionics::sensed::Yoke;
 use sim3x_avionics::suite::afcs::{Afcs, AfcsKey};
-use tracing::{debug, error};
+use sim3x_avionics::suite::emergency_glide::GlideCommand;
+use tracing::error;
 use web_time::Instant;
 
 use crate::crew::CrewAction;
@@ -42,6 +44,8 @@ pub struct Panel {
     wheel_owed: f64,
     /// Why the last drawing failed, if it did.
     failure: Option<String>,
+    /// Why a map could not be drawn, while one cannot.
+    maps_failure: Option<String>,
     placement: Placement,
     yoke: Yoke,
     clock: Instant,
@@ -64,6 +68,7 @@ impl Panel {
             wants_maps: true,
             wheel_owed: 0.0,
             failure: None,
+            maps_failure: None,
             placement: Placement::default(),
             yoke: Yoke::default(),
             clock: Instant::now(),
@@ -105,7 +110,7 @@ impl Panel {
         self.wants_maps = true;
     }
 
-    /// Draws the maps with `maps`, or none.
+    /// Draws the maps with `maps`, or none: every map is then crossed out.
     pub fn use_maps(&mut self, maps: Option<GlassMaps>) {
         self.wants_maps = false;
         self.maps = maps;
@@ -125,26 +130,78 @@ impl Panel {
     /// Draws the panel. What cannot be drawn is crossed out, and
     /// [`failure`](Self::failure) says why.
     pub fn draw(&mut self, gpu: Gpu<'_>, (suite, database): Shown<'_>) {
-        let now = self.now();
-        let charts = self.maps.as_ref().map(GlassMaps::draws_terminal_charts);
-        self.display.set_terminal_charts(charts.unwrap_or(false));
-        self.display.set_terrain(self.terrain(suite));
         let screen = self
-            .display
-            .draw(suite, database, now)
-            .map_err(PanelError::from)
-            .and_then(|frame| self.show(gpu, &frame))
+            .draw_screen(gpu, (suite, database))
             .or_else(|error| self.cross_out(gpu, error));
         let refused = self
             .display
             .refused()
             .map_or(Ok(()), |error| Err(error.into()));
+        let glide = suite.aircraft.navigators.emergency_glide;
+        self.face.set_glide_switch(glide == GlideControl::Switch);
+        self.face.set_controller(suite.aircraft.has_own_autopilot());
         let drawn = screen.and(refused).and(self.draw_face(gpu, &suite.afcs));
         let failure = drawn.err().map(|error| reasons(&error));
+        let failure = failure.or_else(|| self.maps_failure.clone());
         if let Some(error) = failure.as_ref().filter(|_| failure != self.failure) {
             error!(error, "a part of the glass panel cannot be drawn");
         }
         self.failure = failure;
+    }
+
+    /// Has the screen show the avionics.
+    ///
+    /// Only after its maps were drawn is it known which of them failed. The display is then
+    /// asked again within the step: a map that failed has no picture, and the attitude would
+    /// stand for a moment without its sky and ground.
+    fn draw_screen(
+        &mut self,
+        gpu: Gpu<'_>,
+        (suite, database): Shown<'_>,
+    ) -> Result<(), PanelError> {
+        let now = self.now();
+        self.tell_of_maps(suite);
+        let mut frame = self.display.draw(suite, database, now)?;
+        self.draw_maps(now, &frame);
+        if self.display.set_failed_maps(self.failed_maps(&frame)) {
+            self.tell_of_maps(suite);
+            frame = self.display.draw(suite, database, now)?;
+        }
+        self.show(gpu, &frame)
+    }
+
+    /// Tells the display what its maps can show.
+    fn tell_of_maps(&mut self, suite: &Suite) {
+        let charts = self.maps.as_ref().map(GlassMaps::draws_terminal_charts);
+        self.display.set_terminal_charts(charts.unwrap_or(false));
+        self.display.set_terrain(self.terrain(suite));
+    }
+
+    /// Brings the pictures of the maps `frame` asks for up to date.
+    fn draw_maps(&mut self, now: Duration, frame: &UnitFrame) {
+        let scale = f64::from(self.placement.scale());
+        let Some(maps) = &mut self.maps else {
+            self.maps_failure = None;
+            return;
+        };
+        match maps.draw(now, frame, scale) {
+            Err(error) => self.maps_failure = Some(reasons(&error)),
+            // One that failed may still wait for its next turn.
+            Ok(()) if maps.failed().next().is_none() => self.maps_failure = None,
+            Ok(()) => {}
+        }
+    }
+
+    /// The names of the maps `frame` asks for that have no picture because they failed, or
+    /// because there is nothing to draw them.
+    fn failed_maps(&self, frame: &UnitFrame) -> Vec<String> {
+        let mut failed: Vec<String> = match &self.maps {
+            Some(maps) => maps.failed().map(str::to_owned).collect(),
+            None => frame.maps().map(|map| map.id.clone()).collect(),
+        };
+        // Those that fail take turns, and another order is no news.
+        failed.sort_unstable();
+        failed
     }
 
     /// What the maps have drawn of the ground ahead from where the avionics now are.
@@ -168,17 +225,10 @@ impl Panel {
         Err(error)
     }
 
-    /// Has the screen show `frame`.
+    /// Has the screen show `frame`, with the pictures its maps have.
     fn show(&mut self, (device, queue): Gpu<'_>, frame: &UnitFrame) -> Result<(), PanelError> {
-        let now = self.now();
         self.screen_view
             .resize(device, self.placement.screen_px())?;
-        let scale = f64::from(self.placement.scale());
-        if let Some(maps) = &mut self.maps
-            && let Err(error) = maps.draw(now, frame, scale)
-        {
-            debug!(%error, "a map of the glass panel keeps its last picture");
-        }
         let pictures = self.maps.as_ref().map(GlassMaps::pictures);
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("glass panel"),
@@ -277,7 +327,10 @@ impl Panel {
     pub fn held(&mut self, shown: Shown<'_>) -> Vec<CrewAction> {
         let now = self.now();
         let worked = self.face.held(now);
-        self.work(worked, shown)
+        let mut asked = self.work(worked, shown);
+        let on_screen = self.display.held(now);
+        asked.extend(on_screen.map(CrewAction::Command));
+        asked
     }
 
     fn work(&mut self, worked: Option<Worked>, (suite, database): Shown<'_>) -> Vec<CrewAction> {
@@ -285,6 +338,8 @@ impl Panel {
             None => return Vec::new(),
             Some(Worked::Autopilot(key)) => vec![Command::Afcs(key)],
             Some(Worked::Select(select)) => vec![Command::Select(select)],
+            Some(Worked::Glide) => vec![Command::EmergencyGlide(GlideCommand::Switch)],
+            Some(Worked::Restart) => vec![Command::RestartDisplay],
             Some(Worked::Disconnect(held)) => {
                 let off = held.then_some(CrewAction::Command(Command::Afcs(AfcsKey::Disconnect)));
                 self.yoke.disconnect = held;

@@ -109,7 +109,7 @@ fn buttons(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect, point: Option<
         leg.is_some_and(|leg| matches!(leg.kind, LegKind::DirectTo | LegKind::DirectToPlan(_)));
     let there = leg
         .zip(point)
-        .is_some_and(|(leg, point)| leg.to.point.ident == point.ident);
+        .is_some_and(|(leg, point)| leg.to.ident() == point.ident);
     let with = |act: fn(Box<NavPoint>) -> Act| {
         point.map_or(Act::Nothing, |point| act(Box::new(point.clone())))
     };
@@ -121,7 +121,7 @@ fn buttons(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect, point: Option<
             .selected(open && point.is_some())
             .enabled(open && point.is_some()),
         Tile::new("Resume\nFlight Plan", plan(PlanCommand::CancelDirect))
-            .enabled(open && direct && !flown.plan.points.is_empty()),
+            .enabled(open && direct && !flown.plan.legs.is_empty()),
         Tile::new("Stop\nNavigation", plan(PlanCommand::Clear)).enabled(open && leg.is_some()),
         Tile::new(
             "Set Course",
@@ -135,7 +135,7 @@ fn buttons(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect, point: Option<
         .enabled(point.is_some()),
     ];
     if worked == Worked::Active {
-        tiles.push(page::plan_source(view));
+        tiles.extend(page::plan_source(view));
     }
     forms::grid(ui, area, 3, (area.h - forms::GAP) / 2.0, tiles);
 }

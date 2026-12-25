@@ -37,7 +37,7 @@ fn told(crew: &mut Crew, change: fn(&mut sim3x_avionics::sensed::Sensed)) {
 /// The plan as a tablet sends it, the other way round.
 fn receive(crew: &mut Crew) {
     let mut plan = crew.flier.suite.fms.plan.clone();
-    plan.points.reverse();
+    plan.legs.reverse();
     let receive = PlanCommand::Receive(Box::new(plan));
     crew.flier.send(Command::Plan(receive));
     crew.look();

@@ -25,8 +25,10 @@ enum Fetching {
 pub(super) struct Library {
     folder: PathBuf,
     ground: Arc<RwLock<Ground>>,
-    /// The time of the flight that is shown, in seconds from 1970.
+    /// The time of the flight that is shown, in seconds from 1970, once it is known.
     utc_s: Option<i64>,
+    /// The files of its simulator have been read.
+    has_read: bool,
     database: Sim3xNavDb,
     fetching: Fetching,
     reading: Option<Receiver<Sim3xNavDb>>,
@@ -44,6 +46,7 @@ impl Library {
             database: Sim3xNavDb::from_parts_that_read(on(&ground, Parts::default())),
             ground,
             utc_s: None,
+            has_read: false,
             fetching: Fetching::Nothing,
             reading: None,
         }
@@ -60,6 +63,8 @@ impl Library {
 
     /// Fetches the files of the simulator at the other end of `station`.
     pub(super) fn fetch_from<S, A>(&mut self, station: &Station<S, A>) {
+        self.utc_s = None;
+        self.has_read = false;
         self.fetch(station, Fetching::NavData, Parts::file_names());
     }
 
@@ -84,10 +89,14 @@ impl Library {
         Some((what, station.fetched())).filter(|(_, fetched)| fetched.of > 0)
     }
 
-    /// Goes by the time of the flight, once it is known. The airports of the display in the
-    /// aircraft are those in force then, whatever the clock of this device says.
+    /// Goes by the time of the flight as soon as it is known. The airports of the display in
+    /// the aircraft are those in force then, whatever the clock of this device says.
     pub(super) fn go_by(&mut self, utc_s: Option<f64>) {
+        let known = self.utc_s.is_some();
         self.utc_s = utc_s.map(|utc_s| utc_s as i64).or(self.utc_s);
+        if !known && self.utc_s.is_some() && self.has_read {
+            self.read();
+        }
     }
 
     /// Puts the ground around the aircraft under the terrain page.
@@ -122,6 +131,7 @@ impl Library {
     }
 
     fn read(&mut self) {
+        self.has_read = true;
         let (tell, reading) = channel();
         let (folders, ground) = ([self.folder.clone()], Arc::clone(&self.ground));
         let utc_s = self.utc_s;

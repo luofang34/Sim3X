@@ -30,6 +30,8 @@ pub(super) enum Amount {
 pub(super) struct Field {
     choices: Choices,
     amount: Option<Amount>,
+    /// It can be chosen now.
+    enabled: bool,
 }
 
 impl Field {
@@ -43,6 +45,7 @@ impl Field {
         Self {
             choices,
             amount: None,
+            enabled: true,
         }
     }
 
@@ -61,6 +64,12 @@ impl Field {
     /// The same setting with how much of it.
     pub(super) fn with(mut self, amount: Amount) -> Self {
         self.amount = Some(amount);
+        self
+    }
+
+    /// The same setting, greyed and dead unless `enabled`.
+    pub(super) fn enabled(mut self, enabled: bool) -> Self {
+        self.enabled = enabled;
         self
     }
 
@@ -96,6 +105,10 @@ impl Field {
             .chosen
             .and_then(|at| self.choices.options.get(at));
         let chosen = chosen.map(|(name, _)| name.clone()).unwrap_or_default();
+        if !self.enabled {
+            let look = ButtonLook::default().enabled(false);
+            return ui.button(right, &chosen, look, Act::Nothing);
+        }
         let open = Act::Open(Popup::Choices(Box::new(self.choices)));
         forms::drop_down(ui, right, &chosen, open);
     }

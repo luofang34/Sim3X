@@ -5,7 +5,7 @@ use sim_glass::{
 };
 
 use sim3x_avionics::Suite;
-use sim3x_avionics::aircraft::{BandKind, Gauge};
+use sim3x_avionics::aircraft::{BandKind, ExhaustProbes, Gauge};
 use sim3x_avionics::suite::settings::Side;
 
 mod scale;
@@ -208,6 +208,10 @@ pub(crate) fn hottest(readings: &[Option<f64>]) -> Option<(usize, f64)> {
 fn exhaust(suite: &Suite) -> (Option<(usize, f64)>, &Gauge, BarLook<'static>) {
     let sensors = &suite.sensed.engine;
     let gauge = &suite.aircraft.engine.egt;
+    let name = match suite.aircraft.engine.probes.exhaust() {
+        ExhaustProbes::Cylinders(_) => "EGT °F",
+        ExhaustProbes::TurbineInlet => "TIT °F",
+    };
     let lean = suite.engine.lean.as_ref();
     let nearest = lean.and_then(|lean| lean.nearest_peak(sensors));
     if let Some((index, above)) = nearest {
@@ -215,11 +219,32 @@ fn exhaust(suite: &Suite) -> (Option<(usize, f64)>, &Gauge, BarLook<'static>) {
         let look = BarLook {
             peak: now.map(|now| now - above),
             above: Some(above),
-            ..BarLook::new("EGT °F", 0)
+            ..BarLook::new(name, 0)
         };
         return (now.map(|now| (index, now)), gauge, look);
     }
-    (hottest(&sensors.egt_f), gauge, BarLook::new("EGT °F", 0))
+    (hottest(&sensors.egt_f), gauge, BarLook::new(name, 0))
+}
+
+/// The gauges of the hottest head and of the exhaust in their two places, each with the number
+/// of its cylinder. What the engine does not measure has none.
+fn temperatures(c: &mut Canvas<'_>, suite: &Suite, places: [Point; 2], now_s: f64) {
+    let limits = &suite.aircraft.engine;
+    let probes = &limits.probes;
+    let heads = hottest(&suite.sensed.engine.cht_f);
+    let heads = (heads, &limits.cht, BarLook::new("CHT °F", 0));
+    let numbered = probes.exhaust() != ExhaustProbes::TurbineInlet;
+    let gauges = [
+        (probes.heads(), true, heads),
+        (probes.exhausts(), numbered, exhaust(suite)),
+    ];
+    let measured = places.into_iter().zip(gauges);
+    for (place, (_, numbered, (value, gauge, look))) in measured.filter(|(_, of)| of.0 > 0) {
+        let cylinder = value.filter(|_| numbered);
+        let cylinder = cylinder.map_or(String::new(), |(n, _)| (n + 1).to_string());
+        let shown = [(value.map(|(_, v)| v), cylinder.as_str())];
+        bar(c, place, gauge, look, &shown, now_s);
+    }
 }
 
 /// Draws the strip. Pressing it opens the engine page.
@@ -250,16 +275,7 @@ pub(crate) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
     let look = BarLook::new("OIL °F", 0);
     let value = [(sensors.oil_f, "")];
     bar(c, heat, &limits.oil_temperature, look, &value, now_s);
-    let look = BarLook::new("CHT °F", 0);
-    let cylinders = [
-        (head, (hottest(&sensors.cht_f), &limits.cht, look)),
-        (gas, exhaust(suite)),
-    ];
-    for (at, (value, gauge, look)) in cylinders {
-        let cylinder = value.map_or(String::new(), |(n, _)| (n + 1).to_string());
-        let shown = [(value.map(|(_, v)| v), cylinder.as_str())];
-        bar(c, at, gauge, look, &shown, now_s);
-    }
+    temperatures(c, suite, [head, gas], now_s);
     let tanks = [(sensors.fuel_left_gal, "L"), (sensors.fuel_right_gal, "R")];
     let look = BarLook::new("FUEL QTY", 0);
     bar(c, fuel, &limits.fuel, look, &tanks, now_s);

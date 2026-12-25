@@ -18,11 +18,12 @@ members = [
     "crates/sim3x-avionics",
     "crates/sim3x-sound",
 ]
-exclude = ["sim1000"]
 
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/luofang34/Sim3X"
 publish = false
 
 [workspace.dependencies]
@@ -42,21 +43,22 @@ sim3x-speaker = { path = "adapters/sim3x-speaker" }
 
 # Every crate of the simulator at one `rev`, and its siblings at the revisions it pins, so
 # that a type of theirs is one type in the whole build.
-flightdeck-map = { git = "https://github.com/SokolySystems/Simulate", rev = "ca1b770e609da4901556170b5b354c7e2cda8c43" }
-sim-atmosphere = { git = "https://github.com/SokolySystems/Simulate", rev = "ca1b770e609da4901556170b5b354c7e2cda8c43" }
-sim-avionics-bay = { git = "https://github.com/SokolySystems/Simulate", rev = "ca1b770e609da4901556170b5b354c7e2cda8c43" }
-sim-core = { git = "https://github.com/SokolySystems/Simulate", rev = "ca1b770e609da4901556170b5b354c7e2cda8c43" }
-sim-devices = { git = "https://github.com/SokolySystems/Simulate", rev = "ca1b770e609da4901556170b5b354c7e2cda8c43" }
-sim-flight-chain = { git = "https://github.com/SokolySystems/Simulate", rev = "ca1b770e609da4901556170b5b354c7e2cda8c43" }
-sim-geo = { git = "https://github.com/SokolySystems/Simulate", rev = "ca1b770e609da4901556170b5b354c7e2cda8c43" }
-sim-indicate = { git = "https://github.com/SokolySystems/Simulate", rev = "ca1b770e609da4901556170b5b354c7e2cda8c43" }
-sim-maplibre = { git = "https://github.com/SokolySystems/Simulate", rev = "ca1b770e609da4901556170b5b354c7e2cda8c43" }
-sim-navdata = { git = "https://github.com/SokolySystems/Simulate", rev = "ca1b770e609da4901556170b5b354c7e2cda8c43" }
-sim-navaids = { git = "https://github.com/SokolySystems/Simulate", rev = "ca1b770e609da4901556170b5b354c7e2cda8c43" }
-sim-render = { git = "https://github.com/SokolySystems/Simulate", rev = "ca1b770e609da4901556170b5b354c7e2cda8c43" }
-sim-rf = { git = "https://github.com/SokolySystems/Simulate", rev = "ca1b770e609da4901556170b5b354c7e2cda8c43" }
-sim-scenery = { git = "https://github.com/SokolySystems/Simulate", rev = "ca1b770e609da4901556170b5b354c7e2cda8c43" }
-simulate-app = { git = "https://github.com/SokolySystems/Simulate", rev = "ca1b770e609da4901556170b5b354c7e2cda8c43" }
+flightdeck-map = { git = "https://github.com/SokolySystems/Simulate", rev = "df5ffdcf6d5262cf509e24f4c043cc1bd5d48d53" }
+sim-atmosphere = { git = "https://github.com/SokolySystems/Simulate", rev = "df5ffdcf6d5262cf509e24f4c043cc1bd5d48d53" }
+sim-avionics-bay = { git = "https://github.com/SokolySystems/Simulate", rev = "df5ffdcf6d5262cf509e24f4c043cc1bd5d48d53" }
+sim-core = { git = "https://github.com/SokolySystems/Simulate", rev = "df5ffdcf6d5262cf509e24f4c043cc1bd5d48d53" }
+sim-devices = { git = "https://github.com/SokolySystems/Simulate", rev = "df5ffdcf6d5262cf509e24f4c043cc1bd5d48d53" }
+sim-flight-chain = { git = "https://github.com/SokolySystems/Simulate", rev = "df5ffdcf6d5262cf509e24f4c043cc1bd5d48d53" }
+sim-geo = { git = "https://github.com/SokolySystems/Simulate", rev = "df5ffdcf6d5262cf509e24f4c043cc1bd5d48d53" }
+sim-indicate = { git = "https://github.com/SokolySystems/Simulate", rev = "df5ffdcf6d5262cf509e24f4c043cc1bd5d48d53" }
+sim-maplibre = { git = "https://github.com/SokolySystems/Simulate", rev = "df5ffdcf6d5262cf509e24f4c043cc1bd5d48d53" }
+sim-navdata = { git = "https://github.com/SokolySystems/Simulate", rev = "df5ffdcf6d5262cf509e24f4c043cc1bd5d48d53" }
+sim-navaids = { git = "https://github.com/SokolySystems/Simulate", rev = "df5ffdcf6d5262cf509e24f4c043cc1bd5d48d53" }
+sim-render = { git = "https://github.com/SokolySystems/Simulate", rev = "df5ffdcf6d5262cf509e24f4c043cc1bd5d48d53" }
+sim-rf = { git = "https://github.com/SokolySystems/Simulate", rev = "df5ffdcf6d5262cf509e24f4c043cc1bd5d48d53" }
+sim-scenery = { git = "https://github.com/SokolySystems/Simulate", rev = "df5ffdcf6d5262cf509e24f4c043cc1bd5d48d53" }
+sim-transponder = { git = "https://github.com/SokolySystems/Simulate", rev = "df5ffdcf6d5262cf509e24f4c043cc1bd5d48d53" }
+simulate-app = { git = "https://github.com/SokolySystems/Simulate", rev = "df5ffdcf6d5262cf509e24f4c043cc1bd5d48d53" }
 
 flightbag-core = { git = "https://github.com/SokolySystems/Flightbag", rev = "d9b437c099a6efa747bb49ab52b145a4c646f23c" }
 indicate-instrument-glyphs = { git = "https://github.com/SokolySystems/Indicate", rev = "41eab60df46ebbeac8a310851af6f3ccd15f0918" }

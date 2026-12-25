@@ -12,8 +12,9 @@ use super::super::table;
 use super::facts::Fact::{self, *};
 use super::facts::{Facts, LOSSES};
 use crate::aircraft::AutopilotFit;
-use crate::command::{Command, NavCommand};
+use crate::command::{Command, NavCommand, Select};
 use crate::demo::{Flier, STEP_S};
+use crate::navdata::Database;
 use crate::sensed::{NavGuidance, Sensed};
 use crate::suite::Suite;
 use crate::suite::fms::PlanCommand;
@@ -157,6 +158,54 @@ fn own_descent() -> Flier {
     flier
 }
 
+/// The same with the needle of a station that the aircraft flies to.
+fn descent_by_a_receiver() -> Flier {
+    let mut flier = own_descent();
+    table::tune(&mut flier, crate::demo::VOR_KHZ);
+    table::choose(&mut flier, NavSource::Vloc(0));
+    flier.fly(0.2);
+    flier.send(Command::Select(Select::CentreCourse));
+    flier.fly(0.2);
+    flier
+}
+
+/// The same with a course held to the waypoint.
+fn descent_on_a_held_course() -> Flier {
+    let mut flier = own_descent();
+    flier.send(Command::Plan(PlanCommand::Obs(Some(101.0))));
+    flier.fly(0.2);
+    flier
+}
+
+/// Where that descent has begun, with an altitude selected that is not below the aircraft.
+fn descent_kept_back() -> Flier {
+    let mut flier = table::descent(6_000.0);
+    let begun = |f: &Flier| {
+        let path = f.suite.vnav.path;
+        path.and_then(|path| path.above_ft)
+            .is_some_and(|above| above > 0.0)
+    };
+    assert!(flier.fly_until(1_200.0, begun));
+    flier
+}
+
+/// On the way down to the runway of the satellite approach, past its final fix.
+fn descent_past_final_fix() -> Flier {
+    let mut flier = table::to_the_runway(2_000.0);
+    table::press(&mut flier, &[AfcsKey::VerticalNav]);
+    let past = |f: &Flier| f.suite.fms.past_final_fix();
+    assert!(flier.fly_until(1_500.0, past));
+    flier.fly(0.2);
+    flier
+}
+
+/// The same place with the navigation database gone.
+fn without_navdata(mut flier: Flier) -> Flier {
+    flier.world.missing = [Database::Navigation].to_vec();
+    flier.fly(6.0);
+    flier
+}
+
 /// A name, the way there and what holds there.
 type Place = (&'static str, fn() -> Flier, &'static [&'static [Fact]]);
 
@@ -173,6 +222,16 @@ const PLACES: &[Place] = &[
         "localizer",
         table::on_localizer,
         &[&[Localizer, Slope, Near]],
+    ),
+    (
+        "radial without a database",
+        || without_navdata(table::on_radial()),
+        &[&[Range, RangeHeard, Near, NoNavdata]],
+    ),
+    (
+        "localizer without a database",
+        || without_navdata(table::on_localizer()),
+        &[&[Localizer, Slope, Near, NoNavdata]],
     ),
     (
         "beside localizer",
@@ -232,7 +291,7 @@ const PLACES: &[Place] = &[
     ("on descent", || on_descent(1_500.0), &[PLAN, FOLLOWED]),
     (
         "descent to the selected altitude",
-        || on_descent(3_500.0),
+        || on_descent(2_000.0),
         &[
             PLAN,
             &[DescentAhead, Descent, DescentInScale, DescentMet, Room],
@@ -248,6 +307,26 @@ const PLACES: &[Place] = &[
         "own descent",
         own_descent,
         &[PLAN, FOLLOWED, &[FreeDescent]],
+    ),
+    (
+        "descent by a receiver",
+        descent_by_a_receiver,
+        &[&[Range, RangeHeard, Near, Guided, FreeDescent], FOLLOWED],
+    ),
+    (
+        "descent on a held course",
+        descent_on_a_held_course,
+        &[PLAN, FOLLOWED, &[FreeDescent, CourseHeld]],
+    ),
+    (
+        "descent kept back",
+        descent_kept_back,
+        &[PLAN, &[DescentAhead, Descent, DescentInScale, DescentMet]],
+    ),
+    (
+        "descent past the final fix",
+        descent_past_final_fix,
+        &[BY_GLIDEPATH, FOLLOWED, &[Path, PastFinal]],
     ),
     (
         "descent to a localizer",

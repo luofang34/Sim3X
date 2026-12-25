@@ -16,10 +16,10 @@ use crate::{ChartArchive, ChartError, Charts, GlassMaps, Pacing, palette};
 const DOVER: [f64; 2] = [39.13, -75.47];
 
 /// A directory of its own for one test, gone with the test.
-struct Directory(PathBuf);
+pub(super) struct Directory(PathBuf);
 
 impl Directory {
-    fn new(name: &str) -> Self {
+    pub(super) fn new(name: &str) -> Self {
         // A blank and a brace, which mean something else in an address.
         let path =
             std::env::temp_dir().join(format!("glass charts {{z}} {name} {}", std::process::id()));
@@ -27,7 +27,7 @@ impl Directory {
         Self(path)
     }
 
-    fn file(&self, name: &str) -> PathBuf {
+    pub(super) fn file(&self, name: &str) -> PathBuf {
         self.0.join(name)
     }
 }
@@ -51,7 +51,11 @@ pub(super) fn chart(rect: Rect, projection: MapProjection, chart: Chart, night: 
 }
 
 /// Maps with the charts of `directory` and a ground without vector tiles.
-fn maps_with(gpu: &sim_render::HeadlessGpu, name: &'static str, charts: Charts) -> GlassMaps {
+pub(super) fn maps_with(
+    gpu: &sim_render::HeadlessGpu,
+    name: &'static str,
+    charts: Charts,
+) -> GlassMaps {
     let world = World {
         name,
         no_vectors: true,
@@ -60,7 +64,7 @@ fn maps_with(gpu: &sim_render::HeadlessGpu, name: &'static str, charts: Charts) 
     maps(gpu, world.loader(), world.sources().with_charts(charts))
 }
 
-fn only_visual(path: &Path) -> Charts {
+pub(super) fn only_visual(path: &Path) -> Charts {
     let archive = ChartArchive::open_blocking(path).expect("an archive");
     Charts::default().with(Chart::Visual, archive)
 }

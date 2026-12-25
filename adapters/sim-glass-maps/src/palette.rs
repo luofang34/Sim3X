@@ -7,7 +7,7 @@
 //! Through the windscreen the ground stands in for the outside.
 
 use serde_json::{Value, json};
-use sim_glass::MapDetail;
+use sim_glass::{MapDetail, Rgba8};
 
 /// Land with nothing known about it.
 pub(crate) const GROUND: &str = "#0e120f";
@@ -40,7 +40,7 @@ pub(crate) struct Paint {
     pub(crate) heights: [(f64, &'static str); 10],
     /// The sunlit and the shaded side of a slope.
     pub(crate) slopes: [&'static str; 2],
-    /// The ground of a town.
+    /// The ground of a town, which only land coloured by its height shows.
     pub(crate) towns: &'static str,
     /// Railways and roads, and the motorways from nearby.
     pub(crate) roads: [&'static str; 2],
@@ -71,7 +71,6 @@ const DAY: Paint = Paint {
 /// For the day, over land that is not: the ground is black, and what lies on it lighter.
 const PLAIN: Paint = Paint {
     ground: "#000000",
-    towns: "#3a2a10",
     roads: ["#66686a", "#5b7ad0"],
     borders: ["#8c8e8c", "#b9bcb8"],
     names: ["#dcdedb", "#000000"],
@@ -110,7 +109,7 @@ const WHITE: Paint = Paint {
     water: "#c3cbe8",
     heights: FROM_ABOVE,
     slopes: ["#8f7650", "#050805"],
-    towns: "#f0efe9",
+    towns: DAY.towns,
     roads: ["#cfd4d4", "#c3cbd6"],
     borders: ["#a7abb0", "#7d8288"],
     names: ["#33383d", "#ffffff"],
@@ -130,6 +129,36 @@ pub(crate) const fn from_above(detail: &MapDetail) -> &'static Paint {
     } else {
         &PLAIN
     }
+}
+
+/// The colours a map from above that shows `detail` has for its ground: bare land, waters,
+/// the grounds of airports, and land by its height with its towns where that is shown. What
+/// a unit draws over the map has to show on each of them.
+#[must_use]
+pub fn ground_colours(detail: &MapDetail) -> Vec<Rgba8> {
+    let paint = from_above(detail);
+    let heights = paint.heights.iter().map(|(_, colour)| *colour);
+    let land = heights.chain([paint.towns]).filter(|_| detail.topography);
+    let all = [paint.ground, paint.water, paint.airport[0]]
+        .into_iter()
+        .chain(land);
+    all.filter_map(parsed).collect()
+}
+
+/// The same for the view ahead: waters, and land by its height.
+#[must_use]
+pub fn ground_colours_ahead() -> Vec<Rgba8> {
+    let heights = AHEAD.iter().map(|(_, colour)| *colour);
+    let all = [WATER_AHEAD].into_iter().chain(heights);
+    all.filter_map(parsed).collect()
+}
+
+/// The colour written as `#rrggbb`.
+fn parsed(colour: &str) -> Option<Rgba8> {
+    let [_, r, g, b] = u32::from_str_radix(colour.strip_prefix('#')?, 16)
+        .ok()?
+        .to_be_bytes();
+    Some(Rgba8::rgb(r, g, b))
 }
 
 /// The same for the terrain ahead.

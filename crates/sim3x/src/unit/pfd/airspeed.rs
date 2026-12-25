@@ -16,7 +16,7 @@ use super::super::style::{PLATE, PLATE_EDGE, TAPE, flash, flight, unit};
 use super::corners::{self, ROUND, SHARP};
 use super::{Scene, framed};
 
-/// Pixels a knot takes.
+/// Pixels a knot takes, or whatever else the airspeed is read in.
 const PX_PER_KT: f32 = 4.0;
 /// Below this the airspeed is not known, knots; the scale begins with it.
 pub(super) const ALIVE_KT: f64 = 30.0;
@@ -37,6 +37,14 @@ const LETTER_PX: f32 = 21.0;
 /// Height of a line of the reference speeds listed on the scale.
 const LISTED_PX: f32 = 17.0;
 
+/// The true airspeed: dashes while it is too low to say anything, none without what it is
+/// worked out from.
+pub(super) fn true_airspeed(suite: &Suite) -> Option<String> {
+    suite.flight.tas_kt?;
+    let telling = suite.flight.telling_tas_kt();
+    Some(telling.map_or_else(|| "___".to_owned(), |kt| format!("{kt:.0}")))
+}
+
 pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
     let tape = scene.at.airspeed;
     let suite = scene.suite;
@@ -49,9 +57,12 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
         return failed(ui, tape, ["AIRSPEED", "FAIL"], marks);
     };
     let ias = air.ias_kt;
-    let shown = ias.max(RESTS_KT);
-    let y = |kt: f64| middle - (kt - shown) as f32 * PX_PER_KT;
+    let unit = suite.aircraft.speed_unit;
+    let shown = unit.of_kt(ias.max(RESTS_KT));
+    let scale = |value: f64| middle - (value - shown) as f32 * PX_PER_KT;
+    let y = |kt: f64| scale(unit.of_kt(kt));
     let speeds = &suite.aircraft.speeds;
+    let limit_kt = speeds.never_exceed_in(&air);
     let edge = tape.right();
     ui.canvas.clipped(tape, |c| {
         for (from, to, colour, half) in bands(speeds) {
@@ -63,17 +74,22 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
             );
             c.fill(strip, colour);
         }
-        let first = (((shown - 40.0) / 5.0).floor() * 5.0).max(ALIVE_KT) as i32;
+        if limit_kt < speeds.never_exceed_kt {
+            lowered(c, tape, [limit_kt, speeds.never_exceed_kt].map(y));
+        }
+        let lowest = (unit.of_kt(ALIVE_KT) / 5.0).ceil() * 5.0;
+        let first = (((shown - 40.0) / 5.0).floor() * 5.0).max(lowest) as i32;
         for step in 0..18 {
-            let kt = first + step * 5;
-            let at = y(f64::from(kt));
-            let long = if kt % 10 == 0 { 16.0 } else { 13.0 };
-            mark(c, pt(edge, at), long - BAND_PX, speeds, f64::from(kt));
-            if kt % 10 == 0 {
+            let value = first + step * 5;
+            let at = scale(f64::from(value));
+            let long = if value % 10 == 0 { 16.0 } else { 13.0 };
+            let kt = unit.to_kt(f64::from(value));
+            mark(c, pt(edge, at), long - BAND_PX, speeds, kt);
+            if value % 10 == 0 {
                 let style = flight(FlightCaps::TAPE, Theme::WHITE)
                     .right()
                     .of(GroupId::Air);
-                c.text(pt(edge - 30.5, at), style, &kt.to_string());
+                c.text(pt(edge - 30.5, at), style, &value.to_string());
             }
         }
     });
@@ -85,22 +101,14 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
         flags(ui, scene, &y);
     }
     reference(ui, scene, &y);
-    pointer(ui, scene, ias);
+    pointer(ui, scene, ias, limit_kt);
 }
 
 /// The true airspeed above `tape` and the speed over the ground beneath it, on plates that
 /// go on into it if they are `joined` to it.
 pub(super) fn ends(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, tape: Rect, joined: bool) {
     let sensed = &scene.suite.sensed;
-    // Slower than the scale begins, neither of the two speeds is known.
-    let alive = sensed.air.is_some_and(|air| air.ias_kt >= ALIVE_KT);
-    let tas = scene.suite.flight.tas_kt.map(|kt| {
-        if alive {
-            format!("{kt:.0}")
-        } else {
-            "___".to_owned()
-        }
-    });
+    let tas = true_airspeed(scene.suite);
     let above = Rect::new(tape.x, tape.y - END_PX, tape.w, END_PX);
     readout(ui, (above, joined), "TAS", tas, Theme::WHITE);
     let ground = sensed.gps.map(|fix| format!("{:.0}", fix.ground_speed_kt));
@@ -154,6 +162,17 @@ fn bands(speeds: &SpeedMarks) -> [(f64, f64, Rgba8, bool); 5] {
     [red, white, green, clean, yellow]
 }
 
+/// The red range from a limit that thin air has lowered up to the never-exceed speed, with
+/// a mark of its own there: their heights on `tape`.
+fn lowered(c: &mut Canvas<'_>, tape: Rect, [limit_y, never_y]: [f32; 2]) {
+    let edge = tape.right() - BAND_PX;
+    c.fill(
+        Rect::new(edge, never_y, BAND_PX, limit_y - never_y),
+        Theme::RED,
+    );
+    c.fill(Rect::new(edge - 18.0, never_y - 2.0, 18.0, 4.0), Theme::RED);
+}
+
 /// The striped range above the never-exceed speed.
 fn barber(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, limit_y: f32) {
     let tape = scene.at.airspeed;
@@ -183,7 +202,8 @@ fn barber(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, limit_y: f32) {
 }
 
 fn trend(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, ias: f64) {
-    let ahead = scene.suite.flight.airspeed_trend_kt() as f32;
+    let ahead = scene.suite.flight.airspeed_trend_kt();
+    let ahead = scene.suite.aircraft.speed_unit.of_kt(ahead) as f32;
     if ias < ALIVE_KT || ahead.abs() < 1.0 {
         return;
     }
@@ -237,6 +257,7 @@ pub(super) fn lettered(ui: &mut Ui<'_, '_, Act>, tip: Point, away: f32, letter: 
 /// to show them beside.
 fn listed(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
     let tape = scene.at.airspeed;
+    let unit = scene.suite.aircraft.speed_unit;
     let mut flags: Vec<_> = scene.suite.aircraft.flags.iter().collect();
     flags.sort_by(|a, b| b.kt.total_cmp(&a.kt));
     let first = tape.bottom() - (flags.len() as f32 - 0.5) * LISTED_PX - 3.0;
@@ -245,7 +266,7 @@ fn listed(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
         let style = flight(FlightCaps::LABEL, Theme::CYAN).right();
         let right = tape.right() - 34.0;
         ui.canvas
-            .text(pt(right, y), style, &format!("{:.0}", flag.kt));
+            .text(pt(right, y), style, &format!("{:.0}", unit.of_kt(flag.kt)));
         lettered(ui, pt(right + 3.0, y), FRAC_PI_2, flag.letter);
     }
 }
@@ -253,7 +274,7 @@ fn listed(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
 /// The airspeed the director holds, knots.
 pub(super) fn held_kt(suite: &Suite) -> Option<f64> {
     let afcs = &suite.afcs;
-    let holds = afcs.director && afcs.vertical == Vertical::Airspeed;
+    let holds = afcs.director && matches!(afcs.vertical, Vertical::Airspeed | Vertical::Glide);
     holds.then_some(afcs.reference.ias_kt)
 }
 
@@ -273,30 +294,31 @@ fn reference(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, y: &impl Fn(f64) -> f3
             pt(edge, at + 7.0),
         ];
         ui.canvas.polygon(&bug, Theme::CYAN);
-        held_figure(ui, tape, held);
+        held_figure(ui, scene, tape, held);
     }
 }
-
-/// The figure of the airspeed the director holds, over the true airspeed above `tape`.
-pub(super) fn held_figure(ui: &mut Ui<'_, '_, Act>, tape: Rect, held: f64) {
+pub(super) fn held_figure(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, tape: Rect, held: f64) {
     let above = Rect::new(tape.x, tape.y - 50.0, 84.0, 18.0);
     ui.canvas.rounded(above, 4.0, Some(PLATE), None);
-    let text = format!("{held:.0}");
+    let unit = scene.suite.aircraft.speed_unit;
+    let text = format!("{:.0}", unit.of_kt(held));
     let style = flight(FlightCaps::MARK, Theme::CYAN).of(GroupId::ApTargets);
     let runs = [
         (style, text.as_str()),
-        (flight(FlightCaps::FINE, Theme::CYAN), "KT"),
+        (flight(FlightCaps::FINE, Theme::CYAN), unit.label()),
     ];
-    let end = pt(above.right() - 5.0, above.centre().y);
-    ui.canvas.runs(end, Align::Right, &runs);
+    ui.canvas.runs(
+        pt(above.right() - 5.0, above.centre().y),
+        Align::Right,
+        &runs,
+    );
 }
 
-fn pointer(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, ias: f64) {
+fn pointer(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, ias: f64, limit: f64) {
     let tape = scene.at.airspeed;
     let middle = scene.at.centre.y;
     let (left, right) = (tape.x + 8.5, tape.right() - 16.0);
     let split = right - 20.0;
-    let limit = scene.suite.aircraft.speeds.never_exceed_kt;
     let ahead = ias + scene.suite.flight.airspeed_trend_kt();
     let (ground, colour) = if ias >= limit {
         (Theme::RED, Theme::WHITE)
@@ -331,7 +353,8 @@ fn pointer(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, ias: f64) {
         return;
     }
     let head = Rect::new(left, middle - 17.0, split + 1.0 - left, 34.0);
-    drum::units(ui.canvas, head, &tail, style, ias);
+    let shown = scene.suite.aircraft.speed_unit.of_kt(ias);
+    drum::units(ui.canvas, head, &tail, style, shown);
 }
 
 /// A small readout with its unit, above or below a tape.
@@ -412,7 +435,7 @@ pub(super) fn crossed(ui: &mut Ui<'_, '_, Act>, area: Rect, (name, size): (&str,
     ui.canvas.layer(LayerId::Failure);
     ui.canvas.lost(area, Lost::INSTRUMENT, |_| {});
     let style = flight(size, Theme::YELLOW);
-    ui.canvas.text(area.centre(), style, name);
+    ui.lines(area, name, style);
     ui.canvas.layer(LayerId::Annunciation);
 }
 

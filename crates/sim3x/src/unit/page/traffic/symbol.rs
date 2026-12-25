@@ -9,6 +9,7 @@ use sim3x_avionics::suite::hazards::{Threat, TrafficTrack};
 
 use super::super::super::style::bold;
 use super::super::chart_frame::dashed;
+pub(super) const IN_SCENE: usize = 40;
 
 /// What stands on the ground.
 const GROUND: Rgba8 = Rgba8::rgb(140, 85, 33);

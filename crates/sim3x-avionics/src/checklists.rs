@@ -1,11 +1,25 @@
-//! Checklists, and reading them from a text.
+//! Checklists, and the file on the memory card that brings them.
 //!
-//! The README of this crate describes the text for those who write one. A text with a mistake
-//! is refused as a whole, with the line the mistake is in: a list that lacks an item without
-//! saying so is worse than none.
+//! The file has the form that the checklist editor of the original displays writes, so a crew
+//! can use the lists it has. It is begun by six bytes that name the form and by which list is
+//! to be open first. Lines of text follow, each ended by a carriage return and a line feed:
+//!
+//! - five lines that describe the file;
+//! - `<0` and a name, which begins a group, and `>`, which ends it;
+//! - in a group `(0` and a name, which begins a list, and `)`, which ends it;
+//! - in a list its lines, each begun by a letter for its kind and by its place, a figure from
+//!   `0` to `4` or `c` for the middle. In an item with a response the first `~` parts the two;
+//! - `END`.
+//!
+//! The last four bytes are a checksum of all that is before them. A file that does not bear it
+//! out, or has a line that is none of these, is refused as a whole: a list that lacks an item
+//! without saying so is worse than none.
 
+mod form;
+mod reader;
 #[cfg(test)]
 mod tests;
+mod writer;
 
 use alloc::borrow::ToOwned;
 use alloc::format;
@@ -14,262 +28,218 @@ use alloc::vec::Vec;
 
 use serde::{Deserialize, Serialize};
 
-/// The longest text, bytes.
-pub const LONGEST: usize = 64 << 10;
-/// The most lists in a text, and the most items in a list.
-const MOST: usize = 100;
-/// The longest names of a group and of a list, and the longest challenge and response: what
-/// fits beside each other on the display. A note runs over several lines. In characters.
-const GROUP: usize = 16;
-const TITLE: usize = 40;
-const CHALLENGE: usize = 56;
-const RESPONSE: usize = 40;
-const NOTE: usize = 400;
+pub use reader::read;
+pub use writer::write;
+
+/// The longest file, bytes: some times what a crew has lists for. The avionics are told anew
+/// to every display many times a second, and the lists with them.
+pub const LONGEST: usize = 256 << 10;
+/// The longest line, bytes.
+pub const LONGEST_LINE: usize = 1_000;
+/// The most groups in a file and the most lists in a group, as far as the file can count.
+pub const MOST_LISTS: usize = 255;
+/// The most lines in a list.
+pub const MOST_LINES: usize = 500;
+
+/// Where a line begins.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Placing {
+    /// So many steps in, from none to four.
+    In(u8),
+    /// In the middle.
+    Centred,
+}
+
+/// What a line that is no item is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Tone {
+    /// The heading of the lines beneath it.
+    Heading,
+    /// A warning.
+    Warning,
+    /// A caution.
+    Caution,
+    /// A note.
+    Note,
+    /// Anything else.
+    Plain,
+}
 
 /// A line of a checklist.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CheckItem {
-    /// Something to check, and what it should be.
+    /// Something to check.
     Check {
+        /// Where it begins.
+        placing: Placing,
         /// What to check.
         challenge: String,
-        /// What it should be.
-        response: String,
+        /// What it should be, if the list says.
+        response: Option<String>,
     },
-    /// Something to know.
-    Note(String),
-    /// Something that must not be missed.
-    Warning(String),
+    /// Something to read.
+    Words {
+        /// Where it begins.
+        placing: Placing,
+        /// What it is for.
+        tone: Tone,
+        /// What there is to read.
+        words: String,
+    },
+    /// An empty line.
+    Blank,
 }
 
 /// A checklist.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct Checklist {
-    /// The group it belongs to.
-    pub group: String,
-    /// Its title.
+    /// Its name.
     pub title: String,
     /// Its lines.
     pub items: Vec<CheckItem>,
 }
 
-/// What is wrong with a line.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum ChecklistFlaw {
-    /// It has letters that are none.
-    NotText,
-    /// It begins with none of the marks.
-    UnknownMark,
-    /// There is nothing after its mark.
-    NoWords,
-    /// It is a list, and no group was begun.
-    NoGroup,
-    /// It is an item, and no list was begun.
-    NoList,
-    /// It is an item without a response.
-    NoResponse,
-    /// It is a heading with nothing beneath it.
-    Empty,
-    /// Its words do not fit on the display.
-    LongWords,
-    /// It is one more than there can be, or the text is too long.
-    TooMany,
-    /// The text ends, and there was no list.
-    NoLists,
+/// Checklists that belong together.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct ListGroup {
+    /// The name of the group.
+    pub name: String,
+    /// Its lists.
+    pub lists: Vec<Checklist>,
 }
 
-impl ChecklistFlaw {
-    /// What the crew is told.
+/// Which list is meant.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+pub struct ListAt {
+    /// The place of its group among the groups.
+    pub group: usize,
+    /// Its place in the group.
+    pub list: usize,
+}
+
+/// What a file of checklists holds.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct Checklists {
+    /// What the file is called.
+    pub name: String,
+    /// The make and the model of the aircraft.
+    pub model: String,
+    /// Which aircraft it is for.
+    pub aircraft: String,
+    /// Who made the aircraft.
+    pub manufacturer: String,
+    /// Whose work the lists are.
+    pub copyright: String,
+    /// The list that is open first.
+    pub first: ListAt,
+    /// The lists.
+    pub groups: Vec<ListGroup>,
+}
+
+impl Checklists {
+    /// The list `at` a place.
     #[must_use]
-    pub const fn message(self) -> &'static str {
-        match self {
-            Self::NotText => "not a text",
-            Self::UnknownMark => "unknown mark",
-            Self::NoWords => "no words after the mark",
-            Self::NoGroup => "a list without a group",
-            Self::NoList => "an item without a list",
-            Self::NoResponse => "no response",
-            Self::Empty => "nothing beneath the heading",
-            Self::LongWords => "too many letters",
-            Self::TooMany => "too many lists or items",
-            Self::NoLists => "no checklist",
-        }
+    pub fn list(&self, at: ListAt) -> Option<&Checklist> {
+        self.groups.get(at.group)?.lists.get(at.list)
     }
 }
 
-/// Why a text was refused.
+/// Why there are no checklists, though there is a file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ChecklistFault {
-    /// The line, the first being 1.
-    pub line: u32,
-    /// What is wrong with it.
-    pub flaw: ChecklistFlaw,
+pub enum ChecklistFault {
+    /// The file is something else.
+    OtherForm,
+    /// The checksum is not that of the file.
+    Damaged,
+    /// There is more than the unit takes.
+    TooLarge,
+    /// A line is none that there can be. The first of the file, with the sign of the form,
+    /// is 1.
+    Line(u32),
+    /// There is more than one file.
+    Several,
+    /// The card does not give the file.
+    Unreadable,
 }
 
 impl ChecklistFault {
     /// What the crew is told.
     #[must_use]
     pub fn message(self) -> String {
-        format!(
-            "Checklist file, line {}: {}",
-            self.line,
-            self.flaw.message()
-        )
+        match self {
+            Self::OtherForm => "Checklist file is of another form".to_owned(),
+            Self::Damaged => "Checklist file is damaged".to_owned(),
+            Self::TooLarge => "Checklist file is too large".to_owned(),
+            Self::Line(line) => format!("Checklist file has a fault in line {line}"),
+            Self::Several => "More than one checklist file on the card".to_owned(),
+            Self::Unreadable => "Checklist file cannot be read".to_owned(),
+        }
     }
 }
 
-/// The checklists of a `text`.
-///
-/// # Errors
-///
-/// The first line with a mistake.
-pub fn read(text: &str) -> Result<Vec<Checklist>, ChecklistFault> {
-    let mut reader = Reader::default();
-    // Some editors begin a text with a mark of their own.
-    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
-    for line in text.lines() {
-        reader.line = reader.line.wrapping_add(1);
-        reader.take(line.trim())?;
-    }
-    reader.finish(text)
+/// FNV-1a. The checksum of the form is no mark: over a file that ends with it, it is always
+/// the same.
+fn mark(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |mark, byte| {
+        (mark ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3)
+    })
 }
 
-/// The text as far as it is read.
-#[derive(Debug, Default)]
-struct Reader {
-    line: u32,
-    group: Option<String>,
-    /// The line of the last heading, while nothing stands beneath it.
-    bare: Option<u32>,
-    lists: Vec<Checklist>,
-    /// The last list of `lists` belongs to the present group.
-    open: bool,
+/// What the avionics are told of the file on the card.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CardLists {
+    /// A number that tells the file from another.
+    mark: u64,
+    /// Why it is not used.
+    fault: Option<ChecklistFault>,
+    lists: Checklists,
 }
 
-impl Reader {
-    const fn fault(&self, flaw: ChecklistFlaw) -> ChecklistFault {
-        ChecklistFault {
-            line: self.line,
-            flaw,
+impl CardLists {
+    /// The file that has these `bytes`.
+    #[must_use]
+    pub fn of(bytes: &[u8]) -> Self {
+        let read = read(bytes);
+        Self {
+            mark: mark(bytes),
+            fault: read.as_ref().err().copied(),
+            lists: read.unwrap_or_default(),
         }
     }
 
-    fn take(&mut self, line: &str) -> Result<(), ChecklistFault> {
-        if line.is_empty() || line.starts_with("//") {
-            return Ok(());
-        }
-        if line.contains(|ch: char| ch == '\u{fffd}' || (ch.is_control() && ch != '\t')) {
-            return Err(self.fault(ChecklistFlaw::NotText));
-        }
-        if let Some(title) = line.strip_prefix("##") {
-            self.list(title)
-        } else if let Some(group) = line.strip_prefix('#') {
-            self.group(group)
-        } else if let Some(check) = line.strip_prefix('-') {
-            let item = self.check(check)?;
-            self.item(item)
-        } else if let Some(note) = line.strip_prefix('>') {
-            let item = CheckItem::Note(self.words(note, NOTE)?);
-            self.item(item)
-        } else if let Some(warning) = line.strip_prefix('!') {
-            let item = CheckItem::Warning(self.words(warning, NOTE)?);
-            self.item(item)
-        } else {
-            Err(self.fault(ChecklistFlaw::UnknownMark))
+    /// The file that a card with nothing else on it has for an aircraft with these `lists`;
+    /// none if there are no lists.
+    #[must_use]
+    pub fn on_new_card(lists: &Checklists) -> Option<Self> {
+        let written = (!lists.groups.is_empty()).then(|| write(lists))?;
+        Some(written.map_or_else(Self::refused, |bytes| Self::of(&bytes)))
+    }
+
+    /// A file that is there and cannot be used.
+    #[must_use]
+    pub fn refused(fault: ChecklistFault) -> Self {
+        Self {
+            mark: 0,
+            fault: Some(fault),
+            lists: Checklists::default(),
         }
     }
 
-    /// The words after a mark, no longer than `most`.
-    fn words(&self, words: &str, most: usize) -> Result<String, ChecklistFault> {
-        let words = words.trim();
-        if words.is_empty() {
-            Err(self.fault(ChecklistFlaw::NoWords))
-        } else if words.chars().count() > most {
-            Err(self.fault(ChecklistFlaw::LongWords))
-        } else {
-            Ok(words.to_owned())
-        }
+    /// Whether both are the same file.
+    #[must_use]
+    pub fn is_same(&self, other: &Self) -> bool {
+        (self.mark, self.fault) == (other.mark, other.fault)
     }
 
-    /// Begins with a heading what the lines that follow belong to.
-    fn heading(&mut self) -> Result<(), ChecklistFault> {
-        let bare = self.bare.replace(self.line);
-        match bare {
-            Some(line) => Err(ChecklistFault {
-                line,
-                flaw: ChecklistFlaw::Empty,
-            }),
-            None => Ok(()),
-        }
+    /// Why the file is not used.
+    #[must_use]
+    pub const fn fault(&self) -> Option<ChecklistFault> {
+        self.fault
     }
 
-    fn group(&mut self, name: &str) -> Result<(), ChecklistFault> {
-        self.group = Some(self.words(name, GROUP)?);
-        self.open = false;
-        self.heading()
-    }
-
-    fn list(&mut self, title: &str) -> Result<(), ChecklistFault> {
-        if title.starts_with('#') {
-            return Err(self.fault(ChecklistFlaw::UnknownMark));
-        }
-        let title = self.words(title, TITLE)?;
-        let group = self.group.clone();
-        let group = group.ok_or(self.fault(ChecklistFlaw::NoGroup))?;
-        if self.lists.len() >= MOST {
-            return Err(self.fault(ChecklistFlaw::TooMany));
-        }
-        if !self.open {
-            // The group has a list now.
-            self.bare = None;
-        }
-        self.heading()?;
-        self.open = true;
-        self.lists.push(Checklist {
-            group,
-            title,
-            items: Vec::new(),
-        });
-        Ok(())
-    }
-
-    fn check(&self, words: &str) -> Result<CheckItem, ChecklistFault> {
-        let words = words.trim();
-        if words.is_empty() {
-            return Err(self.fault(ChecklistFlaw::NoWords));
-        }
-        // A challenge may have a colon too, as in a time of day.
-        let (challenge, response) = words
-            .rsplit_once(": ")
-            .ok_or(self.fault(ChecklistFlaw::NoResponse))?;
-        Ok(CheckItem::Check {
-            challenge: self.words(challenge, CHALLENGE)?,
-            response: self.words(response, RESPONSE)?,
-        })
-    }
-
-    fn item(&mut self, item: CheckItem) -> Result<(), ChecklistFault> {
-        let refused = self.fault(ChecklistFlaw::NoList);
-        let too_many = self.fault(ChecklistFlaw::TooMany);
-        let open = self.lists.last_mut().filter(|_| self.open);
-        let list = open.ok_or(refused)?;
-        if list.items.len() >= MOST {
-            return Err(too_many);
-        }
-        list.items.push(item);
-        self.bare = None;
-        Ok(())
-    }
-
-    fn finish(mut self, text: &str) -> Result<Vec<Checklist>, ChecklistFault> {
-        self.heading()?;
-        self.line = self.line.max(1);
-        if self.lists.is_empty() {
-            Err(self.fault(ChecklistFlaw::NoLists))
-        } else if text.len() > LONGEST {
-            Err(self.fault(ChecklistFlaw::TooMany))
-        } else {
-            Ok(self.lists)
-        }
+    /// Its lists; none if it cannot be used.
+    #[must_use]
+    pub const fn lists(&self) -> &Checklists {
+        &self.lists
     }
 }

@@ -55,9 +55,12 @@ pub(super) fn draw(
     });
     p.scene(|ui| {
         ui.hit(body, Act::Map(MapAct::Look));
+        let alone = layers::Room::default();
+        ui.clip(body, |ui| layers::plan(ui.canvas, view, &map, &alone));
+    })?;
+    traffic::on_map(p, view, &map)?;
+    p.scene(|ui| {
         ui.clip(body, |ui| {
-            layers::plan(ui.canvas, view, &map);
-            traffic::on_map(ui.canvas, view, &map);
             layers::ownship(ui.canvas, suite, &map);
             chart_frame::chrome(ui, view, &map);
             features::draw(ui, view, &map);

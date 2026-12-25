@@ -3,10 +3,11 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use super::super::Threat;
+use super::super::threat::Protection;
 use super::heard;
 use crate::command::{AlertCommand, Command, Select, Setting};
 use crate::demo::Flier;
-use crate::sensed::{ReceiverState, Sensed, Traffic};
+use crate::sensed::{GpsFix, ReceiverState, Sensed, Traffic};
 use crate::suite::alerts::Sound;
 use crate::suite::settings::{AltitudeMode, HazardSetup, TrafficSetup};
 
@@ -71,28 +72,57 @@ fn six_miles_and_twelve_hundred_feet_are_near() {
     assert_eq!(threats(&flier), expected);
 }
 
-/// Head on, a little under half a minute away.
-fn head_on(sensed: &mut Sensed) {
+/// One head on that is `edge_nm` away in `seconds`.
+fn coming(sensed: &mut Sensed, seconds: f64, edge_nm: f64) {
     let fix = sensed.gps.unwrap();
-    let nm = (fix.ground_speed_kt + 100.0) * 27.0 / 3_600.0;
+    let nm = edge_nm + (fix.ground_speed_kt + 100.0) * seconds / 3_600.0;
     sensed.traffic = Some(vec![other(sensed, "N1", [fix.track_deg, nm, 0.0])]);
 }
 
 #[test]
-fn a_faster_or_higher_aircraft_is_warned_earlier() {
+fn a_higher_aircraft_is_warned_earlier_and_a_slow_one_as_early_as_a_fast_one() {
     let mut flier = Flier::at(270.0, 20.0, 90.0);
-    flier.fault = head_on;
-    flier.fly(0.1);
-    assert_eq!(threats(&flier), [("N1", Threat::Near)], "at 105 knots");
-    flier.tas_kt = 130.0;
-    flier.fly(0.1);
-    assert_eq!(threats(&flier), [("N1", Threat::Alert)], "at 130 knots");
-    flier.tas_kt = 105.0;
-    flier.fly(0.1);
-    assert_eq!(threats(&flier), [("N1", Threat::Near)]);
-    flier.altitude_ft = 12_000.0;
-    flier.fly(0.1);
-    assert_eq!(threats(&flier), [("N1", Threat::Alert)], "at 12000 feet");
+    let mut told = |altitude_ft, tas_kt, fault| {
+        (flier.altitude_ft, flier.tas_kt, flier.fault) = (altitude_ft, tas_kt, fault);
+        flier.fly(0.1);
+        threats(&flier)[0].1
+    };
+    for tas_kt in [70.0, 105.0, 160.0] {
+        let low = |sensed: &mut Sensed| coming(sensed, 29.0, 0.35);
+        assert_eq!(told(3_000.0, tas_kt, low), Threat::Alert, "{tas_kt}");
+        let low = |sensed: &mut Sensed| coming(sensed, 31.0, 0.35);
+        assert_eq!(told(3_000.0, tas_kt, low), Threat::Near, "{tas_kt}");
+        assert_eq!(told(7_000.0, tas_kt, low), Threat::Alert, "{tas_kt}");
+        let middle = |sensed: &mut Sensed| coming(sensed, 41.0, 0.55);
+        assert_eq!(told(7_000.0, tas_kt, middle), Threat::Near, "{tas_kt}");
+        assert_eq!(told(12_000.0, tas_kt, middle), Threat::Alert, "{tas_kt}");
+    }
+}
+
+#[test]
+fn the_airspace_protected_goes_by_the_table_to_its_edges() {
+    let fix = Flier::at(270.0, 20.0, 90.0).suite.sensed.gps.unwrap();
+    let rows = [
+        (-1_000.0, [30.0, 850.0, 0.35]),
+        (4_999.0, [30.0, 850.0, 0.35]),
+        (5_000.0, [40.0, 850.0, 0.55]),
+        (9_999.0, [40.0, 850.0, 0.55]),
+        (10_000.0, [45.0, 850.0, 0.80]),
+        (19_999.0, [45.0, 850.0, 0.80]),
+        (20_000.0, [48.0, 850.0, 1.10]),
+        // The last row is for altitudes above this one.
+        (42_000.0, [48.0, 850.0, 1.10]),
+        (42_001.0, [48.0, 1_200.0, 1.10]),
+    ];
+    for (altitude_ft, [seconds, height_ft, within_nm]) in rows {
+        let expected = Protection {
+            seconds,
+            height_ft,
+            within_nm,
+        };
+        let found = Protection::around(&GpsFix { altitude_ft, ..fix });
+        assert_eq!(found, expected, "at {altitude_ft} ft");
+    }
 }
 
 #[test]
@@ -120,24 +150,46 @@ fn one_that_climbs_into_the_way_is_an_alert_and_one_without_a_height_is_none() {
 }
 
 #[test]
+fn traffic_not_heard_of_for_twelve_seconds_is_taken_away() {
+    fn heard_of(sensed: &mut Sensed, age_s: f64) {
+        let traffic = other(sensed, "N1", [0.0, 4.0, 700.0]);
+        sensed.traffic = Some(vec![Traffic { age_s, ..traffic }]);
+    }
+    let mut flier = Flier::at(270.0, 20.0, 90.0);
+    let mut seen = |fault: fn(&mut Sensed)| {
+        flier.fault = fault;
+        flier.fly(0.1);
+        flier.suite.hazards.traffic.len()
+    };
+    assert_eq!(seen(|sensed| heard_of(sensed, 11.9)), 1);
+    assert_eq!(seen(|sensed| heard_of(sensed, 12.0)), 0);
+}
+
+#[test]
 fn each_altitude_mode_leaves_out_its_heights_but_never_a_threat() {
     let mut flier = Flier::at(270.0, 20.0, 90.0);
     flier.fault = |sensed| {
         let heights = [
-            ("U8", 8_000.0),
-            ("U2", 2_000.0),
-            ("D2", -2_000.0),
-            ("D8", -8_000.0),
+            ("U91", 9_100.0),
+            ("U89", 8_900.0),
+            ("U28", 2_800.0),
+            ("U26", 2_600.0),
+            ("D26", -2_600.0),
+            ("D28", -2_800.0),
+            ("D89", -8_900.0),
+            ("D91", -9_100.0),
         ];
         let at = |(ident, above)| other(sensed, ident, [0.0, 8.0, above]);
         sensed.traffic = Some(heights.map(at).to_vec());
     };
     flier.altitude_ft = 9_500.0;
+    let all = ["U91", "U89", "U28", "U26", "D26", "D28", "D89", "D91"];
+    // To 2700 feet on the usual sides, and to 9000 on the one that is looked at.
     let modes = [
-        (AltitudeMode::Unrestricted, vec!["U8", "U2", "D2", "D8"]),
-        (AltitudeMode::Normal, vec!["U2", "D2"]),
-        (AltitudeMode::Above, vec!["U8", "U2", "D2"]),
-        (AltitudeMode::Below, vec!["U2", "D2", "D8"]),
+        (AltitudeMode::Unrestricted, &all[..]),
+        (AltitudeMode::Normal, &all[3..5]),
+        (AltitudeMode::Above, &all[1..5]),
+        (AltitudeMode::Below, &all[3..7]),
     ];
     for (altitude, expected) in modes {
         let setup = TrafficSetup {

@@ -17,7 +17,10 @@ mod airspace;
 mod airways;
 mod archive;
 mod card;
+mod cycles;
 mod database;
+#[cfg(any(test, feature = "demo"))]
+pub mod demo;
 mod directory;
 mod editions;
 mod error;
@@ -28,6 +31,7 @@ mod landings;
 mod marks;
 mod navaids;
 mod obstacles;
+mod off_route;
 mod parts;
 mod places;
 mod procedures;
@@ -42,7 +46,8 @@ mod vector_tile;
 mod zones;
 
 pub use card::DatabaseFile;
+pub use cycles::cycles_in_force_blocking;
 pub use database::Sim3xNavDb;
-pub use error::NavDataError;
+pub use error::{LegProblem, NavDataError};
 pub use parts::Parts;
 pub use terrain::{EllipsoidalTerrain, TerrainHeights};

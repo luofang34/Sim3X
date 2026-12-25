@@ -391,14 +391,28 @@ fn the_plan_stands_on_the_map_and_the_charts_and_leads_to_its_page() {
             let rect = projection(crew).rect;
             let plate = Rect::new(rect.x, rect.bottom() - 60.0, rect.w, 60.0);
             let ink = ink(crew);
-            let words = ink.words_in(plate).map(|word| word.text.clone());
-            words.collect::<Vec<_>>()
+            let words = ink.words_in(plate).cloned();
+            let ends = words.filter(|word| ["VPBRG", "KTST"].contains(&word.text.as_str()));
+            let mut ends: Vec<_> = ends.map(|word| (word.text, word.colour, word.at)).collect();
+            ends.sort_by(|a, b| a.2.x.total_cmp(&b.2.x));
+            ends
         };
-        assert!(!foot(&crew).contains(&"KTST".to_owned()));
+        assert!(foot(&crew).iter().all(|(ident, ..)| ident != "KTST"));
         set_map(&mut crew, |map| map.plan_info = true);
         crew.pass(0.5);
-        let foot = foot(&crew);
-        assert!(foot.contains(&"VPBRG".to_owned()) && foot.contains(&"KTST".to_owned()));
+        // The start in white, an arrow and the end in magenta.
+        let ends = foot(&crew);
+        let [(from, white, left), (to, magenta, right)] = &ends[..] else {
+            panic!("{ends:?}");
+        };
+        assert_eq!([from.as_str(), to.as_str()], ["VPBRG", "KTST"]);
+        assert_eq!([*white, *magenta], [Theme::WHITE, Theme::MAGENTA]);
+        let ink = ink(&crew);
+        let mut heads = ink.fills.iter().filter(|fill| {
+            let between = fill.at.x > left.x && fill.at.x < right.x;
+            fill.corners == 3 && between && (fill.at.y - left.y).abs() < 2.0
+        });
+        assert_eq!(heads.next().unwrap().colour, Theme::MAGENTA);
         crew.tap(&Act::Show(Page::Plan));
         assert_eq!(crew.unit.state.page, Page::Plan);
     }
@@ -442,6 +456,8 @@ fn the_heading_is_drawn_for_several_seconds() {
         let lines = ink.lines_of(Theme::WHITE);
         lines.filter(|line| line.points.iter().all(on_it)).count()
     };
+    assert!(dashes(&crew) > 4);
+    crew.pass(3.0);
     assert!(dashes(&crew) > 4, "{}", dashes(&crew));
     crew.pass(20.0);
     assert_eq!(dashes(&crew), 0);

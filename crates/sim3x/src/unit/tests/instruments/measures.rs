@@ -11,7 +11,6 @@ use super::super::painted::{Mark, Shape};
 use super::{full, layout, layout_of};
 use crate::unit::style::PLATE;
 
-const GREY: Rgba8 = Rgba8::rgb(192, 192, 192);
 /// What darkens the ground beneath the card.
 const DARK: Rgba8 = Rgba8::rgba(0, 0, 0, 104);
 
@@ -75,7 +74,14 @@ const PARTS: [Part; 22] = [
         With::Glass,
         [70.0, -166.0, 157.0, -136.0],
     ),
-    ("ring", "66", GREY, Shape::Ring(75.5), With::Glass, [0.0; 4]),
+    (
+        "ring",
+        "66",
+        Theme::WHITE,
+        Shape::Ring(75.5),
+        With::Glass,
+        [0.0; 4],
+    ),
     (
         "head of the needle",
         "48, 66",

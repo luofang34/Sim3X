@@ -3,10 +3,10 @@
 use std::vec;
 use std::vec::Vec;
 
-use sim3x_avionics::suite::alerts::Sound;
+use sim3x_avionics::suite::alerts::{Away, Sound, WhereTo};
 
 use super::left;
-use crate::{Bank, Held, Levels, Mixer, Order};
+use crate::{Bank, Held, LetGo, Levels, Mixer, Order};
 
 /// Low, so that a test makes its voices quickly.
 const RATE_HZ: u32 = 8_000;
@@ -62,6 +62,48 @@ fn the_most_urgent_of_those_that_wait_comes_first() {
     assert_eq!(heard(&mut mixer, 10.0), after);
 }
 
+/// The caution of the ground ahead, the call of a height, the caution of a sink: so the public
+/// order of terrain alerts has them.
+#[test]
+fn the_caution_of_a_sink_waits_for_the_call_of_a_height() {
+    let mut mixer = mixer();
+    mixer.obey(Order::Play(Sound::Altitude));
+    assert_eq!(heard(&mut mixer, 0.1), [Sound::Altitude]);
+    let queued = [
+        Sound::FiveHundred,
+        Sound::CautionSinkRate,
+        Sound::CautionTerrain,
+    ];
+    for sound in queued {
+        mixer.obey(Order::Play(sound));
+    }
+    let after = [
+        Sound::Altitude,
+        Sound::CautionTerrain,
+        Sound::FiveHundred,
+        Sound::CautionSinkRate,
+    ];
+    assert_eq!(heard(&mut mixer, 12.0), after);
+}
+
+#[test]
+fn a_glide_is_named_before_the_airport_it_goes_to() {
+    let mut mixer = mixer();
+    let where_to = WhereTo {
+        hour: 2,
+        away: Away::HalfMiles(14),
+    };
+    let queued = [
+        Sound::GlideActive,
+        Sound::AirportAt(where_to),
+        Sound::EngagingAutopilot,
+    ];
+    for sound in queued {
+        mixer.obey(Order::Play(sound));
+    }
+    assert_eq!(heard(&mut mixer, 10.0), queued);
+}
+
 #[test]
 fn a_terrain_warning_cuts_short_what_is_less_urgent() {
     let mut mixer = mixer();
@@ -89,18 +131,6 @@ fn a_terrain_warning_does_not_cut_another_one() {
 }
 
 #[test]
-fn a_silenced_sound_is_neither_finished_nor_begun() {
-    let mut mixer = mixer();
-    mixer.obey(Order::Play(Sound::Disconnect));
-    heard(&mut mixer, 0.1);
-    mixer.obey(Order::Play(Sound::Disconnect));
-    mixer.obey(Order::Play(Sound::Altitude));
-    mixer.obey(Order::Silence(Sound::Disconnect));
-    heard(&mut mixer, 0.05);
-    assert_eq!(heard(&mut mixer, 4.0), [Sound::Altitude]);
-}
-
-#[test]
 fn it_says_when_no_more_sounds_can_wait() {
     let mut mixer = mixer();
     let mut taken = 0;
@@ -122,7 +152,7 @@ fn held_tones_sink_under_a_voice_and_come_back() {
         for index in 0..(seconds * f64::from(RATE_HZ)) as usize {
             if index % 100 == 0 {
                 mixer.obey(Order::Hold(Held {
-                    disconnect: true,
+                    disconnect: Some(LetGo::ByItself),
                     ..Held::default()
                 }));
             }

@@ -43,6 +43,12 @@ fn an_airspace_is_ahead_near_both_or_round_the_aircraft() {
     assert_eq!(of(1.0, 90.0), Some(Nearness::Inside));
     // Too far to be entered within ten minutes, and flown past.
     assert_eq!((of(24.0, 90.0), of(12.0, 360.0)), (None, None));
+    // Its edge is three miles from the field: near it is two miles more, and twenty miles
+    // more are flown in ten minutes.
+    let near = (of(4.9, 360.0), of(5.1, 360.0));
+    assert_eq!(near, (Some(Nearness::Near), None));
+    let ahead = (of(22.9, 90.0), of(23.1, 90.0));
+    assert_eq!(ahead, (Some(Nearness::Ahead), None));
 }
 
 #[test]

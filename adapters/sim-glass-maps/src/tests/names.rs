@@ -195,13 +195,20 @@ fn shown(detail: MapDetail) -> Vec<String> {
 #[test]
 fn each_switch_takes_what_it_names_off_the_map() {
     let all = MapDetail::default();
-    let table: [(&str, MapDetail, &[&str]); 5] = [
+    let without = |switch: fn(&mut MapDetail) -> &mut bool| {
+        let mut detail = all;
+        *switch(&mut detail) = false;
+        detail
+    };
+    let table: [(&str, MapDetail, &[&str]); 6] = [
+        (
+            "topography",
+            without(|detail| &mut detail.topography),
+            &["heights", "slopes", "built-up", "states", "countries"],
+        ),
         (
             "small water",
-            MapDetail {
-                small_water: false,
-                ..all
-            },
+            without(|detail| &mut detail.small_water),
             &[
                 "small-rivers",
                 "river-names",
@@ -211,18 +218,12 @@ fn each_switch_takes_what_it_names_off_the_map() {
         ),
         (
             "water",
-            MapDetail {
-                water: false,
-                ..all
-            },
+            without(|detail| &mut detail.water),
             &["water", "rivers"],
         ),
         (
             "roads",
-            MapDetail {
-                roads: false,
-                ..all
-            },
+            without(|detail| &mut detail.roads),
             &[
                 "railways",
                 "railway-ties",
@@ -239,10 +240,7 @@ fn each_switch_takes_what_it_names_off_the_map() {
         ),
         (
             "places",
-            MapDetail {
-                places: false,
-                ..all
-            },
+            without(|detail| &mut detail.places),
             &[
                 "built-up",
                 "small-towns",
@@ -254,10 +252,7 @@ fn each_switch_takes_what_it_names_off_the_map() {
         ),
         (
             "borders",
-            MapDetail {
-                borders: false,
-                ..all
-            },
+            without(|detail| &mut detail.borders),
             &["state-borders", "national-borders"],
         ),
     ];

@@ -186,7 +186,6 @@ fn runway(point: &NavPoint, [course, length_ft]: [f64; 2], width_ft: f64) -> Run
             threshold: point.at.moved(course + 180.0, half_nm),
             course_deg: wrap_360(course),
             elevation_ft,
-            glidepath_deg: Some(3.0),
             displaced_ft: 0.0,
             traffic: None,
         }
@@ -358,6 +357,21 @@ pub(super) fn obstacles() -> Vec<Obstacle> {
             }
         })
         .to_vec()
+}
+
+/// The altitudes that clear the squares of one degree, by their south-west corners.
+pub(super) fn grid() -> Vec<([i16; 2], f64)> {
+    let row = |south| {
+        (-90..-60).map(move |west| {
+            let altitude_ft = match west {
+                ..-76 => 4_500.0,
+                -76 => 3_000.0,
+                _ => 2_200.0,
+            };
+            ([south, west], altitude_ft)
+        })
+    };
+    (30..50).flat_map(row).collect()
 }
 
 /// Height of the ground, feet: a plain that rolls gently and rises to hills in the west.

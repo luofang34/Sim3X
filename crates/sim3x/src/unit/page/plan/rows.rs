@@ -1,16 +1,17 @@
-//! A flight plan as a list: its points, two columns of figures about every leg, and their
+//! A flight plan as a list: its legs, two columns of figures about every leg, and their
 //! sums. The active plan and those in memory look alike.
 
 use sim_glass::{Align, ButtonLook, PageCaps, Point, Rect, Rgba8, Theme, Ui, pt};
 
 use sim3x_avionics::Suite;
-use sim3x_avionics::navdata::{FixRole, ProcedureKind};
-use sim3x_avionics::suite::fms::{FlightPlan, Navigation, PlanPoint, PointOrigin};
+use sim3x_avionics::navdata::ProcedureKind;
+use sim3x_avionics::suite::fms::{FlightPlan, Navigation, PlanLeg, PointOrigin};
 
 use super::super::super::View;
 use super::super::super::act::{Act, Entry, ListId, NumberFor, PlanWindow, PointFor, Popup, Tabs};
 use super::super::super::fields::{enroute, to_magnetic};
 use super::super::super::forms;
+use super::super::super::leg_name::{is_heading, leg_name, leg_part};
 use super::super::super::planning::Worked;
 use super::super::super::popup::{chooser, limit};
 use super::super::super::style::{bold, compass, distance};
@@ -81,7 +82,7 @@ struct Leg {
 /// A flight plan and what its figures are worked out with.
 pub(crate) struct Listed<'a> {
     plan: &'a FlightPlan,
-    /// Place of the point the active leg ends at.
+    /// Place of the active leg.
     active: Option<usize>,
     /// That leg is the final course, flown to from vectors.
     vectors: bool,
@@ -120,7 +121,7 @@ impl<'a> Listed<'a> {
             let flow = suite.engine.flow_gph(&suite.sensed.engine);
             (speed, flow.or(plan.fuel_gph))
         };
-        let guided = flown.guidance.map(|g| (g.course_deg, g.distance_nm));
+        let guided = flown.guidance.map(|g| (g.shown_deg, g.distance_nm));
         Self {
             plan,
             active: flown.active_index(),
@@ -154,7 +155,7 @@ impl<'a> Listed<'a> {
         suite: &Suite,
         column: Column,
         leg: Leg,
-        point: Option<&PlanPoint>,
+        planned: Option<&PlanLeg>,
     ) -> (String, &'static str) {
         let hours = |nm: Option<f64>| nm.zip(self.speed_kt).map(|(nm, speed)| nm / speed);
         let time = |nm| {
@@ -182,7 +183,7 @@ impl<'a> Listed<'a> {
             Column::LegFuel => fuel(leg.nm),
             Column::TotalFuel => fuel(leg.total_nm),
             Column::Altitude => {
-                let at = point.and_then(|point| point.limit).map(limit);
+                let at = planned.and_then(PlanLeg::limit).map(limit);
                 (at.unwrap_or_else(|| "____".to_owned()), "")
             }
         }
@@ -191,27 +192,21 @@ impl<'a> Listed<'a> {
 
 /// The figures of every leg: a flown one has none, the active one counts from the
 /// aircraft, and without one all count from the start of the plan.
-fn legs(plan: &FlightPlan, active: Option<usize>, guided: Option<(f64, f64)>) -> Vec<Leg> {
+fn legs(plan: &FlightPlan, active: Option<usize>, guided: Option<(f64, Option<f64>)>) -> Vec<Leg> {
     let mut total = 0.0;
-    let mut before: Option<&PlanPoint> = None;
-    plan.points
-        .iter()
-        .enumerate()
-        .map(|(index, point)| {
-            let from = before.replace(point);
+    let figures = plan.figures().into_iter().enumerate();
+    figures
+        .map(|(index, lies)| {
             if active.is_some_and(|active| index < active) {
                 return Leg::default();
             }
-            let between = from.map(|from| {
-                let (a, b) = (from.point.at, point.point.at);
-                (a.course_deg(b), a.distance_nm(b))
-            });
-            let flown = guided.filter(|_| active == Some(index)).or(between);
-            total += flown.map_or(0.0, |(_, nm)| nm);
+            let flown = guided.filter(|_| active == Some(index));
+            let nm = flown.map_or(lies.nm, |(_, nm)| nm);
+            total += nm.unwrap_or(0.0);
             Leg {
-                course_deg: flown.map(|(course, _)| course),
-                nm: flown.map(|(_, nm)| nm),
-                total_nm: flown.map(|_| total),
+                course_deg: flown.map(|(course, _)| course).or(lies.course_deg),
+                nm,
+                total_nm: nm.map(|_| total),
             }
         })
         .collect()
@@ -230,11 +225,11 @@ pub(crate) fn draw(
     let (head, rest) = area.split_top(head_h);
     over_list(ui, view, head, listed, buttons);
     let (rows, foot) = rest.split_bottom(foot_h);
-    let points = &listed.plan.points;
+    let legs = &listed.plan.legs;
     let within = if lies.framed { 4.0 } else { 0.0 };
     let window = Rect::new(area.x + within, rows.y, area.w - 2.0 * within, rows.h);
     let place = (id, window, row_h);
-    let count = points.len() + usize::from(listed.open);
+    let count = legs.len() + usize::from(listed.open);
     forms::list(ui, view.state, place, count, |ui, index, cell| {
         let cell = if lies.framed {
             // The bar of the list has room beside the rows.
@@ -245,14 +240,14 @@ pub(crate) fn draw(
         } else {
             cell
         };
-        if let Some(point) = points.get(index) {
-            row(ui, view, (cell, index), point, listed);
+        if let Some(planned) = legs.get(index) {
+            row(ui, view, (cell, index), planned, listed);
             return;
         }
         let [left, top, _, shorter] = lies.point;
         let wide = cell.w - left - lies.beside + 9.0;
         let button = Rect::new(cell.x + left, cell.y + top, wide, cell.h - shorter);
-        let act = Act::Enter(Entry::Point(PointFor::Insert(points.len())));
+        let act = Act::Enter(Entry::Point(PointFor::Insert(legs.len())));
         ui.button(button, "Add Waypoint", ButtonLook::default(), act);
     });
     totals(ui, foot, view.suite, columns(view), listed);
@@ -264,7 +259,7 @@ pub(crate) fn drawn_up(suite: &Suite, index: usize) -> f32 {
     const IN_SIGHT: usize = 3;
     let [_, row_h, _] = PAGE.parts;
     let rows = Listed::of(Worked::Active, suite).map_or(0, |listed| {
-        listed.plan.points.len() + usize::from(listed.open)
+        listed.plan.legs.len() + usize::from(listed.open)
     });
     let last = rows.saturating_sub(IN_SIGHT);
     index.saturating_sub(1).min(last) as f32 * row_h
@@ -326,25 +321,19 @@ fn planned(plan: &FlightPlan) -> [forms::Tile; 2] {
     ]
 }
 
-/// What a point is for in its approach.
-pub(crate) const fn role(role: FixRole) -> &'static str {
-    match role {
-        FixRole::Initial => "IA",
-        FixRole::Final => "FA",
-        FixRole::MissedApproachPoint => "MA",
-        FixRole::Missed => "MH",
-        FixRole::Enroute => "",
-    }
-}
-
-/// The name of a point, or for one of a procedure the name of that.
-fn named(plan: &FlightPlan, point: &PlanPoint) -> String {
-    let loaded = match point.origin {
+/// The name of a leg's point, or for one of a procedure the name of that.
+fn named(plan: &FlightPlan, planned: &PlanLeg) -> String {
+    let loaded = match planned.origin {
         PointOrigin::Procedure(kind) => plan.procedure(kind),
         _ => None,
     };
     loaded.map_or_else(
-        || point.point.name.clone(),
+        || {
+            planned
+                .point()
+                .map(|point| point.name.clone())
+                .unwrap_or_default()
+        },
         |loaded| format!("{} - {}", loaded.airport, loaded.title),
     )
 }
@@ -379,7 +368,7 @@ fn row(
     ui: &mut Ui<'_, '_, Act>,
     view: &View<'_>,
     (cell, index): (Rect, usize),
-    point: &PlanPoint,
+    planned: &PlanLeg,
     listed: &Listed<'_>,
 ) {
     let active = listed.active == Some(index);
@@ -401,27 +390,33 @@ fn row(
         ui.canvas.frame(body, 2.5, Theme::FOCUS);
     }
     let place = (on(sign), 8.0);
-    symbols::known(ui.canvas, view.db, place, &point.point, Ground::Coloured);
-    let name = bold(
-        PageCaps::VALUE,
-        if active { Theme::MAGENTA } else { Theme::CYAN },
-    );
+    if let Some(point) = planned.point() {
+        symbols::known(ui.canvas, view.db, place, point, Ground::Coloured);
+    }
+    let colour = match (active, is_heading(planned.leg())) {
+        (true, _) => Theme::MAGENTA,
+        (false, true) => Theme::WHITE,
+        (false, false) => Theme::CYAN,
+    };
+    let name = bold(PageCaps::VALUE, colour);
+    let next = listed.plan.legs.get(index.wrapping_add(1));
+    let part = leg_part(planned.leg(), next.map(PlanLeg::leg));
     ui.canvas.runs(
         on(name_at),
         Align::Left,
         &[
-            (name, &point.point.ident),
+            (name, &leg_name(view.suite, planned.leg())),
             (name.sized(PageCaps::LABEL), "  "),
-            (name.sized(PageCaps::LABEL), role(point.role)),
+            (name.sized(PageCaps::LABEL), &part),
         ],
     );
     ui.canvas.text_fitted(
         on(called),
         bold(PageCaps::ROW, Theme::WHITE).left(),
         body.w - called.x - 8.0,
-        &named(listed.plan, point),
+        &named(listed.plan, planned),
     );
-    if let Some(at) = point.limit {
+    if let Some(at) = planned.limit() {
         let right = pt(body.right() - 8.0, on(name_at).y);
         let style = bold(PageCaps::LABEL, Theme::CYAN).right();
         ui.canvas.text(right, style, &limit(at));
@@ -431,7 +426,7 @@ fn row(
     let leg = listed.legs.get(index).copied().unwrap_or_default();
     for (place, column) in columns(view).into_iter().enumerate() {
         if let Some((column, _)) = COLUMNS.get(column) {
-            let shown = listed.figure(view.suite, *column, leg, Some(point));
+            let shown = listed.figure(view.suite, *column, leg, Some(planned));
             let x = cell.right() - COLUMN_W * (1 - place) as f32 - listed.lies.beside;
             let at = pt(x, cell.centre().y);
             forms::measured(ui, at, bold(PageCaps::TITLE, colour), (&shown.0, shown.1));
@@ -453,9 +448,10 @@ fn totals(
     let style = bold(PageCaps::ROW, Theme::WHITE);
     ui.canvas
         .text(pt(foot.x + foot.w * 0.38, y), style, "Total");
-    let Some(nm) = listed.legs.last().map(|leg| leg.total_nm) else {
+    if listed.legs.is_empty() {
         return;
-    };
+    }
+    let nm = listed.legs.iter().rev().find_map(|leg| leg.total_nm);
     let whole = Leg {
         course_deg: None,
         nm,
@@ -477,7 +473,7 @@ fn totals(
     }
 }
 
-/// Whether `point` belongs to the approach.
-pub(crate) fn of_approach(point: &PlanPoint) -> bool {
-    point.origin == PointOrigin::Procedure(ProcedureKind::Approach)
+/// Whether `planned` belongs to the approach.
+pub(crate) fn of_approach(planned: &PlanLeg) -> bool {
+    planned.origin == PointOrigin::Procedure(ProcedureKind::Approach)
 }

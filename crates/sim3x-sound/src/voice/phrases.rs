@@ -134,7 +134,7 @@ const AIRSPEED: &[Say] = &[
     say(D, 67.0),
 ];
 
-/// The words of a sound; none of one that is a tone.
+/// The words of a sound; none of one that is a tone or is spelled instead.
 pub(crate) const fn phrase(sound: Sound) -> Phrase {
     match sound {
         Sound::Minimums => &[MINIMUMS, COMMA, MINIMUMS],
@@ -156,9 +156,22 @@ pub(crate) const fn phrase(sound: Sound) -> Phrase {
         Sound::CautionSinkRate => &[CAUTION, COMMA, SINK, RATE],
         Sound::SinkRatePullUp => &[SINK, RATE, COMMA, PULL, UP],
         Sound::PullUp => &[PULL, UP],
-        Sound::Airspeed => &[AIRSPEED],
+        Sound::Airspeed => &[AIRSPEED, COMMA, AIRSPEED],
         Sound::Altitude | Sound::Disconnect | Sound::Chime | Sound::Warning | Sound::YawDamper => {
             &[]
         }
+        Sound::AirportAt(_)
+        | Sound::Land(_)
+        | Sound::ApproachingAirport
+        | Sound::DisconnectAutopilot
+        | Sound::AirportOutOfRange
+        | Sound::NoAirports
+        | Sound::GlideActive
+        | Sound::GlideDisabled
+        | Sound::GlideTooLow
+        | Sound::GlideCancelled
+        | Sound::GlideFailed
+        | Sound::TwoThousand
+        | Sound::OneThousand => &[],
     }
 }

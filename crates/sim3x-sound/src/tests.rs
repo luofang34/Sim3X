@@ -3,6 +3,7 @@
 mod files;
 mod listener;
 mod mixer;
+mod pull_up;
 mod tones;
 
 use core::f64::consts::TAU;

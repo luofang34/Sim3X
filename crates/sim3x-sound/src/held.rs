@@ -1,6 +1,10 @@
-//! The tones that are heard for as long as a state of the avionics holds.
+//! What is heard for as long as a state of the avionics holds.
+
+use core::mem::discriminant;
 
 use libm::{floor, fmod};
+
+use sim3x_avionics::suite::alerts::Sound;
 
 use crate::ears::Ears;
 use crate::hiss::Hiss;
@@ -35,11 +39,51 @@ pub enum Stalling {
     Now,
 }
 
-/// The states with a tone that hold now.
+/// How the autopilot let go of the controls.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LetGo {
+    /// By itself, and nobody has acknowledged it: its tone goes on and on.
+    ByItself,
+    /// By the hand of the crew: its tone is as long as the sound for it.
+    ByHand,
+}
+
+/// How many sounds have a place in [`Standing`].
+const STANDING: usize = 12;
+
+/// Sounds whose causes hold, as they would be given now.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Standing([Option<Sound>; STANDING]);
+
+impl Standing {
+    /// These sounds. There is room for all that can hold at the same time.
+    #[must_use]
+    pub fn of(sounds: impl Iterator<Item = Sound>) -> Self {
+        let mut sounds = sounds.fuse();
+        Self(core::array::from_fn(|_| sounds.next()))
+    }
+
+    /// What `sound` has become, if its cause still holds: an airport is elsewhere by now.
+    pub(crate) fn now(&self, sound: Sound) -> Option<Sound> {
+        let standing = self.0.iter().flatten().copied();
+        standing.into_iter().find(|other| is_same(*other, sound))
+    }
+}
+
+/// Whether two sounds tell of the same, whatever the figures in them.
+pub(crate) fn is_same(one: Sound, other: Sound) -> bool {
+    discriminant(&one) == discriminant(&other)
+}
+
+/// The states with a tone that hold now, and the warning that does.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Held {
-    /// The autopilot has let go by itself, and nobody has acknowledged it.
-    pub disconnect: bool,
+    /// The warning of the ground, which is said again and again.
+    pub pull_up: Option<Sound>,
+    /// What may still be told once that warning is over.
+    pub standing: Standing,
+    /// The autopilot has let go.
+    pub disconnect: Option<LetGo>,
     /// The marker beacon the aircraft is above, if it is listened to.
     pub marker: Option<Marker>,
     /// The wing nears its stall.
@@ -184,7 +228,7 @@ impl Sounders {
     /// The next sample at `rate` for the left and the right ear, with the `voices` that the
     /// radios receive.
     pub(crate) fn next(&mut self, held: &Held, voices: [f64; 2], rate: f64) -> [f64; 2] {
-        let disconnect = held.disconnect.then_some(Pattern::DISCONNECT);
+        let disconnect = (held.disconnect == Some(LetGo::ByItself)).then_some(Pattern::DISCONNECT);
         let marker = held.marker.map(Pattern::of_marker);
         let stalling = held.stalling.map(Pattern::of_stalling);
         let stations = self.stations.iter_mut().zip(held.stations);

@@ -7,7 +7,7 @@ use sim3x_avionics::navdata::{AirportFrequency, NavPoint};
 use super::super::super::View;
 use super::super::super::act::{Act, ListId, PointWindow, Popup};
 use super::super::super::forms;
-use super::super::super::popup::frequency;
+use super::super::super::popup::{frequency, offer};
 
 /// The name of a service and how much of it there is: `RX` when it can only be received, `TX`
 /// when it can only be called, `PT` when it is not always there, a star when more is known of it.
@@ -57,7 +57,7 @@ pub(crate) fn list(
         };
         let called = format!("{of} {}", row.service);
         let called = called.trim_start();
-        let act = super::radios(called, row.khz);
+        let act = offer(view.suite, called, row.khz);
         frequency(ui, tuned, &name(row), row.khz, act);
         if let Some(about) = about {
             let button = Rect::new(about.x + 4.0, about.y, about.w - 4.0, about.h);

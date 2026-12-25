@@ -2,8 +2,10 @@
 
 use super::super::act::HazardAct;
 
-/// The rings of the traffic page at each of its ranges, nautical miles, inner and outer.
-const RINGS_NM: [[f64; 2]; 4] = [[0.5, 2.0], [2.0, 6.0], [6.0, 12.0], [12.0, 40.0]];
+/// The rings of the traffic page at each of its ranges, nautical miles, inner and outer. The
+/// guide contradicts itself about the inner ring of the widest: its table has 12, its picture
+/// 24, and draws it at that place.
+const RINGS_NM: [[f64; 2]; 4] = [[0.5, 2.0], [2.0, 6.0], [6.0, 12.0], [24.0, 40.0]];
 
 /// What one display shows of the hazards.
 #[derive(Debug, Clone, PartialEq)]

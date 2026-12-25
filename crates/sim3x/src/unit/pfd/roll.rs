@@ -63,8 +63,8 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, scene: &Scene<'_>, roll: f32) {
             canvas.edged_polygon(&mark, Theme::GREEN, 1.0, Theme::BLACK);
         }
     }
-    let protection = &scene.suite.afcs.protection;
-    if protection.armed && protection.enabled {
+    // They say where the servos begin to push, so they go while these cannot.
+    if scene.suite.protection_watches() {
         limits(canvas, scene, &at);
     }
 }

@@ -61,6 +61,7 @@ impl DisplayUnit {
             Act::Draft(act) => self.draft(act, suite, db, out),
             Act::Chart(chart) => state.chart.act(chart),
             Act::Tab(tabs, index) => self.turn_to_tab(tabs, index),
+            Act::DirectTo => self.direct_to(suite, db),
             Act::Take(what, point) => self.take(what, *point, suite, out),
             Act::Pick(what) => state.pick(what, suite),
             Act::PickNothing => {

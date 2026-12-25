@@ -73,6 +73,32 @@ fn a_city_or_an_airports_name_stands_beneath_its_identifier() {
 }
 
 #[test]
+fn a_near_airport_tells_its_bearing_its_distance_and_its_longest_runway() {
+    let mut crew = Crew::aboard();
+    crew.key(Key::Nearest);
+    let suite = &crew.flier.suite;
+    let here = suite.sensed.gps.unwrap().at;
+    let ink = Ink::of(crew.frame());
+    for (ident, at, feet) in [
+        ("KABL", FIELD.moved(255.0, 17.0), "4200"),
+        ("KDUN", FIELD.moved(200.0, 19.0), "2700"),
+    ] {
+        let opens =
+            |act: &Act| matches!(act, Act::Take(PointFor::Look, point) if point.ident == ident);
+        let row = crew.unit.hits.iter().find(|hit| opens(&hit.action));
+        let words = ink
+            .words_in(row.unwrap().rect)
+            .map(|word| word.text.as_str());
+        let words: Vec<_> = words.collect();
+        let bearing = compass(to_magnetic(suite, here.course_deg(at)));
+        let miles = distance(here.distance_nm(at));
+        for told in [bearing.as_str(), &miles, feet] {
+            assert!(words.contains(&told), "{ident}: no {told} in {words:?}");
+        }
+    }
+}
+
+#[test]
 fn nothing_farther_than_two_hundred_miles_is_near() {
     let mut crew = Crew::aboard();
     let far = [("NEAR", 150.0), ("FAR", 260.0)];
@@ -161,6 +187,22 @@ fn a_report_near_tells_where_its_field_is_and_where_it_is_heard() {
     let ink = Ink::of(crew.frame());
     assert_eq!(ink.measured(&bearing, "°M"), 1);
     assert_eq!(ink.measured(&miles, "NM"), 1);
+    // The row has the whole report of this field and of no other.
+    let weather = suite.sensed.weather.as_ref().unwrap();
+    let report = weather.metars.iter().find(|metar| metar.ident == "KCOL");
+    let opens = |act: &Act| match act {
+        Act::All(acts) => acts
+            .iter()
+            .any(|act| matches!(act, Act::Take(PointFor::Look, field) if field.ident == "KCOL")),
+        _ => false,
+    };
+    let row = crew.unit.hits.iter().find(|hit| opens(&hit.action));
+    let words = ink
+        .words_in(row.unwrap().rect)
+        .map(|word| word.text.as_str());
+    let words = words.collect::<Vec<_>>().join(" ");
+    assert!(words.contains("KCOL"), "{words}");
+    assert!(words.contains(&report.unwrap().text), "{words}");
     let heard = coleman.frequencies.iter().find(|f| f.service == "ATIS");
     let khz = heard.unwrap().khz;
     tune(&mut crew, "KCOL ATIS");
@@ -244,6 +286,13 @@ fn a_station_that_only_listens_names_the_range_it_answers_on() {
     crew.unit.state.show(Page::Nearest(Nearest::FlightService));
     crew.look();
     assert_eq!((crew.lettered("122.200"), crew.lettered(answers)), (1, 1));
+    let suite = &crew.flier.suite;
+    let here = suite.sensed.gps.unwrap().at;
+    let station = FIELD.moved(90.0, 25.0);
+    let ink = Ink::of(crew.frame());
+    let bearing = compass(to_magnetic(suite, here.course_deg(station)));
+    assert_eq!(ink.measured(&bearing, "°M"), 1);
+    assert_eq!(ink.measured(&distance(here.distance_nm(station)), "NM"), 1);
     crew.tap_on(|act| matches!(act, Act::Take(PointFor::Look, point) if point.ident == "XFS"));
     let page = ["Flight Service", "GAMMA MILLS XX", "122.200 MHZ", answers];
     assert_eq!(page.map(|text| crew.lettered(text)), [1; 4]);

@@ -1,5 +1,5 @@
 use sim_glass::{
-    Canvas, CanvasBuffers, ConformalView, FaceId, Faces, LayerId, MapContent, MapView, Rect,
+    Canvas, CanvasBuffers, ConformalView, FaceId, Faces, Keep, LayerId, MapContent, MapView, Rect,
     SceneSlot, Sheet, Text, Theme, UnitFrame, polar, pt,
 };
 use sim_render::HeadlessGpu;
@@ -17,6 +17,7 @@ fn slot(size: [u32; 2], paint: impl FnOnce(&mut Canvas<'_>)) -> SceneSlot {
     SceneSlot {
         rect: Rect::new(0.0, 0.0, w, h),
         scene,
+        keep: Keep::Always,
     }
 }
 

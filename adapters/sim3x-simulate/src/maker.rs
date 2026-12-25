@@ -34,7 +34,7 @@ impl AvionicsMaker for Maker {
 
     fn switch_on(&self, tail: &Tail<'_>, power: PowerOn) -> Box<dyn InstalledAvionics> {
         let database = self.0.database(&power.ground);
-        let suite = self.0.wake(c172s(tail.registration), &database);
+        let suite = self.0.wake(c172s(tail.registration));
         let aboard = Rc::clone(&self.0);
         Box::new(FlightDeck::on(aboard, suite, database, power))
     }

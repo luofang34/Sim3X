@@ -2,17 +2,17 @@
 
 use sim_glass::{ButtonLook, PageCaps, Rect, Theme, Ui, pt};
 
-use sim3x_avionics::navdata::Airport;
+use sim3x_avionics::navdata::{Airport, NEAREST_NM};
 use sim3x_avionics::sensed::Metar;
 
 use super::super::super::View;
 use super::super::super::act::waypoint_tab::WEATHER;
 use super::super::super::act::{Act, ListId, PointFor, Tabs};
-use super::super::super::cache::NEAREST_NM;
 use super::super::super::fields;
 use super::super::super::forms;
+use super::super::super::popup::offer;
 use super::super::super::style::bold;
-use super::super::{layers, waypoint};
+use super::super::layers;
 use super::figures;
 
 /// Height of a report.
@@ -74,7 +74,8 @@ fn row(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, cell: Rect, metar: &Metar) {
         let (written, _) = fields::frequency(khz);
         let name = format!("{} {service}", metar.ident);
         let look = ButtonLook::default().sized(PageCaps::ROW);
-        ui.setting(place, service, &written, look, waypoint::radios(&name, khz));
+        let act = offer(view.suite, &name, khz);
+        ui.setting(place, service, &written, look, act);
     }
     let look = Act::Take(PointFor::Look, Box::new(airport.point));
     ui.hit(

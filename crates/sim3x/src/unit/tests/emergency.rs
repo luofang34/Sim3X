@@ -6,10 +6,11 @@ use sim3x_avionics::command::{Command, RadioCommand, Setting, TunerId};
 use sim3x_avionics::navdata::NavDb;
 use sim3x_avionics::suite::settings::{BAR_FIELDS, DataField, FlightField};
 
+use super::checklists::{file, insert, ours};
 use super::crew::Crew;
 use super::painted::Shape;
 use crate::unit::Key;
-use crate::unit::act::{Act, FieldPlace, Popup, Setup};
+use crate::unit::act::{Act, FieldPlace, Page, Popup, Setup};
 
 const COM: TunerId = TunerId::Com(0);
 
@@ -115,7 +116,9 @@ fn it_names_the_best_airport_with_its_runway_and_wind_and_tunes_its_frequency() 
     let runway = crew.flier.suite.glide.runway.clone().unwrap();
     let told = format!(
         "Runway {}   {:.0} x {:.0} ft   Hard Surface",
-        runway.ident, runway.length_ft, runway.width_ft
+        runway.ident.unwrap(),
+        runway.length_ft,
+        runway.width_ft.unwrap()
     );
     for text in [
         "Best Glide Airport",
@@ -137,6 +140,16 @@ fn it_names_the_best_airport_with_its_runway_and_wind_and_tunes_its_frequency() 
 }
 
 #[test]
+fn it_says_no_more_of_a_field_than_the_database_has() {
+    let mut crew = gliding();
+    let runway = crew.flier.suite.glide.runway.as_mut().unwrap();
+    (runway.ident, runway.width_ft, runway.hard) = (None, None, None);
+    runway.length_ft = 2_600.0;
+    crew.look();
+    assert_eq!(crew.lettered("Runway   2600 ft"), 1);
+}
+
+#[test]
 fn it_says_when_nothing_is_within_reach() {
     let mut crew = Crew::aboard();
     crew.flier.suite.glide.best = None;
@@ -145,31 +158,17 @@ fn it_says_when_nothing_is_within_reach() {
 }
 
 #[test]
-fn it_opens_the_checklists_for_emergencies_and_no_other() {
+fn it_shows_the_checklists_for_emergencies_when_the_card_has_them() {
     let mut crew = gliding();
-    crew.tap_on(|act| matches!(act, Act::Open(Popup::Choices(_))));
-    let choices = match crew.top() {
-        Some(Popup::Choices(choices)) => choices.clone(),
-        other => panic!("{other:?}"),
-    };
-    let lists = crew.flier.suite.aircraft.checklists.clone();
-    let wanted: Vec<&str> = lists
-        .iter()
-        .filter(|list| list.group == "Emergency")
-        .map(|list| list.title.as_str())
-        .collect();
-    let offered: Vec<&str> = choices
-        .options
-        .iter()
-        .map(|(name, _)| name.as_str())
-        .collect();
-    assert_eq!(offered, wanted);
-    let index = lists
-        .iter()
-        .position(|list| list.title == wanted[0])
-        .unwrap();
-    crew.tap(&Act::Instead(Popup::Checklist(index)));
-    assert_eq!(crew.top(), Some(&Popup::Checklist(index)));
-    crew.key(Key::Back);
-    assert_eq!(crew.top(), Some(&Popup::Emergency));
+    let shows =
+        |act: &Act| matches!(act, Act::All(acts) if acts.contains(&Act::Show(Page::Checklists)));
+    assert!(!crew.offers(shows));
+    crew.unit.state.popups.clear();
+    insert(&mut crew, file(&ours()));
+    crew.unit.state.show(Page::Map);
+    crew.open(Popup::Emergency);
+    crew.tap_on(shows);
+    assert_eq!(crew.top(), None);
+    assert_eq!(crew.unit.state.page, Page::Checklists);
+    assert_eq!(crew.lettered("Fire During Start"), 1);
 }

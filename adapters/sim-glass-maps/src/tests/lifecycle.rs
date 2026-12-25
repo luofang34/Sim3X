@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use sim_glass::{ConformalView, MapDetail, MapProjection, MapView, Rect, UnitFrame};
+use sim_glass::{ConformalView, MapContent, MapDetail, MapProjection, MapView, Rect, UnitFrame};
 
 use super::{
     FRAMES, Picture, above, ahead, engine, frame_of, from_above::colour, gpu, maps, settle,
@@ -189,21 +189,79 @@ fn a_map_no_frame_asks_for_is_dropped_after_a_while() {
     assert_eq!(names(&maps), ["ahead"]);
 }
 
-/// A map that cannot be drawn is reported and does not keep the others from being drawn.
+/// `view`, looked at from nowhere: it cannot be drawn.
+fn from_nowhere(view: &MapView) -> MapView {
+    let mut lost = view.clone();
+    let MapContent::TopDown(seen) = &mut lost.content else {
+        panic!("a map from above");
+    };
+    seen.projection.lat_deg = f64::NAN;
+    lost
+}
+
+/// A map that cannot be drawn is reported, has no picture, and does not keep the others from
+/// being drawn. Its last picture would pass for the present one.
 #[test]
-fn a_map_that_fails_leaves_the_others_alone() {
+fn a_map_that_fails_gives_up_its_picture_and_leaves_the_others_alone() {
     let gpu = gpu();
     let world = plain("failing");
     let mut maps = maps(&gpu, world.loader(), world.sources());
-    let mut lost = moving_map("lost", MapDetail::default());
-    lost.rect.w = 0.0;
-    let frame = frame_of(vec![lost, windscreen("ahead")]);
-    let error = maps.draw(seconds(1), &frame, 1.0).expect_err("one fails");
-    assert!(
-        matches!(&error, GlassMapError::View { id, .. } if id == "lost"),
-        "{error}"
-    );
-    assert_eq!(names(&maps), ["ahead"]);
+    let good = moving_map("map", MapDetail::default());
+    let lost = from_nowhere(&good);
+    let ahead = windscreen("ahead");
+    let whole = frame_of(vec![good.clone(), ahead.clone()]);
+    let mut now = settle(&gpu, &mut maps, &whole);
+    let mut draw = |maps: &mut GlassMaps, frame: &UnitFrame| {
+        now += FRAME;
+        maps.draw(now, frame, 1.0)
+    };
+    let before = Picture::of(&maps, "map", RECT);
+    assert_eq!(names(&maps), ["ahead", "map"]);
+    assert_eq!(maps.failed().count(), 0);
+
+    let torn = frame_of(vec![lost, ahead.clone()]);
+    for step in 0..3 {
+        let error = draw(&mut maps, &torn).expect_err("one fails");
+        assert!(
+            matches!(&error, GlassMapError::View { id, .. } if id == "map"),
+            "{error}"
+        );
+        assert_eq!(names(&maps), ["ahead"], "step {step}");
+        assert_eq!(maps.failed().collect::<Vec<_>>(), ["map"], "step {step}");
+    }
+
+    draw(&mut maps, &whole).expect("it draws");
+    assert_eq!(names(&maps), ["ahead", "map"]);
+    assert_eq!(maps.failed().count(), 0);
+    let after = Picture::of(&maps, "map", RECT);
+    assert_eq!(after.at(80, 60), before.at(80, 60));
+
+    draw(&mut maps, &torn).expect_err("one fails");
+    let other = frame_of(vec![ahead]);
+    draw(&mut maps, &other).expect("it draws");
+    assert_eq!(maps.failed().count(), 0, "nobody asks for it");
+}
+
+/// With no time to spare a map that fails takes its turn and no more, or the others would
+/// keep an old picture for as long as it fails.
+#[test]
+fn a_map_that_fails_does_not_take_the_turn_of_the_others() {
+    let gpu = gpu();
+    let world = plain("turns with one that fails");
+    let mut maps = maps(&gpu, world.loader(), world.sources()).with_pacing(Pacing {
+        budget: Duration::ZERO,
+        ..Pacing::default()
+    });
+    let lost = from_nowhere(&moving_map("lost", MapDetail::default()));
+    let others = ["a", "b"].map(|id| moving_map(id, MapDetail::default()));
+    let frame = frame_of([lost].into_iter().chain(others).collect());
+    let mut failures = 0;
+    for step in 1..=9 {
+        failures += u32::from(maps.draw(seconds(step), &frame, 1.0).is_err());
+        assert_eq!(maps.failed().collect::<Vec<_>>(), ["lost"], "step {step}");
+    }
+    assert_eq!(names(&maps), ["a", "b"]);
+    assert_eq!(failures, 3, "every third step is its own");
 }
 
 /// With no time to spare each frame draws one map, and the maps take turns.

@@ -13,7 +13,7 @@ use sim3x_avionics::suite::vnav::VnavProfile;
 
 use super::super::crew::Crew;
 use super::{Shot, set_pfd};
-use crate::unit::Key;
+use crate::unit::{HostTerrain, Key};
 
 pub(super) fn full(crew: &mut Crew) {
     crew.hold(Key::Back);
@@ -56,8 +56,10 @@ fn wind(crew: &mut Crew, view: WindView) {
     crew.pass(1.0);
 }
 
-/// The hands put the aircraft in an attitude, and leave it there.
+/// The hands put the aircraft in an attitude over the ground its host draws, and leave it
+/// there.
 fn attitude(crew: &mut Crew, roll_deg: f64, pitch_deg: f64) {
+    crew.unit.set_terrain(HostTerrain::Whole);
     full(crew);
     crew.flier.hands = Some([roll_deg, pitch_deg]);
     crew.flier.roll_deg = roll_deg;
@@ -72,8 +74,15 @@ fn plain_attitude(crew: &mut Crew, roll_deg: f64, pitch_deg: f64) {
 }
 
 pub(super) const SHOTS: &[Shot] = &[
-    ("01-pfd-split", |crew| crew.pass(1.0)),
-    ("01-pfd-full", full),
+    ("01-pfd-split", |crew| {
+        *crew = Crew::aboard().over_ground();
+        crew.pass(1.0);
+    }),
+    ("01-pfd-full", |crew| {
+        *crew = Crew::aboard().over_ground();
+        full(crew);
+    }),
+    ("01-pfd-full-without-ground", full),
     ("01-pfd-turn-right-20", |crew| attitude(crew, 20.0, 2.0)),
     ("01-pfd-turn-left-45", |crew| attitude(crew, -45.0, 0.0)),
     ("01-pfd-bank-70", |crew| attitude(crew, 70.0, 0.0)),
@@ -267,6 +276,21 @@ pub(super) const SHOTS: &[Shot] = &[
         };
         crew.pass(2.0);
     }),
+    ("07-doubtful-heading", |crew| {
+        full(crew);
+        crew.flier.failures.switch("magnetometer-disturbed", true);
+        crew.pass(2.0);
+    }),
+    ("07-dark-display", |crew| {
+        crew.flier.failures.switch("display-power", true);
+        crew.pass(2.0);
+    }),
+    ("07-started-again", |crew| {
+        crew.flier.send(Command::RestartDisplay);
+        // The display is drawn once while it is dark, as a host draws it all the time.
+        crew.pass(1.0);
+        crew.pass(29.0);
+    }),
     ("07-failed-air-data", |crew| {
         full(crew);
         crew.flier.fault = |sensed| sensed.air = None;
@@ -326,8 +350,8 @@ fn marker(crew: &mut Crew, which: u8) {
 }
 
 pub(in crate::unit::tests) fn descend(crew: &mut Crew, before_nm: f64) {
-    let points = &crew.flier.suite.fms.plan.points;
-    let last = points.last().map(|planned| planned.point.ident.clone());
+    let points = &crew.flier.suite.fms.plan.legs;
+    let last = points.last().map(|planned| planned.ident().to_owned());
     let profile = VnavProfile {
         waypoint: last.unwrap(),
         rate_fpm: 500.0,

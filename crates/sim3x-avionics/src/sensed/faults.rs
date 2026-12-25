@@ -5,6 +5,8 @@ use alloc::format;
 use alloc::string::String;
 use serde::{Deserialize, Serialize};
 
+use super::Sensed;
+
 /// A unit on the avionics network.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Unit {
@@ -92,6 +94,16 @@ pub enum FaultKind {
     Silent,
     /// It answers with another course than the one it was given.
     CourseMismatch,
+}
+
+impl Sensed {
+    /// Whether the audio panel does what it is set to.
+    #[must_use]
+    pub fn audio_panel_works(&self) -> bool {
+        let mut faults = self.faults.iter();
+        let reported = faults.any(|fault| fault.unit == Unit::AudioPanel);
+        !reported && !self.units.audio_panel_silent
+    }
 }
 
 /// A fault a unit reports, for as long as it lasts.

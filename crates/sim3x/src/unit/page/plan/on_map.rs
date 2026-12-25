@@ -3,6 +3,7 @@
 use sim_glass::{ButtonLook, GlassError, MapProjection, PageCaps, Point, Rect, Theme, Ui, pt};
 
 use sim3x_avionics::earth::LatLon;
+use sim3x_avionics::suite::fms::PlanLeg;
 
 use super::super::super::View;
 use super::super::super::act::{Act, DraftAct, MapAct};
@@ -35,10 +36,11 @@ pub(in super::super) fn draw(
         return Ok(None);
     };
     p.map(chart_frame::ground(view, "page", map));
-    map::ground_and_symbols(p, view, &map)?;
+    map::ground_and_symbols(p, view, &map, None)?;
     p.scene(|ui| {
         ui.hit(chart, Act::Draft(DraftAct::Touch));
         let zooms = [1, -1].map(|steps| Act::Map(MapAct::Zoom(steps)));
+        chart_frame::cross_failed(ui, view, chart);
         chart_frame::zoom_buttons(ui, chart, zooms);
         chart_frame::scale(ui, &map, Shows::on(view, &map).ground(), 0.0);
         ui.clip(chart, |ui| {
@@ -53,15 +55,16 @@ pub(in super::super) fn draw(
 fn route(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, map: &MapProjection, draft: &Draft) {
     let ground = Shows::on(view, map).ground();
     let place = |at: LatLon| map.project(at.lat_deg, at.lon_deg);
-    let points = &draft.plan.points;
-    let legs = (1..).zip(points.iter().zip(points.iter().skip(1)));
-    for (index, (a, b)) in legs {
-        let ends = [a.point.at, b.point.at].map(place);
+    let ends = draft.plan.legs.iter().map(PlanLeg::place);
+    for (index, ends) in (1..).zip(ends.clone().zip(ends.skip(1))) {
+        let (Some(from), Some(to)) = ends else {
+            continue;
+        };
         let pulled = draft.pulled.filter(|(leg, _)| *leg == index);
         let selected = draft.leg == Some(index) || pulled.is_some();
         let colour = if selected { Theme::WHITE } else { Theme::CYAN };
-        let mut line = |a: Point, b: Point| ui.canvas.edged_line(a, b, 4.0, colour);
-        let [from, to] = ends;
+        let mut line = |a: Point, b: Point| symbols::line(ui.canvas, [a, b], 4.0, colour);
+        let [from, to] = [from, to].map(place);
         if let Some((_, at)) = pulled {
             line(from, place(at));
             line(place(at), to);
@@ -69,10 +72,10 @@ fn route(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, map: &MapProjection, draft: 
             line(from, to);
         }
     }
-    for planned in points {
-        let at = place(planned.point.at);
+    for planned in draft.plan.points() {
+        let at = place(planned.at);
         if map.rect.inset(4.0).contains(at) {
-            layers::planned(ui.canvas, view.db, (at, &planned.point), false, ground);
+            layers::planned(ui.canvas, view.db, (at, planned), false, ground);
         }
     }
 }
@@ -110,16 +113,16 @@ fn buttons(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, foot: Rect, draft: &Draft)
     let foot = foot.inset(4.0);
     let (cancel, rest) = foot.split_left(104.0);
     let (words, save) = rest.split_left(rest.w - 104.0);
-    let points = &draft.plan.points;
-    let ident = |index: usize| points.get(index).map_or("", |p| p.point.ident.as_str());
+    let legs = &draft.plan.legs;
+    let ident = |index: usize| legs.get(index).map_or("", PlanLeg::ident);
     let into = match draft.leg {
         Some(leg) => format!(
             "Insert into {} - {}",
             ident(leg.saturating_sub(1)),
             ident(leg)
         ),
-        None if points.is_empty() => "Touch the first waypoint".to_owned(),
-        None => format!("Add after {}", ident(points.len() - 1)),
+        None if legs.is_empty() => "Touch the first waypoint".to_owned(),
+        None => format!("Add after {}", ident(legs.len() - 1)),
     };
     let middle = words.centre();
     let title = bold(PageCaps::LABEL, Theme::WHITE);

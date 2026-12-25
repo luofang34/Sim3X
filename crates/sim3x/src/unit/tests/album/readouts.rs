@@ -181,7 +181,8 @@ pub(super) const SHOTS: &[Shot] = &[
     }),
     ("53-choose-a-page-field-last", |crew| {
         crew.open(Popup::Field(FieldPlace::Page(0)));
-        let last = DataField::of_the_page().last().map(Act::Field);
+        let aircraft = &crew.flier.suite.aircraft;
+        let last = DataField::of_the_page(aircraft).last().map(Act::Field);
         crew.reach(|act| Some(act) == last.as_ref());
     }),
     ("54-message-over-the-page", |crew| *crew = alarmed()),

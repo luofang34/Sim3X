@@ -25,7 +25,7 @@ pub struct LatLon {
 }
 
 /// Where a position lies about a course line.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct AlongAcross {
     /// Distance flown along the line from its start, nautical miles.
     pub along_nm: f64,

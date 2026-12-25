@@ -31,7 +31,8 @@ pub use chart::{
 pub use directory::{AirportService, DirectoryEntry};
 pub use edition::{Database, Edition, Holds};
 pub use procedures::{
-    AltitudeLimit, ApproachGuidance, FixRole, ProcedureFix, ProcedureHead, ProcedureKind,
+    AltitudeLimit, ApproachGuidance, FixRole, PathPoint, ProcedureHead, ProcedureKind,
+    ProcedureLeg, final_course,
 };
 pub use stations::{StationClass, StationFacts, Voice};
 pub use surface::{SurfaceKind, SurfacePart};
@@ -160,8 +161,6 @@ pub struct RunwayEnd {
     pub course_deg: f64,
     /// Threshold elevation above mean sea level, feet.
     pub elevation_ft: f64,
-    /// Published visual or instrument glide path angle, degrees, where there is one.
-    pub glidepath_deg: Option<f64>,
     /// Displaced threshold, feet.
     pub displaced_ft: f64,
     /// Which way the traffic pattern to it turns, where the database says.
@@ -219,8 +218,8 @@ pub struct Obstacle {
     pub lighted: bool,
 }
 
-/// Airports looked at for those a pilot's criteria admit.
-pub const AIRPORTS_JUDGED: usize = 400;
+/// How far away the nearest airports may be, nautical miles.
+pub const NEAREST_NM: f64 = 200.0;
 
 /// A navigation database.
 pub trait NavDb {
@@ -240,14 +239,32 @@ pub trait NavDb {
     fn searching(&self, text: &str, city: bool, near: LatLon, limit: usize) -> Vec<NavPoint>;
     /// Up to `limit` points of `kind`, nearest first.
     fn nearest(&self, kind: PointKind, near: LatLon, limit: usize) -> Vec<NavPoint>;
-    /// Up to `limit` of the airports that `criteria` admit, nearest first.
+    /// The airports within `radius_nm` of a place that have a known runway, nearest first.
+    fn airports_within(&self, near: LatLon, radius_nm: f64) -> Vec<NavPoint> {
+        let mut points = self.nearest(PointKind::Airport, near, usize::MAX);
+        points.retain(|point| point.at.distance_nm(near) <= radius_nm);
+        points
+    }
+    /// The airports within `radius_nm` of a place where an aeroplane might be put down,
+    /// nearest first: also those of which no more is known than how long their longest
+    /// runway is.
+    fn landings_within(&self, near: LatLon, radius_nm: f64) -> Vec<NavPoint> {
+        self.airports_within(near, radius_nm)
+    }
+    /// What the runways of the airport `ident` are made of, also where the database has not
+    /// the runways themselves.
+    fn surface(&self, _ident: &str) -> Surface {
+        Surface::Unknown
+    }
+    /// Up to `limit` of the airports within [`NEAREST_NM`] that `criteria` admit, nearest
+    /// first, however many nearer ones they do not.
     fn nearest_airports(
         &self,
         near: LatLon,
         criteria: &AirportCriteria,
         limit: usize,
     ) -> Vec<Airport> {
-        let points = self.nearest(PointKind::Airport, near, AIRPORTS_JUDGED);
+        let points = self.airports_within(near, NEAREST_NM);
         let airports = points.iter().filter_map(|point| self.airport(&point.ident));
         let admitted = airports.filter(|airport| criteria.admit(airport));
         admitted.take(limit).collect()
@@ -278,6 +295,10 @@ pub trait NavDb {
     fn station(&self, _point: &NavPoint) -> Option<StationFacts> {
         None
     }
+    /// Where the antenna of the localizer `ident` stands, of several that nearest to `near`.
+    fn localizer(&self, _ident: &str, _near: LatLon) -> Option<LatLon> {
+        None
+    }
     /// Whether there is a directory of airports.
     fn has_directory(&self) -> bool {
         false
@@ -296,9 +317,14 @@ pub trait NavDb {
     }
     /// The procedures of the airport `ident`.
     fn procedures(&self, ident: &str) -> Vec<ProcedureHead>;
-    /// The fixes of the procedure `key` at `ident` flown from `transition`; without one,
-    /// from vectors to its final course.
-    fn procedure(&self, ident: &str, key: &str, transition: Option<&str>) -> Vec<ProcedureFix>;
+    /// The legs of the procedure `key` at `ident` flown from `transition`; without one, from
+    /// vectors to its final course. None where one of them cannot be read.
+    fn procedure(&self, ident: &str, key: &str, transition: Option<&str>) -> Vec<ProcedureLeg>;
+    /// The path point of the approach `key` at `ident`, where the database has one that can be
+    /// read.
+    fn path_point(&self, _ident: &str, _key: &str) -> Option<PathPoint> {
+        None
+    }
     /// Every point of the airway `route` that passes `through`, in order along it.
     fn airway_through(&self, route: &str, through: &str) -> Vec<NavPoint>;
     /// The legs of the airways of `level` with an end within `radius_nm` of a place, up to
@@ -321,6 +347,11 @@ pub trait NavDb {
     fn obstacles(&self, near: LatLon, radius_nm: f64) -> Vec<Obstacle>;
     /// Terrain height above mean sea level, feet, where the database has it.
     fn terrain_ft(&self, at: LatLon) -> Option<f64>;
+    /// The altitude above mean sea level, feet, that is published to clear the square of one
+    /// degree with this south-west corner, whole degrees of latitude and longitude.
+    fn grid_altitude_ft(&self, _corner: [i16; 2]) -> Option<f64> {
+        None
+    }
     /// Magnetic variation, degrees, east positive.
     fn variation_deg(&self, at: LatLon) -> f64;
 }
@@ -358,7 +389,7 @@ impl NavDb for EmptyNavDb {
     fn procedures(&self, _ident: &str) -> Vec<ProcedureHead> {
         Vec::new()
     }
-    fn procedure(&self, _: &str, _: &str, _: Option<&str>) -> Vec<ProcedureFix> {
+    fn procedure(&self, _: &str, _: &str, _: Option<&str>) -> Vec<ProcedureLeg> {
         Vec::new()
     }
     fn airway_through(&self, _route: &str, _through: &str) -> Vec<NavPoint> {

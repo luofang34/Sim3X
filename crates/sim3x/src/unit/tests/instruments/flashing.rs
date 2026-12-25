@@ -7,6 +7,7 @@ use sim_glass::{Rect, Rgba8, Theme, pt};
 use sim3x_avionics::Command;
 use sim3x_avionics::command::{AlertCommand, Select};
 use sim3x_avionics::sensed::Sensed;
+use sim3x_avionics::suite::alerts::AlertLevel;
 use sim3x_avionics::suite::flight::INCIDENCE;
 
 use super::super::painted::Shape;
@@ -182,4 +183,16 @@ fn an_altitude_that_was_left_is_yellow_on_the_plate_it_had() {
         (115..=135).contains(&held[0].a) && (220..=240).contains(&foot),
         "{held:?}"
     );
+}
+
+/// Page 96: an advisory is told in white, and stands still as a caution does.
+#[test]
+fn an_advisory_is_white_and_does_not_flash() {
+    let mut crew = warned();
+    // No alert of the avionics has this level: what is asked is how the display letters one.
+    for alert in &mut crew.flier.suite.alerts.crew {
+        alert.level = AlertLevel::Advisory;
+    }
+    let white = |crew: &Crew| crew.reads("OIL TEMP", Theme::WHITE);
+    assert!(blinks(&mut crew, white).iter().all(|lit| *lit));
 }

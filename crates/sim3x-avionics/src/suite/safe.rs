@@ -1,21 +1,23 @@
-//! Altitudes that clear the ground around the aircraft and along its route.
+//! The published altitudes that clear the country around the aircraft and along its leg.
 
-use libm::ceil;
+#[cfg(test)]
+mod tests;
+
+use libm::{ceil, cos, floor};
 use serde::{Deserialize, Serialize};
 
 use crate::earth::LatLon;
 use crate::navdata::NavDb;
 
-/// How far to each side the ground is looked at, nautical miles.
+/// How far to each side they hold, nautical miles.
 const REACH_NM: f64 = 10.0;
-/// Distance between two looks at it, nautical miles.
-const STEP_NM: f64 = 2.5;
-/// Ground above this is cleared by the larger margin, feet.
-const MOUNTAINS_FT: f64 = 5_000.0;
-/// Farthest along the leg that is looked at, nautical miles.
-const LEG_NM: f64 = 60.0;
+/// The same in degrees of latitude, with a little to spare.
+const REACH_DEG: f64 = 0.17;
+/// Distance between two looks along the leg, nautical miles.
+const STEP_NM: f64 = 1.0;
 
-/// Altitudes that clear the ground, feet above mean sea level.
+/// Altitudes published for the squares of one degree the aircraft can come over, feet above
+/// mean sea level.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
 pub struct SafeAltitudes {
     /// Within ten nautical miles of the aircraft.
@@ -26,53 +28,49 @@ pub struct SafeAltitudes {
 
 impl SafeAltitudes {
     pub(super) fn from(at: LatLon, leg_end: Option<LatLon>, db: &dyn NavDb) -> Self {
-        let steps = (REACH_NM / STEP_NM) as i32;
-        let around = (-steps..=steps).filter_map(|north| {
-            let across = at.moved(0.0, f64::from(north) * STEP_NM);
-            highest(across, 90.0, db)
-        });
         let route = leg_end.and_then(|end| {
-            let course = at.course_deg(end);
-            let along = ceil(at.distance_nm(end).min(LEG_NM) / STEP_NM) as i32;
-            (0..=along)
-                .filter_map(|step| {
-                    let on_leg = at.moved(course, f64::from(step) * STEP_NM);
-                    highest(on_leg, course + 90.0, db)
-                })
-                .max_by(f64::total_cmp)
+            let (course, nm) = (at.course_deg(end), at.distance_nm(end));
+            let looks = ceil(nm / STEP_NM) as u32;
+            let mut along = (0..=looks).map(|look| (f64::from(look) * STEP_NM).min(nm));
+            along.try_fold(f64::MIN, |high, nm| {
+                highest(at.moved(course, nm), db).map(|here| high.max(here))
+            })
         });
         Self {
-            around_ft: around.max_by(f64::total_cmp).map(cleared),
-            route_ft: route.map(cleared),
+            around_ft: highest(at, db),
+            route_ft: route,
         }
     }
 }
 
-/// The highest ground on a line through `at` toward `course_deg` and back.
-fn highest(at: LatLon, course_deg: f64, db: &dyn NavDb) -> Option<f64> {
-    let steps = (REACH_NM / STEP_NM) as i32;
-    (-steps..=steps)
-        .filter_map(|step| db.terrain_ft(at.moved(course_deg, f64::from(step) * STEP_NM)))
-        .max_by(f64::total_cmp)
-}
-
-/// The altitude that clears `ground_ft`, to the next hundred feet up.
-fn cleared(ground_ft: f64) -> f64 {
-    let margin = if ground_ft > MOUNTAINS_FT {
-        2_000.0
-    } else {
-        1_000.0
-    };
-    ceil((ground_ft + margin) / 100.0) * 100.0
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn ground_is_cleared_by_more_in_the_mountains() {
-        assert!((cleared(120.0) - 1_200.0).abs() < 1e-9);
-        assert!((cleared(6_010.0) - 8_100.0).abs() < 1e-9);
+/// The highest of the altitudes of the squares that come within [`REACH_NM`] of `at`. While
+/// one of them has none there is no highest: it could be that one.
+fn highest(at: LatLon, db: &dyn NavDb) -> Option<f64> {
+    let [south, north] = [-REACH_DEG, REACH_DEG].map(|by| (at.lat_deg + by).clamp(-90.0, 89.9));
+    // The meridians are closest together where the circle is nearest to a pole.
+    let narrowest = cos(south.abs().max(north.abs()).to_radians());
+    let half = (REACH_DEG / narrowest).min(180.0);
+    let mut high = None;
+    for south in floor(south) as i16..=floor(north) as i16 {
+        for west in floor(at.lon_deg - half) as i16..=floor(at.lon_deg + half) as i16 {
+            if away_nm(at, [south, west]) > REACH_NM {
+                continue;
+            }
+            // Beyond the 180th meridian the numbers begin again.
+            let corner = [south, (west + 180).rem_euclid(360) - 180];
+            let published = db.grid_altitude_ft(corner)?;
+            high = Some(high.map_or(published, |high: f64| high.max(published)));
+        }
     }
+    high
+}
+
+/// How far `at` is from the nearest place of the square whose south-west corner this is.
+fn away_nm(at: LatLon, corner: [i16; 2]) -> f64 {
+    let [south, west] = corner.map(f64::from);
+    let nearest = LatLon::new(
+        at.lat_deg.clamp(south, south + 1.0),
+        at.lon_deg.clamp(west, west + 1.0),
+    );
+    at.distance_nm(nearest)
 }

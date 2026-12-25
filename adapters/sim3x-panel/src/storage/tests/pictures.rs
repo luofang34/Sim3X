@@ -123,4 +123,13 @@ fn nothing_is_saved_when_pictures_are_disabled_or_have_no_place() {
     cockpit.hold_menu();
     cockpit.serve(&storage);
     assert_eq!(saved(), 1);
+
+    // Without a card there is no place either, and none is made.
+    display.screenshots = true;
+    cockpit.flier.send(Command::Set(Setting::Display(display)));
+    let card = folder.path().join("card");
+    std::fs::rename(&card, folder.path().join("pocket")).unwrap();
+    cockpit.hold_menu();
+    cockpit.serve(&storage);
+    assert!(!card.exists());
 }

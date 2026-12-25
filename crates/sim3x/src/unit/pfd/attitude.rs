@@ -111,7 +111,7 @@ pub(super) fn behind(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, eye: Option<&E
         ball(ui, &horizon);
         return;
     }
-    if !scene.terrain_drawn {
+    if !scene.synthetic {
         sky_and_ground(ui, at.area, &horizon);
     }
     edge_band(ui, scene, &horizon, eye);
@@ -218,7 +218,6 @@ fn edge_band(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, horizon: &Horizon, eye
     let ups = corners.map(|corner| horizon.direction(corner)[1]);
     let highest = ups.into_iter().fold(f32::MIN, f32::max);
     let lowest = ups.into_iter().fold(f32::MAX, f32::min);
-    let relief = eye.filter(|_| scene.terrain_drawn);
     let covered = |eye: &Eye| {
         let above = corners
             .iter()
@@ -246,7 +245,7 @@ fn edge_band(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, horizon: &Horizon, eye
     };
     let [below_modes, at_foot] = BAND_PX;
     let far = 2.0 * area.w;
-    let (colour, from, to) = if highest < 0.0 || relief.is_some_and(covered) {
+    let (colour, from, to) = if highest < 0.0 || eye.is_some_and(covered) {
         (Theme::SKY_LOW, below_modes - edge(0.0), -far)
     } else if lowest > 0.0 {
         (Theme::GROUND_FAR, edge(180.0) - at_foot, far)

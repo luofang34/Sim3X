@@ -9,11 +9,18 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 mod card;
+mod drawn;
+mod final_path;
+mod legs;
+mod lines;
 mod memory;
 mod procedures;
+mod scale;
 mod sequencing;
 mod sharing;
-mod steering;
+pub(in crate::suite) mod steering;
+mod strokes;
+mod waiting;
 
 fn insert(flier: &mut Flier, ident: &str, course: f64, nm: f64) {
     let point = point(ident, PointKind::Fix, course, nm);
@@ -24,8 +31,8 @@ fn insert(flier: &mut Flier, ident: &str, course: f64, nm: f64) {
 }
 
 fn idents(flier: &Flier) -> Vec<String> {
-    let points = flier.suite.fms.plan.points.iter();
-    points.map(|p| p.point.ident.clone()).collect()
+    let points = flier.suite.fms.plan.legs.iter();
+    points.map(|p| p.ident().to_owned()).collect()
 }
 
 fn insert_airport(flier: &mut Flier) {
@@ -50,7 +57,7 @@ fn a_leg_gives_way_to_the_next() {
     assert_eq!(flier.suite.fms.active_index(), Some(1));
     assert!(flier.fly_until(200.0, |f| f.suite.fms.active_index() == Some(2)));
     let guidance = flier.suite.fms.guidance;
-    let distance = guidance.map(|g| g.distance_nm).unwrap();
+    let distance = guidance.and_then(|g| g.distance_nm).unwrap();
     assert!((distance - 10.0).abs() < 0.5, "{distance}");
 }
 
@@ -70,7 +77,7 @@ fn the_active_leg_survives_an_edit() {
 #[test]
 fn direct_to_a_plan_point_rejoins_the_plan_there() {
     let mut flier = eastbound();
-    let charl = flier.suite.fms.plan.points[2].point.clone();
+    let charl = flier.suite.fms.plan.legs[2].point().unwrap().clone();
     flier.send(Command::Plan(PlanCommand::DirectTo(Box::new(charl), None)));
     let leg = flier.suite.fms.leg.clone().unwrap();
     assert_eq!(leg.kind, LegKind::DirectToPlan(2));
@@ -88,8 +95,8 @@ fn direct_to_on_a_course_starts_on_that_course() {
     flier.fly(0.1);
     let guidance = flier.suite.fms.guidance.unwrap();
     // 131 magnetic with eleven degrees of west variation is 120 true.
-    assert!((guidance.course_deg - 120.0).abs() < 0.5, "{guidance:?}");
-    assert!(guidance.across_nm.abs() > 5.0);
+    assert!((guidance.shown_deg - 120.0).abs() < 0.5, "{guidance:?}");
+    assert!(guidance.across_nm.unwrap().abs() > 5.0);
 }
 
 #[test]
@@ -109,7 +116,7 @@ fn an_airway_brings_its_points() {
     );
     flier.send(airway("TSV"));
     assert_eq!(idents(&flier), ["ALPHA", "BRAVO", "CHARL", "BRAVO", "TSV"]);
-    let origin = &flier.suite.fms.plan.points[4].origin;
+    let origin = &flier.suite.fms.plan.legs[4].origin;
     assert_eq!(*origin, PointOrigin::Airway("V1".to_owned()));
 }
 
@@ -139,11 +146,14 @@ fn a_released_course_stays_the_course_of_the_leg() {
     let now = fms.guidance.unwrap();
     assert_eq!((fms.obs_deg(), fms.phase_label()), (None, "ENR"));
     assert_eq!(fms.active_index(), Some(1));
-    assert!((now.course_deg - 60.0).abs() < 0.5, "{now:?}");
-    assert!((now.across_nm - held.across_nm).abs() < 0.05, "{now:?}");
+    assert!((now.shown_deg - 60.0).abs() < 0.5, "{now:?}");
+    assert!(
+        (now.across_nm.unwrap() - held.across_nm.unwrap()).abs() < 0.05,
+        "{now:?}"
+    );
     // The line on the map is that of the leg, which ends at the same point.
     let leg = fms.leg.clone().unwrap();
-    assert!((leg.from.course_deg(leg.to.point.at) - 60.0).abs() < 0.5);
+    assert!((leg.from.unwrap().course_deg(leg.to.place().unwrap()) - 60.0).abs() < 0.5);
     // The plan goes on behind the point.
     assert!(flier.fly_until(300.0, |f| f.suite.fms.active_index() == Some(2)));
 }
@@ -160,7 +170,7 @@ fn a_course_is_held_only_through_a_point() {
 fn distances_add_up_along_the_plan() {
     let flier = eastbound();
     let along = flier.suite.fms.cumulative(100.0);
-    let last = along.last().unwrap();
+    let last = along.last().unwrap().unwrap();
     assert!((last.0 - 14.0).abs() < 0.2, "{last:?}");
     assert!((last.1.unwrap() - last.0 * 36.0).abs() < 1.0);
 }

@@ -11,7 +11,7 @@ use crate::unit::act::{
 };
 use crate::unit::level::Level;
 use crate::unit::popup;
-use sim3x_avionics::command::{CheckCommand, Command, Setting, TunerId};
+use sim3x_avionics::command::{Command, Setting, TunerId};
 use sim3x_avionics::navdata::ProcedureKind;
 use sim3x_avionics::suite::afcs::{AfcsKey, Lateral, Vertical};
 use sim3x_avionics::suite::fms::{LegKind, NavigatorCommand, PlanCommand};
@@ -49,7 +49,6 @@ fn all_windows() -> Vec<Popup> {
             airport: "KTST".to_owned(),
             key: "I09".to_owned(),
         },
-        Popup::Checklist(0),
         Popup::LeanAssist,
         Popup::Find(PointFor::Look),
         crate::unit::popup::choose_radio("KTST  TWR", 118_300),
@@ -83,6 +82,7 @@ fn all_windows() -> Vec<Popup> {
             Setup::Director,
             Setup::Navigation,
             Setup::Keyboard,
+            Setup::Engine,
         ]
         .map(Popup::Setup),
     );
@@ -184,7 +184,7 @@ fn the_autopilot_is_engaged_and_its_modes_chosen_from_the_bar() {
         (Lateral::Gps, Vertical::Altitude)
     );
     crew.pass(120.0);
-    let across = crew.flier.suite.fms.guidance.unwrap().across_nm;
+    let across = crew.flier.suite.fms.guidance.unwrap().across_nm.unwrap();
     assert!(across.abs() < 0.2, "{across}");
 }
 
@@ -241,18 +241,8 @@ fn direct_to_the_destination_and_back_to_the_plan() {
     };
     crew.tap_on(direct);
     let leg = crew.flier.suite.fms.leg.clone().unwrap();
-    assert_eq!(leg.to.point.ident, "KTST");
+    assert_eq!(leg.to.ident(), "KTST");
     assert!(!matches!(leg.kind, LegKind::Plan(_)));
-}
-
-#[test]
-fn a_checklist_is_ticked() {
-    let mut crew = Crew::aboard();
-    crew.unit.state.show(Page::Checklists);
-    crew.look();
-    crew.tap(&Act::Open(Popup::Checklist(0)));
-    crew.tap(&Act::Send(Command::Check(CheckCommand::Item(0, 0, true))));
-    assert!(crew.flier.suite.checks.is_ticked(0, 0));
 }
 
 #[test]
@@ -344,15 +334,52 @@ fn buttons_of_the_autopilot_that_would_do_nothing_are_dim() {
     let key = |key| Act::Send(Command::Afcs(key));
     let offers = |crew: &Crew, wanted: AfcsKey| crew.offers(|act| *act == key(wanted));
     assert!(offers(&crew, AfcsKey::Autopilot));
-    assert!(!offers(&crew, AfcsKey::Wheel(1)), "nothing to adjust");
-    assert!(
-        !offers(&crew, AfcsKey::VerticalNav),
-        "no descent is planned"
-    );
+    // Nothing to adjust, and no descent planned.
+    for nothing in [AfcsKey::Wheel(1), AfcsKey::Wheel(-1), AfcsKey::VerticalNav] {
+        assert!(!offers(&crew, nothing), "{nothing:?}");
+    }
+    let colour = |crew: &Crew, word: &str| crew.words(word)[0].colour;
+    assert_ne!(colour(&crew, "VNAV"), colour(&crew, "HDG"));
     crew.tap(&key(AfcsKey::Director));
-    assert!(offers(&crew, AfcsKey::Wheel(1)));
+    assert!(offers(&crew, AfcsKey::Wheel(1)) && offers(&crew, AfcsKey::Wheel(-1)));
+    // As the figure has it: along the plan, which has no approach.
+    crew.tap(&key(AfcsKey::Nav));
+    assert_eq!(crew.flier.suite.afcs.lateral, Lateral::Gps);
+    assert!(!offers(&crew, AfcsKey::Approach) && offers(&crew, AfcsKey::Heading));
+    assert_ne!(colour(&crew, "APPR"), colour(&crew, "HDG"));
     crew.tap(&key(AfcsKey::Altitude));
     assert_eq!([crew.lettered("Higher"), crew.lettered("Lower")], [1, 1]);
     crew.tap(&key(AfcsKey::Airspeed));
     assert_eq!([crew.lettered("Slower"), crew.lettered("Faster")], [1, 1]);
+}
+
+/// The word of the button that lowers the nose stands on the button that does so.
+#[test]
+fn the_adjusting_buttons_of_the_autopilot_go_the_way_they_say() {
+    let mut crew = Crew::aboard();
+    crew.open(Popup::ModeController);
+    for (key, buttons) in [
+        (AfcsKey::Director, [("Up", 0.5), ("Down", -0.5)]),
+        (AfcsKey::VerticalSpeed, [("Up", 100.0), ("Down", -100.0)]),
+        (AfcsKey::Altitude, [("Higher", 10.0), ("Lower", -10.0)]),
+        (AfcsKey::Airspeed, [("Slower", -1.0), ("Faster", 1.0)]),
+    ] {
+        let held = |crew: &Crew| {
+            let held = crew.flier.suite.afcs.reference;
+            match key {
+                AfcsKey::VerticalSpeed => held.vs_fpm,
+                AfcsKey::Altitude => held.altitude_ft,
+                AfcsKey::Airspeed => held.ias_kt,
+                _ => held.pitch_deg,
+            }
+        };
+        crew.tap(&Act::Send(Command::Afcs(key)));
+        for (word, change) in buttons {
+            let before = held(&crew);
+            let at = crew.words(word)[0].middle();
+            crew.finger(&[at]);
+            let turned = held(&crew) - before;
+            assert!((turned - change).abs() < 1e-6, "{key:?} {word}: {turned}");
+        }
+    }
 }

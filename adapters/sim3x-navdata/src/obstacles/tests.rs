@@ -29,7 +29,7 @@ fn a_record_is_read_by_its_columns() {
     let text = format!(
         "{HEADING}{}\r\n{}\n",
         line("39 45 30.00N", "075 32 15.50W", "00310", "00505", "R", "A"),
-        line("39 40 00.00N", "075 30 00.00W", "00199", "00230", "N", "C"),
+        line("39 40 00.00N", "075 30 00.00W", "00219", "00250", "N", "C"),
     );
     let obstacles = Obstacles::read(text.as_bytes()).expect("two records");
     assert_eq!(obstacles.len(), 2);
@@ -60,6 +60,24 @@ fn an_obstacle_that_was_taken_down_is_left_out() {
 }
 
 #[test]
+fn obstacles_are_told_from_200_feet_above_the_ground() {
+    // The lowest stands on the highest ground: it is the height of the obstacle that counts.
+    let text = [
+        line("39 45 30.00N", "075 32 15.50W", "00199", "01199", "R", "A"),
+        line("39 45 31.00N", "075 32 15.50W", "00200", "00205", "R", "A"),
+        line("39 45 32.00N", "075 32 15.50W", "00201", "00206", "R", "A"),
+    ];
+    let heights = |text: &str| -> Vec<f64> {
+        let obstacles = Obstacles::read(text.as_bytes()).expect("a sound file");
+        let near = obstacles.near(LatLon::new(39.77, -75.54), 3.0);
+        assert_eq!(near.len(), obstacles.len());
+        near.iter().map(|obstacle| obstacle.height_ft).collect()
+    };
+    assert_eq!(heights(&text.join("\n")), [201.0, 200.0]);
+    assert!(heights(&text[0]).is_empty(), "sound, with nothing to show");
+}
+
+#[test]
 fn a_file_of_another_layout_is_refused() {
     // With its heights one field to the left, the height above sea level stands where the
     // height above the ground should.
@@ -77,7 +95,7 @@ fn a_file_of_another_layout_is_refused() {
 /// The directories are listed in `SIM3X_NAVDATA_DIRS`, separated as in `PATH`.
 #[test]
 #[ignore = "needs a real obstacle file; see SIM3X_NAVDATA_DIRS"]
-fn every_record_of_a_real_file_is_read() {
+fn every_tall_obstacle_of_a_real_file_is_read() {
     let list = std::env::var_os("SIM3X_NAVDATA_DIRS").expect("the directories to look in");
     let mut paths = std::env::split_paths(&list).map(|folder| folder.join("DOF.DAT"));
     let path = paths
@@ -87,12 +105,15 @@ fn every_record_of_a_real_file_is_read() {
     let start = std::time::Instant::now();
     let obstacles = Obstacles::read_whole(&text).expect("it is whole");
     tracing::info!("{} obstacles in {:.1?}", obstacles.len(), start.elapsed());
-    // Each has a number in its state, `10-000123`. What has no height is no obstacle.
+    // Each has a number in its state, `10-000123`.
     let records = text.split(|byte| *byte == b'\n');
     let records = records.filter(|line| line.get(2) == Some(&b'-') && line[0] != b'-');
-    let standing = records.filter(|line| line[118] != b'D' && line[83..88] != *b"00000");
+    let standing = records.filter(|line| line[118] != b'D' && line[83..88] >= b"00200"[..]);
     assert_eq!(obstacles.len(), standing.count());
-    assert!(obstacles.len() > 500_000, "{}", obstacles.len());
+    assert!(obstacles.len() > 150_000, "{}", obstacles.len());
     let near = obstacles.near(LatLon::new(39.6787, -75.6066), 10.0);
     assert!(near.iter().any(|tower| tower.height_ft > 500.0), "{near:?}");
+    // The file lists more than a hundred about Dover, nearly all of them poles and hangars.
+    let dover = obstacles.near(LatLon::new(39.1295, -75.4660), 6.0);
+    assert!((1..20).contains(&dover.len()), "{dover:?}");
 }

@@ -1,6 +1,7 @@
 //! The bar along the top: radios, audio panel, transponder and data fields.
 
 mod audio;
+mod glide;
 mod mode;
 mod radio;
 mod room;
@@ -14,23 +15,23 @@ pub(crate) use status::{Hints, STATUS_H, status};
 use sim_glass::{ButtonLook, LayerId, PageCaps, Rect, Theme, Ui, pt};
 
 use sim3x_avionics::Suite;
-use sim3x_avionics::suite::settings::{DataField, Side};
+use sim3x_avionics::suite::settings::{DataField, FlightField, Side};
 
 use super::act::{Act, FieldPlace, Popup};
 use super::level::VolumeWatch;
 use super::state::instruments_left;
-use super::style::{BAR, bold};
+use super::style::{BAR, bold, flash};
 use super::{fields, forms};
 use room::Asked;
 
 /// Height of the bar.
 pub(crate) const HEIGHT: f32 = 60.0;
 /// Width of a radio: its two frequencies at their full height, close together.
-const RADIO_W: f32 = 218.0;
+const RADIO_W: f32 = 244.0;
 /// Width of the transponder.
-const TRANSPONDER_W: f32 = 178.0;
+const TRANSPONDER_W: f32 = 217.0;
 /// Width of the button that splits the screen.
-const MODE_W: f32 = 62.0;
+const MODE_W: f32 = 84.0;
 /// Width of the timer's button.
 const TIMER_W: f32 = 72.0;
 /// How far a box stands inside its part of the bar.
@@ -86,18 +87,30 @@ pub(crate) fn draw(ui: &mut Ui<'_, '_, Act>, suite: &Suite, area: Rect, look: Ba
     } else {
         Side::Left
     };
-    let corner = room.take(setup.mode_side.unwrap_or(page_side), MODE_W);
+    // The wide radio boxes leave room for one navigation receiver and two fields.
+    // Two failed receivers must both remain visible alongside the emergency button.
+    let compact =
+        setup.most_fields != 2 || setup.timer.is_some() || suite.sensed.units.nav[1].is_some();
+    let [radio_w, xpdr_w, mode_w] = if compact {
+        [218.0, 178.0, 62.0]
+    } else {
+        [RADIO_W, TRANSPONDER_W, MODE_W]
+    };
+    let corner = room.take(setup.mode_side.unwrap_or(page_side), mode_w);
     mode::button(ui, corner, page_side, look.split);
-    let first = room.take(Side::Left, RADIO_W);
-    radio::com(ui, suite, 0, first.inset(INSET), look);
-    let second = room.take(Side::Right, RADIO_W);
-    radio::com(ui, suite, 1, second.inset(INSET), look);
+    let single = suite.aircraft.com_radios == 1;
+    let first = if single { setup.com_side } else { Side::Left };
+    let radios = (0..suite.aircraft.com_radios).zip([first, Side::Right]);
+    for (index, side) in radios {
+        let place = room.take(side, radio_w);
+        radio::com(ui, suite, index, place.inset(INSET), look);
+    }
 
     let timer = setup.timer.map_or(0.0, |_| TIMER_W);
-    let shares = room::shared(ui, suite, room.0.w - TRANSPONDER_W - timer);
+    let shares = room::shared(ui, suite, room.0.w - xpdr_w - timer, radio_w);
     let panel = room.take(setup.audio_side, shares.format.width());
     audio::draw(ui, suite, panel.inset(INSET), shares.format);
-    let place = room.take(setup.transponder_side, TRANSPONDER_W);
+    let place = room.take(setup.transponder_side, xpdr_w);
     transponder::draw(ui, suite, place.inset(INSET));
     if let Some(side) = setup.timer {
         let place = room.take(side, TIMER_W);
@@ -114,7 +127,7 @@ pub(crate) fn draw(ui: &mut Ui<'_, '_, Act>, suite: &Suite, area: Rect, look: Ba
     let sides = [(0, Side::Left), (1, Side::Right)];
     for ((index, side), there) in sides.into_iter().zip(shares.receivers) {
         if there {
-            let place = room.take(side, RADIO_W);
+            let place = room.take(side, radio_w);
             radio::nav(ui, suite, index, place.inset(INSET), look);
         }
     }
@@ -137,6 +150,10 @@ fn data_fields(ui: &mut Ui<'_, '_, Act>, suite: &Suite, area: Rect, asked: &[Ask
     for Asked { place, field, wide } in shown {
         let (cell, after) = rest.split_left(wide + more);
         rest = after;
+        if field == DataField::Emergency && suite.emergency_glide.active.is_some() {
+            glide::button(ui, cell.inset(3.0));
+            continue;
+        }
         if field == DataField::Emergency {
             let look = ButtonLook::default().sized(PageCaps::LABEL);
             let act = Act::Open(Popup::Emergency);
@@ -145,17 +162,25 @@ fn data_fields(ui: &mut Ui<'_, '_, Act>, suite: &Suite, area: Rect, asked: &[Ask
         }
         ui.hit(cell, Act::Open(Popup::Field(FieldPlace::Bar(place))));
         let [name_at, value_at] = TWO_LINES.map(|y| pt(cell.centre().x, cell.y + y));
-        ui.canvas.text_fitted(
-            name_at,
-            bold(PageCaps::LABEL, Theme::WHITE),
-            cell.w - 4.0,
-            field.label(),
-        );
+        let mut style = bold(PageCaps::LABEL, Theme::WHITE);
+        if is_alarmed(suite, field) && flash(suite.sensed.uptime_s) {
+            let wide = ui.canvas.width(style, field.label()) + 6.0;
+            let plate = Rect::centred(name_at, wide, 18.0);
+            ui.canvas.fill(plate, Theme::YELLOW);
+            style = bold(PageCaps::LABEL, Theme::BLACK);
+        }
+        ui.canvas
+            .text_fitted(name_at, style, cell.w - 4.0, field.label());
         let shown = fields::value(suite, field);
         let shown = (shown.text.as_str(), shown.unit);
         let value = bold(PageCaps::VALUE, Theme::MAGENTA);
         forms::measured_within(ui, value_at, value, cell.w - 2.0, shown);
     }
+}
+
+/// Whether what `field` shows is dangerous, which its name tells by flashing.
+fn is_alarmed(suite: &Suite, field: DataField) -> bool {
+    field == DataField::Flight(FlightField::CarbonMonoxide) && suite.co_is_high()
 }
 
 /// The lines of a box in the bar that has three.
@@ -167,7 +192,6 @@ fn three_lines(area: Rect) -> [f32; 3] {
 fn two_lines(area: Rect) -> [f32; 2] {
     TWO_LINES.map(|y| area.y - INSET + y)
 }
-
 /// A box of the bar, split `at` pixels from its left in two that do things of their own.
 fn halves(ui: &mut Ui<'_, '_, Act>, area: Rect, at: f32) -> [Rect; 2] {
     ui.canvas

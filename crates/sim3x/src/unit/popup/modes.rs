@@ -62,7 +62,7 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
     system.push(tile("LVL", AfcsKey::Level, level));
     let (up, down) = match afcs.vertical {
         Vertical::Altitude => ("Higher\nAlt", "Lower\nAlt"),
-        Vertical::Airspeed => ("Slower", "Faster"),
+        Vertical::Airspeed | Vertical::Glide => ("Slower", "Faster"),
         _ => ("Nose\nUp", "Nose\nDown"),
     };
     let wheel = |label: &str, clicks| {
@@ -79,7 +79,11 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
             tile("APPR", AfcsKey::Approach, path),
         ],
         vec![
-            tile("IAS", AfcsKey::Airspeed, vertical(&[Vertical::Airspeed])),
+            tile(
+                "IAS",
+                AfcsKey::Airspeed,
+                vertical(&[Vertical::Airspeed, Vertical::Glide]),
+            ),
             tile("ALT", AfcsKey::Altitude, vertical(&[Vertical::Altitude])),
             tile(
                 "VS",

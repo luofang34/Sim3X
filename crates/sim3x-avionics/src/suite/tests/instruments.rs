@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::command::{Setting, VnavCommand};
-use crate::demo::LOCALIZER_KHZ;
+use crate::demo::{FIELD_FT, LOCALIZER_KHZ};
 use crate::refusal::Refusal;
 use crate::suite::afcs::{AfcsKey, Vertical};
 use crate::suite::fms::{CdiScale, FlightPhase, PlanEdit, PlanSource};
@@ -31,10 +31,10 @@ fn on_approach(key: &str, nm: f64) -> Flier {
         transition: None,
         activate: false,
     }));
-    let points = &flier.suite.fms.plan.points;
+    let points = &flier.suite.fms.plan.legs;
     let next = points
         .iter()
-        .position(|p| p.point.at.distance_nm(FIELD) < nm);
+        .position(|p| p.place().unwrap().distance_nm(FIELD) < nm);
     flier.send(Command::Plan(PlanCommand::ActivateLeg(next.unwrap())));
     flier.fly(0.2);
     flier
@@ -123,7 +123,7 @@ fn the_height_of_the_final_path_is_that_of_no_deviation() {
         let mut flier = on_approach("R09", nm);
         let path = flier.suite.fms.final_path.unwrap();
         let out = flier.at.distance_nm(FIELD.moved(270.0, 0.5));
-        flier.altitude_ft = path.height_ft(out);
+        flier.altitude_ft = path.height_ft(out).unwrap();
         flier.vs_fpm = 0.0;
         flier.fly(0.05);
         let vdi = flier.suite.nav.vdi.unwrap();
@@ -131,7 +131,8 @@ fn the_height_of_the_final_path_is_that_of_no_deviation() {
         assert!(vdi.up.unwrap().abs() < 0.02, "{nm}: {:?}", vdi.up);
     }
     let path = on_approach("R09", 4.0).suite.fms.final_path.unwrap();
-    assert!((path.height_ft(0.0) - path.elevation_ft - 50.0).abs() < 1e-6);
+    let over_the_threshold = path.height_ft(0.0).unwrap() - FIELD_FT;
+    assert!((over_the_threshold - 50.0).abs() < 1e-6);
 }
 
 #[test]
@@ -141,7 +142,8 @@ fn a_previewed_glidepath_is_not_flown() {
         flier.send(Command::Afcs(key));
     }
     let out = flier.at.distance_nm(FIELD.moved(270.0, 0.5));
-    flier.altitude_ft = flier.suite.fms.final_path.unwrap().height_ft(out);
+    let path = flier.suite.fms.final_path.unwrap();
+    flier.altitude_ft = path.height_ft(out).unwrap();
     flier.fly(1.0);
     assert!(flier.suite.nav.vdi.unwrap().preview);
     assert_ne!(flier.suite.afcs.vertical, Vertical::Glidepath);
@@ -288,11 +290,13 @@ fn the_selected_altitude_flashes_five_seconds_at_each_event_and_begins_anew_when
     let flown = [
         (5_000.0, None, no_event(0), "nothing is selected"),
         (5_000.0, Some(8_000.0), no_event(0), "far away"),
-        (6_950.0, None, no_event(0), "more than a thousand feet"),
-        (7_050.0, None, (true, false, 1), "within a thousand feet"),
-        (7_850.0, None, (true, false, 2), "within two hundred feet"),
+        (6_980.0, None, no_event(0), "more than a thousand feet"),
+        (7_020.0, None, (true, false, 1), "within a thousand feet"),
+        (7_780.0, None, no_event(1), "more than two hundred feet"),
+        (7_820.0, None, (true, false, 2), "within two hundred feet"),
         (8_000.0, None, no_event(2), "reached"),
-        (8_250.0, None, (true, true, 3), "left"),
+        (8_180.0, None, no_event(2), "still within two hundred feet"),
+        (8_220.0, None, (true, true, 3), "left"),
         (8_100.0, None, no_event(3), "back in the band"),
         // Another altitude: the alerter begins anew where the aircraft now is.
         (8_100.0, Some(9_500.0), no_event(3), "another is selected"),
@@ -389,15 +393,22 @@ fn a_descent_may_end_after_its_waypoint() {
     );
 }
 
+/// The deviation is taken away and the message comes two hundred feet above the target.
 #[test]
 fn the_deviation_from_a_descent_ends_near_its_target() {
     let mut flier = descending(0.0);
+    flier.send(Command::Vnav(VnavCommand::Messages(true)));
     flier.fly(0.1);
     let path = flier.suite.vnav.path.unwrap();
     assert!(path.above_ft.is_some() && path.shown_above_ft().is_some());
-    flier.altitude_ft = 1_690.0;
-    flier.vs_fpm = 0.0;
-    flier.fly(0.1);
-    let path = flier.suite.vnav.path.unwrap();
-    assert!(path.above_ft.is_some() && path.shown_above_ft().is_none());
+    for (altitude_ft, near) in [(1_710.0, false), (1_690.0, true)] {
+        flier.altitude_ft = altitude_ft;
+        flier.vs_fpm = 0.0;
+        flier.fly(0.1);
+        let path = flier.suite.vnav.path.unwrap();
+        assert!(path.above_ft.is_some(), "{altitude_ft}");
+        assert_eq!(path.shown_above_ft().is_none(), near, "{altitude_ft}");
+        let message = told(&flier.suite, "Approaching Target Altitude");
+        assert_eq!(message, near, "{altitude_ft}");
+    }
 }

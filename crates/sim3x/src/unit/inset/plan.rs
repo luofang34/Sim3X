@@ -33,20 +33,25 @@ struct Row<'a> {
 /// The point the active leg comes from and all that lie ahead.
 fn rows(suite: &Suite) -> Vec<Row<'_>> {
     let fms = &suite.fms;
-    let guided = fms.guidance.map(|g| (g.course_deg, g.distance_nm));
-    let Some(active) = fms.active_index() else {
+    let guided = fms
+        .guidance
+        .and_then(|g| Some((g.course_deg, g.distance_nm?)));
+    let Some(active) = fms.active_index().and_then(|i| fms.plan.point_flown_to(i)) else {
         // Straight to a point that is in no plan.
-        let to = fms.leg.iter().map(|leg| Row {
-            point: &leg.to.point,
-            leg: guided,
-            active: true,
-        });
+        let to = fms
+            .leg
+            .iter()
+            .filter_map(|leg| leg.to.point())
+            .map(|point| Row {
+                point,
+                leg: guided,
+                active: true,
+            });
         return to.collect();
     };
-    let points = fms.plan.points.iter().enumerate();
+    let points = fms.plan.points().enumerate();
     let mut before: Option<&NavPoint> = None;
     let rows = points.skip(active.saturating_sub(1)).map(|(index, point)| {
-        let point = &point.point;
         let from = before.replace(point);
         let between =
             from.map(|from| (from.at.course_deg(point.at), from.at.distance_nm(point.at)));

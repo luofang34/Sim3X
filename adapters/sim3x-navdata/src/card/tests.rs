@@ -23,7 +23,7 @@ fn waypoints() -> Vec<u8> {
 /// The text of `records` records of an approach, whose heading tells of `told`.
 fn levels(cycle: &str, told: usize, records: usize) -> String {
     let mut record = " ".repeat(132);
-    for (at, words) in [(4, "P"), (6, "KILGK6FR01"), (38, "2WALPV")] {
+    for (at, words) in [(4, "P"), (6, "KILGK6FR01"), (19, "R"), (38, "2WALPV")] {
         record.replace_range(at..at + words.len(), words);
     }
     let heading = format!("HDR01FAACIFP18      001P0132{told:07}{cycle}\r\n");

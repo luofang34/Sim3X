@@ -6,8 +6,8 @@ use std::collections::HashMap;
 use sim3x_avionics::Suite;
 use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::navdata::{
-    Airport, AirportCriteria, Airspace, DirectoryEntry, NavDb, NavPoint, PointKind, ProcedureHead,
-    TerminalChart,
+    Airport, AirportCriteria, Airspace, DirectoryEntry, NEAREST_NM, NavDb, NavPoint, PointKind,
+    ProcedureHead, TerminalChart,
 };
 
 use super::act::{Entry, Nearest, Page, Popup};
@@ -27,8 +27,6 @@ pub(crate) use relief::{Relief, SIDE as RELIEF_SIDE};
 const NEAR_S: f64 = 5.0;
 /// Entries of a list of what is nearest.
 const NEAREST: usize = 15;
-/// How far away the nearest may be, nautical miles.
-pub(crate) const NEAREST_NM: f64 = 200.0;
 /// Airports whose frequencies are named.
 const NAMED: usize = 25;
 /// How far round the aircraft the heights are looked at when it is warned of them,
@@ -73,7 +71,7 @@ pub(crate) struct Cache {
     pub(crate) warned: Relief,
     /// The same as far out as the window of the warning shows them.
     pub(crate) window: Relief,
-    details: HashMap<String, Option<Detail>>,
+    pub(super) details: HashMap<String, Option<Detail>>,
     matched: String,
     /// The points an identifier being typed may mean.
     pub(crate) matches: Vec<NavPoint>,
@@ -140,8 +138,6 @@ impl Cache {
         }
         self.near_of = Some((criteria, now_s));
         self.airports = db.nearest_airports(here, &criteria, NEAREST);
-        self.airports
-            .retain(|airport| airport.point.at.distance_nm(here) <= NEAREST_NM);
         self.stations.clear();
         let named = db.nearest(PointKind::Airport, here, NAMED);
         let named: Vec<Airport> = named.iter().filter_map(|p| db.airport(&p.ident)).collect();

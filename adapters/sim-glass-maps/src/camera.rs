@@ -70,6 +70,8 @@ pub(crate) fn ahead(
         DEFAULT_NEAR_CLIP_M,
         DEFAULT_FAR_CLIP_M.max(horizon_m + BEYOND_HORIZON_M),
     )?;
+    // The engine refuses an eye below -450 m. The lowest open ground on Earth, the shore of the
+    // Dead Sea, lies above that, so no flight gets there.
     conformal_stamp_from_pose(SimInstant::START, &eye(view), frustum, 0.0)
 }
 

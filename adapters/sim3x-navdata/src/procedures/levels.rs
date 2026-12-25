@@ -2,7 +2,8 @@
 //!
 //! The compiled pack leaves it out. The text file the pack is compiled from has it, on a
 //! continuation record of the final approach fix: up to three levels, each with a letter
-//! that says whether the approach is authorized for it.
+//! that says whether the approach is authorized for it. The leg to the missed approach point
+//! has the angle of the descent, without which there is no glidepath.
 
 use std::collections::HashMap;
 
@@ -102,15 +103,16 @@ struct Told {
 }
 
 impl Told {
-    /// An angle where the level itself has no descent is an advisory glidepath.
+    /// An angle where the level itself has no descent is an advisory glidepath. An LPV
+    /// approach has the angle of its path point.
     const fn guidance(self) -> ApproachGuidance {
         match (self.level, self.angle) {
             (Level::Lpv, _) => ApproachGuidance::Lpv,
-            (Level::LnavVnav, _) => ApproachGuidance::LnavVnav,
+            (Level::LnavVnav, true) => ApproachGuidance::LnavVnav,
             (Level::Lp, true) => ApproachGuidance::LpPlusV,
             (Level::Lp, false) => ApproachGuidance::Lp,
             (Level::Lnav, true) => ApproachGuidance::LnavPlusV,
-            (Level::Lnav, false) => ApproachGuidance::Lnav,
+            (Level::Lnav | Level::LnavVnav, false) => ApproachGuidance::Lnav,
         }
     }
 }
@@ -124,25 +126,30 @@ enum Record {
 /// The airport and the approach of a line, and what it tells of them.
 fn record(line: &[u8]) -> Option<(&str, &str, Record)> {
     let is_approach = columns(line, 4, 5)? == "P" && columns(line, 12, 13)? == "F";
-    // Of the satellite approaches only `R` ones differ in their level.
-    if !is_approach || columns(line, 13, 14)? != "R" {
+    if !is_approach {
         return None;
     }
+    let least = match columns(line, 19, 20)? {
+        "R" | "P" => Level::Lnav,
+        // Every one of these is flown on a barometric glidepath its authorization approves.
+        "H" => Level::LnavVnav,
+        _ => return None,
+    };
     let record = if columns(line, 38, 40)? == "2W" {
-        Record::Level(published(line)?)
+        Record::Level(published(line).unwrap_or(least))
     } else if columns(line, 42, 43)? == "M" && has_angle(line) {
         Record::Angle
     } else {
-        return None;
+        Record::Level(least)
     };
     Some((columns(line, 6, 10)?, columns(line, 13, 19)?, record))
 }
 
-/// Whether a line has a descent angle, in hundredths of a degree. Zero says that there is
-/// none.
+/// Whether a line has a descent angle, in hundredths of a degree below the horizon. Zero says
+/// that there is none.
 fn has_angle(line: &[u8]) -> bool {
     let angle = columns(line, 102, 106).and_then(|angle| angle.parse::<i32>().ok());
-    angle.is_some_and(|angle| angle != 0)
+    angle.is_some_and(|angle| angle < 0)
 }
 
 /// The best level a level record authorizes.
@@ -161,7 +168,7 @@ fn published(line: &[u8]) -> Option<Level> {
 }
 
 /// The text between two columns counted from zero, without the blanks around it.
-fn columns(line: &[u8], first: usize, end: usize) -> Option<&str> {
+pub(crate) fn columns(line: &[u8], first: usize, end: usize) -> Option<&str> {
     std::str::from_utf8(line.get(first..end)?)
         .ok()
         .map(str::trim)

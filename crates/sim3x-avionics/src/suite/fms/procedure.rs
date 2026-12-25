@@ -1,17 +1,17 @@
 //! Loading and flying departures, arrivals and approaches.
 //!
-//! They are the instrument navigator's: the display's own receiver flies none of them.
+//! They are the instrument navigator's. The display's own receiver flies none of them, or the
+//! final course of an approach where it stands alone.
 
 use alloc::string::String;
-use alloc::vec::Vec;
 
 use crate::earth::{LatLon, wrap_360};
-use crate::navdata::{FixRole, NavDb, ProcedureFix, ProcedureKind};
+use crate::navdata::{FixRole, NavDb, ProcedureKind, final_course};
 use crate::refusal::{PlanRefusal, Refusal};
 
 use super::approach::{FinalPath, runway_end};
 use super::command::Here;
-use super::{ActiveLeg, FlightPlan, LegKind, LoadedProcedure, Navigation, PlanPoint, PointOrigin};
+use super::{ActiveLeg, FlightPlan, LegKind, LoadedProcedure, Navigation, PlanLeg, PointOrigin};
 
 /// Distance before the final approach fix the final course is drawn and flown from.
 const EXTENSION_NM: f64 = 30.0;
@@ -20,10 +20,12 @@ const EXTENSION_NM: f64 = 30.0;
 pub(super) type Chosen = (String, String, Option<String>);
 
 impl FlightPlan {
-    /// Loads a procedure where one of its kind belongs. Returns its kind.
+    /// Loads a procedure where one of its kind belongs, or of an approach the `final_only`.
+    /// Returns its kind.
     pub(super) fn load_chosen(
         &mut self,
         (airport, key, transition): Chosen,
+        final_only: bool,
         db: &dyn NavDb,
     ) -> Result<ProcedureKind, Refusal> {
         let heads = db.procedures(&airport);
@@ -31,11 +33,14 @@ impl FlightPlan {
             .iter()
             .find(|head| head.key == key)
             .ok_or(Refusal::NoSuchProcedure)?;
-        let fixes: Vec<ProcedureFix> = db.procedure(&airport, &key, transition.as_deref());
-        if fixes.is_empty() {
+        let mut legs = db.procedure(&airport, &key, transition.as_deref());
+        if final_only {
+            legs = final_course(legs);
+        }
+        if legs.is_empty() {
             return Err(Refusal::ProcedureNotFlyable);
         }
-        self.load(LoadedProcedure::of(&airport, head, transition), fixes);
+        self.load(LoadedProcedure::of(&airport, head, transition, db), legs);
         self.checked()?;
         Ok(head.kind)
     }
@@ -43,7 +48,7 @@ impl FlightPlan {
 
 impl Navigation {
     fn takes_procedures(&self) -> Result<(), Refusal> {
-        let taken = self.flies_procedures.then_some(());
+        let taken = (self.flies_procedures || self.final_course_only).then_some(());
         taken.ok_or(PlanRefusal::NavigatorOnly.into())
     }
 
@@ -55,10 +60,11 @@ impl Navigation {
         db: &dyn NavDb,
     ) -> Result<(), Refusal> {
         self.takes_procedures()?;
-        let vectors = chosen.2.is_none();
+        let final_only = self.final_course_only;
+        let vectors = chosen.2.is_none() && !final_only;
         let mut kind = ProcedureKind::Approach;
         self.change(here, db, |plan| {
-            kind = plan.load_chosen(chosen, db)?;
+            kind = plan.load_chosen(chosen, final_only, db)?;
             Ok(())
         })?;
         if kind != ProcedureKind::Approach {
@@ -82,14 +88,21 @@ impl Navigation {
         Ok(())
     }
 
+    /// The final path of the approach in the plan as it is published, whatever the pilot has
+    /// made of its legs.
     pub(super) fn final_path_from(&self, db: &dyn NavDb) -> Option<FinalPath> {
         let approach = self.approach()?;
-        let airport = db.airport(&approach.airport)?;
-        runway_end(&airport, approach.runway.as_deref()?).map(FinalPath::to_runway)
+        let (ident, key) = (&approach.airport, &approach.key);
+        let airport = db.airport(ident);
+        let runway = airport.as_ref().zip(approach.runway.as_deref());
+        let runway = runway.and_then(|(airport, runway)| runway_end(airport, runway));
+        let legs = db.procedure(ident, key, approach.transition.as_deref());
+        let record = db.path_point(ident, key);
+        FinalPath::of(approach.guidance, &legs, runway, record.as_ref())
     }
 
-    fn first_with(&self, role: impl Fn(&PlanPoint) -> bool) -> Option<usize> {
-        self.plan.points.iter().position(role)
+    fn first_with(&self, role: impl Fn(&PlanLeg) -> bool) -> Option<usize> {
+        self.plan.legs.iter().position(role)
     }
 
     /// Direct to the first fix, which also ends vectors to the final course.
@@ -97,33 +110,30 @@ impl Navigation {
         self.takes_procedures()?;
         let origin = PointOrigin::Procedure(ProcedureKind::Approach);
         let first = self
-            .first_with(|p| p.origin == origin)
+            .first_with(|leg| leg.origin == origin)
             .ok_or(Refusal::NoApproach)?;
         let at = here.at.ok_or(Refusal::NoPosition)?;
-        let to = self.plan.points.get(first).ok_or(Refusal::NoApproach)?;
-        self.fly_direct(to.clone(), Some(first), at);
-        Ok(())
+        self.fly_direct_to_leg(first, at).ok_or(Refusal::NoApproach)
     }
 
     /// The final course is flown to the final approach fix from far out.
     pub(super) fn vectors_to_final(&mut self) -> Result<(), Refusal> {
         self.takes_procedures()?;
         let index = self
-            .first_with(|p| p.role == FixRole::Final)
+            .first_with(|leg| leg.role() == FixRole::Final)
             .ok_or(Refusal::NoApproach)?;
-        let to = self.plan.points.get(index).cloned();
+        let to = self.plan.legs.get(index).and_then(PlanLeg::straight);
         let to = to.ok_or(Refusal::NoApproach)?;
-        let inbound = self
-            .plan
-            .points
-            .get(index + 1)
-            .map(|next| to.point.at.course_deg(next.point.at))
+        let fix = to.place().ok_or(Refusal::NoApproach)?;
+        let next = self.plan.legs.get(index + 1);
+        let inbound = next
+            .and_then(|next| next.figures(Some(fix), true).course_deg)
             .or(self.final_path.map(|path| path.course_deg))
             .ok_or(Refusal::NoFinalCourse)?;
         let back = wrap_360(inbound + 180.0);
         self.begin(ActiveLeg {
             kind: LegKind::Vectors(index),
-            from: to.point.at.moved(back, EXTENSION_NM),
+            from: Some(fix.moved(back, EXTENSION_NM)),
             from_ident: String::new(),
             to,
         });
@@ -134,7 +144,7 @@ impl Navigation {
     pub(super) fn fly_missed(&mut self, here: Option<LatLon>) -> Result<(), Refusal> {
         self.takes_procedures()?;
         let index = self
-            .first_with(|p| p.role == FixRole::Missed)
+            .first_with(|leg| leg.role() == FixRole::Missed)
             .ok_or(Refusal::NoMissedApproach)?;
         self.fly_leg(index, here);
         Ok(())

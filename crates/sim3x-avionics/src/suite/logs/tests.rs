@@ -122,6 +122,7 @@ fn an_engine_run_on_the_ground_is_no_flight() {
 
 #[test]
 fn fifty_flights_are_kept_and_can_be_deleted() {
+    assert_eq!(FLIGHTS_KEPT, 50, "as many as the guide has");
     let mut pen = Pen::new();
     for _ in 0..FLIGHTS_KEPT + 3 {
         pen.run(2);

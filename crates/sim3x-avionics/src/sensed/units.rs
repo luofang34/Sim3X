@@ -2,6 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::command::TunerId;
+
 /// Why a communication radio needs the crew's attention.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ComFault {
@@ -17,10 +19,12 @@ pub enum ComFault {
     Hot,
     /// The unit's supply is too low.
     LowSupply,
+    /// Nothing comes from the unit: it has no power, or its line is broken.
+    Silent,
 }
 
 impl ComFault {
-    /// What the crew reads.
+    /// What the crew reads; for a silent radio its name, across its failed box.
     #[must_use]
     pub const fn message(self) -> &'static str {
         match self {
@@ -30,12 +34,13 @@ impl ComFault {
             Self::Transmitter => "TX HARDWARE FAULT",
             Self::Hot => "TEMP TOO HIGH",
             Self::LowSupply => "SUPPLY VOLTAGE LOW",
+            Self::Silent => "COM",
         }
     }
 
     /// Whether nothing goes out from the radio.
     pub(crate) const fn silences(self) -> bool {
-        matches!(self, Self::BothKeysStuck | Self::Transmitter)
+        matches!(self, Self::BothKeysStuck | Self::Transmitter | Self::Silent)
     }
 }
 
@@ -52,10 +57,12 @@ pub enum NavFault {
     GlideslopeFailed,
     /// The remote transfer key is stuck.
     TransferKeyStuck,
+    /// Nothing comes from the unit: it has no power, or its line is broken.
+    Silent,
 }
 
 impl NavFault {
-    /// What the crew reads.
+    /// What the crew reads; for a silent receiver its name, across its failed box.
     #[must_use]
     pub const fn message(self) -> &'static str {
         match self {
@@ -64,6 +71,7 @@ impl NavFault {
             Self::GlideslopeNeedsService => "GS NEEDS SERVICE",
             Self::GlideslopeFailed => "GS FAIL",
             Self::TransferKeyStuck => "RMT TRANSFER STUCK",
+            Self::Silent => "NAV",
         }
     }
 }
@@ -100,9 +108,23 @@ pub struct RadioUnits {
     pub nav: [Option<NavFault>; 2],
     /// What is wrong with the transponder.
     pub transponder: Option<TransponderFault>,
+    /// Nothing comes from the audio panel. No message tells of it.
+    pub audio_panel_silent: bool,
     /// The transponder has just answered an interrogation.
     pub replying: bool,
     /// The marker beacon that only a receiver on high sensitivity picks up: 0 outer,
     /// 1 middle, 2 inner.
     pub faint_marker: Option<u8>,
+}
+
+impl RadioUnits {
+    /// Whether nothing is heard from the radio `id`: what it was tuned to last is then no
+    /// more known than what it does.
+    #[must_use]
+    pub fn is_silent(&self, id: TunerId) -> bool {
+        match id {
+            TunerId::Com(n) => self.com.get(usize::from(n)) == Some(&Some(ComFault::Silent)),
+            TunerId::Nav(n) => self.nav.get(usize::from(n)) == Some(&Some(NavFault::Silent)),
+        }
+    }
 }

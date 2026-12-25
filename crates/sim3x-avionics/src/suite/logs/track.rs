@@ -55,6 +55,8 @@ pub enum TrackCommand {
     Colour(usize, TrackColour),
     /// Draws a saved track on the map, or takes it off.
     Show(usize, bool),
+    /// Writes a saved track to a file on the memory card.
+    Export(usize),
     /// Forgets a saved track.
     Delete(usize),
     /// Forgets every saved track.
@@ -146,7 +148,7 @@ impl TrackLog {
                 self.active = Trail::default();
                 self.last = None;
             }
-            TrackCommand::Save(_) => return Err(Refusal::NoSuchItem),
+            TrackCommand::Save(_) | TrackCommand::Export(_) => return Err(Refusal::NoSuchItem),
             TrackCommand::Rename(index, name) => self.rename(index, &name)?,
             TrackCommand::Colour(index, colour) => self.track(index)?.colour = colour,
             TrackCommand::Show(index, shown) => self.track(index)?.shown = shown,

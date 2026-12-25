@@ -7,7 +7,7 @@ use alloc::vec::Vec;
 
 use super::Radios;
 use super::panel::{AudioPanel, Isolation};
-use crate::sensed::{Fault, FaultKind, Sensed, Unit};
+use crate::sensed::Sensed;
 use crate::suite::Suite;
 
 /// A place somebody sits at.
@@ -131,7 +131,7 @@ const BOTH_DEG: [f32; 2] = [-30.0, 30.0];
 impl Radios {
     /// What everybody hears, with alerts and messages at the volume `alerts`.
     pub(super) fn mix(&self, sensed: &Sensed, alerts: f32) -> AudioMix {
-        if has_failed(sensed) {
+        if !sensed.audio_panel_works() {
             return self.without_panel(sensed, alerts);
         }
         let audio = &self.audio;
@@ -312,15 +312,6 @@ impl Radios {
             });
         }
     }
-}
-
-/// Whether the audio panel has failed.
-fn has_failed(sensed: &Sensed) -> bool {
-    let failed = Fault {
-        unit: Unit::AudioPanel,
-        kind: FaultKind::Hardware,
-    };
-    sensed.faults.contains(&failed)
 }
 
 /// Whether somebody is received on radio `n`.

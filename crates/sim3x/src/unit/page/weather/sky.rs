@@ -1,11 +1,11 @@
 //! The products over the ground of a map.
 
-use sim_glass::{Canvas, GlassError, MapProjection, PageCaps, Rect, Theme, Ui, pt};
+use sim_glass::{Canvas, Faces, GlassError, MapProjection, PageCaps, Rect, Rgba8, Text, Theme, pt};
 
 use sim3x_avionics::sensed::{Advisory, RadarLoop, Weather, WeatherGrid, WeatherSlice};
 
 use super::super::super::View;
-use super::super::super::act::{Act, Page, Tabs, WeatherChoice};
+use super::super::super::act::{Page, Tabs, WeatherChoice};
 use super::super::super::detail::Shows;
 use super::super::super::fields;
 use super::super::super::painter::Painter;
@@ -187,40 +187,66 @@ pub(crate) fn symbols(
     }
 }
 
-/// Where the weather comes from and how old each product is, in the lower left of a map
-/// whose foot is `foot` pixels high.
-pub(crate) fn ages(
-    ui: &mut Ui<'_, '_, Act>,
-    view: &View<'_>,
-    map: &MapProjection,
-    products: &[Product],
-    foot: f32,
-) {
+/// Where the weather comes from and how old each product is, as it stands in the lower left
+/// of a map.
+pub(crate) struct Ages {
+    lines: Vec<(String, Rgba8)>,
+    plate: Rect,
+}
+
+impl Ages {
     const LINE: f32 = 15.0;
-    if products.is_empty() {
-        return;
+
+    /// Those of `products` on `map`, whose foot is `foot` pixels high, in letters of `faces`.
+    pub(crate) fn of(
+        view: &View<'_>,
+        map: &MapProjection,
+        products: &[Product],
+        foot: f32,
+        faces: &Faces,
+    ) -> Option<Self> {
+        if products.is_empty() {
+            return None;
+        }
+        let silent = view.suite.sensed.weather.is_none();
+        let source = if silent { "FIS-B ---" } else { "FIS-B" };
+        let mut lines = vec![(source.to_owned(), Theme::WHITE)];
+        for product in products.iter().filter(|_| !silent) {
+            let age = age_min(view, *product);
+            let old = age.is_some_and(|minutes| product.sent_as(view).is_old(minutes));
+            let colour = if old { Theme::YELLOW } else { Theme::WHITE };
+            lines.push((format!("{} {}", product.short(), written(age)), colour));
+        }
+        let style = Self::style(Theme::WHITE);
+        let widths = lines.iter().map(|(line, _)| {
+            let width = faces.width(style.face, style.size, line);
+            width.unwrap_or_default()
+        });
+        let wide = widths.fold(0.0, f32::max) + 9.0;
+        let tall = lines.len() as f32 * Self::LINE;
+        let from = map.rect.bottom() - foot - tall - 4.0;
+        Some(Self {
+            lines,
+            plate: Rect::new(map.rect.x + 2.0, from, wide, tall + 2.0),
+        })
     }
-    let silent = view.suite.sensed.weather.is_none();
-    let source = if silent { "FIS-B ---" } else { "FIS-B" };
-    let mut lines = vec![(source.to_owned(), Theme::WHITE)];
-    for product in products.iter().filter(|_| !silent) {
-        let age = age_min(view, *product);
-        let old = age.is_some_and(|minutes| product.sent_as(view).is_old(minutes));
-        let colour = if old { Theme::YELLOW } else { Theme::WHITE };
-        lines.push((format!("{} {}", product.short(), written(age)), colour));
+
+    const fn style(colour: Rgba8) -> Text {
+        bold(PageCaps::SMALL, colour)
     }
-    let tall = lines.len() as f32 * LINE;
-    let from = map.rect.bottom() - foot - tall - 4.0;
-    let widths = lines
-        .iter()
-        .map(|(line, colour)| ui.canvas.width(bold(PageCaps::SMALL, *colour), line));
-    let wide = widths.fold(0.0, f32::max) + 9.0;
-    let plate = Rect::new(map.rect.x + 2.0, from, wide, tall + 2.0);
-    ui.canvas.fill(plate, Theme::DARK_SHADE);
-    for ((line, colour), index) in lines.iter().zip(0_u8..) {
-        let at = pt(plate.x + 4.0, from + (f32::from(index) + 0.5) * LINE + 1.0);
-        ui.canvas
-            .text(at, bold(PageCaps::SMALL, *colour).left(), line);
+
+    /// What it covers of the map.
+    pub(crate) const fn plate(&self) -> Rect {
+        self.plate
+    }
+
+    pub(crate) fn draw(&self, c: &mut Canvas<'_>) {
+        c.fill(self.plate, Theme::DARK_SHADE);
+        for ((line, colour), index) in self.lines.iter().zip(0_u8..) {
+            let below = (f32::from(index) + 0.5) * Self::LINE + 1.0;
+            let at = pt(self.plate.x + 4.0, self.plate.y + below);
+            c.text(at, Self::style(*colour).left(), line);
+        }
     }
 }
 

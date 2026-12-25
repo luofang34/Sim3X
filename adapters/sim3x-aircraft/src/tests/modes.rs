@@ -2,10 +2,14 @@
 
 use sim_flight_chain::servo_controls;
 use sim3x_avionics::navdata::PointKind;
-use sim3x_avionics::suite::afcs::{Disconnect, Lateral, SpeedLimit, Vertical};
+use sim3x_avionics::sensed::failures::{AttitudeFailure, Failure, StandbyFailure};
+use sim3x_avionics::suite::afcs::{AutopilotStatus, Disconnect, Lateral, SpeedLimit, Vertical};
 use sim3x_avionics::suite::fms::{PlanCommand, PlanEdit};
 
 use super::*;
+
+const ATTITUDE: Failure = Failure::Attitude(AttitudeFailure::Lost);
+const STANDBY: Failure = Failure::Standby(StandbyFailure::Lost);
 
 #[test]
 fn a_heading_is_turned_to_and_held_at_the_altitude() {
@@ -209,6 +213,34 @@ fn the_trim_switch_takes_the_autopilot_off_and_moves_the_trim() {
     assert!(matches!(afcs.disconnect, Some(Disconnect::Manual(_))));
     flown.fly(0.1);
     let moved = trim(&flown) - before;
+    assert!((0.04..0.07).contains(&moved), "moved by {moved}");
+}
+
+/// The autopilot's supplement (section 7): with a red AFCS the director, the autopilot and
+/// the electric trim are out. With the standby in the place of the reference they work.
+#[test]
+fn the_trim_switch_is_dead_while_the_director_has_failed() {
+    let trim = |flown: &Flown| flown.deck.suite.sensed.engine.pitch_trim.unwrap();
+    let switched = |flown: &mut Flown| {
+        flown.fly(0.5);
+        let before = trim(flown);
+        flown.yoke.trim = 1;
+        flown.fly(1.0);
+        flown.yoke.trim = 0;
+        flown.fly(0.1);
+        trim(flown) - before
+    };
+    let mut flown = Flown::at(FIELD, 0.0);
+    let red = |flown: &Flown| flown.deck.suite.afcs.status() == AutopilotStatus::NoDirector;
+    flown.deck.failures.fail(ATTITUDE);
+    let moved = switched(&mut flown);
+    assert!((0.04..0.07).contains(&moved), "moved by {moved}");
+    assert!(!red(&flown));
+    flown.deck.failures.fail(STANDBY);
+    assert!(switched(&mut flown).abs() < 0.001);
+    assert!(red(&flown));
+    flown.deck.failures.repair(STANDBY);
+    let moved = switched(&mut flown);
     assert!((0.04..0.07).contains(&moved), "moved by {moved}");
 }
 

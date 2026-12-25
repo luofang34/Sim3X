@@ -2,6 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::aircraft::Aircraft;
+
 /// A field about the flight plan.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PlanField {
@@ -40,6 +42,10 @@ pub enum PlanField {
 pub enum FlightField {
     /// Height above the ground.
     AboveGround,
+    /// Pressure altitude of the cabin.
+    CabinAltitude,
+    /// Carbon monoxide in the cabin.
+    CarbonMonoxide,
     /// Climb gradient, percent.
     ClimbPercent,
     /// Climb gradient, feet per nautical mile.
@@ -173,25 +179,39 @@ macro_rules! fields {
 }
 
 impl DataField {
-    /// What the bar along the top can show, in the order of its list.
-    pub fn of_the_bar() -> impl Iterator<Item = Self> {
+    /// Whether `aircraft` has what measures it.
+    const fn is_measured_in(self, aircraft: &Aircraft) -> bool {
+        match self {
+            Self::Flight(FlightField::CabinAltitude | FlightField::CarbonMonoxide) => {
+                aircraft.fitted.co_detector.is_some()
+            }
+            _ => true,
+        }
+    }
+
+    /// What the bar along the top of `aircraft` can show, in the order of its list.
+    pub fn of_the_bar(aircraft: &Aircraft) -> impl Iterator<Item = Self> + '_ {
         let all = FIELDS.iter().filter(|(place, _)| *place != Offered::Page);
         all.map(|(_, field)| *field)
+            .filter(|field| field.is_measured_in(aircraft))
             .chain(core::iter::once(Self::Emergency))
     }
 
-    /// What the information page can show, in the order of its list.
-    pub fn of_the_page() -> impl Iterator<Item = Self> {
+    /// What the information page of `aircraft` can show, in the order of its list.
+    pub fn of_the_page(aircraft: &Aircraft) -> impl Iterator<Item = Self> + '_ {
         let all = FIELDS.iter().filter(|(place, _)| *place != Offered::Bar);
         all.map(|(_, field)| *field)
+            .filter(|field| field.is_measured_in(aircraft))
     }
 }
 
 fields! {
     Both Flight FlightField AboveGround "AGL" "Height Above Ground";
     Both Plan PlanField Bearing "BRG" "Bearing";
+    Both Flight FlightField CabinAltitude "CABIN" "Cabin Altitude";
     Both Flight FlightField ClimbPercent "CLG" "Climb Gradient (Percent)";
     Both Flight FlightField ClimbPerMile "CLM" "Climb Gradient (Alt/NM)";
+    Bar Flight FlightField CarbonMonoxide "CO" "PPM";
     Page Plan PlanField CourseToSteer "CTS" "Course to Steer";
     Both Flight FlightField DensityAltitude "DA" "Density Altitude";
     Both Plan PlanField Distance "DIST" "Distance";

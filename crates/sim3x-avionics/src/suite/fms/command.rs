@@ -8,7 +8,10 @@ use crate::earth::LatLon;
 use crate::navdata::{AltitudeLimit, NavDb, NavPoint, ProcedureKind};
 use crate::refusal::{PlanRefusal, Refusal};
 
-use super::{ActiveLeg, CardCommand, CdiScale, FlightPlan, Fms, LegKind, PlanSource, Transition};
+use super::{
+    ActiveLeg, CardCommand, CdiScale, FlightPlan, Fms, LegKind, PlanLeg, PlanSource, Transition,
+    WidestScale,
+};
 
 /// A change to a plan, the active one or one in memory.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -92,7 +95,7 @@ pub enum PlanCommand {
     Clear,
     /// Replaces the whole plan.
     Replace(Box<FlightPlan>),
-    /// Flies the leg that ends at the index.
+    /// Flies the leg at the index.
     ActivateLeg(usize),
     /// Flies direct to a point, on a magnetic course when one is given.
     DirectTo(Box<NavPoint>, Option<f64>),
@@ -117,7 +120,9 @@ pub enum PlanCommand {
     MissedApproach,
     /// Holds a magnetic course through the active point, or releases it.
     Obs(Option<f64>),
-    /// Flies on from the missed approach point the plan waits at.
+    /// Stops the plan on the active leg, which is flown on beyond its end.
+    Suspend,
+    /// Lets a plan go on that waits for the pilot.
     Resume,
     /// Works on the plans in memory.
     Stored(StoredCommand),
@@ -159,6 +164,8 @@ pub enum NavigatorCommand {
     Plan(PlanCommand),
     /// Has read its messages.
     ReadMessages,
+    /// Sets the widest full scale of the needle.
+    Scale(WidestScale),
 }
 
 impl PlanEdit {
@@ -174,6 +181,39 @@ impl PlanEdit {
 }
 
 impl PlanCommand {
+    /// It changes what the unit flies, or which unit steers. The others work on what is kept
+    /// beside the active plan and on how it is flown.
+    pub(in crate::suite) const fn changes_way(&self) -> bool {
+        match self {
+            Self::Edit(_)
+            | Self::Clear
+            | Self::Replace(_)
+            | Self::ActivateLeg(_)
+            | Self::DirectTo(..)
+            | Self::CancelDirect
+            | Self::Load { .. }
+            | Self::ActivateApproach
+            | Self::VectorsToFinal
+            | Self::MissedApproach
+            | Self::Obs(_)
+            | Self::Suspend
+            | Self::Resume
+            | Self::Stored(StoredCommand::Activate(_))
+            | Self::Source(PlanSource::Internal)
+            | Self::Send
+            | Self::Answer(Answer::Activate) => true,
+            Self::Stored(_)
+            | Self::User(_)
+            | Self::Card(_)
+            | Self::Source(PlanSource::Navigator)
+            | Self::Scale(_)
+            | Self::SetTransition(_)
+            | Self::Crossfill(_)
+            | Self::Receive(_)
+            | Self::Answer(Answer::Ignore | Answer::Store) => false,
+        }
+    }
+
     /// Its places are on the Earth and its values are numbers: it may come over a network.
     fn is_sound(&self) -> bool {
         match self {
@@ -182,9 +222,7 @@ impl PlanCommand {
             | Self::DirectTo(point, None) => point.at.is_on_earth(),
             Self::DirectTo(point, Some(course)) => point.at.is_on_earth() && course.is_finite(),
             Self::Obs(Some(course)) => course.is_finite(),
-            Self::Replace(plan) | Self::Receive(plan) => {
-                plan.points.iter().all(|p| p.point.at.is_on_earth())
-            }
+            Self::Replace(plan) | Self::Receive(plan) => plan.legs.iter().all(PlanLeg::is_sound),
             _ => true,
         }
     }
@@ -232,6 +270,7 @@ impl Fms {
                 return self.command_unit(PlanSource::Navigator, command, here, db);
             }
             NavigatorCommand::ReadMessages => self.navigator.unread = false,
+            NavigatorCommand::Scale(widest) => self.navigator.widest = widest,
         }
         Ok(())
     }
@@ -281,7 +320,7 @@ impl Fms {
         let leg = self.unit(unit).leg.as_ref();
         let direct =
             leg.filter(|leg| Some(*leg) != before && !matches!(leg.kind, LegKind::Plan(_)));
-        if let Some(point) = direct.map(|leg| leg.to.point.clone()) {
+        if let Some(point) = direct.and_then(|leg| leg.to.point().cloned()) {
             self.remember(&point);
         }
     }
@@ -307,8 +346,8 @@ impl Fms {
                 });
             }
             PlanCommand::ActivateLeg(index) => {
-                let points = &flown.plan.points;
-                points.get(index).ok_or(Refusal::NoSuchWaypoint)?;
+                let legs = &flown.plan.legs;
+                legs.get(index).ok_or(Refusal::NoSuchWaypoint)?;
                 flown.fly_leg(index, here.at);
             }
             PlanCommand::DirectTo(point, course) => return flown.direct_to(*point, course, here),
@@ -324,6 +363,7 @@ impl Fms {
             PlanCommand::MissedApproach => return flown.fly_missed(here.at),
             PlanCommand::Obs(Some(course)) => return flown.hold_course(course),
             PlanCommand::Obs(None) => flown.release_course(here),
+            PlanCommand::Suspend => return flown.suspend(),
             PlanCommand::Resume => return flown.fly_on(here),
             PlanCommand::Stored(stored) => return self.stored_command(unit, stored, here, db),
             PlanCommand::User(user) => return self.user_command(user),

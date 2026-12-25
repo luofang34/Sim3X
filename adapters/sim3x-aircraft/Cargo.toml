@@ -3,6 +3,7 @@ name = "sim3x-aircraft"
 description = "Installs the Sim3X flight deck in a simulated aircraft: its sensors feed the avionics, whose autopilot asks for its servos"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [lints]
@@ -17,6 +18,7 @@ sim-geo = { workspace = true }
 sim-indicate = { workspace = true }
 sim-navaids = { workspace = true }
 sim-rf = { workspace = true }
+sim-transponder = { workspace = true }
 sim3x-avionics = { workspace = true }
 tracing = { workspace = true }
 

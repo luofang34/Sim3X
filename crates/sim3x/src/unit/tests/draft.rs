@@ -11,7 +11,7 @@ use sim3x_avionics::navdata::{NavPoint, PointKind};
 use sim3x_avionics::suite::fms::{FlightPlan, PlanCommand, PlanSource, StoredCommand};
 
 fn idents(plan: &FlightPlan) -> Vec<&str> {
-    plan.points.iter().map(|p| p.point.ident.as_str()).collect()
+    plan.legs.iter().map(|p| p.ident()).collect()
 }
 
 fn active(crew: &Crew) -> Vec<&str> {
@@ -49,8 +49,8 @@ fn begun_among(others: Vec<NavPoint>) -> Crew {
 
 /// The middle of the leg to the field.
 fn on_leg(crew: &Crew) -> Point {
-    let points = &crew.flier.suite.fms.plan.points;
-    let [a, b] = [&points[0], &points[1]].map(|p| at(crew, p.point.at));
+    let points = &crew.flier.suite.fms.plan.legs;
+    let [a, b] = [&points[0], &points[1]].map(|p| at(crew, p.place().unwrap()));
     pt(f32::midpoint(a.x, b.x), f32::midpoint(a.y, b.y))
 }
 

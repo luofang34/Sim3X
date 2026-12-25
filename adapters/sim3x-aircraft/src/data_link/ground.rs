@@ -1,7 +1,7 @@
-//! The ground stations of the data link, and the radars that interrogate the transponder.
+//! The ground stations of the data link.
 //!
 //! Where the real stations stand is not published. Here one stands at a towered airport in
-//! every so many miles, which is about as many as there are, with a radar beside it.
+//! every so many miles, which is about as many as there are.
 
 use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::navdata::{NavDb, PointKind};
@@ -16,9 +16,6 @@ const APART_NM: f64 = 40.0;
 const AIRPORTS: usize = 400;
 /// The weakest signal that is heard.
 const WEAKEST: f64 = 0.05;
-/// Seconds an approach radar takes to turn around, and its range, nautical miles.
-const TURN_S: f64 = 4.8;
-const RADAR_NM: f64 = 60.0;
 
 /// The stations about the aircraft.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -53,24 +50,6 @@ impl Ground {
             signal: signal as f32,
         });
         Some(stations.collect())
-    }
-
-    /// Whether the beam of a radar passed over an antenna at `at` and `altitude_ft` above
-    /// the sea between two moments, seconds since 1970.
-    pub(crate) fn interrogated(
-        &self,
-        (at, altitude_ft): (LatLon, f64),
-        [from_s, to_s]: [f64; 2],
-    ) -> bool {
-        self.masts.iter().any(|radar| {
-            let turns = |now_s: f64| {
-                let first = chance(&[radar.at.lat_deg.to_bits().cast_signed()]);
-                (now_s / TURN_S + first - radar.at.course_deg(at) / 360.0).floor()
-            };
-            radar.at.distance_nm(at) <= RADAR_NM
-                && radar.nearness(at, altitude_ft) > 0.0
-                && turns(from_s) < turns(to_s)
-        })
     }
 }
 

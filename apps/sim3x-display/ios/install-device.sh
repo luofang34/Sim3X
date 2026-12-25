@@ -9,8 +9,14 @@ set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 built="$(cd "$here/../../.." && pwd)/target/sim3x-device"
-device="${1:-$(xcrun devicectl list devices 2>/dev/null |
-    awk '/connected|available/ && /iPad/ { for (i = 1; i <= NF; i++) if ($i ~ /^[0-9A-Fa-f-]{24,}$/) { print $i; exit } }')}"
+# An iPad is known by its model, as anything can be named one. "unavailable" ends like
+# "available", and a simulated iPad is listed beside the real ones.
+device="${1:-$(xcrun devicectl list devices 2>/dev/null | awk '
+    / (connected|available) / && /\(iPad[0-9]/ && !/ simulated/ && !device {
+        for (i = 1; i <= NF; i++)
+            if (length($i) >= 24 && $i ~ /^[0-9A-Fa-f-]+$/) device = $i
+    }
+    END { print device }')}"
 if [ -z "$device" ]; then
     echo "No iPad found; connect one or give its identifier (xcrun devicectl list devices)." >&2
     exit 1

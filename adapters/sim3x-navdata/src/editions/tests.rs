@@ -1,6 +1,8 @@
 use sim3x_avionics::navdata::Holds;
 
-use super::{cycle_of, date, good_for, noon_of, of_cycle, of_issue, of_no_date, unix_noon};
+use super::{
+    cycle_of, date, good_for, noon_of, of_cycle, of_issue, of_no_date, unix_noon, unix_time,
+};
 
 #[test]
 fn a_cycle_knows_its_dates() {
@@ -46,6 +48,25 @@ fn a_day_is_found_in_any_month() {
         assert!(written.ends_with(&day[0].to_string()), "{written}");
     }
     assert_eq!(unix_noon([2026, 2, 30]), None);
+}
+
+#[test]
+fn a_time_is_read_to_its_second_or_not_at_all() {
+    assert_eq!(unix_time("1970-01-01T00:00:00Z"), Some(0));
+    assert_eq!(unix_time("2026-12-24T09:01:00Z"), Some(1_798_102_860));
+    assert_eq!(unix_time("2024-02-29T23:59:59Z"), Some(1_709_251_199));
+    for text in [
+        "",
+        "2026-12-24",
+        "2026-12-24T09:01:00",
+        "2026-12-24T09:01Z",
+        "2026-12-24T09:01:00+01:00Z",
+        "2026-12-24T24:00:00Z",
+        "2026-02-30T09:01:00Z",
+        "2026-12-24-01T09:01:00Z",
+    ] {
+        assert_eq!(unix_time(text), None, "{text}");
+    }
 }
 
 #[test]

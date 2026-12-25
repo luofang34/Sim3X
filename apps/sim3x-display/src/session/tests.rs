@@ -6,9 +6,11 @@ use std::time::{Duration, Instant};
 use sim_glass_link::{Heard, Host, Protocol};
 use sim3x_avionics::command::{Command, Select};
 use sim3x_avionics::demo::Flier;
+use sim3x_navdata::{Parts, demo};
 use sim3x_panel::{CrewAction, PROTOCOL, Published, Survey};
 
 use super::{Session, Status, Whose};
+use crate::arguments::Arguments;
 
 const PATIENCE: Duration = Duration::from_secs(20);
 
@@ -16,6 +18,8 @@ struct Simulator {
     host: Host<CrewAction>,
     flier: Flier,
     survey: Survey,
+    /// The time its avionics know.
+    utc_s: Option<f64>,
 }
 
 impl Simulator {
@@ -24,6 +28,7 @@ impl Simulator {
             host: Host::listen(address.parse().unwrap(), "a flight", PROTOCOL).unwrap(),
             flier: Flier::at(0.0, 5.0, 90.0),
             survey: Survey::default(),
+            utc_s: Some(1.8e9),
         }
     }
 
@@ -35,6 +40,7 @@ impl Simulator {
                 self.flier.send(command);
             }
         }
+        self.flier.suite.sensed.utc_s = self.utc_s;
         let (suite, ground) = (&self.flier.suite, self.survey.ground());
         self.host.publish(&Published { suite, ground }).unwrap();
     }
@@ -60,7 +66,7 @@ fn is_linked(session: &Session) -> bool {
 }
 
 fn begin(folder: &Path, port: u16) -> Session {
-    Session::begin(folder.to_owned(), port, Vec::new())
+    Session::begin(folder.to_owned(), port, Arguments::default())
 }
 
 #[test]
@@ -115,6 +121,36 @@ fn it_calls_again_when_the_simulator_is_back() {
     until(&mut session, || simulator.step(), is_linked);
 }
 
+/// The clock of the device is right for one of the two cycles at most, and its files are read
+/// before the avionics in the aircraft are told the time.
+#[test]
+fn it_reads_its_files_for_the_day_of_the_flight_it_shows() {
+    let (folder, data) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    demo::write_blocking(data.path(), demo::AIRPORT_THEN).unwrap();
+    let mut simulator = Simulator::on("127.0.0.1:0");
+    simulator
+        .host
+        .offer(&Parts::files(&[data.path().to_owned()]));
+    simulator.utc_s = None;
+    let mut session = begin(folder.path(), simulator.host.address().port());
+    let has = |session: &Session, coverage: &str| {
+        let editions = session.shown().map(|(_, db)| db.editions());
+        let mut editions = editions.into_iter().flatten();
+        let one = editions.find(|one| one.coverage == coverage);
+        one.map(|one| one.effective)
+    };
+    let has_read = |session: &Session| has(session, "Procedures and Airways").is_some();
+    until(&mut session, || simulator.step(), has_read);
+    let then = Some(demo::FIRST_DAY.to_owned());
+    assert_ne!(has(&session, "Airports and Runways"), then);
+    simulator.utc_s = Some(demo::WITHIN_UTC_S as f64);
+    until(
+        &mut session,
+        || simulator.step(),
+        |session| has(session, "Airports and Runways") == then,
+    );
+}
+
 #[test]
 fn the_demonstration_flies_without_anyone() {
     let folder = tempfile::tempdir().unwrap();
@@ -132,7 +168,11 @@ fn the_demonstration_flies_without_anyone() {
 fn a_fault_from_the_command_line_begins_the_demonstration_and_comes_in_its_time() {
     let folder = tempfile::tempdir().unwrap();
     let planned = ["standby", "attitude@0.3"].map(|written| written.parse().unwrap());
-    let mut session = Session::begin(folder.path().to_owned(), 1, planned.to_vec());
+    let arguments = Arguments {
+        failures: planned.to_vec(),
+        ..Arguments::default()
+    };
+    let mut session = Session::begin(folder.path().to_owned(), 1, arguments);
     assert_eq!(session.status(), Status::Demonstration);
     let attitude = |session: &Session| {
         let (suite, _) = session.shown().unwrap();
@@ -140,6 +180,25 @@ fn a_fault_from_the_command_line_begins_the_demonstration_and_comes_in_its_time(
     };
     assert!(attitude(&session));
     until(&mut session, || {}, |session| !attitude(session));
+}
+
+#[test]
+fn the_demonstration_is_flown_in_the_aircraft_that_was_asked_for() {
+    for emergency_glide in [false, true] {
+        let folder = tempfile::tempdir().unwrap();
+        let arguments = Arguments {
+            emergency_glide,
+            ..Arguments::default()
+        };
+        let mut session = Session::begin(folder.path().to_owned(), 1, arguments);
+        if !emergency_glide {
+            assert_ne!(session.status(), Status::Demonstration);
+            session.demonstrate();
+        }
+        let (suite, _) = session.shown().unwrap();
+        let glide = suite.aircraft.navigators.emergency_glide;
+        assert_eq!(glide.is_fitted(), emergency_glide);
+    }
 }
 
 #[test]

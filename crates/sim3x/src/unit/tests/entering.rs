@@ -4,18 +4,23 @@ use super::crew::Crew;
 use super::setup;
 use crate::unit::Key;
 use crate::unit::act::{Act, Entry, KeyCap, NumberFor, Page, PointFor, Popup, Setup};
-use sim3x_avionics::command::{Command, RadioCommand, TunerId};
+use sim3x_avionics::command::{Command, RadioCommand, Select, TunerId};
+use sim3x_avionics::demo::Flier;
 
 #[test]
 fn a_frequency_is_typed_into_standby_and_swapped() {
     let mut crew = Crew::aboard();
     crew.tap(&Act::Enter(Entry::Frequency(TunerId::Com(0))));
     crew.enter("12345");
-    assert_eq!(crew.flier.suite.radios.com[0].standby_khz, 123_450);
+    let before = crew.flier.suite.radios.com[0].clone();
+    assert_eq!(before.standby_khz, 123_450);
     crew.tap(&Act::Send(Command::Radio(RadioCommand::Swap(
         TunerId::Com(0),
     ))));
-    assert_eq!(crew.flier.suite.radios.com[0].active_khz, 123_450);
+    let after = &crew.flier.suite.radios.com[0];
+    assert_eq!(after.active_khz, 123_450);
+    assert_eq!(after.standby_khz, before.active_khz, "they change places");
+    assert_ne!(before.active_khz, before.standby_khz);
 }
 
 #[test]
@@ -62,17 +67,17 @@ fn a_waypoint_is_added_to_the_plan_by_its_identifier() {
     crew.on_own_plan();
     crew.unit.state.show(Page::Plan);
     crew.look();
-    let end = crew.flier.suite.fms.plan.points.len();
+    let end = crew.flier.suite.fms.plan.legs.len();
     crew.tap(&Act::Enter(Entry::Point(PointFor::Insert(end))));
     crew.enter("KIVY");
-    let last = crew.flier.suite.fms.plan.points.last().unwrap();
-    assert_eq!(last.point.ident, "KIVY");
+    let last = crew.flier.suite.fms.plan.legs.last().unwrap();
+    assert_eq!(last.ident(), "KIVY");
 }
 
 #[test]
 fn an_unknown_identifier_is_refused() {
     let mut crew = Crew::aboard();
-    let end = crew.flier.suite.fms.plan.points.len();
+    let end = crew.flier.suite.fms.plan.legs.len();
     crew.open(Popup::Pad(crate::unit::act::Pad::new(
         Entry::Point(PointFor::Insert(end)),
         &crew.flier.suite,
@@ -80,7 +85,7 @@ fn an_unknown_identifier_is_refused() {
     )));
     crew.enter("QQQ");
     assert!(crew.unit.state.refused.is_some());
-    assert_eq!(crew.flier.suite.fms.plan.points.len(), end);
+    assert_eq!(crew.flier.suite.fms.plan.legs.len(), end);
 }
 
 #[test]
@@ -129,4 +134,36 @@ fn the_keyboard_has_its_letters_in_the_order_that_is_set_up() {
         crew.tap(&Act::Close);
         crew.key(Key::Back);
     }
+}
+
+/// Page 56: on the ground the altimeter is set so that it shows the height of the field, and
+/// anywhere to the standard pressure.
+#[test]
+fn the_altimeter_is_set_for_the_field_on_the_ground_and_to_the_standard() {
+    let mut crew = Crew::aboard();
+    let called = |act: &Act, wanted: Select| *act == Act::SendClose(Command::Select(wanted));
+    let field = |act: &Act| called(act, Select::BaroForField);
+    let standard = |act: &Act| called(act, Select::Baro(29.92));
+    let set = |crew: &Crew| crew.flier.suite.selections.baro_inhg;
+    crew.flier = Flier::at(90.0, 0.2, 90.0);
+    crew.flier.altitude_ft = 50.0;
+    crew.flier.send(Command::Select(Select::Baro(30.42)));
+    crew.pass(0.2);
+    crew.tap(&Act::Enter(Entry::Baro));
+    assert!(!crew.offers(field), "in the air");
+    crew.tap_on(standard);
+    assert!((set(&crew) - 29.92).abs() < 1e-6);
+    assert_eq!(crew.top(), None);
+    crew.flier.send(Command::Select(Select::Baro(30.42)));
+    crew.flier.fault = |sensed| sensed.on_ground = true;
+    crew.pass(0.2);
+    let shown = |crew: &Crew| crew.flier.suite.flight.altitude_ft.unwrap();
+    assert!(shown(&crew) > 450.0);
+    crew.tap(&Act::Enter(Entry::Baro));
+    assert!(crew.is_called(field, "Set For Field"));
+    assert!(crew.is_called(standard, "Set To Standard"));
+    crew.tap_on(field);
+    crew.pass(0.2);
+    // The field lies at 50 feet.
+    assert!((shown(&crew) - 50.0).abs() < 10.0, "{}", shown(&crew));
 }

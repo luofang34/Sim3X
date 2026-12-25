@@ -102,11 +102,12 @@ fn receiver(suite: &Suite) -> [(&'static str, String); 3] {
         ReceiverState::Unavailable => "Unavailable",
         ReceiverState::Failed => "Not Connected",
     };
-    // It has no antenna for satellites: the navigator tells it where it is.
-    let position = if sensed.navigator.fix.is_some() {
-        "Valid (External)"
-    } else {
-        "Not Valid"
+    // The navigator tells it where it is. Only where there is none has it an antenna for
+    // satellites itself.
+    let position = match sensed.navigator.fix {
+        Some(_) if suite.aircraft.navigators.external => "Valid (External)",
+        Some(_) => "Valid (Internal)",
+        None => "Not Valid",
     };
     [
         ("Device", "ADS-B Transponder".to_owned()),

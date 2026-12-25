@@ -165,6 +165,10 @@ pub(super) const SHOTS: &[Shot] = &[
             .send(Command::Plan(PlanCommand::Obs(Some(140.0))));
         zoom(crew, -1);
     }),
+    ("20-map-airport-still-a-symbol", |crew| {
+        look_at(crew, FIELD);
+        zoom(crew, 2);
+    }),
     ("20-map-airport-close", |crew| {
         look_at(crew, FIELD);
         zoom(crew, 7);
@@ -209,6 +213,7 @@ pub(super) const SHOTS: &[Shot] = &[
         crew.pass(0.5);
     }),
     ("20-map-field-of-view", |crew| {
+        *crew = Crew::aboard().over_ground();
         set_map(crew, |map| {
             map.field_of_view = true;
             map.orientation = MapOrientation::TrackUp;

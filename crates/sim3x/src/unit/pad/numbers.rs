@@ -113,9 +113,9 @@ fn shortcuts(suite: &Suite, pad: &Pad) -> Vec<(&'static str, Act, bool)> {
         }
         Entry::Obs(worked) => {
             let flown = worked.flown(suite);
-            let to_waypoint = flown.and_then(|flown| flown.guidance).map(|guidance| {
-                compass(wrap_360(guidance.bearing_deg - suite.flight.variation_deg))
-            });
+            let bearing = flown.and_then(|flown| flown.guidance?.bearing_deg);
+            let to_waypoint =
+                bearing.map(|deg| compass(wrap_360(deg - suite.flight.variation_deg)));
             let release = Act::SendClose(worked.command(PlanCommand::Obs(None)));
             let mut offered = vec![filled("Sync\nCourse", to_waypoint)];
             if flown.is_some_and(|flown| flown.obs_deg().is_some()) {

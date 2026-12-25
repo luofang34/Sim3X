@@ -16,7 +16,7 @@ pub(super) fn document(detail: MapDetail, sources: &MapSources, vectors: bool) -
     let paint = palette::from_above(&detail);
     let mut layers = relief(paint, detail, vectors);
     if vectors {
-        layers.push(built_up(paint, detail.places));
+        layers.push(built_up(paint, detail.places && detail.topography));
         layers.extend(water(paint, detail));
         layers.extend(airport::ground(paint, detail.airport_surface));
         layers.extend(roads(paint, detail.roads));
@@ -35,7 +35,7 @@ pub(super) fn document(detail: MapDetail, sources: &MapSources, vectors: bool) -
             layers.extend(airport::names(detail.taxiway_names));
             layers.extend(names::of_waters(paint, detail.small_water));
             layers.extend(names::of_roads(detail.roads));
-            layers.extend(names::of_places(paint, detail.places));
+            layers.extend(names::of_places(paint, detail));
         }
         style.insert("layers".to_owned(), Value::Array(layers));
     }

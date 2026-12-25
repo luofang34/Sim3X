@@ -41,6 +41,7 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect, page
         Setup::Director => ("Flight Director Setup", flying::director(view)),
         Setup::Navigation => ("Navigation Setup", flying::navigation(view)),
         Setup::Keyboard => ("Keyboard Setup", flying::keyboard(view)),
+        Setup::Engine => ("Engine Setup", flying::engine(view)),
     };
     let body = titled(ui, window, title, Sign::Setup(page));
     rows::draw(ui, view.state, body, &rows);

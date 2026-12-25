@@ -3,7 +3,9 @@
 use sim3x_avionics::command::{Command, RadioCommand, Select, Setting};
 use sim3x_avionics::suite::afcs::AfcsKey;
 use sim3x_avionics::suite::fms::{CdiScale, FlightPhase, PlanCommand, PlanSource, Transition};
-use sim3x_avionics::suite::settings::{GMeterView, KnobAction, PfdSetup, Side, WindView};
+use sim3x_avionics::suite::settings::{
+    FuelUsedReset, GMeterView, KnobAction, PfdSetup, Side, WindView,
+};
 
 use super::super::super::View;
 use super::super::super::act::{Act, Entry, NumberFor, TextFor};
@@ -23,14 +25,16 @@ pub(super) fn pfd(view: &View<'_>) -> Vec<Row> {
         ("Speed/Dir", WindView::SpeedAndDirection),
         ("Head/X-wind", WindView::Components),
     ];
-    let knobs = [
+    let mut knobs = vec![
         ("Course/Baro", KnobAction::CourseBaro),
         ("FD Bug/Baro", KnobAction::DirectorBaro),
         ("Heading/Altitude", KnobAction::HeadingAltitude),
     ];
+    if !view.suite.aircraft.has_own_autopilot() {
+        knobs.retain(|(_, action)| *action != KnobAction::DirectorBaro);
+    }
     let looks = [("Tapes", false), ("Round Gauges", true)];
     let attitudes = [("Full Screen", false), ("Round Gauge", true)];
-    let [meter, reset] = g_meter(setup);
     let mut rows = vec![
         pfd_choice(
             setup,
@@ -60,9 +64,10 @@ pub(super) fn pfd(view: &View<'_>) -> Vec<Row> {
             &[("Off", false), ("On", true)],
             |s, v| s.press_toggles_knob = v,
         ),
-        meter,
-        reset,
     ];
+    if view.suite.aircraft.load_dial.is_some() {
+        rows.extend(g_meter(setup));
+    }
     rows.extend(over_the_attitude(setup));
     rows
 }
@@ -216,9 +221,11 @@ pub(super) fn navigation(view: &View<'_>) -> Vec<Row> {
         let entry = Entry::Number(NumberFor::TransitionDistance);
         rows.push(Row::typed("Distance", format!("{nm:.2}nm"), entry));
     }
-    let shared = view.suite.fms.crossfill;
-    let share = Act::Send(Command::Plan(PlanCommand::Crossfill(!shared)));
-    rows.push(Row::switch("External FPL Crossfill", shared, share));
+    if view.suite.aircraft.navigators.external {
+        let shared = view.suite.fms.crossfill;
+        let share = Act::Send(Command::Plan(PlanCommand::Crossfill(!shared)));
+        rows.push(Row::switch("External FPL Crossfill", shared, share));
+    }
     rows
 }
 
@@ -232,6 +239,24 @@ pub(super) fn keyboard(view: &View<'_>) -> Vec<Row> {
         |s, v| {
             s.alphabetical_keys = v;
             Setting::Display(*s)
+        },
+    )]
+}
+
+pub(super) fn engine(view: &View<'_>) -> Vec<Row> {
+    let setup = view.suite.settings.engine;
+    let resets = [
+        ("Auto", FuelUsedReset::Auto),
+        ("Manual", FuelUsedReset::Manual),
+    ];
+    vec![choice(
+        &setup,
+        "Fuel Used Reset",
+        setup.fuel_used_reset,
+        &resets,
+        |s, v| {
+            s.fuel_used_reset = v;
+            Setting::Engine(*s)
         },
     )]
 }

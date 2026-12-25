@@ -276,6 +276,52 @@ fn letters_in_cells_stand_equally_far_apart_whatever_they_are() {
 }
 
 #[test]
+fn a_rim_goes_into_the_cells_with_its_letters() {
+    let style = Text::new(FaceId::Bold, 12.0, Theme::WHITE).in_cells(14.0);
+    let scene = buffers()
+        .scene(|c| c.rimmed_text(pt(100.0, 0.0), style, (1.5, Theme::BLACK), "HPA"))
+        .expect("the scene fits");
+    let mut slot = None;
+    let (mut rims, mut letters) = (Vec::new(), Vec::new());
+    for cmd in SceneCmds::new(&scene).expect("the scene reads") {
+        match cmd.expect("every command reads") {
+            Cmd::Font { slot: next } => slot = Some(next),
+            Cmd::Text { x, text, .. } => {
+                let rim = crate::is_rim(slot.expect("a face is set"));
+                let to = if rim { &mut rims } else { &mut letters };
+                to.push((x, text.to_owned()));
+            }
+            _ => {}
+        }
+    }
+    let one = |x: f32, letter: &str| (x, letter.to_owned());
+    assert_eq!(letters, [one(86.0, "H"), one(100.0, "P"), one(114.0, "A")]);
+    assert_eq!(rims, letters);
+}
+
+/// Losing the edge of a word is no reason to lose the page it stands on.
+#[test]
+fn letters_of_a_face_without_rims_stand_without_one_and_the_page_stays() {
+    let mut buffers = buffers();
+    let lettered = |buffers: &mut CanvasBuffers, face: FaceId| -> Vec<String> {
+        let style = Text::new(face, 12.0, Theme::WHITE);
+        let scene = buffers
+            .scene(|c| c.rimmed_text(pt(50.0, 20.0), style, (1.5, Theme::BLACK), "KTST"))
+            .expect("the page stays");
+        let commands = SceneCmds::new(&scene).expect("the scene reads");
+        let words = commands.filter_map(|cmd| match cmd.expect("every command reads") {
+            Cmd::Text { text, .. } => Some(text.to_owned()),
+            _ => None,
+        });
+        words.collect()
+    };
+    assert_eq!(lettered(&mut buffers, FaceId::Bold), ["KTST", "KTST"]);
+    assert_eq!(buffers.rimless(), None);
+    assert_eq!(lettered(&mut buffers, FaceId::Regular), ["KTST"]);
+    assert_eq!(buffers.rimless(), Some(FaceId::Regular));
+}
+
+#[test]
 fn what_lies_beneath_the_red_of_a_lost_value_shows_through_it() {
     let field = Rect::new(0.0, 0.0, 100.0, 80.0);
     let painted = |look: Lost| {

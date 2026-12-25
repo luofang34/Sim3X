@@ -17,6 +17,7 @@ use serde::{Deserialize, Serialize};
 
 use super::Sensed;
 use super::units::{ComFault, NavFault, TransponderFault};
+use crate::aircraft::Aircraft;
 use crate::suite::alerts::AlertLevel;
 
 pub use plan::{PlannedFailure, UnreadFailure};
@@ -54,6 +55,10 @@ pub enum Failure {
     PitchServo,
     /// The motor of the pitch trim.
     PitchTrim,
+    /// What is measured of the air in the cabin.
+    Cabin(CabinFailure),
+    /// The unit that makes the landing and the taxi lights flash.
+    LightsController,
     /// The function that watches the ground ahead.
     Terrain,
     /// The display itself.
@@ -70,6 +75,8 @@ pub enum Failure {
     RadioCourse(u8),
     /// The audio panel.
     AudioPanel,
+    /// The supply of the audio panel.
+    AudioPanelPower,
 }
 
 /// How the attitude fails.
@@ -105,8 +112,9 @@ pub enum AirDataFailure {
 pub enum HeadingFailure {
     /// Nothing comes from the magnetometer.
     Lost,
-    /// Iron or a current is near the magnetometer: the heading may be wrong.
-    Doubtful,
+    /// Iron or a current is near the magnetometer: only an aircraft that stands still has a
+    /// heading, the one it stood on.
+    Disturbed,
     /// It is wrong, and nothing says so.
     Wrong,
     /// The magnetometer was never calibrated.
@@ -144,6 +152,8 @@ pub enum NavigatorFailure {
     Lost,
     /// Its flight plan does not come.
     PlanLine,
+    /// Its guidance comes in a form the display is not set up for.
+    Setting,
     /// Its own receiver has no position.
     Position,
     /// It has a message for its crew.
@@ -207,11 +217,22 @@ pub enum Probe {
     Trim,
 }
 
+/// What is wrong in the cabin.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CabinFailure {
+    /// The detector of carbon monoxide is dead.
+    Detector,
+    /// The exhaust leaks into the cabin.
+    Exhaust,
+}
+
 /// How the display itself fails.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DisplayFailure {
     /// Nothing cools it.
     Cooling,
+    /// It has no power. When that is back it starts again.
+    Power,
     /// Its supply or its backup battery is out of limits.
     Supply,
     /// Its configuration module cannot be read.
@@ -281,6 +302,26 @@ impl Failure {
         lines.collect()
     }
 
+    /// Whether it can happen in `aircraft`: a unit that is not fitted cannot fail.
+    #[must_use]
+    pub const fn is_aboard(self, aircraft: &Aircraft) -> bool {
+        match self {
+            Self::Cabin(_) => aircraft.fitted.co_detector.is_some(),
+            Self::LightsController => aircraft.fitted.lights_controller,
+            Self::Navigator(_) => aircraft.navigators.external,
+            Self::RollServo | Self::PitchServo | Self::PitchTrim => aircraft.has_own_autopilot(),
+            Self::Com(number, _) => number <= aircraft.com_radios,
+            Self::Nav(number, _) | Self::RadioCourse(number) => number <= aircraft.nav_receivers,
+            Self::Probe(Probe::CylinderHead(number)) => number <= aircraft.engine.probes.heads(),
+            Self::Probe(Probe::Exhaust(number)) => number <= aircraft.engine.probes.exhausts(),
+            // One box may hold a radio and a receiver.
+            Self::RadioLine(number) => {
+                number <= aircraft.com_radios || number <= aircraft.nav_receivers
+            }
+            _ => true,
+        }
+    }
+
     /// Its name in commands.
     #[must_use]
     pub fn name(self) -> &'static str {
@@ -332,10 +373,14 @@ impl Failures {
         true
     }
 
-    /// Every failure there is, each with whether it is switched on: the list an instructor
-    /// chooses from.
-    pub fn switches(&self) -> impl Iterator<Item = (&'static Listed, bool)> + '_ {
+    /// Every failure there can be in `aircraft`, each with whether it is switched on: the
+    /// list an instructor chooses from.
+    pub fn switches<'a>(
+        &'a self,
+        aircraft: &'a Aircraft,
+    ) -> impl Iterator<Item = (&'static Listed, bool)> + 'a {
         let listed = Failure::all().iter();
+        let listed = listed.filter(|listed| listed.failure.is_aboard(aircraft));
         listed.map(|listed| (listed, self.is_on(listed.failure)))
     }
 

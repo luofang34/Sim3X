@@ -14,6 +14,12 @@ const BALL_PX: f32 = 38.0;
 /// From one dot of the lateral deviation to the next, pixels.
 const DOT_PX: f32 = 40.0;
 
+/// The plate the ball moves on.
+pub(super) fn plate(scene: &Scene<'_>) -> Rect {
+    let centre = scene.at.centre;
+    Rect::centred(pt(centre.x, centre.y + 113.0), 160.0, 30.0)
+}
+
 /// Draws them.
 pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
     ui.canvas.layer(LayerId::Tapes);

@@ -4,6 +4,8 @@ use sim_glass::{ButtonLook, PageCaps, Rect, Theme, Ui};
 
 use sim3x_avionics::command::Command;
 use sim3x_avionics::suite::fms::{Card, CardCommand, PlanCommand};
+use sim3x_avionics::suite::logs::LogCommand;
+use sim3x_avionics::suite::logs::track::TrackCommand;
 
 use super::super::View;
 use super::super::act::{Act, CardWindow, ListId, Popup};
@@ -27,11 +29,28 @@ pub(super) fn import_plan() -> Row {
     Row::Button("Import".to_owned(), instead(CardWindow::Plans))
 }
 
+/// Exports what `command` names, and shows how it goes.
+fn export(command: Command) -> Row {
+    let shown = Act::Instead(Popup::Card(CardWindow::Written));
+    Row::Button(
+        "Export".to_owned(),
+        Act::All(vec![Act::Send(command), shown]),
+    )
+}
+
 /// Exports the stored flight plan at the index.
 pub(super) fn export_plan(index: usize) -> Row {
-    let export = send(CardCommand::ExportPlan(index));
-    let act = Act::All(vec![export, Act::Instead(Popup::Card(CardWindow::Written))]);
-    Row::Button("Export".to_owned(), act)
+    export(Command::Plan(PlanCommand::Card(CardCommand::ExportPlan(
+        index,
+    ))))
+}
+
+/// Exports the saved track at the index.
+pub(super) fn export_track(index: usize) -> Row {
+    let send = Act::Send(Command::Log(LogCommand::Track(TrackCommand::Export(index))));
+    let show = Act::Open(Popup::Card(CardWindow::Written));
+    let ask = Popup::asking("Export this track?".to_owned(), Act::All(vec![send, show]));
+    Row::Button("Export".to_owned(), Act::Instead(ask))
 }
 
 /// Asks, and then does `command` and shows how it goes.

@@ -45,8 +45,9 @@ impl Fms {
                 key,
                 transition,
             } => {
+                let final_only = self.own.final_course_only;
                 let plan = self.stored.get_mut(index).ok_or(Refusal::NoSuchPlan)?;
-                plan.load_chosen((airport, key, transition), db)?;
+                plan.load_chosen((airport, key, transition), final_only, db)?;
             }
             StoredCommand::Copy(index) => {
                 let copy = self.stored.get(index).cloned();
@@ -82,9 +83,9 @@ impl Fms {
 }
 
 impl FlightPlan {
-    /// Takes its procedures out of the present database again, and leaves out those it no
-    /// longer has. Returns whether any was left out.
-    pub(in crate::suite) fn look_up_again(&mut self, db: &dyn NavDb) -> bool {
+    /// Takes its procedures out of the present database again, or the `final_only` of its
+    /// approach, and leaves out those it no longer has. Returns whether any was left out.
+    pub(in crate::suite) fn look_up_again(&mut self, final_only: bool, db: &dyn NavDb) -> bool {
         let loaded: Vec<_> = self
             .procedures
             .iter()
@@ -97,7 +98,7 @@ impl FlightPlan {
             .collect();
         let mut lost = false;
         for (kind, chosen) in loaded {
-            if self.load_chosen(chosen, db).is_err() {
+            if self.load_chosen(chosen, final_only, db).is_err() {
                 self.remove_procedure(kind);
                 lost = true;
             }

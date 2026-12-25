@@ -99,11 +99,24 @@ pub(crate) fn of_no_date(coverage: &str) -> Edition {
 
 /// Noon of a day such as `11/26/26`.
 fn noon_of(month_day_year: &str) -> Option<i64> {
-    let mut parts = month_day_year.split('/').map(str::parse::<u16>);
-    match [parts.next(), parts.next(), parts.next()] {
-        [Some(Ok(month)), Some(Ok(day)), Some(Ok(year))] => {
-            unix_noon([CENTURY.checked_add(year)?, month, day])
-        }
+    let [month, day, year] = numbers(month_day_year, '/')?;
+    unix_noon([CENTURY.checked_add(year)?, month, day])
+}
+
+/// Seconds from 1970 until a time such as `2026-12-24T09:01:00Z`.
+pub(crate) fn unix_time(utc: &str) -> Option<i64> {
+    let (day, time) = utc.strip_suffix('Z')?.split_once('T')?;
+    let midnight = unix_noon(numbers(day, '-')?)? - SECONDS_PER_DAY / 2;
+    let [hour, minute, second] = numbers(time, ':')?.map(i64::from);
+    let is_real = hour < 24 && minute < 60 && second < 60;
+    is_real.then_some(midnight + (hour * 60 + minute) * 60 + second)
+}
+
+/// The three numbers of a day or of a time of day.
+fn numbers(text: &str, between: char) -> Option<[u16; 3]> {
+    let mut parts = text.split(between).map(str::parse::<u16>);
+    match [parts.next(), parts.next(), parts.next(), parts.next()] {
+        [Some(Ok(first)), Some(Ok(second)), Some(Ok(third)), None] => Some([first, second, third]),
         _ => None,
     }
 }

@@ -3,6 +3,7 @@ name = "simulate-sim3x"
 description = "Simulate for desktop and the browser, with the flight decks of this repository in its aircraft"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [lints]

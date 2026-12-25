@@ -5,16 +5,12 @@
 //! pitch. An armed one is armed no longer. The annunciation of what was lost flashes until
 //! the pilot answers.
 
-use crate::navdata::{ApproachGuidance, FixRole};
-use crate::suite::fms::{ActiveLeg, Fms, PlanSource};
+use crate::navdata::ApproachGuidance;
+use crate::suite::fms::Fms;
 use crate::suite::nav::{LocalizerSwitch, NavSource, SourceKind, VerticalKind};
-use crate::suite::vnav::VnavPath;
 
 use super::laws::State;
-use super::{Afcs, ArmedDescent, FLASH_S, Lateral, Situation, SpeedLimit, Vertical};
-
-/// A descent is given up this far from its path while the speed is limited, feet.
-const PROFILE_LOST_FT: f64 = 200.0;
+use super::{Afcs, AfcsKey, ArmedDescent, FLASH_S, Lateral, Situation, Vertical, descent};
 
 impl Afcs {
     /// Ends every mode whose source has gone.
@@ -58,8 +54,7 @@ impl Afcs {
             Lateral::Heading => state.heading_deg.is_some(),
             Lateral::Track => state.track_deg.is_some(),
             Lateral::Gps => {
-                let leg = situation.fms.leg.as_ref();
-                let past_final = leg.is_some_and(|leg| leg.to.role == FixRole::MissedApproachPoint);
+                let past_final = situation.fms.past_final_fix();
                 // On the final approach only the localizer may lead to the runway.
                 let waits = nav.localizer_switch == LocalizerSwitch::Automatic && !past_final;
                 situation.fms.guidance.is_some() && (nav.cdi.kind == SourceKind::Gps || waits)
@@ -81,16 +76,12 @@ impl Afcs {
         match self.vertical {
             Vertical::Glidepath => signal(VerticalKind::Glidepath),
             Vertical::Glideslope => {
-                situation.sensed.gps.is_some() && signal(VerticalKind::Glideslope)
+                situation.may_receive().is_ok() && signal(VerticalKind::Glideslope)
             }
-            Vertical::Profile => {
-                let far = |path: VnavPath| {
-                    path.above_ft
-                        .is_some_and(|above| above.abs() > PROFILE_LOST_FT)
-                };
-                let hurried = self.limit == Some(SpeedLimit::Maximum);
-                situation.vnav.following() && !(hurried && situation.vnav.path.is_some_and(far))
-            }
+            Vertical::Profile => state
+                .air
+                .as_ref()
+                .is_some_and(|air| self.follows_descent(situation, air)),
             _ => true,
         }
     }
@@ -107,7 +98,7 @@ impl Afcs {
         let path = self.path_armed;
         self.path_armed = path.filter(|_| has_air && path == given);
         let descent = self.descent_armed;
-        self.descent_armed = descent.filter(|_| has_air && descent_ahead(situation));
+        self.descent_armed = descent.filter(|_| has_air && descent::is_ahead(situation));
         let descent = descent.map(|_| Vertical::Profile);
         for (mode, waits) in [
             (descent, self.descent_armed.is_some()),
@@ -144,9 +135,21 @@ impl Afcs {
         self.reference.pitch_deg = state.pitch_deg;
         self.altitude_armed = state.air.map(|_| Vertical::SelectedCapture);
         // The descent may be met again, but not where it was just given up.
-        if lost == Vertical::Profile && state.air.is_some() && descent_ahead(situation) {
+        if lost == Vertical::Profile && state.air.is_some() && descent::is_ahead(situation) {
             self.descent_armed = Some(ArmedDescent::Crossing);
         }
+    }
+
+    /// Ends the flashing of the lost mode that `key` selects, and tells whether there was one.
+    pub(super) fn answer_loss(&mut self, key: AfcsKey) -> bool {
+        let flashing = &mut self.flashing;
+        let lateral = flashing
+            .lost_lateral
+            .take_if(|(mode, _)| mode.key() == Some(key));
+        let vertical = flashing
+            .lost_vertical
+            .take_if(|(mode, _)| mode.key() == Some(key));
+        lateral.is_some() || vertical.is_some()
     }
 
     /// The vertical mode has the lateral mode it is flown with.
@@ -197,11 +200,10 @@ impl Afcs {
     }
 }
 
-/// The selected receiver gives a signal of `kind`. What a receiver gives is flown only by an
-/// aircraft that knows where it is.
+/// The selected receiver gives a signal of `kind` that may be flown.
 fn received(situation: &Situation<'_>, kind: SourceKind) -> bool {
     let cdi = &situation.nav.cdi;
-    situation.sensed.gps.is_some() && cdi.kind == kind && cdi.right.is_some()
+    situation.may_receive().is_ok() && cdi.kind == kind && cdi.right.is_some()
 }
 
 /// `mode` may be armed: the source it is to follow is there, or comes by itself.
@@ -213,7 +215,7 @@ fn may_wait(mode: Lateral, situation: &Situation<'_>) -> bool {
         Lateral::Vor => kind == SourceKind::Vor,
         Lateral::Localizer => {
             received(situation, SourceKind::Localizer)
-                || (situation.sensed.gps.is_some() && localizer_ahead(situation))
+                || (situation.may_receive().is_ok() && localizer_ahead(situation))
         }
         Lateral::BackCourse => received(situation, SourceKind::Localizer),
         _ => false,
@@ -233,27 +235,16 @@ pub(super) fn localizer_ahead(situation: &Situation<'_>) -> bool {
 
 /// The guidance of the approach in the plan, until its missed approach begins.
 pub(super) fn approach_ahead(fms: &Fms) -> Option<ApproachGuidance> {
-    let missed = |leg: &ActiveLeg| leg.to.role == FixRole::Missed;
-    let loaded = fms
-        .approach()
-        .filter(|_| !fms.leg.as_ref().is_some_and(missed));
+    let loaded = fms.approach().filter(|_| !fms.on_missed());
     loaded.map(|loaded| loaded.guidance)
 }
 
-/// The descent of the plan may still be captured: it is asked for, and nothing says that its
-/// end has been passed.
-fn descent_ahead(situation: &Situation<'_>) -> bool {
-    let vnav = situation.vnav;
-    vnav.profile.is_some() && (vnav.path.is_some() || situation.fms.guidance.is_none())
-}
-
-/// The lateral mode that `path` is flown with, where it needs one. A descent of the external
-/// navigator's plan follows its course; one of the display's own plan goes with any.
+/// The lateral mode that `path` is flown with, where it needs one.
 pub(super) fn course_of(path: Vertical, situation: &Situation<'_>) -> Option<Lateral> {
     match path {
         Vertical::Glideslope => Some(Lateral::Localizer),
         Vertical::Glidepath => Some(Lateral::Gps),
-        Vertical::Profile if situation.fms.source == PlanSource::Navigator => Some(Lateral::Gps),
+        Vertical::Profile => descent::course(situation),
         _ => None,
     }
 }

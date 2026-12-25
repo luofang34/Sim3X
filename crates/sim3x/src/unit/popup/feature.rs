@@ -8,7 +8,7 @@ use super::super::fields;
 use super::super::forms;
 use super::super::style::bold;
 use super::super::symbols::{self, Ground};
-use super::choose_radio;
+use super::offer;
 
 /// Size of the window.
 pub(super) const SIZE: [f32; 2] = [448.0, 448.0];
@@ -70,12 +70,7 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect, told
             let look = ButtonLook::default()
                 .sized(PageCaps::TITLE)
                 .coloured(Theme::CYAN);
-            ui.button(
-                tuner,
-                &text,
-                look,
-                Act::Open(choose_radio(&point.ident, khz)),
-            );
+            ui.button(tuner, &text, look, offer(view.suite, &point.ident, khz));
         }
         y += PITCH;
     }

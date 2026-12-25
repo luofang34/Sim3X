@@ -136,7 +136,7 @@ fn the_ring_divides_the_bearing_pointers_from_the_deviation_bar() {
         .painted()
         .into_iter()
         .find_map(|mark| match mark.shape {
-            Shape::Ring(radius) if mark.colour == GREY => Some(radius),
+            Shape::Ring(radius) if mark.colour == Theme::WHITE && radius > 70.0 => Some(radius),
             _ => None,
         });
     let ring = ring.unwrap();
@@ -190,7 +190,7 @@ fn a_plate_beside_the_compass_has_a_frame_while_a_finger_can_set_it() {
     let [heading, course] = [(-113.0, -151.0), (113.0, -151.0)];
     let [wind, minimums] = [(-203.0, -107.0), (203.0, -107.0)];
     let look = |crew: &Crew| [heading, course, wind, minimums].map(|(x, y)| framed(crew, x, y));
-    // The external navigator has its course from its own controls.
+    // The external navigator steers, and a course is held at its own controls.
     assert_eq!(look(&crew), [true, false, false, true]);
     crew.on_own_plan();
     assert_eq!(look(&crew), [true, true, false, true]);
@@ -221,7 +221,9 @@ fn the_accelerometer_is_as_large_as_the_card_and_level_flight_points_left() {
     assert_eq!((marks.len(), whole.len()), (31, 7));
     let figure = |text: &str| place(painted[word(&painted, text)].middle())[1];
     assert!(near(figure("1"), 270.0), "{}", figure("1"));
-    for (text, deg) in [("0", 213.0), ("2", 327.0), ("4", 81.0), ("-2", 99.0)] {
+    // The ends of the scale are as far apart as two figures: seven parts of a circle.
+    for (text, steps) in [("0", -1.0), ("2", 1.0), ("4", 3.0), ("-2", -3.0)] {
+        let deg = (270.0_f32 + steps * 360.0 / 7.0).rem_euclid(360.0);
         assert!(near(figure(text), deg), "{text}: {}", figure(text));
         assert!(whole.iter().any(|mark| near(mark.0, deg)), "{text}");
     }

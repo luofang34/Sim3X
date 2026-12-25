@@ -1,0 +1,13 @@
+//! Procedures as the FAA publishes them.
+
+/// Lines of `FAACIFP18`, cycle 2612, with every place they name.
+///
+/// Wilmington's ILS 01 holds in place of a procedure turn, and its RNAV 01 has a service
+/// level. Lancaster's VOR/DME 08 has arcs, Reedsville's LOC 06 a procedure turn, Trenton's
+/// RNAV (RNP) Y 24 radius legs. At Charleston's VOR/DME 21, Duluth's ILS 09 and Helena's
+/// ILS Y 27 aircraft turn back at a station that is not on the final segment by that name.
+/// Millville's LEEAH SIX is a departure, Philadelphia's BOJID FOUR an arrival. The first leg
+/// of Santa Ana's MUSEL EIGHT passes over the localizer that ends it. In the missed approaches
+/// of Medford's ILS 14 and Baltimore's ILS 15L a heading leads past the line it is to meet.
+/// These three are of cycle 2613.
+pub(crate) const LEG_TEXT: &[u8] = include_bytes!("faacifp18_excerpt.txt");

@@ -10,10 +10,18 @@ use crate::suite::vnav::VnavProfile;
 use alloc::borrow::ToOwned;
 use alloc::boxed::Box;
 
+mod approaches;
+mod attitudes;
+mod beams;
+mod corners;
+mod limits;
+mod losses;
 mod protection;
 mod references;
+mod speeds;
 mod states;
 mod table;
+mod takeoff;
 mod turns;
 
 fn press(flier: &mut Flier, key: AfcsKey) {
@@ -166,7 +174,7 @@ fn follows_the_plan_in_a_crosswind() {
     flier.send(Command::Select(Select::Heading(130.0)));
     assert!(flier.fly_until(300.0, |f| f.suite.afcs.lateral == Lateral::Gps));
     flier.fly(240.0);
-    let across = flier.suite.fms.guidance.unwrap().across_nm;
+    let across = flier.suite.fms.guidance.unwrap().across_nm.unwrap();
     assert!(across.abs() < 0.03, "{across}");
 }
 
@@ -336,45 +344,6 @@ fn level_engages_the_autopilot_and_levels() {
     assert_eq!(modes(&flier), (Lateral::Level, Vertical::Level));
     assert!(flier.roll_deg.abs() < 1.0);
     assert!(flier.vs_fpm.abs() < 60.0, "{}", flier.vs_fpm);
-}
-
-#[test]
-fn a_slow_autopilot_lowers_the_nose() {
-    let mut flier = Flier::at(270.0, 40.0, 90.0);
-    press(&mut flier, AfcsKey::Autopilot);
-    press(&mut flier, AfcsKey::Altitude);
-    flier.thrust = 0.2;
-    assert!(flier.fly_until(120.0, |f| {
-        f.suite.afcs.limit == Some(super::SpeedLimit::Minimum)
-    }));
-    flier.fly(60.0);
-    let ias = flier.suite.sensed.air.unwrap().ias_kt;
-    assert!(ias > 65.0, "{ias}");
-    assert!(flier.vs_fpm < -300.0);
-}
-
-#[test]
-fn a_fast_autopilot_raises_the_nose() {
-    let mut flier = Flier::at(270.0, 40.0, 90.0);
-    flier.altitude_ft = 9_000.0;
-    flier.send(Command::Select(Select::Altitude(1_000.0)));
-    press(&mut flier, AfcsKey::Autopilot);
-    press(&mut flier, AfcsKey::VerticalSpeed);
-    press(&mut flier, AfcsKey::Wheel(-20));
-    flier.thrust += 1.6;
-    assert!(flier.fly_until(120.0, |f| {
-        f.suite.afcs.limit == Some(super::SpeedLimit::Maximum)
-    }));
-    let (dived, [_, fastest]) = (flier.pitch_deg, flier.suite.aircraft.autopilot.speed_kt);
-    flier.fly(40.0);
-    assert_eq!(flier.suite.afcs.vertical, Vertical::VerticalSpeed);
-    assert!(
-        flier.pitch_deg > dived + 1.0,
-        "{} from {dived}",
-        flier.pitch_deg
-    );
-    let ias = flier.suite.sensed.air.unwrap().ias_kt;
-    assert!(ias < fastest + 3.0, "{ias}");
 }
 
 #[test]

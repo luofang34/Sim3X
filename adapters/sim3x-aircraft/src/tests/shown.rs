@@ -12,7 +12,7 @@ use super::broadcast::{Airports, Storms, heard, heard_from};
 use super::*;
 use crate::data_link::DataLink;
 
-mod screen;
+pub(super) mod screen;
 
 use screen::{ALL, PAGE, Page, Screen};
 

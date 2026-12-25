@@ -7,6 +7,8 @@ use sim_glass::{Canvas, MapProjection, Point, Rgba8, Theme, pt};
 use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::sensed::Metar;
 
+use super::super::super::symbols;
+
 /// The colour of an airport's flight conditions.
 pub(crate) fn conditions(metar: &Metar) -> Rgba8 {
     flight_conditions(metar.ceiling_ft, metar.visibility_sm)
@@ -16,7 +18,9 @@ pub(crate) fn conditions(metar: &Metar) -> Rgba8 {
 /// statute miles.
 pub(crate) fn flight_conditions(ceiling_ft: Option<f64>, visibility_sm: Option<f64>) -> Rgba8 {
     let ceiling = ceiling_ft.unwrap_or(f64::INFINITY);
-    let Some(visibility) = visibility_sm else {
+    // For the worst conditions either of the two is enough. Better ones cannot be told
+    // without the visibility, which can be worse than the ceiling.
+    let Some(visibility) = visibility_sm.or((ceiling < 500.0).then_some(0.0)) else {
         return Rgba8::rgb(150, 154, 158);
     };
     if ceiling < 500.0 || visibility < 1.0 {
@@ -40,7 +44,7 @@ pub(crate) fn flag(c: &mut Canvas<'_>, at: Point, colour: Rgba8) {
         pt(left + 5.5, at.y + 11.0),
     ];
     c.edged_polygon(&hanging, colour, 1.0, Theme::BLACK);
-    c.edged_line(pt(left, at.y), at, 2.5, colour);
+    symbols::line(c, [pt(left, at.y), at], 2.5, colour);
 }
 
 /// The most reports of a kind drawn at once: with more, a scene would not hold the rest of

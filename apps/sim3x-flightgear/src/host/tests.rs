@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use sim_glass_link::Station;
 use sim3x_avionics::Suite;
 use sim3x_avionics::command::Command;
+use sim3x_avionics::sensed::failures::PlannedFailure;
 use sim3x_panel::{CrewAction, PROTOCOL, Received};
 use tempfile::TempDir;
 
@@ -43,8 +44,16 @@ impl Together {
 
     /// With the unit's disk in the folder `unit` of `folder`.
     fn in_folder(folder: TempDir) -> Self {
+        Self::failing(folder, Vec::new())
+    }
+
+    /// The same, with an aircraft in which these fail.
+    fn failing(folder: TempDir, failures: Vec<PlannedFailure>) -> Self {
         let inputs = Arc::new(Inputs::on_any_port());
-        let arguments = arguments(&folder, &inputs);
+        let arguments = Arguments {
+            failures,
+            ..arguments(&folder, &inputs)
+        };
         let host = Host::open_blocking(&arguments).unwrap();
         let station = Station::connect_blocking(host.panel_address(), PROTOCOL, PATIENCE).unwrap();
         let arguments = Arguments {
@@ -61,6 +70,12 @@ impl Together {
             arguments,
             folder,
         }
+    }
+
+    /// The device calls the host again, as a tablet does that was let go.
+    fn call_again(&mut self) {
+        let address = self.host.panel_address();
+        self.station = Station::connect_blocking(address, PROTOCOL, PATIENCE).unwrap();
     }
 
     /// Starts FlightGear anew, with the same command.

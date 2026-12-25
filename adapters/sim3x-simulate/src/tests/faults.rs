@@ -48,7 +48,11 @@ fn each_unit_falls_silent_and_works_again_when_it_is_mended() {
         assert_eq!(working(&bench), [true; 5], "{unit}");
         assert!(broken(&bench).is_empty());
     }
-    assert!(!deck_mut(&mut bench).switch_fault("wings", true));
+    for absent in ["wings", "co-detector"] {
+        assert!(!deck_mut(&mut bench).switch_fault(absent, true));
+        let offered = deck(&bench).unwrap().faults();
+        assert!(offered.iter().all(|fault| fault.id != absent));
+    }
 }
 
 #[test]

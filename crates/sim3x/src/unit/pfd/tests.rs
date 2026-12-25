@@ -1,9 +1,12 @@
 //! Where the way ahead, the roll limits and the angle of attack are drawn, against what the
 //! avionics measure.
 
+mod published;
+
 use sim_glass::{Rect, Theme};
 
 use sim3x_avionics::Command;
+use sim3x_avionics::aircraft::LoadDial;
 use sim3x_avionics::command::{NavCommand, RadioCommand, Select, TunerId, VnavCommand};
 use sim3x_avionics::demo::{FIELD, Flier, LOCALIZER_KHZ, VOR_KHZ};
 use sim3x_avionics::earth::FEET_PER_NM;
@@ -13,9 +16,11 @@ use sim3x_avionics::suite::vnav::VnavProfile;
 
 use super::Layout;
 use super::eye::Eye;
+use super::gmeter;
 use super::incidence::steps;
 use super::pathways::{Gate, gates};
 use super::roll::limit_deg;
+use crate::unit::planning::Worked;
 
 fn layout() -> Layout {
     Layout::new(Rect::new(157.0, 60.0, 1_123.0, 684.0))
@@ -36,13 +41,24 @@ fn on_approach(key: &str, nm: f64, altitude_ft: f64) -> Flier {
         transition: None,
         activate: false,
     }));
-    let points = &flier.suite.fms.plan.points;
+    let points = &flier.suite.fms.plan.legs;
     let next = points
         .iter()
-        .position(|p| p.point.at.distance_nm(FIELD) < nm);
+        .position(|p| p.place().unwrap().distance_nm(FIELD) < nm);
     let leg = PlanCommand::ActivateLeg(next.unwrap());
     flier.send(Command::Plan(leg));
     flier.send(Command::Select(Select::Altitude(5_000.0)));
+    flier.fly(0.2);
+    flier
+}
+
+/// The same on the localizer, with the needle on it.
+fn on_localizer(nm: f64, altitude_ft: f64) -> Flier {
+    let mut flier = on_approach("I09", nm, altitude_ft);
+    let tune = RadioCommand::Active(TunerId::Nav(0), LOCALIZER_KHZ);
+    flier.send(Command::Radio(tune));
+    let source = NavCommand::Source(NavSource::Vloc(0));
+    flier.send(Command::Nav(source));
     flier.fly(0.2);
     flier
 }
@@ -69,12 +85,7 @@ fn an_aircraft_in_a_gate_of_the_glidepath_has_no_deviation() {
 
 #[test]
 fn an_aircraft_in_a_gate_of_the_localizer_has_no_deviation() {
-    let mut flier = on_approach("I09", 6.2, 2_000.0);
-    let tune = RadioCommand::Active(TunerId::Nav(0), LOCALIZER_KHZ);
-    flier.send(Command::Radio(tune));
-    let source = NavCommand::Source(NavSource::Vloc(0));
-    flier.send(Command::Nav(source));
-    flier.fly(0.2);
+    let mut flier = on_localizer(6.2, 2_000.0);
     let way = ahead(&flier);
     assert!(way.len() >= 4 && way.iter().all(|gate| gate.colour == Theme::GREEN));
     for gate in &way {
@@ -132,7 +143,7 @@ fn a_descent_of_the_plan_leaves_the_gates_at_the_selected_altitude() {
     let mut flier = Flier::touring();
     flier.send(Command::Select(Select::Altitude(3_000.0)));
     flier.fly(0.2);
-    let ident = flier.suite.fms.leg.as_ref().unwrap().to.point.ident.clone();
+    let ident = flier.suite.fms.leg.as_ref().unwrap().to.ident().to_owned();
     let descent = VnavProfile {
         waypoint: ident,
         rate_fpm: 500.0,
@@ -142,7 +153,7 @@ fn a_descent_of_the_plan_leaves_the_gates_at_the_selected_altitude() {
     };
     // Eight minutes at this speed are the way down: the aircraft is close above its start.
     flier.send(Command::Vnav(VnavCommand::Set(Some(descent))));
-    let to = flier.suite.fms.leg.as_ref().unwrap().to.point.at;
+    let to = flier.suite.fms.leg.as_ref().unwrap().to.place().unwrap();
     flier.at = to.moved(to.course_deg(flier.at), 5.0);
     flier.fly(0.2);
     assert!(flier.suite.vnav.path.is_some(), "the descent is under way");
@@ -169,6 +180,26 @@ fn a_gate_is_no_wider_than_half_the_full_scale() {
 }
 
 #[test]
+fn the_gates_of_a_localizer_grow_narrow_with_it() {
+    let far = ahead(&on_localizer(11.0, 3_000.0));
+    assert!(far.len() >= 4 && far.iter().all(|gate| gate.half_wide_ft == 350.0));
+    let mut flier = on_localizer(3.4, 1_100.0);
+    let near = ahead(&flier);
+    assert!(near.len() >= 4);
+    for gate in near {
+        // From the edge of a gate the needle stands at a quarter of its scale.
+        flier.at = gate.centre.moved(180.0, gate.half_wide_ft / FEET_PER_NM);
+        flier.altitude_ft = gate.altitude_ft;
+        flier.fly(0.1);
+        let right = flier.suite.nav.cdi.right.unwrap().abs();
+        assert!(
+            gate.half_wide_ft < 350.0 && (right - 0.25).abs() < 0.02,
+            "{right}"
+        );
+    }
+}
+
+#[test]
 fn nothing_lies_beyond_the_leg_while_the_sequence_is_held() {
     let beyond = |flier: &Flier| {
         let way = ahead(flier);
@@ -177,10 +208,23 @@ fn nothing_lies_beyond_the_leg_while_the_sequence_is_held() {
     };
     let mut flier = on_approach("R09", 7.4, 2_100.0);
     assert!(beyond(&flier).1 > 0);
-    let course = flier.suite.fms.guidance.unwrap().course_deg;
+    let course = flier.suite.fms.guidance.unwrap().shown_deg;
     let held = course - flier.suite.flight.variation_deg;
     flier.send(Command::Plan(PlanCommand::Obs(Some(held))));
     flier.fly(0.1);
+    let (all, next) = beyond(&flier);
+    assert!(all > 0 && next == 0, "{all} {next}");
+    // They lead to the point of the course and no farther, though the course goes on.
+    let to = flier.suite.fms.leg.as_ref().unwrap().to.place().unwrap();
+    let here = flier.at.distance_nm(to);
+    let far = ahead(&flier);
+    let far = far.iter().map(|gate| gate.centre.distance_nm(to));
+    assert!(far.fold(0.0, f64::max) < here, "{here}");
+    // By the crew without a course.
+    let mut flier = on_approach("R09", 7.4, 2_100.0);
+    flier.send(Worked::Navigator.command(PlanCommand::Suspend));
+    flier.fly(0.1);
+    assert_eq!(flier.suite.fms.phase_label(), "SUSP");
     let (all, next) = beyond(&flier);
     assert!(all > 0 && next == 0, "{all} {next}");
 }
@@ -205,7 +249,7 @@ fn the_missed_approach_has_gates_only_once_it_is_flown() {
 fn no_gate_leads_back_along_the_leg() {
     let mut flier = Flier::touring();
     let leg = flier.suite.fms.leg.clone().unwrap();
-    let (from, to) = (leg.from, leg.to.point.at);
+    let (from, to) = (leg.from.unwrap(), leg.to.place().unwrap());
     let whole = from.distance_nm(to);
     // Abeam of the leg, having missed its beginning, and far past its end.
     for part in [0.3, 0.6, 1.0 + 6.0 / whole] {
@@ -213,7 +257,7 @@ fn no_gate_leads_back_along_the_leg() {
             .moved(from.course_deg(to), whole * part)
             .moved(from.course_deg(to) + 90.0, 0.8);
         flier.fly(0.1);
-        let still = flier.suite.fms.leg.as_ref().unwrap().to.point.at == to;
+        let still = flier.suite.fms.leg.as_ref().unwrap().to.place().unwrap() == to;
         assert!(still, "the leg is still flown");
         let own = ahead(&flier);
         let own = own.iter().filter(|gate| gate.colour == Theme::MAGENTA);
@@ -266,6 +310,54 @@ fn the_roll_bars_move_in_while_the_protection_pushes() {
     flier.roll_deg = on + 5.0;
     flier.fly(1.0);
     assert_eq!(limit_deg(&flier.suite), (off, true));
+}
+
+/// Two dials as the documents have them: one with 72 degrees for a g, one with 36.
+#[test]
+fn the_ends_of_the_scale_of_loads_are_as_far_apart_as_two_figures() {
+    let turned = |scale_g, g| {
+        let dial = LoadDial {
+            scale_g,
+            red_g: None,
+            yellow_g: None,
+        };
+        gmeter::angle(&dial, g).to_degrees()
+    };
+    for (scale_g, g, degrees) in [
+        ([-1.0, 3.0], 1.0, -90.0),
+        ([-1.0, 3.0], 3.0, 54.0),
+        ([-3.0, 6.0], 1.0, -90.0),
+        ([-3.0, 6.0], 6.0, 90.0),
+        ([-3.0, 6.0], -3.0, -234.0),
+        ([-3.0, 6.0], 9.0, 90.0),
+    ] {
+        assert!(
+            (turned(scale_g, g) - degrees).abs() < 0.01,
+            "{g} of {scale_g:?}"
+        );
+    }
+}
+
+#[test]
+fn the_lines_of_the_installation_colour_the_scale_of_loads() {
+    let bands = |red_g, yellow_g| {
+        let scale_g = [-3.0, 6.0];
+        gmeter::bands(&LoadDial {
+            scale_g,
+            red_g,
+            yellow_g,
+        })
+    };
+    let [green, yellow, red] = [Theme::GREEN, Theme::YELLOW, Theme::RED];
+    assert!(bands(None, None).is_empty());
+    let narrow = [([-3.0, -1.5], red), ([-1.5, 3.8], green), ([3.8, 6.0], red)];
+    assert_eq!(bands(Some([-1.5, 3.8]), None), narrow);
+    let to_the_ends = [
+        ([-3.0, -1.0], yellow),
+        ([-1.0, 4.4], green),
+        ([4.4, 6.0], yellow),
+    ];
+    assert_eq!(bands(Some([-3.0, 6.0]), Some([-1.0, 4.4])), to_the_ends);
 }
 
 #[test]

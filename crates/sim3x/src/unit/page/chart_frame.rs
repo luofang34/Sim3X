@@ -22,7 +22,7 @@ use super::traffic;
 
 pub(crate) use arc::compass_arc;
 pub(crate) use keys::{INSET_KEYS_W, frame as frame_keys, inset_keys, zoom_buttons};
-pub(crate) use strokes::{Pattern, blocks, dashed, dotted, patterned, toothed};
+pub(crate) use strokes::{Pattern, blocks, dashed, dotted, patterned, toothed, visible_length};
 
 /// How far down the map the aircraft stands when the way ahead is up, as a part of its
 /// height.
@@ -66,7 +66,7 @@ fn upward(suite: &Suite, look: &MapLook, scale_nm: f64) -> (f64, bool) {
     if north.unwrap_or_else(|| north_is_set(suite, scale_nm)) {
         return (0.0, true);
     }
-    let course = suite.fms.guidance.map(|g| g.course_deg);
+    let course = suite.fms.guidance.map(|g| g.shown_deg);
     let course = course.filter(|_| setup.orientation == MapOrientation::CourseUp);
     let slow = fix.ground_speed_kt < 5.0;
     let heading = suite.sensed.attitude.and_then(|a| a.heading_deg);
@@ -167,8 +167,17 @@ pub(crate) fn chrome_of(
         north_arrow(ui, map, ground);
     }
     scale(ui, map, ground, 0.0);
+    cross_failed(ui, view, map.rect);
     let zooms = view.suite.settings.display.zoom_buttons.then_some(zooms);
     keys::strip(ui, map.rect, zooms, None);
+}
+
+/// Crosses out the map in `rect` that fills the page, or the window in its place, while the
+/// host cannot draw it. Drawn before the map's keys, which still work and lie over the cross.
+pub(crate) fn cross_failed(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, rect: Rect) {
+    if view.state.host.lacks_page() {
+        super::layers::crossed_map(ui.canvas, rect);
+    }
 }
 
 /// What stands round the small map of a window, beside its keys.
@@ -200,6 +209,7 @@ pub(crate) fn chrome(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, map: &MapProject
         ui.hit(arrow(map), Act::Map(MapAct::ToggleNorth));
     }
     scale(ui, map, ground, super::features::strip_h(view, rect.w));
+    cross_failed(ui, view, rect);
     let zooms = [1, -1].map(|steps| Act::Map(MapAct::Zoom(steps)));
     let zooms = view.suite.settings.display.zoom_buttons.then_some(zooms);
     let moved = view.state.map.centre.is_some();

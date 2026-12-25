@@ -36,23 +36,25 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
     };
 
     forms::framed(ui, used, "Fuel Used");
-    let estimated = engine.fuel_estimated_gal();
+    let estimated = engine.fuel_estimated();
     let middle = |group: Rect, down: f32| pt(group.centre().x, window.y + down);
     ui.canvas.text(
         middle(used, NAMED_DOWN),
         style.sized(PageCaps::ROW),
         "Estimated",
     );
-    let shown = format!("{estimated:.1}");
+    let shown = estimated.map_or_else(|| "___".to_owned(), |gal| format!("{gal:.1}"));
     let at = middle(used, COUNTED_DOWN);
     forms::measured_within(ui, at, style, used.w, (&shown, "gal"));
     let look = ButtonLook::default();
-    let actual = format!("{:.1}", engine.fuel_used_gal);
+    let actual = engine
+        .fuel_used()
+        .map_or_else(|| "___".to_owned(), |gal| format!("{gal:.1}"));
     forms::measured_setting(
         ui,
         button(used),
         ("Actual", (&actual, "gal")),
-        look.enabled(estimated > 0.0),
+        look.enabled(estimated.is_some_and(|gal| gal > 0.0)),
         typed(NumberFor::ActualFuel),
     );
 

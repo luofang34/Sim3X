@@ -16,6 +16,8 @@ pub(super) enum Shape {
     Outline,
     Disc(f32),
     Ring(f32),
+    /// A part of a circle of this radius.
+    Arc(f32),
 }
 
 /// Something painted.
@@ -23,7 +25,8 @@ pub(super) enum Shape {
 pub(super) struct Mark {
     pub(super) shape: Shape,
     pub(super) colour: Rgba8,
-    /// Its corners on the screen; the middle of a disc or a ring, the anchor of a word.
+    /// Its corners on the screen; the middle of a disc or a ring, the anchor of a word, where
+    /// an arc begins and where it ends.
     pub(super) at: Vec<Point>,
 }
 
@@ -35,13 +38,15 @@ impl Mark {
         pt(sum(|at| at.x), sum(|at| at.y))
     }
 
-    /// Whether `place` lies between its corners.
+    /// Whether `place` lies within the line round its corners: a line to the right from there
+    /// crosses that one an odd number of times.
     pub(super) fn covers(&self, place: Point) -> bool {
-        let beyond = |far: fn(Point, Point) -> bool| self.at.iter().any(|at| far(*at, place));
-        beyond(|at, place| at.x <= place.x)
-            && beyond(|at, place| at.x >= place.x)
-            && beyond(|at, place| at.y <= place.y)
-            && beyond(|at, place| at.y >= place.y)
+        let next = self.at.iter().cycle().skip(1);
+        let crossed = self.at.iter().zip(next).filter(|(a, b)| {
+            let passes = (a.y > place.y) != (b.y > place.y);
+            passes && place.x < a.x + (b.x - a.x) * (place.y - a.y) / (b.y - a.y)
+        });
+        crossed.count() % 2 == 1
     }
 }
 
@@ -230,6 +235,16 @@ fn painted(state: &State, command: &Cmd<'_>) -> Vec<Mark> {
             .into_iter()
             .map(|shape| state.mark(shape, [[*cx, *cy]]))
             .collect(),
+        Cmd::Arc {
+            cx,
+            cy,
+            r,
+            start,
+            sweep,
+        } => {
+            let at = |angle: f32| [cx + r * angle.cos(), cy + r * angle.sin()];
+            vec![state.mark(Shape::Arc(*r), [at(*start), at(start + sweep)])]
+        }
         Cmd::Text { x, y, text, .. } => {
             vec![state.mark(Shape::Word((*text).to_owned()), [[*x, *y]])]
         }

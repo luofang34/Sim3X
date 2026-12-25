@@ -242,3 +242,24 @@ fn nothing_is_installed_without_a_card() {
     let nothing = unit.ask(DatabaseCommand::UpdateAll);
     assert_eq!(nothing, Err(Refusal::NoSuchItem));
 }
+
+/// A display without power installs nothing more. What was installed it uses once it starts,
+/// also the one that was under way.
+#[test]
+fn a_display_that_starts_again_uses_what_was_installed() {
+    for ended in [UpdateOutcome::Installed, UpdateOutcome::Damaged] {
+        let mut unit = Unit::with(card());
+        unit.ask(DatabaseCommand::UpdateAll).unwrap();
+        unit.0.send(Command::RestartDisplay);
+        unit.0.fly(1.0);
+        assert_eq!(unit.updates().wanted(), None);
+        unit.ask(DatabaseCommand::Copied(90)).unwrap();
+        unit.ask(DatabaseCommand::Ended(ended)).unwrap();
+        for crew in [DatabaseCommand::UpdateAll, DatabaseCommand::Finish] {
+            assert_eq!(unit.ask(crew), Err(Refusal::UnitSilent));
+        }
+        unit.0.fly(30.0);
+        assert!(unit.0.suite.status.display.is_on());
+        assert_eq!(unit.updates().restart, ended == UpdateOutcome::Installed);
+    }
+}

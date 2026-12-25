@@ -1,11 +1,15 @@
+mod dark;
 mod engine;
 mod health;
 mod instruments;
 mod load;
 mod messages;
 mod needles;
+mod next_waypoint;
 mod outcomes;
 mod proximity;
+mod receiver;
+mod unmeasured;
 mod validity;
 
 use super::Suite;
@@ -283,6 +287,15 @@ fn an_airspace_ahead_is_told_once_until_it_is_entered() {
     let count = flier.suite.alerts.messages.len();
     flier.fly(60.0);
     assert_eq!(flier.suite.alerts.messages.len(), count);
+    // Its western edge is five miles from the field. Along it, and then toward it.
+    flier.at = FIELD.moved(270.0, 6.0);
+    flier.heading_true = 0.0;
+    flier.fly(10.0);
+    assert!(told(&flier.suite, "Airspace Near, Within 2 nm"));
+    flier.at = FIELD.moved(270.0, 6.5);
+    flier.heading_true = 90.0;
+    flier.fly(10.0);
+    assert!(told(&flier.suite, "Airspace Near and Ahead"));
     flier.at = FIELD.moved(270.0, 2.0);
     flier.fly(10.0);
     assert!(told(&flier.suite, "Inside Airspace: TEST CLASS D"));
@@ -313,7 +326,7 @@ fn gauges_and_the_envelope_judge() {
         assert_eq!(category(weight_lb, arm_in), wanted, "{weight_lb} {arm_in}");
     }
     let suite = Suite::new(aircraft);
-    let balance = suite.load.balance(&suite.aircraft, 40.0);
+    let balance = suite.load.balance(&suite.aircraft, Some(40.0)).unwrap();
     assert!((balance.weight_lb - 2_101.0).abs() < 0.1);
     assert!(suite.aircraft.mass.category(balance).is_some());
 }

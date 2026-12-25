@@ -52,12 +52,14 @@ const fn struck(at_s: f64, for_s: f64, hz: f64, dying_s: f64) -> Note {
 
 /// The altitude alerter: one long steady note.
 pub(crate) const ALTITUDE: &[Note] = &[held(0.0, 0.9, 1_000.0)];
-/// The autopilot let go by hand: high and low, twice.
+/// The autopilot let go by hand: high and low, three times in three seconds.
 pub(crate) const DISCONNECT: &[Note] = &[
-    held(0.0, 0.18, 1_150.0),
-    held(0.2, 0.22, 820.0),
-    held(0.5, 0.18, 1_150.0),
-    held(0.7, 0.26, 820.0),
+    held(0.0, 0.46, 1_150.0),
+    held(0.5, 0.46, 820.0),
+    held(1.0, 0.46, 1_150.0),
+    held(1.5, 0.46, 820.0),
+    held(2.0, 0.46, 1_150.0),
+    held(2.5, 0.5, 820.0),
 ];
 /// The yaw damper let go: high and low once, below the autopilot's.
 pub(crate) const YAW_DAMPER: &[Note] = &[held(0.0, 0.18, 780.0), held(0.2, 0.3, 560.0)];

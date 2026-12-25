@@ -5,6 +5,7 @@ use alloc::collections::VecDeque;
 use serde::{Deserialize, Serialize};
 
 use crate::aircraft::AutopilotLimits;
+use crate::suite::Suite;
 
 use super::laws::{AirState, State};
 use super::{Afcs, Lateral, Situation, Vertical};
@@ -94,8 +95,11 @@ impl EnvelopeProtection {
         self.window.clear();
     }
 
+    /// It waits for a height only while there is one to wait for. Without, it watches at
+    /// once, but never levels.
     fn arm(&mut self, above_ground_ft: Option<f64>) {
         let Some(height) = above_ground_ft else {
+            self.armed = true;
             self.may_level = false;
             return;
         };
@@ -140,7 +144,28 @@ fn strength(value: f64, limit: f64, margin: f64, was: Option<f64>) -> Option<f64
     Some(((value - (limit - margin)) / (2.0 * margin)).clamp(0.0, 1.0))
 }
 
+impl Suite {
+    /// Envelope protection would push now, were the aircraft beyond a limit.
+    #[must_use]
+    pub fn protection_watches(&self) -> bool {
+        let situation = self.situation();
+        let state = situation.state();
+        state.is_some_and(|state| self.afcs.watches(&situation, &state))
+    }
+}
+
 impl Afcs {
+    /// Protection is on, has the servos to itself, and is in the attitudes they work in.
+    fn watches(&self, situation: &Situation<'_>, state: &State) -> bool {
+        let servos = situation.sensed.servos;
+        self.protection.enabled
+            && self.protection.armed
+            && servos.available
+            && state.is_within(situation.limits)
+            && !servos.disconnect_held
+            && !self.engaged
+    }
+
     /// Pushes back at the edge of the envelope, which only the attitude and the airspeed
     /// together show.
     pub(super) fn protect(&mut self, situation: &Situation<'_>, state: &State, dt_s: f64) {
@@ -159,12 +184,9 @@ impl Afcs {
         if guard.held_s >= HOLD_TO_DISABLE_S {
             guard.enabled = false;
         }
-        let watching = guard.enabled
-            && guard.armed
-            && servos.available
-            && !servos.disconnect_held
-            && !self.engaged;
-        if !watching {
+        let watches = self.watches(situation, state);
+        let guard = &mut self.protection;
+        if !watches {
             guard.push = EnvelopePush::default();
             guard.window.clear();
             return;

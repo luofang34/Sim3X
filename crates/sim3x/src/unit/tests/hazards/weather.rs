@@ -12,6 +12,7 @@ use sim3x_avionics::suite::settings::{
 
 use super::super::crew::Crew;
 use super::super::ink::{Ink, Line};
+use super::super::maps::pointing::flag_beside;
 use crate::unit::Key;
 use crate::unit::act::waypoint_tab::{NOTICES, WEATHER};
 use crate::unit::act::{
@@ -268,9 +269,14 @@ fn what_is_touched_is_told_and_its_button_tells_the_rest() {
 
 #[test]
 fn a_flag_leads_to_the_whole_report_the_forecast_and_the_notices() {
+    let airport = FIELD.moved(240.0, 38.0);
     let mut crew = on_page(METARS);
-    touch(&mut crew, FIELD.moved(240.0, 38.0));
-    assert_eq!(crew.lettered("KELM METAR"), 1);
+    touch(&mut crew, airport);
+    assert_eq!(crew.lettered("KELM METAR"), 1, "by its airport");
+    let mut crew = on_page(METARS);
+    let flag = flag_beside(&crew, airport);
+    crew.finger(&[flag]);
+    assert_eq!(crew.lettered("KELM METAR"), 1, "by the flag");
     crew.tap_on(
         |act| matches!(act, Act::All(all) if all.contains(&Act::Tab(Tabs::Waypoint, WEATHER))),
     );

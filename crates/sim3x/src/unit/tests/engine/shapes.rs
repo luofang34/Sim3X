@@ -47,7 +47,7 @@ fn near(a: [f32; 4], b: [f32; 4], within: f32) -> bool {
 }
 
 /// The colour that is seen at `place`.
-fn seen(crew: &Crew, place: Point) -> Option<Rgba8> {
+pub(super) fn seen(crew: &Crew, place: Point) -> Option<Rgba8> {
     let marks = crew.painted().into_iter().rev();
     let mut over = marks.filter(|mark| mark.shape == Shape::Filled && mark.covers(place));
     over.next().map(|mark| mark.colour)

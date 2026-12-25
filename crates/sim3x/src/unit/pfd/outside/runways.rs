@@ -33,17 +33,19 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, eye: &Eye) {
     let near = near.filter(|airport| eye.at.distance_nm(airport.point.at) < SEEN_NM);
     for airport in near.take(AIRPORTS).collect::<Vec<_>>().into_iter().rev() {
         for runway in &airport.runways {
-            strip(ui, scene, eye, runway);
+            strip(ui, scene, eye, (&airport.point.ident, runway));
         }
     }
 }
 
-/// The end of `runway` the approach in the plan leads to.
-fn approached<'a>(scene: &Scene<'_>, runway: &'a Runway) -> Option<&'a RunwayEnd> {
-    scene.suite.fms.approach()?;
-    let path = scene.suite.fms.final_path?;
+/// The end of the `runway` of `airport` the approach in the plan leads to.
+fn approached<'a>(
+    scene: &Scene<'_>,
+    (airport, runway): (&str, &'a Runway),
+) -> Option<&'a RunwayEnd> {
+    let approach = scene.suite.fms.approach()?;
     let mut ends = runway.ends.iter();
-    ends.find(|end| end.threshold.distance_nm(path.threshold) < 0.05)
+    ends.find(|end| approach.leads_to(airport, end))
 }
 
 /// The edges of a strip along `runway`, `half_ft` to each side of its middle: those parts
@@ -67,14 +69,19 @@ fn edges(eye: &Eye, runway: &Runway, half_ft: f64) -> Vec<Point> {
     outline
 }
 
-fn strip(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, eye: &Eye, runway: &Runway) {
+fn strip(
+    ui: &mut Ui<'_, '_, Act>,
+    scene: &Scene<'_>,
+    eye: &Eye,
+    (airport, runway): (&str, &Runway),
+) {
     let half_ft = runway.width_ft.max(50.0) / 2.0;
     let outline = edges(eye, runway, half_ft);
     let view = scene.at.area.inset(-200.0);
     if outline.len() < 4 || !outline.iter().any(|at| view.contains(*at)) {
         return;
     }
-    let approached = approached(scene, runway);
+    let approached = approached(scene, (airport, runway));
     let aligned = runway.ends.iter().any(|end| {
         let off = eye.right_deg(end.course_deg);
         wrap_180(off).abs() <= ALIGNED_DEG

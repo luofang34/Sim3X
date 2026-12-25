@@ -1,12 +1,14 @@
 //! A command is done whole or refused whole.
 
 use super::*;
+use crate::checklists::ListAt;
 use crate::command::{CheckCommand, VnavCommand};
 use crate::demo::LOCALIZER_KHZ;
+use crate::navdata::Database;
 use crate::refusal::{DirectorRefusal, Refusal};
 use crate::suite::afcs::{AfcsKey, Lateral, Vertical};
 use crate::suite::engine::EngineCommand;
-use crate::suite::fms::{FlightPlan, PlanEdit, StoredCommand};
+use crate::suite::fms::{FlightPlan, PlanEdit, PlanLeg, StoredCommand};
 use crate::suite::load::LoadCommand;
 use crate::suite::vnav::VnavProfile;
 use alloc::boxed::Box;
@@ -93,7 +95,7 @@ fn commands() -> Vec<Command> {
         Command::Radio(RadioCommand::Hear(TunerId::Com(0), false)),
         Command::Vnav(VnavCommand::Capture),
         Command::Vnav(VnavCommand::Set(Some(profile(f64::NAN)))),
-        Command::Check(CheckCommand::Item(90, 0, true)),
+        Command::Check(CheckCommand::Item(ListAt::default(), 90, true)),
         Command::Load(LoadCommand::Station(90, 1.0)),
         Command::Engine(EngineCommand::FuelRemaining(f64::NAN)),
         Command::Engine(EngineCommand::CalibrateFlow(1.0)),
@@ -128,7 +130,7 @@ fn inbound(on_path: bool) -> Flier {
 /// With a plan and a descent, but no approach: beside the plan's course, or along it.
 fn descending(along: bool) -> Flier {
     let mut flier = Flier::touring();
-    let waypoint = flier.suite.fms.ahead()[0].point.ident.clone();
+    let waypoint = flier.suite.fms.ahead()[0].ident().to_owned();
     let descent = VnavProfile {
         waypoint,
         before_nm: 0.0,
@@ -143,6 +145,35 @@ fn descending(along: bool) -> Flier {
     flier
 }
 
+/// With a descent ahead that cannot be flown: on the ground, with the needle on a receiver,
+/// with a course held, and past the final approach fix.
+fn kept_from_descending() -> [Flier; 4] {
+    let mut landed = descending(true);
+    landed.fault = |sensed| sensed.on_ground = true;
+    let mut receiver = descending(true);
+    receiver.send(Command::Nav(NavCommand::Source(NavSource::Vloc(0))));
+    let mut held = descending(true);
+    held.send(Command::Plan(PlanCommand::Obs(Some(101.0))));
+    let mut late = Flier::at(270.0, 8.0, 90.0);
+    late.send(Command::Plan(PlanCommand::Load {
+        airport: "KTST".to_owned(),
+        key: "R09".to_owned(),
+        transition: None,
+        activate: false,
+    }));
+    late.send(Command::Plan(PlanCommand::VectorsToFinal));
+    late.send(Command::Vnav(VnavCommand::Set(Some(VnavProfile {
+        waypoint: "RW09".to_owned(),
+        ..profile(500.0)
+    }))));
+    assert!(late.fly_until(300.0, |f| f.suite.fms.past_final_fix()));
+    let mut fliers = [landed, receiver, held, late];
+    for flier in &mut fliers {
+        flier.fly(1.0);
+    }
+    fliers
+}
+
 /// The avionics in the conditions the commands are given in.
 fn conditions() -> Vec<Flier> {
     let mut made = Vec::new();
@@ -155,9 +186,14 @@ fn conditions() -> Vec<Flier> {
     engaged.fly(2.0);
     made.push(engaged);
     made.push(inbound(false));
+    let mut unmapped = inbound(false);
+    unmapped.world.missing = vec![Database::Navigation];
+    unmapped.fly(6.0);
+    made.push(unmapped);
     made.push(inbound(true));
     made.push(descending(false));
     made.push(descending(true));
+    made.extend(kept_from_descending());
     let faults: [fn(&mut Sensed); 4] = [
         |sensed| sensed.gps = None,
         |sensed| sensed.attitude = None,
@@ -170,6 +206,10 @@ fn conditions() -> Vec<Flier> {
         failed.fly(1.0);
         made.push(failed);
     }
+    let mut steep = level();
+    steep.hands = Some([80.0, 3.0]);
+    steep.fly(8.0);
+    made.push(steep);
     let mut starting = level();
     starting.uptime_s = 1.0;
     starting.fly(1.0);
@@ -211,6 +251,7 @@ fn a_refused_command_changes_nothing() {
         Refusal::FrequencyOutOfRange,
         Refusal::CodeOutOfRange,
         Refusal::NoPosition,
+        Refusal::NoDatabase,
         Refusal::NoSuchWaypoint,
         Refusal::AirwayNotJoined,
         Refusal::NoSuchProcedure,
@@ -226,6 +267,11 @@ fn a_refused_command_changes_nothing() {
         Refusal::Director(DirectorRefusal::NoPath),
         Refusal::Director(DirectorRefusal::NotOnGps),
         Refusal::Director(DirectorRefusal::OnApproachPath),
+        Refusal::Director(DirectorRefusal::TooSteep),
+        Refusal::Director(DirectorRefusal::OnGround),
+        Refusal::Director(DirectorRefusal::SourceNotGps),
+        Refusal::Director(DirectorRefusal::CourseHeld),
+        Refusal::Director(DirectorRefusal::PastFinalFix),
     ] {
         assert!(refused.contains(&expected), "nothing gave {expected:?}");
     }
@@ -239,12 +285,8 @@ fn a_command_finds_what_the_one_before_it_changed() {
     assert_eq!(flier.ask(nav.clone()), Err(Refusal::NoGuidance));
     let mut plan = FlightPlan::default();
     for bearing in [270.0, 90.0] {
-        plan.points.push(crate::suite::fms::PlanPoint::new(point(
-            "PNT",
-            PointKind::User,
-            bearing,
-            30.0,
-        )));
+        let place = point("PNT", PointKind::User, bearing, 30.0);
+        plan.legs.push(PlanLeg::to(place));
     }
     let replace = PlanCommand::Replace(Box::new(plan));
     assert_eq!(flier.ask(Command::Plan(replace)), Ok(()));

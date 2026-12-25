@@ -23,7 +23,7 @@ const BROWN: Rgba8 = Rgba8::rgb(124, 92, 78);
 /// Colour of a navaid.
 pub(super) const NAVAID: Rgba8 = Rgba8::rgb(152, 216, 218);
 /// Orange of a visual reporting point.
-const ORANGE: Rgba8 = Rgba8::rgb(244, 146, 28);
+const ORANGE: Rgba8 = Rgba8::rgb(247, 147, 32);
 /// The dark edge of a symbol.
 const DARK: Rgba8 = Rgba8::rgb(32, 38, 38);
 const GREY: Rgba8 = Rgba8::rgb(140, 146, 146);

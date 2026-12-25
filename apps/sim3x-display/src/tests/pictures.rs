@@ -1,13 +1,14 @@
 //! Pictures of the display, for a person to compare with the pilot's guide.
 //!
 //! `SIM3X_FRAMES` names the folder with the frames `sim3x`'s own `write_frames` left there;
-//! each gets its picture beside it.
+//! each gets its picture beside it, over the ground `write_frames` drew if there is one.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use sim_glass::{
-    Canvas, CanvasBuffers, FaceId, Faces, MapContent, Rect, SceneSlot, Text, Theme, UnitFrame, pt,
+    Canvas, CanvasBuffers, FaceId, Faces, Keep, MapContent, Rect, SceneSlot, Text, Theme,
+    UnitFrame, pt,
 };
 use sim_glass_maps::{GlassMaps, MapSources};
 use sim_glass_view::{MapPicture, UnitView};
@@ -21,6 +22,7 @@ use sim3x_avionics::suite::afcs::{Afcs, Lateral, Vertical};
 use sim3x_panel::{Panel, pixels_blocking};
 
 type Picture<'a> = (&'a HeadlessGpu, &'a mut UnitView);
+pub(super) type Gpu<'a> = (&'a wgpu::Device, &'a wgpu::Queue);
 
 fn picture(
     (gpu, view): Picture<'_>,
@@ -39,11 +41,19 @@ fn picture(
     image::save_buffer(to, &rows, width, height, image::ColorType::Rgba8).unwrap();
 }
 
-/// A picture of nothing but white.
-fn white(device: &wgpu::Device, queue: &wgpu::Queue) -> wgpu::TextureView {
+/// The picture whose rows of pixels are `rgba`.
+pub(super) fn ground(
+    (device, queue): Gpu<'_>,
+    [width, height]: [u32; 2],
+    rgba: &[u8],
+) -> wgpu::TextureView {
     let texture = device.create_texture(&wgpu::TextureDescriptor {
-        label: Some("white ground"),
-        size: wgpu::Extent3d::default(),
+        label: Some("ground"),
+        size: wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        },
         mip_level_count: 1,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
@@ -53,21 +63,33 @@ fn white(device: &wgpu::Device, queue: &wgpu::Queue) -> wgpu::TextureView {
     });
     let layout = wgpu::TexelCopyBufferLayout {
         offset: 0,
-        bytes_per_row: Some(4),
+        bytes_per_row: Some(4 * width),
         rows_per_image: None,
     };
-    queue.write_texture(texture.as_image_copy(), &[255; 4], layout, texture.size());
+    queue.write_texture(texture.as_image_copy(), rgba, layout, texture.size());
     texture.create_view(&Default::default())
 }
 
-/// The maps of `frame` that are drawn on a white ground, with no tiles to draw on it.
-fn white_maps<'a>(frame: &'a UnitFrame, view: &'a wgpu::TextureView) -> Vec<MapPicture<'a>> {
+/// The pictures there are for the maps of `frame`: `white` for those on a white ground, with
+/// no tiles to draw on it, and what lies `ahead`.
+fn maps_of<'a>(
+    frame: &'a UnitFrame,
+    white: &'a wgpu::TextureView,
+    ahead: Option<&'a wgpu::TextureView>,
+) -> Vec<MapPicture<'a>> {
     let maps = frame.sheets.iter().flat_map(|sheet| &sheet.maps);
-    let white = maps.filter(|map| match &map.content {
-        MapContent::TopDown(map) => map.detail.white,
-        _ => false,
+    let drawn = maps.filter_map(|map| {
+        let view = match &map.content {
+            MapContent::TopDown(map) => map.detail.white.then_some(white),
+            MapContent::Conformal(_) => ahead,
+            MapContent::Chart(_) => None,
+        };
+        Some(MapPicture {
+            id: &map.id,
+            view: view?,
+        })
     });
-    white.map(|map| MapPicture { id: &map.id, view }).collect()
+    drawn.collect()
 }
 
 #[test]
@@ -79,14 +101,21 @@ fn write_pictures() {
     let size = sim3x::unit::SCREEN_PX;
     let faces = Faces::load().unwrap();
     let mut view = pollster::block_on(UnitView::new(device, faces, size)).unwrap();
-    let ground = white(device, &gpu.queue);
+    let gpu_of = (device, &gpu.queue);
+    let white = ground(gpu_of, [1, 1], &[255; 4]);
     for file in std::fs::read_dir(folder).unwrap() {
         let path = file.unwrap().path();
         if path.extension().is_none_or(|kind| kind != "frame") {
             continue;
         }
         let frame: UnitFrame = postcard::from_bytes(&std::fs::read(&path).unwrap()).unwrap();
-        let maps = white_maps(&frame, &ground);
+        let ahead = std::fs::read(path.with_extension("ground"))
+            .ok()
+            .map(|bytes| {
+                let (size, rgba): ([u32; 2], Vec<u8>) = postcard::from_bytes(&bytes).unwrap();
+                ground(gpu_of, size, &rgba)
+            });
+        let maps = maps_of(&frame, &white, ahead.as_ref());
         let to = path.with_extension("png");
         picture((&gpu, &mut view), &frame, &maps, size, &to);
     }
@@ -302,6 +331,7 @@ fn write_the_letters() {
     let scene = SceneSlot {
         rect: Rect::new(0.0, 0.0, 1280.0, 450.0),
         scene: CanvasBuffers::new(faces).scene(letters).unwrap(),
+        keep: Keep::Always,
     };
     let mut frame = UnitFrame {
         size,

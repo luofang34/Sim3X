@@ -9,6 +9,7 @@ use sim3x_avionics::navdata::{AirportMark, AirportSize, PointKind, Site, Usage};
 
 use super::super::super::View;
 use super::super::super::detail::Shows;
+use super::Room;
 
 /// Letters a line of a name has at most, unless a single word has more.
 const LETTERS: usize = 11;
@@ -108,19 +109,17 @@ impl Name {
     }
 }
 
-/// The names there is a place for among what is `taken`, by the identifiers of their
-/// airports. Each takes its place from those after it.
+/// The names there is a place for in `room`, by the identifiers of their airports. Each
+/// takes its place from those after it.
 pub(super) fn placed(
     view: &View<'_>,
     map: &MapProjection,
-    taken: &mut Vec<Rect>,
+    room: &mut Room,
 ) -> BTreeMap<String, Name> {
     let shows = Shows::on(view, map);
     let mut names = BTreeMap::new();
-    if !shows.airport_names() {
-        return names;
-    }
-    for mark in &view.cache.around.marks {
+    let marks = view.cache.around.marks.iter();
+    for mark in marks.filter(|mark| shows.airport_name(mark)) {
         let point = &mark.point;
         let at = map.project(point.at.lat_deg, point.at.lon_deg);
         let caps = [airport_cap(mark), PageCaps::UNIT];
@@ -128,12 +127,8 @@ pub(super) fn placed(
         let name = Name::of(&point.name, letters);
         let foot = pt(at.x, at.y - super::points::AIRPORT_PX - AIRPORT_GAP);
         let plate = name.plate(foot, (&point.ident, ident));
-        let own = |other: &Rect| other.contains(at);
-        let free = taken
-            .iter()
-            .all(|other| own(other) || !super::room::overlap(other, &plate));
-        if free && !name.lines.is_empty() && map.rect.contains(at) {
-            taken.push(plate);
+        let shown = !name.lines.is_empty() && map.rect.contains(at);
+        if shown && room.take_name(at, plate) {
             names.insert(point.ident.clone(), name);
         }
     }

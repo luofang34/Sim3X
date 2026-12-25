@@ -13,7 +13,8 @@ const ABLE: [(&str, bool); 2] = [("Enabled", true), ("Disabled", false)];
 
 pub(super) fn rows(view: &View<'_>) -> Vec<Row> {
     let setup = &view.suite.settings.data_bar;
-    let mut rows = radios(setup);
+    let single = view.suite.aircraft.com_radios == 1;
+    let mut rows = radios(setup, single);
     rows.extend(audio(setup));
     rows.extend([timer(setup), most_fields(setup)]);
     for (index, field) in setup.fields.iter().enumerate() {
@@ -26,8 +27,9 @@ pub(super) fn rows(view: &View<'_>) -> Vec<Row> {
     rows
 }
 
-/// The button that splits the screen, the communication radios and the transponder.
-fn radios(setup: &DataBarSetup) -> Vec<Row> {
+/// The button that splits the screen, the communication radios and the transponder. Two
+/// radios have a side each; a `single` one can stand on either.
+fn radios(setup: &DataBarSetup, single: bool) -> Vec<Row> {
     let sides = [
         ("Auto", None),
         ("Left", Some(Side::Left)),
@@ -36,6 +38,11 @@ fn radios(setup: &DataBarSetup) -> Vec<Row> {
     let name = "Mode Button Screen Side";
     let mode = choice(setup, name, setup.mode_side, &sides, |s, side| {
         s.mode_side = side;
+        Setting::DataBar(s.clone())
+    });
+    let name = "COM Radio Screen Side";
+    let side = choice(setup, name, setup.com_side, &SIDES, |s, side| {
+        s.com_side = side;
         Setting::DataBar(s.clone())
     });
     let name = "COM Radio Volume Indicator";
@@ -54,7 +61,10 @@ fn radios(setup: &DataBarSetup) -> Vec<Row> {
         s.transponder_side = side;
         Setting::DataBar(s.clone())
     });
-    vec![mode, indicator, shortcut, transponder]
+    let mut rows = vec![mode];
+    rows.extend(single.then_some(side));
+    rows.extend([indicator, shortcut, transponder]);
+    rows
 }
 
 fn audio(setup: &DataBarSetup) -> [Row; 3] {

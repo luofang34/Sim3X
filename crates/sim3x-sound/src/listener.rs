@@ -3,18 +3,14 @@
 use sim3x_avionics::Suite;
 use sim3x_avionics::suite::afcs::Disconnect;
 use sim3x_avionics::suite::alerts::Sound;
+use sim3x_avionics::suite::flight::INCIDENCE;
 use sim3x_avionics::suite::radios::{AudioSource, Headset};
 
-use crate::held::{Held, Marker, Stalling};
+use crate::held::{Held, LetGo, Marker, Stalling, Standing};
 use crate::mixer::{Levels, Order};
 use crate::radio::{Message, Radio};
 use crate::station::Station;
-
-/// Where the tone of the angle of attack begins and where it no longer pauses, as parts of
-/// the stall's angle: at the lowest chevron of the gauge, which is its caution, and at the
-/// highest, its warning of the stall.
-const CAUTION: f64 = 0.72;
-const STALL_WARNING: f64 = 0.85;
+use crate::urgency::Urgency;
 
 /// Seconds of the avionics' time after which what was missed is no longer told: by then the
 /// aircraft is elsewhere.
@@ -36,8 +32,6 @@ struct Followed {
     heard: u32,
     /// The avionics' time, seconds.
     uptime_s: f64,
-    /// The autopilot's release by hand is being alerted.
-    let_go: bool,
     /// How often the crew has asked for the recording.
     played: u32,
     receiving: [Receiving; 2],
@@ -77,7 +71,6 @@ impl Listener {
             self.levels = Some(levels);
         }
         let last = suite.alerts.last_serial();
-        let let_go = matches!(suite.afcs.disconnect, Some(Disconnect::Manual(_)));
         let known = self
             .followed
             .filter(|known| known.source == source && known.precedes(suite, last));
@@ -87,23 +80,18 @@ impl Listener {
             source,
             heard: last,
             uptime_s: f64::NEG_INFINITY,
-            let_go: false,
             played: suite.radios.audio.played,
             receiving: [Receiving::Unknown; 2],
         });
         for (serial, sound) in suite.alerts.sounds_after(now.heard) {
-            // The tone of an autopilot that let go by itself is held, not played once.
-            let is_held =
-                sound == Sound::Disconnect && suite.afcs.disconnect == Some(Disconnect::Automatic);
-            if !is_held && !give(Order::Play(sound)) {
+            // A warning of the ground and the tone of an autopilot that let go are held, not
+            // played once: neither may wait until something else has been said.
+            let is_held = Urgency::of(sound) == Urgency::Warning || sound == Sound::Disconnect;
+            if suite.status.display.is_on() && !is_held && !give(Order::Play(sound)) {
                 break;
             }
             now.heard = serial;
         }
-        if now.let_go && !let_go {
-            give(Order::Silence(Sound::Disconnect));
-        }
-        now.let_go = let_go;
         now.follow_radios(suite, &mut give);
         // Avionics that stand still, as in a paused flight, hold no tone.
         if suite.sensed.uptime_s > now.uptime_s {
@@ -167,6 +155,19 @@ fn radio(headset: &Headset, radio: u8) -> Radio {
     }
 }
 
+/// The tone at `angle`, a part of the stall's: it begins at the lowest chevron of the gauge,
+/// which is its caution, and no longer pauses at the highest, its warning of the stall.
+fn stalling(angle: f64) -> Option<Stalling> {
+    let [caution, warning] = [INCIDENCE.caution, INCIDENCE.stall];
+    if angle >= warning {
+        Some(Stalling::Now)
+    } else if angle >= caution {
+        Some(Stalling::Near((angle - caution) / (warning - caution)))
+    } else {
+        None
+    }
+}
+
 /// The tones `suite` holds, as the pilot's headset has them.
 fn held(suite: &Suite) -> Held {
     let [headset, ..] = suite.audio_mix().headsets;
@@ -179,24 +180,28 @@ fn held(suite: &Suite) -> Held {
         let volume = headset.level(AudioSource::Nav(receiver));
         (volume > 0.0).then(|| Station::new(&signal.ident, volume))
     };
+    // The radios have their own way to the headset; the other tones the display makes.
+    let sounds = suite.status.display.is_on();
     let angle = suite.sensed.air.and_then(|air| air.aoa);
+    let angle = angle.filter(|_| sounds);
     Held {
-        disconnect: suite.afcs.disconnect == Some(Disconnect::Automatic),
+        pull_up: suite.hazards.pull_up().filter(|_| sounds),
+        standing: Standing::of(suite.standing().filter(|_| sounds)),
+        disconnect: suite
+            .afcs
+            .disconnect
+            .filter(|_| sounds)
+            .map(|how| match how {
+                Disconnect::Automatic => LetGo::ByItself,
+                Disconnect::Manual(_) => LetGo::ByHand,
+            }),
         marker: marker.and_then(|marker| match marker {
             0 => Some(Marker::Outer),
             1 => Some(Marker::Middle),
             2 => Some(Marker::Inner),
             _ => None,
         }),
-        stalling: angle
-            .filter(|_| !suite.sensed.on_ground)
-            .and_then(|angle| match angle {
-                a if a >= STALL_WARNING => Some(Stalling::Now),
-                a if a >= CAUTION => {
-                    Some(Stalling::Near((a - CAUTION) / (STALL_WARNING - CAUTION)))
-                }
-                _ => None,
-            }),
+        stalling: angle.filter(|_| !suite.sensed.on_ground).and_then(stalling),
         stations: [station(0), station(1)],
         radios: [radio(&headset, 0), radio(&headset, 1)],
         talked_on: headset.talks_on,

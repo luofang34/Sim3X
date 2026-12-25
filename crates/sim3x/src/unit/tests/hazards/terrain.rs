@@ -101,6 +101,50 @@ fn the_colours_and_their_scale_follow_the_caution_elevation_and_the_ground() {
     assert_eq!(steps(&crew), [0, 0, 0, 1]);
 }
 
+/// The colours of the ground in the upper part of the map while it is all as high, with the
+/// aircraft `above_ft` higher.
+fn ground_seen_from(above_ft: f64, on_ground: bool) -> Vec<Rgba8> {
+    let mut crew = on_page();
+    crew.flier.world = World {
+        ridge_ft: 4_000.0,
+        ..World::default()
+    };
+    crew.flier.at = FIELD.moved(90.0, 60.0);
+    crew.flier.altitude_ft = 4_000.0 + above_ft;
+    if on_ground {
+        crew.flier.fault = |sensed| sensed.on_ground = true;
+    }
+    crew.pass(0.1);
+    let map = projection(&crew).rect;
+    let (upper, _) = map.split_top(map.h * 0.6);
+    let mut colours: Vec<Rgba8> = Vec::new();
+    for fill in Ink::of(crew.frame()).fills {
+        let known = [Theme::RED, NEAR].contains(&fill.colour);
+        if known && upper.contains(fill.at) && !colours.contains(&fill.colour) {
+            colours.push(fill.colour);
+        }
+    }
+    colours
+}
+
+/// Red is ground above the aircraft or less than 100 feet below it, yellow that down to 1000
+/// feet below. On the ground only what stands 400 feet above it is red.
+#[test]
+fn ground_has_the_colour_of_how_far_below_the_aircraft_it_is() {
+    for (above_ft, colours) in [
+        (-3_000.0, vec![Theme::RED]),
+        (-10.0, vec![Theme::RED]),
+        (95.0, vec![Theme::RED]),
+        (105.0, vec![NEAR]),
+        (995.0, vec![NEAR]),
+        (1_005.0, vec![]),
+    ] {
+        assert_eq!(ground_seen_from(above_ft, false), colours, "{above_ft}");
+    }
+    assert_eq!(ground_seen_from(-395.0, true), []);
+    assert_eq!(ground_seen_from(-405.0, true), [Theme::RED]);
+}
+
 #[test]
 fn every_obstacle_is_lettered_with_its_heights_on_both_maps() {
     let mut crew = on_page();

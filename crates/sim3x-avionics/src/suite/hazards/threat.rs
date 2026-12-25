@@ -13,20 +13,25 @@ pub(super) struct Protection {
     pub(super) within_nm: f64,
 }
 
-/// Speed under which the least is protected, as the pilot's guide has it, knots.
-const SLOW_KT: f64 = 120.0;
-
 impl Protection {
-    /// What is protected around an aircraft that flies as `fix` says. It grows with speed
-    /// and with altitude: low and slow aircraft are near airports, where others are near
-    /// and no danger. The two lowest levels are those the pilot's guide prints; above ten
-    /// thousand feet they are the traffic alert levels of FAA's introduction to TCAS II.
+    /// What is protected around an aircraft that flies as `fix` says. The higher it is, the
+    /// more: low aircraft are near airports, where others are near and no danger.
+    ///
+    /// The guide of this display speaks of a table and leaves it out. This is the table that
+    /// the guide of a sibling display prints among the same words: 190-01115-00 Rev. Q, chapter
+    /// "Hazard Avoidance", section "Traffic Advisories (TA)". The words name the ground speed
+    /// too, the table has none: a faster aircraft is told of others farther away because it gets
+    /// to them sooner.
+    ///
+    /// The table goes by the altitude above the ellipsoid. That above mean sea level, taken
+    /// here, differs from it by less than 400 feet.
     pub(super) fn around(fix: &GpsFix) -> Self {
-        let [seconds, height_ft, within_nm] = match (fix.altitude_ft, fix.ground_speed_kt) {
-            (20_000.0.., _) => [48.0, 850.0, 1.3],
-            (10_000.0.., _) => [45.0, 850.0, 1.0],
-            (_, SLOW_KT..) => [30.0, 800.0, 0.55],
-            _ => [20.0, 600.0, 0.2],
+        let [seconds, height_ft, within_nm] = match fix.altitude_ft {
+            ..5_000.0 => [30.0, 850.0, 0.35],
+            ..10_000.0 => [40.0, 850.0, 0.55],
+            ..20_000.0 => [45.0, 850.0, 0.80],
+            ..=42_000.0 => [48.0, 850.0, 1.10],
+            _ => [48.0, 1_200.0, 1.10],
         };
         Self {
             seconds,

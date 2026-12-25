@@ -307,18 +307,22 @@ impl DatabaseFile {
         for name in self.names_blocking(folder) {
             sums::check_blocking(folder, name)?;
         }
+        let edition = self.read_blocking(folder)?;
+        let levels = folder.join(parts::SERVICE_LEVELS);
+        if self.kind == Kind::Procedures && levels.is_file() {
+            let levels = ServiceLevels::read_whole(&read(&levels)?)?;
+            levels.of_cycle(&edition.cycle)?;
+        }
+        Ok(edition)
+    }
+
+    /// Reads the file of this database in `folder` as a whole.
+    fn read_blocking(self, folder: &Path) -> Result<Edition, NavDataError> {
         let path = folder.join(self.name);
         match self.kind {
             Kind::Airports | Kind::Areas | Kind::Directory => {}
             Kind::Waypoints => check_waypoints(&read(&path)?)?,
-            Kind::Procedures => {
-                let (pack, _) = read_procedures(read(&path)?)?;
-                let levels = folder.join(parts::SERVICE_LEVELS);
-                if levels.is_file() {
-                    let levels = ServiceLevels::read_whole(&read(&levels)?)?;
-                    levels.of_cycle(&pack.metadata().airac_code)?;
-                }
-            }
+            Kind::Procedures => read_procedures(read(&path)?).map(|_| ())?,
             Kind::Obstacles => Obstacles::read_whole(&read(&path)?).map(|_| ())?,
             Kind::Airspace | Kind::Taxiways | Kind::TerminalCharts | Kind::Drawn => {
                 let whole = Archive::open_blocking(OnDisk::at(&path))
@@ -333,6 +337,19 @@ impl DatabaseFile {
             }
         }
         self.edition_blocking(folder)
+    }
+}
+
+/// Refuses the file called `name` in `folder` when it is damaged or cut short, or is not what
+/// the sum beside it is of. What else lies in the folder is not looked at.
+pub(crate) fn whole_blocking(folder: &Path, name: &str) -> Result<(), NavDataError> {
+    sums::check_blocking(folder, name)?;
+    match DatabaseFile::called(name) {
+        Some(database) => database.read_blocking(folder).map(|_| ()),
+        None if name == parts::SERVICE_LEVELS => {
+            ServiceLevels::read_whole(&read(&folder.join(name))?).map(|_| ())
+        }
+        None => Ok(()),
     }
 }
 

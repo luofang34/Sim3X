@@ -9,6 +9,7 @@
 //! synthesizer" (J. Acoust. Soc. Am. 67, 1980).
 
 mod consonants;
+mod glide;
 mod melody;
 mod movement;
 mod phone;
@@ -25,14 +26,16 @@ mod words;
 use alloc::vec::Vec;
 
 use sim3x_avionics::sensed::Word;
+use sim3x_avionics::suite::alerts::Sound;
 
 use crate::hiss::Band;
+use crate::sentence::Piece;
 use movement::Movement;
 use phone::Say;
-pub(crate) use phrases::phrase;
+use phrases::phrase;
 use source::{Folds, Hiss};
 use speaker::ANNOUNCER;
-pub(crate) use speaker::{SPEAKER, Speaker};
+use speaker::{SPEAKER, Speaker};
 use tract::Tract;
 
 /// Samples a second the voice is made at, whatever rate it is asked for: the resonances
@@ -44,10 +47,26 @@ const STEP: usize = 24;
 const LOUD: f64 = 0.16;
 
 /// The words of a phrase.
-pub(crate) type Phrase = &'static [&'static [Say]];
+type Phrase = &'static [&'static [Say]];
+
+/// What is said of `sound`; nothing of one that is a tone.
+fn said(sound: Sound) -> Vec<Say> {
+    let words = || phrase(sound).iter().copied().flatten().copied();
+    glide::said(sound).unwrap_or_else(|| words().collect())
+}
+
+/// The samples of the voice that says `sound`, at `rate_hz`.
+pub(crate) fn alert(sound: Sound, rate_hz: u32) -> Vec<f32> {
+    say(&SPEAKER, &[&said(sound)], rate_hz)
+}
+
+/// The samples of a `piece` of a sentence in the same voice, at `rate_hz`.
+pub(crate) fn piece(piece: Piece, rate_hz: u32) -> Vec<f32> {
+    say(&SPEAKER, &[&glide::piece(piece)], rate_hz)
+}
 
 /// The samples of `phrase` at `rate_hz`, as `speaker` says it.
-pub(crate) fn say(speaker: &Speaker, phrase: &[&[Say]], rate_hz: u32) -> Vec<f32> {
+fn say(speaker: &Speaker, phrase: &[&[Say]], rate_hz: u32) -> Vec<f32> {
     let said: Vec<Say> = phrase.iter().copied().flatten().copied().collect();
     let movement = Movement::of(&said, speaker);
     let mut tract = Tract::of(speaker);

@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::earth::LatLon;
 
-use super::fms::{Fms, LegKind, PlanPoint};
+use super::fms::{Fms, LegKind, PlanLeg};
 
 #[cfg(test)]
 mod tests;
@@ -41,7 +41,7 @@ impl VnavProfile {
     /// its points, 1000 feet above it where its elevation is known.
     #[must_use]
     pub fn first(fms: &Fms) -> Option<Self> {
-        let last = &route(fms).last()?.point;
+        let last = route(fms).iter().rev().find_map(PlanLeg::ends_at)?;
         Some(Self {
             waypoint: last.ident.clone(),
             rate_fpm: 500.0,
@@ -52,13 +52,13 @@ impl VnavProfile {
     }
 }
 
-/// The points a descent can end at: those of the plan, or the one alone that the aircraft
-/// flies direct to outside it.
+/// The legs at whose ends a descent can end: those of the plan, or the one alone that the
+/// aircraft flies direct to a point outside it.
 #[must_use]
-pub fn route(fms: &Fms) -> &[PlanPoint] {
+pub fn route(fms: &Fms) -> &[PlanLeg] {
     match &fms.leg {
         Some(leg) if leg.kind == LegKind::DirectTo => slice::from_ref(&leg.to),
-        _ => &fms.plan.points,
+        _ => &fms.plan.legs,
     }
 }
 
@@ -73,7 +73,8 @@ pub struct VnavPath {
     pub to_descent_s: Option<f64>,
     /// Height of the aircraft above the path, feet, once the path is being followed.
     pub above_ft: Option<f64>,
-    /// Vertical speed that reaches the target on time, feet per minute.
+    /// Vertical speed that reaches the target on time, feet per minute: a climb while the
+    /// aircraft is below it.
     pub required_fpm: f64,
     /// Vertical speed of the path itself at the present ground speed, feet per minute.
     pub path_fpm: f64,
@@ -179,7 +180,7 @@ impl Vnav {
             above_ft: self
                 .held_slope
                 .map(|held| altitude - (target + held * to_target)),
-            required_fpm: -(altitude - target).max(0.0) / minutes.max(0.05),
+            required_fpm: (target - altitude) / minutes.max(0.05),
             path_fpm: -slope * speed / 60.0,
             near_target: near,
         });
@@ -195,27 +196,19 @@ impl Vnav {
 
 /// Distance along the plan to the waypoint `ident`, and its elevation.
 fn distance_to(fms: &Fms, ident: &str, speed: f64) -> Option<(f64, Option<f64>)> {
-    if let Some(leg) = &fms.leg
-        && leg.to.point.ident == ident
-    {
-        let guidance = fms.guidance?;
-        return Some((guidance.distance_nm, leg.to.point.elevation_ft));
+    let named = |leg: &PlanLeg| leg.ends_at().filter(|end| end.ident == ident).cloned();
+    if let Some(end) = fms.leg.as_ref().and_then(|leg| named(&leg.to)) {
+        return Some((fms.guidance?.ahead_nm?, end.elevation_ft));
     }
     // The target may lie after a waypoint the active leg has started at.
     let index = fms.active_index().and_then(|index| index.checked_sub(1));
-    if let Some(behind) = index.and_then(|index| fms.plan.points.get(index))
-        && behind.point.ident == ident
-    {
-        let to = fms.leg.as_ref()?.to.point.at;
-        let flown = behind.point.at.distance_nm(to) - fms.guidance?.distance_nm;
-        return Some((-flown, behind.point.elevation_ft));
+    if let Some(behind) = index.and_then(|index| named(fms.plan.legs.get(index)?)) {
+        let to = fms.leg.as_ref()?.to.place()?;
+        let flown = behind.at.distance_nm(to) - fms.guidance?.ahead_nm?;
+        return Some((-flown, behind.elevation_ft));
     }
-    let along = fms.cumulative(speed);
-    fms.ahead()
-        .iter()
-        .zip(along)
-        .find(|(p, _)| p.point.ident == ident)
-        .map(|(p, (nm, _))| (nm, p.point.elevation_ft))
+    let mut along = fms.ahead().iter().zip(fms.cumulative(speed));
+    along.find_map(|(leg, sum)| Some((sum?.0, named(leg)?.elevation_ft)))
 }
 
 /// The point the descent starts at, along a straight line to the target.

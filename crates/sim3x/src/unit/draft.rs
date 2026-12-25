@@ -7,7 +7,7 @@ use sim3x_avionics::command::Command;
 use sim3x_avionics::earth::{LatLon, wrap_180};
 use sim3x_avionics::navdata::{NavDb, NavPoint};
 use sim3x_avionics::refusal::Refusal;
-use sim3x_avionics::suite::fms::{FlightPlan, PlanEdit};
+use sim3x_avionics::suite::fms::{FlightPlan, PlanEdit, PlanLeg};
 
 use super::act::{Act, DraftAct, Page, PlanWindow, Popup, Tool};
 use super::page::waypoints_at;
@@ -58,9 +58,9 @@ impl Draft {
     /// The leg nearest to `at` on the screen, if a finger there touches it.
     fn leg_at(&self, map: &MapProjection, at: Point) -> Option<usize> {
         let place = |of: &NavPoint| map.project(of.at.lat_deg, of.at.lon_deg);
-        let points = &self.plan.points;
-        let legs = (1..).zip(points.iter().zip(points.iter().skip(1)));
-        legs.map(|(index, (a, b))| (index, apart(at, place(&a.point), place(&b.point))))
+        let ends = self.plan.legs.iter().map(PlanLeg::ends_at);
+        let legs = (1..).zip(ends.clone().zip(ends.skip(1)));
+        legs.filter_map(|(index, (a, b))| Some((index, apart(at, place(a?), place(b?)))))
             .filter(|(_, px)| *px < REACH_PX)
             .min_by(|a, b| a.1.total_cmp(&b.1))
             .map(|(index, _)| index)
@@ -68,7 +68,7 @@ impl Draft {
 
     /// Where the next waypoint goes.
     fn place(&self) -> usize {
-        self.leg.unwrap_or(self.plan.points.len())
+        self.leg.unwrap_or(self.plan.legs.len())
     }
 
     /// Whether `point` already stands where the next waypoint goes.
@@ -77,7 +77,7 @@ impl Draft {
         let beside = [next.checked_sub(1), Some(next)];
         let mut beside = beside.into_iter().flatten();
         beside.any(|index| {
-            let planned = self.plan.points.get(index).map(|p| &p.point);
+            let planned = self.plan.legs.get(index).and_then(PlanLeg::point);
             planned.is_some_and(|p| p.ident == point.ident && p.at == point.at)
         })
     }
@@ -96,9 +96,8 @@ impl Draft {
 
     /// The middle of the plan and how far its waypoints are from it at most, nautical miles.
     fn extent(&self) -> Option<(LatLon, f64)> {
-        let points = &self.plan.points;
-        let first = points.first()?.point.at;
-        let places = points.iter().map(|p| p.point.at);
+        let places = self.plan.points().map(|point| point.at);
+        let first = places.clone().next()?;
         let span = |of: fn(LatLon, LatLon) -> f64| {
             let offsets = places.clone().map(|at| of(at, first));
             let (low, high) = offsets.fold((0.0_f64, 0.0_f64), |(low, high), offset| {
@@ -246,8 +245,7 @@ impl DisplayUnit {
         };
         let [lat, lon] = map.unproject(at);
         let mut there = waypoints_at(&view, &map, LatLon::new(lat, lon));
-        let planned = draft.plan.points.iter().map(|p| &p.point);
-        for point in planned {
+        for point in draft.plan.points() {
             let place = map.project(point.at.lat_deg, point.at.lon_deg);
             let near = (place.x - at.x).hypot(place.y - at.y) < REACH_PX;
             if near && !there.iter().any(|known| known.ident == point.ident) {

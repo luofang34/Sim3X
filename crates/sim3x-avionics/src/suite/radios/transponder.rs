@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::earth::LatLon;
 use crate::refusal::Refusal;
 use crate::sensed::Sensed;
+use crate::sensed::units::TransponderFault;
 
 /// The mode the crew chose.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -196,7 +197,10 @@ impl Transponder {
     #[must_use]
     pub fn reply(&self, sensed: &Sensed) -> Option<Reply> {
         let operation = self.operation(sensed.on_ground);
-        let altitude = sensed.air.map(|air| air.pressure_alt_ft);
+        // The altitude comes to it from the unit that speaks for it to the display.
+        let spoken_for = sensed.units.transponder != Some(TransponderFault::Silent);
+        let air = sensed.air.filter(|_| spoken_for);
+        let altitude = air.map(|air| air.pressure_alt_ft);
         (operation != Operation::Standby).then(|| Reply {
             code: self.code,
             altitude_ft: altitude.filter(|_| operation != Operation::On),

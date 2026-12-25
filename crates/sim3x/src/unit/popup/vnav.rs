@@ -3,6 +3,7 @@
 use sim_glass::{PageCaps, Rect, Theme, Ui, pt};
 
 use sim3x_avionics::command::{Command, VnavCommand};
+use sim3x_avionics::suite::fms::PlanLeg;
 use sim3x_avionics::suite::vnav::{VnavProfile, route};
 
 use super::super::View;
@@ -15,29 +16,30 @@ use super::super::style::{bold, distance};
 pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
     let inside = ui.window(window, "Vertical Navigation", Some(Act::Nothing));
     let suite = view.suite;
-    let points = route(&suite.fms);
+    let points: Vec<_> = route(&suite.fms)
+        .iter()
+        .filter_map(PlanLeg::ends_at)
+        .collect();
     let Some(first) = VnavProfile::first(&suite.fms) else {
         forms::nothing(ui, inside, "No active flight plan");
         return;
     };
-    let elevation = points.last().and_then(|last| last.point.elevation_ft);
+    let elevation = points.last().and_then(|last| last.elevation_ft);
     let profile = suite.vnav.profile.clone().unwrap_or(first);
     let waypoints = points
         .iter()
         .map(|p| {
             let changed = VnavProfile {
-                waypoint: p.point.ident.clone(),
+                waypoint: p.ident.clone(),
                 // Only a waypoint of known elevation can be flown above.
-                above_waypoint: profile.above_waypoint && p.point.elevation_ft.is_some(),
+                above_waypoint: profile.above_waypoint && p.elevation_ft.is_some(),
                 ..profile.clone()
             };
-            (p.point.ident.clone(), set_close(changed))
+            (p.ident.clone(), set_close(changed))
         })
         .collect();
-    let chosen = points
-        .iter()
-        .position(|p| p.point.ident == profile.waypoint);
-    let high = chosen.and_then(|at| points.get(at)?.point.elevation_ft);
+    let chosen = points.iter().position(|p| p.ident == profile.waypoint);
+    let high = chosen.and_then(|at| points.get(at)?.elevation_ft);
     let after = profile.before_nm.is_sign_negative();
     let typed = |name, value: String, what| Row::typed(name, value, Entry::Number(what));
     let by = format!("{}nm", distance(profile.before_nm.abs()));

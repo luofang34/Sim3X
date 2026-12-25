@@ -5,7 +5,7 @@ use std::vec::Vec;
 use sim3x_avionics::suite::alerts::Sound;
 
 use super::{amount, left, loudness};
-use crate::{Bank, Held, Marker, Mixer, Order, Radio, Stalling, Station, render};
+use crate::{Bank, Held, LetGo, Marker, Mixer, Order, Radio, Stalling, Station, render};
 
 const RATE_HZ: u32 = 48_000;
 
@@ -85,7 +85,7 @@ fn an_inner_marker_is_six_dots_a_second_of_3000_hertz() {
 #[test]
 fn an_unacknowledged_disconnect_goes_high_and_low_without_a_pause() {
     let held = Held {
-        disconnect: true,
+        disconnect: Some(LetGo::ByItself),
         ..Held::default()
     };
     let samples = holding(held, 10.0);
@@ -260,13 +260,15 @@ fn every_tone_begins_and_ends_in_silence_and_none_is_like_another() {
 }
 
 #[test]
-fn the_autopilot_let_go_by_hand_is_a_high_and_a_low_note_twice() {
+fn the_autopilot_let_go_by_hand_is_a_high_and_a_low_note_three_times_in_three_seconds() {
     let tone = render(Sound::Disconnect, RATE_HZ);
+    let seconds = tone.len() as f64 / f64::from(RATE_HZ);
+    assert!((seconds - 3.0).abs() < 0.05, "{seconds}");
     let begins: Vec<usize> = beginnings(&tone)
         .into_iter()
         .map(|at| (at * f64::from(RATE_HZ)) as usize)
         .collect();
-    assert_eq!(begins.len(), 4, "{begins:?}");
+    assert_eq!(begins.len(), 6, "{begins:?}");
     for (index, begin) in begins.into_iter().enumerate() {
         let note = &tone[begin..begin + RATE_HZ as usize / 8];
         let [high, low] = [1_150.0, 820.0].map(|hz| amount(note, hz, RATE_HZ));

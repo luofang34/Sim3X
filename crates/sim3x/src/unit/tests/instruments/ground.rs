@@ -1,11 +1,15 @@
 //! The view through the windscreen gives way to a plain sky and ground wherever the ground is
 //! not known.
 
+use sim_glass::{Rect, Rgba8, Theme, pt};
+
 use sim3x_avionics::demo::VARIATION_DEG;
 use sim3x_avionics::earth::LatLon;
 
-use super::outside::{NET, asks_for_terrain, horizons, view};
-use super::{Crew, full};
+use super::super::album::instruments::{approaching, busy_sky, masts, ridge};
+use super::super::painted::{Mark, Shape};
+use super::outside::{BOARD, NET, asks_for_terrain, horizons, view};
+use super::{Crew, full, layout};
 use crate::unit::HostTerrain;
 
 /// The line of the horizon over a plain ground and a plain sky.
@@ -15,9 +19,7 @@ const OPEN: [usize; 3] = [1, 0, 0];
 
 /// A crew over ground its host has drawn whole.
 fn over_whole_ground() -> Crew {
-    let mut crew = full();
-    crew.unit.set_terrain(HostTerrain::Whole);
-    crew.look();
+    let crew = full().over_ground();
     assert_eq!(horizons(&crew), OPEN);
     crew
 }
@@ -44,13 +46,126 @@ fn a_picture_of_the_ground_that_is_not_whole_is_covered_and_asked_for_all_the_sa
         (asks_for_terrain(crew.frame()), horizons(crew), net(crew))
     };
     let turns = [
-        (HostTerrain::Absent, (false, COVERED, true)),
+        (HostTerrain::Absent, (false, COVERED, false)),
         (HostTerrain::Coming, (true, COVERED, false)),
         (HostTerrain::Whole, (true, OPEN, true)),
         (HostTerrain::Coming, (true, COVERED, false)),
     ];
     for (terrain, seen) in turns {
         assert_eq!(of_host(&mut crew, terrain), seen, "{terrain:?}");
+    }
+}
+
+/// All that the display draws, without the pictures it asks its host for.
+fn scenes(crew: &Crew) -> Vec<Vec<u8>> {
+    let sheets = crew.frame().sheets.iter();
+    let slots = sheets.flat_map(|sheet| &sheet.scenes);
+    slots.map(|slot| slot.scene.clone()).collect()
+}
+
+/// The parts the synthetic view has: the net, the marker of the flight path, the boxes of the
+/// way ahead, an airport's sign and the number of a runway, traffic, a tower and the shading
+/// of dangerous ground.
+fn parts(crew: &Crew) -> [bool; 8] {
+    let any = |colour: Rgba8, wanted: fn(&Mark) -> bool| {
+        let marks = crew.painted_in(view(), colour);
+        marks.iter().any(wanted)
+    };
+    let dangers = [Theme::RED, Theme::YELLOW];
+    let below = layout().centre;
+    let ahead = Rect::centred(pt(below.x, below.y + 20.0), 60.0, 120.0);
+    let mast = |mark: &Mark| mark.shape == Shape::Stroke && mark.at.len() == 2;
+    [
+        any(NET, |_| true),
+        any(Theme::GREEN, |mark| matches!(mark.shape, Shape::Ring(_))),
+        any(Theme::MAGENTA, |mark| {
+            mark.shape == Shape::Outline && mark.at.len() == 4
+        }),
+        any(BOARD, |_| true),
+        crew.reads("09", Theme::WHITE),
+        any(Theme::YELLOW, |mark| matches!(mark.shape, Shape::Disc(_))),
+        dangers.map(|colour| crew.painted_in(ahead, colour).iter().any(mast)) != [false; 2],
+        dangers.map(|colour| any(Theme::with_alpha(colour, 150), |_| true)) != [false; 2],
+    ]
+}
+
+/// Without its ground the synthetic view is off as a whole, as if the crew had switched it
+/// off: symbols of what is outside, over a plain brown, would tell of ground that is not there.
+#[test]
+fn nothing_of_the_synthetic_view_is_left_without_its_ground() {
+    let crews: [fn() -> Crew; 4] = [
+        || approaching("R09", 7.4, 0.0, 2_000.0),
+        || approaching("R09", 1.5, 0.0, 420.0),
+        || masts(0.9),
+        || ridge(1_100.0, 90.0),
+    ];
+    let lost: [fn(&mut Crew); 5] = [
+        |crew| crew.unit.set_terrain(HostTerrain::Absent),
+        |crew| crew.unit.set_terrain(HostTerrain::Coming),
+        |crew| crew.flier.world.uncharted = vec![(crew.flier.at, 1.0)],
+        |crew| crew.flier.fault = |sensed| sensed.gps = None,
+        |crew| {
+            crew.flier.fault = |sensed| sensed.attitude.as_mut().unwrap().heading_deg = None;
+        },
+    ];
+    let mut seen = [false; 8];
+    for make in crews {
+        let mut crew = make();
+        crew.flier.fault = busy_sky;
+        crew.pass(1.0);
+        for (seen, now) in seen.iter_mut().zip(parts(&crew)) {
+            *seen |= now;
+        }
+        for (index, lose) in lost.iter().enumerate() {
+            let mut crew = make();
+            crew.flier.fault = busy_sky;
+            lose(&mut crew);
+            // Longer than an answer about the ground must last.
+            crew.pass(3.0);
+            crew.look();
+            let left = scenes(&crew);
+            crew.flier.suite.settings.pfd.synthetic_vision = false;
+            crew.look();
+            assert!(left == scenes(&crew), "loss {index}");
+            assert_eq!(parts(&crew), [false; 8], "loss {index}");
+        }
+    }
+    assert_eq!(seen, [true; 8], "each part is there with the ground");
+}
+
+/// A crew flying towards something, and the word that warns of it.
+type Danger = (fn() -> Crew, &'static str);
+
+/// Alerts go by the heights aboard. A picture that is late, flat or not there at all keeps
+/// none away and delays none.
+#[test]
+fn ground_and_masts_ahead_alert_whatever_the_picture_of_the_ground_shows() {
+    let dangers: [Danger; 2] = [
+        (|| ridge(1_100.0, 90.0), "TERRAIN"),
+        (|| masts(0.9), "OBSTACLE"),
+    ];
+    for (make, word) in dangers {
+        let warned = |terrain| {
+            let mut crew = make();
+            crew.unit.set_terrain(terrain);
+            // High above the danger, and down to it again.
+            crew.flier.altitude_ft += 4_000.0;
+            crew.pass(3.0);
+            assert_eq!(crew.flier.suite.hazards.terrain, None);
+            crew.flier.altitude_ft -= 4_000.0;
+            let alerts = [(); 12].map(|()| {
+                crew.pass(0.25);
+                let alert = crew.flier.suite.hazards.terrain;
+                assert_eq!(alert.is_some(), !crew.words(word).is_empty());
+                alert
+            });
+            assert_eq!(horizons(&crew) == OPEN, terrain == HostTerrain::Whole);
+            alerts
+        };
+        let whole = warned(HostTerrain::Whole);
+        assert!(whole.iter().any(Option::is_some), "{word}");
+        assert_eq!(warned(HostTerrain::Coming), whole, "{word}");
+        assert_eq!(warned(HostTerrain::Absent), whole, "{word}");
     }
 }
 

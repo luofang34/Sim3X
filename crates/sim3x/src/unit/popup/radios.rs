@@ -8,6 +8,7 @@ pub(crate) use find::frequency;
 
 use sim_glass::{ButtonLook, PageCaps, Rect, Ui};
 
+use sim3x_avionics::Suite;
 use sim3x_avionics::command::{AudioSwitch, Command, RadioCommand, TunerId};
 use sim3x_avionics::navdata::{NavPoint, PointKind};
 use sim3x_avionics::suite::radios::Isolation;
@@ -46,7 +47,7 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect, whic
         RadioWindow::MoreIntercom => more_intercom(ui, view, window),
         RadioWindow::Volume(level) => volume(ui, view, window, *level),
         RadioWindow::Find(id) => find(ui, view, window, *id),
-        RadioWindow::Choose(channel) => choose(ui, window, channel),
+        RadioWindow::Choose(channel) => choose(ui, view.suite, window, channel),
         RadioWindow::Airport(id, ident) => find::airport(ui, view, window, *id, ident),
         RadioWindow::Own(id) => own::edit(ui, view, window, *id),
     }
@@ -92,18 +93,30 @@ fn radios(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
     forms::framed(ui, nav, "NAV Radios");
     let marker = switch(AudioSwitch::Marker);
     let split = switch(AudioSwitch::Split);
+    let several = has_two(view.suite);
+    let second = view.suite.aircraft.has_radio(TunerId::Nav(1));
+    // The two buttons of a single radio stand side by side.
+    let mic = if several {
+        [53.0, 274.5]
+    } else {
+        [193.0, 174.5]
+    };
     // While the radios are split each pilot has one, and nothing is left to select.
-    let switches = [
+    let com = [
         ("COM 1", hear(TunerId::Com(0), com1), com1, [53.0, 174.5]),
+        ("COM 1\nMIC", talk(0), audio.keys(0), mic),
         ("COM 2", hear(TunerId::Com(1), com2), com2, [193.0, 174.5]),
-        ("COM 1\nMIC", talk(0), audio.keys(0), [53.0, 274.5]),
         ("COM 2\nMIC", talk(1), audio.keys(1), [193.0, 274.5]),
         ("Split\nCOM", split, audio.split, [123.0, 374.5]),
+    ];
+    let nav = [
+        ("Marker\nBeacon", marker, audio.marker_heard, [375.0, 394.5]),
         ("NAV 1", hear(TunerId::Nav(0), nav1), nav1, [375.0, 174.5]),
         ("NAV 2", hear(TunerId::Nav(1), nav2), nav2, [375.0, 274.5]),
-        ("Marker\nBeacon", marker, audio.marker_heard, [375.0, 394.5]),
     ];
-    for (name, act, on, at) in switches {
+    let com = com.into_iter().take(if several { 5 } else { 2 });
+    let nav = nav.into_iter().take(if second { 3 } else { 2 });
+    for (name, act, on, at) in com.chain(nav) {
         Tile::new(name, act)
             .lamp(on)
             .draw(ui, window.part(at, SHORT));
@@ -123,7 +136,9 @@ fn more_radios(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
     let marker = Tile::new("Marker Sensitivity", marker).value(sensitivity);
     marker.draw(ui, window.part([19.0, 50.0], [199.5, 79.0]));
     let mute = switch(AudioSwitch::MonitorMute);
-    let mute = Tile::new("COM Receive\nMonitor Mute", mute).lamp(audio.monitor_mute);
+    let mute = Tile::new("COM Receive\nMonitor Mute", mute)
+        .lamp(audio.monitor_mute)
+        .enabled(has_two(view.suite));
     mute.draw(ui, window.part([239.0, 50.0], [199.5, 79.0]));
     Tile::back().draw(ui, window.part([99.0, 150.0], SHORT));
     let speaker = switch(AudioSwitch::Speaker);
@@ -205,28 +220,57 @@ fn volume(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect, level: Level)
     level::slider(ui, view, inside, level);
 }
 
+/// Whether one communication radio can be listened to while the other is talked on.
+const fn has_two(suite: &Suite) -> bool {
+    suite.aircraft.has_radio(TunerId::Com(1))
+}
+
+/// The radios of `suite` that are `wanted`.
+pub(crate) fn fitted(
+    suite: &Suite,
+    wanted: impl Fn(TunerId) -> bool,
+) -> impl Iterator<Item = TunerId> {
+    let [com, nav]: [fn(u8) -> TunerId; 2] = [TunerId::Com, TunerId::Nav];
+    let all = [com(0), com(1), nav(0), nav(1)].into_iter();
+    all.filter(move |id| suite.aircraft.has_radio(*id) && wanted(*id))
+}
+
+/// The radios that `khz` can be tuned on.
+fn tuned_on(suite: &Suite, khz: u32) -> impl Iterator<Item = TunerId> {
+    fitted(suite, move |id| {
+        matches!(id, TunerId::Nav(_)) == find::is_nav(khz)
+    })
+}
+
 /// Asks which radio gets a frequency, page 105.
-fn choose(ui: &mut Ui<'_, '_, Act>, window: Rect, channel: &Channel) {
-    let radios: [fn(u8) -> TunerId; 2] = [TunerId::Com, TunerId::Nav];
-    let [com, nav] = radios;
-    let (title, id) = if find::is_nav(channel.khz) {
-        ("Select NAV Radio", nav)
+fn choose(ui: &mut Ui<'_, '_, Act>, suite: &Suite, window: Rect, channel: &Channel) {
+    let title = if find::is_nav(channel.khz) {
+        "Select NAV Radio"
     } else {
-        ("Select COM Radio", com)
+        "Select COM Radio"
     };
     ui.window(window, title, Some(Act::Nothing));
     let row = window.part([1.0, 35.0], [window.w - 2.0, 53.0]);
     find::station(ui, row, &channel.name, channel.khz);
     let button = [112.0, 76.0];
-    for (index, x) in (0_u8..).zip([37.0, 184.0]) {
-        let tune = RadioCommand::Standby(id(index), channel.khz);
+    for (id, x) in tuned_on(suite, channel.khz).zip([37.0, 184.0]) {
+        let tune = RadioCommand::Standby(id, channel.khz);
         let act = Act::SendClose(Command::Radio(tune));
         let look = ButtonLook::default().sized(PageCaps::ROW);
-        let name = radio_name(id(index));
-        ui.button(window.part([x, 106.0], button), &name, look, act);
+        ui.button(window.part([x, 106.0], button), &radio_name(id), look, act);
     }
     let cancel = window.part([110.5, 203.5], button);
     key(ui, cancel, Sign::Cancel, Act::Close);
+}
+
+/// Gives the frequency `khz` of `name` to a radio: to the only one there is for it, or to the
+/// one that is chosen.
+pub(crate) fn offer(suite: &Suite, name: &str, khz: u32) -> Act {
+    let mut radios = tuned_on(suite, khz);
+    match (radios.next(), radios.next()) {
+        (Some(only), None) => send(RadioCommand::Standby(only, khz)),
+        _ => Act::Open(choose_radio(name, khz)),
+    }
 }
 
 /// Asks which radio gets the frequency `khz` of `name`.

@@ -1,6 +1,7 @@
 //! The names of the ground, and the numbers of its roads.
 
 use serde_json::{Value, json};
+use sim_glass::MapDetail;
 
 use super::signs::{DOTS, Road};
 use super::{Layer, by_zoom, class_in};
@@ -170,37 +171,42 @@ fn region(
         .set("maxzoom", json!(to))
 }
 
-/// The towns, each with a dot by its size, and the names of states and countries.
-pub(super) fn of_places(paint: &Paint, shown: bool) -> [Value; 5] {
+/// The towns, each with a dot by its size, and the names of states and countries, which
+/// stand over coloured land only.
+pub(super) fn of_places(paint: &Paint, detail: MapDetail) -> [Value; 5] {
     let [(small, _), (medium, _), (large, _)] = DOTS;
     let ranked = |test: &str| json!([test, ["coalesce", ["get", "rank"], 99], LARGE]);
     let small_sizes = [(8.8, 10.0), (14.0, 12.0)];
     let medium_sizes = [(7.5, 10.0), (10.0, 12.0), (14.0, 14.0)];
     let large_sizes = [(4.0, 10.0), (8.0, 12.0), (13.0, 16.0)];
-    let layers = [
-        town("small-towns", small, 8.8, &small_sizes, paint).only(class_in(&["village", "hamlet"])),
-        town("medium-towns", medium, 7.5, &medium_sizes, paint).only(json!([
-            "any",
-            class_in(&["town"]),
-            ["all", class_in(&["city"]), ranked(">")]
-        ])),
-        town("large-towns", large, 4.0, &large_sizes, paint).only(json!([
-            "all",
-            class_in(&["city"]),
-            ranked("<=")
-        ])),
+    let shown = detail.places;
+    [
+        town("small-towns", small, 8.8, &small_sizes, paint)
+            .only(class_in(&["village", "hamlet"]))
+            .shown(shown),
+        town("medium-towns", medium, 7.5, &medium_sizes, paint)
+            .only(json!([
+                "any",
+                class_in(&["town"]),
+                ["all", class_in(&["city"]), ranked(">")]
+            ]))
+            .shown(shown),
+        town("large-towns", large, 4.0, &large_sizes, paint)
+            .only(json!(["all", class_in(&["city"]), ranked("<=")]))
+            .shown(shown),
         region(
             ("states", "state"),
             [3.0, 7.5],
             &[(3.0, 10.0), (7.0, 15.0)],
             paint,
-        ),
+        )
+        .shown(shown && detail.topography),
         region(
             ("countries", "country"),
             [0.0, 6.0],
             &[(2.0, 12.0), (6.0, 18.0)],
             paint,
-        ),
-    ];
-    layers.map(|layer| layer.shown(shown))
+        )
+        .shown(shown && detail.topography),
+    ]
 }

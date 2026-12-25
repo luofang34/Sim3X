@@ -5,6 +5,7 @@ use sim3x_avionics::command::Command;
 use sim3x_avionics::suite::updates::{DatabaseCommand, Updates};
 
 use super::act::{Act, Popup, Tool};
+use super::host::Host;
 use super::state::State;
 use super::{DisplayUnit, Key};
 
@@ -29,9 +30,9 @@ impl State {
 
     /// Forgets everything but what the host draws.
     fn start_again(&mut self) {
-        let terrain = self.terrain;
+        let host = std::mem::replace(&mut self.host, Host::new());
         *self = Self::new();
-        self.terrain = terrain;
+        self.host = host;
     }
 }
 

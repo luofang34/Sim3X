@@ -2,6 +2,7 @@
 
 use sim_glass::{Rect, Theme};
 
+use sim3x_avionics::aircraft::c172s;
 use sim3x_avionics::command::{Command, RadioCommand, TunerId};
 use sim3x_avionics::sensed::units::NavFault;
 use sim3x_avionics::suite::settings::{DataField, FlightField};
@@ -119,7 +120,10 @@ fn put_first(crew: &mut Crew, field: DataField) {
 
 #[test]
 fn the_bar_offers_the_fields_of_its_own_list() {
-    let labels: Vec<&str> = DataField::of_the_bar().map(DataField::label).collect();
+    let aircraft = c172s("N642SP");
+    let labels: Vec<&str> = DataField::of_the_bar(&aircraft)
+        .map(DataField::label)
+        .collect();
     let mut sorted = labels.clone();
     sorted.sort_unstable();
     let wanted = [
@@ -168,7 +172,7 @@ fn the_bar_offers_the_fields_of_its_own_list() {
     let mut crew = Crew::aboard();
     // The fields of the other places could be the same.
     choose(&mut crew, "Max Displayed Field Count", 0);
-    for field in DataField::of_the_bar() {
+    for field in DataField::of_the_bar(&aircraft) {
         put_first(&mut crew, field);
         assert_eq!(crew.flier.suite.settings.data_bar.fields[0], field);
         let label = field.label();
@@ -183,8 +187,9 @@ fn the_bar_offers_the_fields_of_its_own_list() {
 
 #[test]
 fn the_page_has_fields_that_the_bar_does_not() {
-    let bar: Vec<DataField> = DataField::of_the_bar().collect();
-    let more: Vec<&str> = DataField::of_the_page()
+    let aircraft = c172s("N642SP");
+    let bar: Vec<DataField> = DataField::of_the_bar(&aircraft).collect();
+    let more: Vec<&str> = DataField::of_the_page(&aircraft)
         .filter(|field| !bar.contains(field))
         .map(DataField::label)
         .collect();
@@ -192,7 +197,7 @@ fn the_page_has_fields_that_the_bar_does_not() {
         assert!(more.contains(&label), "{label} {more:?}");
     }
     assert_eq!(more.len(), 9, "{more:?}");
-    let page: Vec<DataField> = DataField::of_the_page().collect();
+    let page: Vec<DataField> = DataField::of_the_page(&aircraft).collect();
     let load = DataField::Flight(FlightField::Load);
     for only_bar in [load, DataField::Emergency] {
         assert!(bar.contains(&only_bar) && !page.contains(&only_bar));

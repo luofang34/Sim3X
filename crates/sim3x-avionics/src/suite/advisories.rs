@@ -3,10 +3,11 @@
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
-use libm::{atan, tan};
+use libm::tan;
 use serde::{Deserialize, Serialize};
 
 use crate::earth::wrap_180;
+use crate::legs::turn_bank_deg;
 use crate::sensed::GpsFix;
 
 use super::alerts::Alerts;
@@ -16,17 +17,25 @@ use super::selections::compass;
 use super::settings::{AlarmSetup, NextWaypointAlarm};
 use super::vnav::{Vnav, VnavEvent};
 
+#[cfg(test)]
+mod tests;
+
 /// Bank a turn may need before it is called steep, degrees.
 const STEEP_BANK_DEG: f64 = 25.0;
+/// A steep turn is told this long before the waypoint, seconds. The guide gives no time; that
+/// of an older navigator of the same family has about a minute (190-00140-60 Rev. H, the list
+/// of its messages).
+const STEEP_AHEAD_S: f64 = 60.0;
 /// The descent has begun once the aircraft is no further below the path than this, feet.
 const BEGUN_FT: f64 = 10.0;
 
-/// The turn that has been announced.
+/// What has been told of the turn ahead.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct Turn {
     /// The waypoint it is at.
     ident: String,
-    text: String,
+    /// The track that follows, once the alarm for the next waypoint was due.
+    track: Option<String>,
     steep: bool,
 }
 
@@ -84,10 +93,8 @@ impl Advisories {
     pub(super) fn causes(&self) -> Vec<Cause> {
         let mut causes = Vec::new();
         if let Some(turn) = &self.turn {
-            causes.push(Cause::new(turn.text.clone()));
-            if turn.steep {
-                causes.push(Notice::SteepTurn.into());
-            }
+            causes.extend(turn.track.clone().map(Cause::new));
+            causes.extend(turn.steep.then_some(Notice::SteepTurn.into()));
         }
         if let Some(ident) = &self.arrival {
             causes.push(Cause::new(format!("Arriving at {ident}")));
@@ -101,7 +108,9 @@ impl Advisories {
         causes
     }
 
-    /// The turn at the next waypoint, once it is due and until it is flown.
+    /// What is to be told of the turn at the next waypoint. The track that follows is told as
+    /// the pilot has set the alarm, a steep turn whether there is an alarm or not. Told once,
+    /// either holds until the turn is over, however the speed changes.
     fn next_turn(
         &self,
         progress: &Progress<'_>,
@@ -109,36 +118,40 @@ impl Advisories {
         alarms: &AlarmSetup,
     ) -> Option<Turn> {
         let guidance = progress.fms.guidance?;
-        let [now, next, ..] = progress.fms.ahead() else {
-            return None;
+        let now = progress.fms.leg.as_ref()?.to.ends_at()?;
+        let next = progress.fms.next_leg()?.figures(Some(now.at), true);
+        let told = self.turn.as_ref().filter(|told| told.ident == now.ident);
+        let within = |seconds: f64| guidance.ete_s.is_some_and(|ete| ete <= seconds);
+        let (alarm, due) = match alarms.next_waypoint {
+            NextWaypointAlarm::Off => (false, false),
+            NextWaypointAlarm::Distance(nm) => {
+                (true, guidance.ahead_nm.is_some_and(|ahead| ahead <= nm))
+            }
+            NextWaypointAlarm::Time(seconds) => (true, within(f64::from(seconds))),
         };
-        let ident = &now.point.ident;
-        let due = match alarms.next_waypoint {
-            NextWaypointAlarm::Off => return None,
-            NextWaypointAlarm::Distance(nm) => guidance.distance_nm <= nm,
-            NextWaypointAlarm::Time(s) => guidance.ete_s.is_some_and(|ete| ete <= f64::from(s)),
+        let track = told.and_then(|told| told.track.clone()).or_else(|| {
+            let magnetic = compass(next.course_deg? - progress.variation_deg);
+            due.then(|| format!("Next DTK {magnetic:03.0}°"))
+        });
+        let steep = || {
+            let turn = wrap_180(next.course_deg? - guidance.course_deg);
+            Some(bank_deg(turn, next.nm?, fix.ground_speed_kt) > STEEP_BANK_DEG)
         };
-        // Announced once, it holds until the turn is over, however the speed changes.
-        if let Some(told) = self.turn.as_ref().filter(|told| told.ident == *ident) {
-            return Some(told.clone());
-        }
-        if !due {
-            return None;
-        }
-        let course = now.point.at.course_deg(next.point.at);
-        let magnetic = compass(course - progress.variation_deg);
-        // The bank that turns in no more room than the leg leaves.
-        let turn = wrap_180(course - guidance.course_deg).abs().min(150.0);
-        let length = now.point.at.distance_nm(next.point.at);
-        let radius = length / tan((turn / 2.0).to_radians()).max(0.05);
-        let speed = fix.ground_speed_kt;
-        let bank = atan(speed * speed / (68_625.0 * radius.max(0.05)));
+        let steep = told.is_some_and(|told| told.steep)
+            || within(STEEP_AHEAD_S) && steep().unwrap_or_default();
         Some(Turn {
-            ident: ident.clone(),
-            text: format!("Next DTK {magnetic:03.0}°"),
-            steep: bank.to_degrees() > STEEP_BANK_DEG,
+            ident: now.ident.clone(),
+            track: track.filter(|_| alarm),
+            steep,
         })
     }
+}
+
+/// The bank that turns by `turn_deg` in no more room than a leg of `nm` leaves, degrees.
+fn bank_deg(turn_deg: f64, nm: f64, speed_kt: f64) -> f64 {
+    let half = (turn_deg.abs().min(150.0) / 2.0).to_radians();
+    let radius_nm = (nm / tan(half).max(0.05)).max(0.05);
+    turn_bank_deg(speed_kt, radius_nm)
 }
 
 /// The destination, while the aircraft in the air is near it.
@@ -149,6 +162,6 @@ fn arrival(progress: &Progress<'_>, alarms: &AlarmSetup) -> Option<String> {
     if progress.fms.landing().is_some_and(|last| last > 0) {
         return None;
     }
-    let last = &progress.fms.leg.as_ref()?.to.point.ident;
-    (guidance.distance_nm <= within).then(|| last.clone())
+    let last = progress.fms.leg.as_ref()?.to.ends_at()?;
+    (guidance.ahead_nm? <= within).then(|| last.ident.clone())
 }

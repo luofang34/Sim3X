@@ -8,6 +8,15 @@ use sim_geo::Geodetic;
 use sim_scenery::ElevationSource;
 use sim3x_avionics::earth::{FEET_PER_METRE, LatLon};
 
+/// Below all dry land: the shore of the Dead Sea lies 1,440 feet under the level of the seas.
+const BELOW_ALL_LAND_FT: f64 = -1_500.0;
+
+/// Whether ground can lie at `ft` above mean sea level. What is lower is a hole in the heights
+/// of whoever measured them, and a terrain alert would go quiet over it.
+pub(crate) fn is_ground(ft: f64) -> bool {
+    ft >= BELOW_ALL_LAND_FT
+}
+
 /// Terrain heights above mean sea level. A closure is one, so a host can pass whatever it
 /// already draws and flies over:
 ///

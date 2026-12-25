@@ -9,6 +9,7 @@ use sim3x_avionics::suite::radios::Tuner;
 use super::super::act::{Act, Entry};
 use super::super::level::{Level, wedge};
 use super::super::pad::radio_name;
+use super::super::pfd::crossed;
 use super::super::style::bold;
 use super::{BarLook, halves, three_lines};
 
@@ -35,6 +36,10 @@ pub(super) fn com(
     let Some(tuner) = suite.radios.com.get(usize::from(index)) else {
         return;
     };
+    if suite.sensed.units.is_silent(TunerId::Com(index)) {
+        crossed(ui, area, &radio_name(TunerId::Com(index)));
+        return;
+    }
     let on = |flags: &[bool; 2]| flags.get(usize::from(index)).copied().unwrap_or(false);
     let sending = on(&suite.sensed.com_transmitting);
     let hearing = on(&suite.sensed.com_receiving);
@@ -89,6 +94,10 @@ pub(super) fn nav(
     let Some(tuner) = suite.radios.nav.get(place) else {
         return;
     };
+    if suite.sensed.units.is_silent(TunerId::Nav(index)) {
+        crossed(ui, area, &radio_name(TunerId::Nav(index)));
+        return;
+    }
     let identified = suite.radios.audio.nav_heard.get(place).copied();
     let faults = suite.sensed.units.nav.get(place);
     let dress = Dress {

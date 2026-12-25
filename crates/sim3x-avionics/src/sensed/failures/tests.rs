@@ -1,5 +1,8 @@
 //! Every failure, on a flight with everything aboard working but the one unit.
 
+mod reference;
+mod silent;
+
 use alloc::borrow::ToOwned;
 use alloc::collections::BTreeSet;
 use alloc::format;
@@ -7,6 +10,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use super::*;
+use crate::aircraft::{CoDetector, Fitted, c172s};
 use crate::command::{Command, RadioCommand, TunerId};
 use crate::demo::{Flier, LOCALIZER_KHZ, VOR_KHZ};
 use crate::sensed::{CYLINDERS, EngineSensors, NavGuidance, NavigatorLink};
@@ -56,6 +60,7 @@ fn missing(flier: &Flier) -> Vec<&'static str> {
     let states = [
         ("no attitude", attitude.is_none()),
         ("aligning", suite.status.aligning),
+        ("dark display", !suite.status.display.is_on()),
         (
             "no heading",
             attitude.is_some_and(|a| a.heading_deg.is_none()),
@@ -89,6 +94,7 @@ fn missing(flier: &Flier) -> Vec<&'static str> {
         ("no trim", sensed.servos.trim_failed),
         ("nothing watches the ground", sensed.terrain_failed),
         ("old databases", sensed.databases_expired),
+        ("no audio panel", !sensed.audio_panel_works()),
         ("no engine", sensed.engine == EngineSensors::default()),
     ];
     let states = states.into_iter().filter(|(_, is)| *is);
@@ -134,9 +140,20 @@ fn radio_faults(sensed: &Sensed) -> impl Iterator<Item = &'static str> {
     com.chain(nav).chain(transponder)
 }
 
+/// An aircraft that has every unit there is.
+fn complete() -> Aircraft {
+    let mut aircraft = c172s("N12345");
+    aircraft.fitted = Fitted {
+        co_detector: Some(CoDetector::default()),
+        lights_controller: true,
+        ..Fitted::default()
+    };
+    aircraft
+}
+
 /// On the way to the airport with everything aboard, both receivers tuned.
 fn healthy() -> Flier {
-    let mut flier = Flier::touring();
+    let mut flier = Flier::touring_in(complete());
     flier.standby = true;
     for (n, khz) in [(0, LOCALIZER_KHZ), (1, VOR_KHZ)] {
         flier.send(Command::Radio(RadioCommand::Active(TunerId::Nav(n), khz)));
@@ -148,13 +165,13 @@ fn healthy() -> Flier {
 
 /// What each failure shows that was not there, in the words of the guide where it has any.
 #[rustfmt::skip]
-const SHOWS: [(&str, &[&str]); 93] = [
-    ("adahrs", &["'ADAHRS1 hardware fault'", "ADC FAIL", "ADC REVERT", "AHRS FAIL", "AHRS REVERT", "ALT NO COMP", "ATT NO COMP", "HDG NO COMP", "IAS NO COMP"]),
+const SHOWS: [(&str, &[&str]); 103] = [
+    ("adahrs", &["'ADAHRS1 hardware fault'", "ADC FAIL", "ADC REVERT", "AHRS FAIL", "AHRS REVERT", "ALT NO COMP", "ATT NO COMP", "HDG NO COMP", "IAS NO COMP", "XPDR"]),
     ("attitude", &["'ADAHRS1 hardware fault'", "AHRS FAIL", "AHRS REVERT", "ATT NO COMP", "HDG NO COMP"]),
     ("attitude-aligning", &["AHRS REVERT", "ATT NO COMP", "HDG NO COMP", "aligning"]),
     ("attitude-upset", &["aligning"]),
     ("attitude-wrong", &["ATT MISCOMP"]),
-    ("attitude-not-calibrated", &["'AHRS not calibrated'"]),
+    ("attitude-not-calibrated", &["'AHRS not calibrated'", "AHRS FAIL", "AHRS REVERT", "ATT NO COMP", "HDG NO COMP"]),
     ("air-data", &["'ADAHRS1 hardware fault'", "'AHRS not receiving air data'", "ADC FAIL", "ADC REVERT", "ALT NO COMP", "IAS NO COMP"]),
     ("air-data-wrong", &["ALT MISCOMP", "IAS MISCOMP"]),
     ("outside-air-probe", &["no air temperature"]),
@@ -174,6 +191,7 @@ const SHOWS: [(&str, &[&str]); 93] = [
     ("gps-receiver", &["'Lost Satellite Reception'", "'PFD1 GPS receiver needs service'", "'Using external GPS position data'", "Lost Satellite Reception"]),
     ("navigator", &["'Not receiving data on ARINC 429 channel 1'", "'Not receiving external GPS 1 RS-232 Aviation data'", "'Using internal GPS flight plan for navigation'", "NO ADSB", "navigator Silent", "navigator without position", "no traffic", "receiver Unavailable", "traffic None"]),
     ("navigator-link", &["'Not receiving external GPS 1 RS-232 Aviation data'", "'Using internal GPS flight plan for navigation'", "navigator PlanLost"]),
+    ("navigator-setting", &["'ARINC 429 receiver error'", "'Using internal GPS flight plan for navigation'"]),
     ("navigator-position", &["'Using internal GPS flight plan for navigation'", "NO ADSB", "navigator without position", "no traffic", "receiver Unavailable", "traffic None"]),
     ("navigator-message", &["message at the navigator"]),
     ("standby", &["ALT NO COMP", "ATT NO COMP", "HDG NO COMP", "IAS NO COMP"]),
@@ -210,9 +228,13 @@ const SHOWS: [(&str, &[&str]); 93] = [
     ("roll-servo", &["'Roll servo hardware fault'", "no autopilot"]),
     ("pitch-servo", &["'Pitch servo hardware fault'", "no autopilot"]),
     ("pitch-trim", &["no trim"]),
+    ("co-detector", &["CO FAIL"]),
+    ("exhaust-leak", &["CO LEVEL"]),
+    ("lights-controller", &["ECS FAIL"]),
     ("terrain", &["'Database Error'", "nothing watches the ground"]),
     ("display-cooling", &["'PFD1 temperature out of spec'"]),
     ("display-supply", &["'PFD1 power supply fault'"]),
+    ("display-power", &["dark display"]),
     ("configuration-error", &["'Config module error'"]),
     ("configuration-missing", &["'Config module missing'"]),
     ("sounds-missing", &["'PFD1 audio database missing'"]),
@@ -227,21 +249,26 @@ const SHOWS: [(&str, &[&str]); 93] = [
     ("com1-transmitter", &["TX HARDWARE FAULT"]),
     ("com1-hot", &["TEMP TOO HIGH"]),
     ("com1-supply", &["SUPPLY VOLTAGE LOW"]),
+    ("com1-power", &["'Not receiving nav/comm 1 RS-232 data'", "COM"]),
     ("com2-transmitter", &["TX HARDWARE FAULT"]),
     ("com2-hot", &["TEMP TOO HIGH"]),
     ("com2-supply", &["SUPPLY VOLTAGE LOW"]),
+    ("com2-power", &["'Not receiving nav/comm 2 RS-232 data'", "COM"]),
     ("nav1", &["VLOC FAIL", "no NAV 1"]),
     ("nav1-service", &["VLOC NEEDS SERVICE"]),
     ("nav1-glideslope", &["GS FAIL", "no glideslope"]),
     ("nav1-glideslope-service", &["GS NEEDS SERVICE"]),
     ("nav1-transfer-key", &["RMT TRANSFER STUCK"]),
+    ("nav1-power", &["'Not receiving nav/comm 1 RS-232 data'", "NAV", "no NAV 1"]),
     ("nav2", &["VLOC FAIL", "no NAV 2"]),
     ("nav2-glideslope", &["GS FAIL"]),
-    ("radio1-link", &["'Not receiving nav/comm 1 RS-232 data'", "no NAV 1"]),
-    ("radio2-link", &["'Not receiving nav/comm 2 RS-232 data'", "no NAV 2"]),
+    ("nav2-power", &["'Not receiving nav/comm 2 RS-232 data'", "NAV", "no NAV 2"]),
+    ("radio1-link", &["'Not receiving nav/comm 1 RS-232 data'", "COM", "NAV", "no NAV 1"]),
+    ("radio2-link", &["'Not receiving nav/comm 2 RS-232 data'", "COM", "NAV", "no NAV 2"]),
     ("radio1-course", &["'VHF nav/comm communication error'"]),
     ("radio2-course", &["'VHF nav/comm communication error'"]),
-    ("audio-panel", &["'Audio panel hardware fault'"]),
+    ("audio-panel", &["'Audio panel hardware fault'", "no audio panel"]),
+    ("audio-panel-power", &["no audio panel"]),
 ];
 
 #[test]
@@ -264,7 +291,8 @@ fn every_failure_shows_what_it_takes_away_and_goes_without_a_trace() {
             unlike.push(format!("{name}: {new:?}"));
         }
         flier.failures.repair(failure);
-        flier.fly(6.0);
+        // The display takes its time to start.
+        flier.fly(if name == "display-power" { 40.0 } else { 6.0 });
         assert_eq!(seen(&flier), before, "{name} is repaired");
     }
     assert!(unlike.is_empty(), "{}", unlike.join("\n"));
@@ -339,11 +367,16 @@ fn a_failure_is_switched_on_once() {
 #[test]
 fn an_instructor_switches_by_name_and_sees_what_is_on() {
     let mut failures = Failures::default();
-    assert!(failures.switches().all(|(_, on)| !on));
-    assert_eq!(failures.switches().count(), Failure::all().len());
+    let aircraft = complete();
+    assert!(failures.switches(&aircraft).all(|(_, on)| !on));
+    assert_eq!(failures.switches(&aircraft).count(), Failure::all().len());
+    let plain = c172s("N12345");
+    let fewer = failures.switches(&plain).map(|(listed, _)| listed.name);
+    let fewer: Vec<&str> = fewer.collect();
+    assert!(!fewer.contains(&"co-detector") && fewer.contains(&"terrain"));
     assert!(failures.switch("gps", true) && failures.switch("terrain", true));
     let on = |failures: &Failures| -> Vec<&str> {
-        let on = failures.switches().filter(|(_, on)| *on);
+        let on = failures.switches(&aircraft).filter(|(_, on)| *on);
         on.map(|(listed, _)| listed.name).collect()
     };
     assert_eq!(on(&failures), ["gps", "terrain"]);
@@ -354,13 +387,17 @@ fn an_instructor_switches_by_name_and_sees_what_is_on() {
 
 #[test]
 fn a_dead_navigator_has_neither_a_plan_nor_a_message() {
-    let [lost, line, message] = [
+    let [lost, line, setting, message] = [
         NavigatorFailure::Lost,
         NavigatorFailure::PlanLine,
+        NavigatorFailure::Setting,
         NavigatorFailure::Message,
     ]
     .map(Failure::Navigator);
-    for order in [[lost, line, message], [message, line, lost]] {
+    for order in [
+        [lost, line, setting, message],
+        [message, setting, line, lost],
+    ] {
         let mut failures = Failures::default();
         for failure in order {
             failures.fail(failure);
@@ -368,7 +405,7 @@ fn a_dead_navigator_has_neither_a_plan_nor_a_message() {
         let mut sensed = Sensed::default();
         failures.apply(&mut sensed);
         assert_eq!(sensed.navigator.link, NavigatorLink::Silent);
-        assert!(!sensed.navigator.message);
+        assert!(!sensed.navigator.message && !sensed.navigator.unreadable);
     }
 }
 

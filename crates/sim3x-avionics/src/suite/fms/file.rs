@@ -1,5 +1,5 @@
-//! Flight plans and stored waypoints as the text of a file: plans in the flight plan format
-//! planning programs exchange, waypoints in GPX.
+//! Flight plans, stored waypoints and tracks as the text of a file: plans in the flight plan
+//! format planning programs exchange, waypoints and tracks in GPX.
 
 mod xml;
 
@@ -14,9 +14,11 @@ use alloc::vec::Vec;
 use serde::{Deserialize, Serialize};
 
 use super::user::LONGEST_IDENT;
-use super::{FlightPlan, MAX_USER, PlanPoint};
+use super::{FlightPlan, MAX_USER, PlanLeg};
+use crate::calendar::{Date, time_of_day};
 use crate::earth::LatLon;
 use crate::navdata::{NavDb, NavPoint, PointKind, ProcedureKind, UserSymbol};
+use crate::suite::logs::track::SavedTrack;
 use xml::{Node, written};
 
 /// Feet in a metre.
@@ -33,7 +35,7 @@ pub enum FileFault {
     Empty,
     /// It names a waypoint that it does not describe, or describes one wrongly.
     BadWaypoint,
-    /// It has more waypoints than a plan or the memory holds.
+    /// It has more waypoints than the memory holds.
     TooLong,
 }
 
@@ -71,6 +73,8 @@ fn kind_name(kind: PointKind) -> &'static str {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub(super) struct PlanFile {
     pub(super) plan: FlightPlan,
+    /// It was longer than a plan can be, and has lost its end.
+    pub(super) cut: bool,
     pub(super) points: Vec<NavPoint>,
 }
 
@@ -131,7 +135,7 @@ fn listed(node: &Node, db: &dyn NavDb) -> Result<NavPoint, FileFault> {
     Ok(point)
 }
 
-/// Reads a flight plan file.
+/// Reads a flight plan file, as much of its route as a plan has room for.
 pub(super) fn read_plan(text: &str, db: &dyn NavDb) -> Result<PlanFile, FileFault> {
     let file = xml::parse(text)?;
     if file.name != "flight-plan" {
@@ -160,14 +164,15 @@ pub(super) fn read_plan(text: &str, db: &dyn NavDb) -> Result<PlanFile, FileFaul
                 .iter()
                 .find(|(known, of, _)| *known == ident && kind.is_none_or(|kind| kind == *of));
             let (_, _, point) = found.ok_or(FileFault::BadWaypoint)?;
-            plan.points.push(PlanPoint::new(point.clone()));
+            plan.legs.push(PlanLeg::to(point.clone()));
         }
     }
-    if table.is_empty() || plan.points.is_empty() {
+    if table.is_empty() || plan.legs.is_empty() {
         return Err(FileFault::Empty);
     }
-    plan.checked().map_err(|_| FileFault::TooLong)?;
-    Ok(PlanFile { plan, points })
+    let cut = plan.is_too_long();
+    plan.cut_to_length();
+    Ok(PlanFile { plan, cut, points })
 }
 
 /// Writes a flight plan file. The format has no terminal procedures: they are left out, and
@@ -181,7 +186,7 @@ pub(super) fn write_plan(plan: &FlightPlan) -> String {
     ] {
         plan.remove_procedure(kind);
     }
-    let points: Vec<&NavPoint> = plan.points.iter().map(|p| &p.point).collect();
+    let points: Vec<&NavPoint> = plan.points().collect();
     let mut table: Vec<&NavPoint> = Vec::new();
     for point in &points {
         let same = |known: &&NavPoint| known.ident == point.ident && known.kind == point.kind;
@@ -266,13 +271,36 @@ pub(super) fn read_points(text: &str) -> Result<Vec<NavPoint>, FileFault> {
     }
 }
 
+/// What a GPX file begins with.
+const GPX: &str = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n\
+                   <gpx version=\"1.1\" creator=\"Flight display\" \
+                   xmlns=\"http://www.topografix.com/GPX/1/1\">\n";
+
+/// Writes a saved track to a GPX file. A place that was passed before the time was known has
+/// none.
+pub(super) fn write_track(track: &SavedTrack) -> String {
+    let mut out = String::from(GPX);
+    let name = written(&track.name);
+    out.push_str(&format!("  <trk>\n    <name>{name}</name>\n    <trkseg>\n"));
+    for point in track.trail.points() {
+        let (lat, lon) = (point.at.lat_deg, point.at.lon_deg);
+        out.push_str(&format!("      <trkpt lat=\"{lat:.6}\" lon=\"{lon:.6}\">"));
+        if point.utc_s > 0.0 {
+            let Date { year, month, day } = Date::of(point.utc_s);
+            let [hour, minute, second] = time_of_day(point.utc_s);
+            out.push_str(&format!(
+                "<time>{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}Z</time>"
+            ));
+        }
+        out.push_str("</trkpt>\n");
+    }
+    out.push_str("    </trkseg>\n  </trk>\n</gpx>\n");
+    out
+}
+
 /// Writes the waypoints in memory to a GPX file.
 pub(super) fn write_points(points: &[NavPoint]) -> String {
-    let mut out = String::from(
-        "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n\
-         <gpx version=\"1.1\" creator=\"Flight display\" \
-         xmlns=\"http://www.topografix.com/GPX/1/1\">\n",
-    );
+    let mut out = String::from(GPX);
     for point in points {
         let (lat, lon) = (point.at.lat_deg, point.at.lon_deg);
         out.push_str(&format!("  <wpt lat=\"{lat:.6}\" lon=\"{lon:.6}\">\n"));

@@ -1,27 +1,18 @@
 //! Guidance along the active leg, and the change from one leg to the next.
 
-use alloc::string::String;
 use alloc::vec::Vec;
-use libm::{pow, tan};
 use serde::{Deserialize, Serialize};
 
 use crate::earth::{LatLon, wrap_180, wrap_360};
-use crate::navdata::{ApproachGuidance, FixRole, PointKind};
+use crate::legs::{Begin, Path, Side, Steer};
+use crate::navdata::ApproachGuidance;
 use crate::sensed::GpsFix;
+use crate::suite::afcs::BANKED_IN_S;
 
+use super::scale::Scaling;
 use super::sequence::SequenceEvent;
-use super::{ActiveLeg, LegKind, Navigation, PlanSource, Sequence};
+use super::{Aboard, Navigation, PlanLeg, Sequence};
 
-/// Bank a turn from one leg to the next is planned at, degrees.
-const TURN_BANK_DEG: f64 = 20.0;
-/// Gravity, nautical miles per hour squared, for turn radii in nautical miles.
-const GRAVITY_NM_PER_H2: f64 = 68_624.0;
-/// Farthest ahead of a point a turn starts, nautical miles.
-const MAX_LEAD_NM: f64 = 5.0;
-/// Within this distance of an airport of the plan the terminal scale applies.
-const TERMINAL_NM: f64 = 30.0;
-/// Within this distance of the final approach fix the approach scale applies.
-const APPROACH_NM: f64 = 2.0;
 /// Slowest ground speed a time is worked out at, knots.
 const MIN_GROUND_SPEED_KT: f64 = 15.0;
 
@@ -38,7 +29,7 @@ pub enum FlightPhase {
 }
 
 impl FlightPhase {
-    /// Full-scale deviation, nautical miles.
+    /// Full-scale deviation of the display's own receiver, nautical miles.
     #[must_use]
     pub const fn full_scale_nm(self) -> f64 {
         match self {
@@ -69,20 +60,41 @@ pub enum Transition {
     Distance(f64),
 }
 
+/// A heading to fly.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct HeadingToFly {
+    /// True, degrees.
+    pub deg: f64,
+    /// The side to turn to, while the turn onto it is flown.
+    pub turn: Option<Side>,
+}
+
 /// Guidance along the active leg.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct GpsGuidance {
-    /// True course of the leg where the aircraft is, degrees.
+    /// The true course the crew is shown and is to steer, degrees: in the turn from one leg
+    /// to the next that of the leg it leads onto, and on a leg without a line its heading.
+    pub shown_deg: f64,
+    /// The heading to fly on a leg without a line, where the wind may carry the aircraft.
+    pub heading: Option<HeadingToFly>,
+    /// Distance right of the line, nautical miles; none without a line.
+    pub across_nm: Option<f64>,
+    /// The true course of the line where the aircraft is, degrees: on an arc its tangent.
     pub course_deg: f64,
-    /// Distance right of the leg, nautical miles.
-    pub across_nm: f64,
-    /// Distance to the point the leg ends at, nautical miles.
-    pub distance_nm: f64,
-    /// True bearing of that point, degrees.
-    pub bearing_deg: f64,
-    /// Time to it, seconds, at the present ground speed.
+    /// Radius of the bend of the line where a bank that begins now has come about, nautical
+    /// miles, positive to the right; none where it is straight.
+    pub bend_nm: Option<f64>,
+    /// Distance to the fix of the leg, or from it where the leg begins there, nautical miles:
+    /// round an arc as it is flown. None where the leg has no fix.
+    pub distance_nm: Option<f64>,
+    /// True bearing of that fix, degrees.
+    pub bearing_deg: Option<f64>,
+    /// Distance to the first place ahead at which a leg ends, nautical miles: this one, or
+    /// where it ends at none, one behind it.
+    pub ahead_nm: Option<f64>,
+    /// Time to the fix the leg ends at, seconds, at the present ground speed.
     pub ete_s: Option<f64>,
-    /// The point lies ahead.
+    /// The end of the leg lies ahead, and so does the fix if it has one.
     pub to: bool,
     /// The phase of flight.
     pub phase: FlightPhase,
@@ -90,193 +102,186 @@ pub struct GpsGuidance {
     pub full_scale_nm: f64,
 }
 
-/// True course of the leg at the place abeam of `here`: a great circle changes its
-/// course along the way.
-fn course_abeam(leg: &ActiveLeg, here: LatLon) -> f64 {
-    let start_course = leg.from.course_deg(leg.to.point.at);
-    let along = here.about(leg.from, start_course).along_nm.max(0.0);
-    let abeam = leg.from.moved(start_course, along);
-    let passed = along >= leg.from.distance_nm(leg.to.point.at);
-    if passed || abeam.distance_nm(leg.to.point.at) < 0.05 {
-        wrap_360(leg.to.point.at.course_deg(leg.from) + 180.0)
-    } else {
-        abeam.course_deg(leg.to.point.at)
-    }
+/// Where the aircraft is about the active leg.
+struct About {
+    shown_deg: f64,
+    heading: Option<HeadingToFly>,
+    across_nm: Option<f64>,
+    course_deg: f64,
+    bend_nm: Option<f64>,
+    distance_nm: Option<f64>,
+    to: bool,
 }
 
-/// How the pilot wants the display's own receiver to guide. The external navigator decides
-/// for itself.
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
+/// How a receiver guides.
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct Habits {
-    pub(super) scale: CdiScale,
+    pub(super) scaling: Scaling,
     pub(super) transition: Transition,
 }
 
 impl Navigation {
-    /// Follows the aircraft along the plan. Returns the points passed.
-    pub(super) fn step(
-        &mut self,
-        fix: Option<&GpsFix>,
-        variation: f64,
-        habits: Habits,
-    ) -> Vec<String> {
-        let habits = match self.source {
-            PlanSource::Navigator => Habits::default(),
-            PlanSource::Internal => habits,
-        };
+    /// Follows the aircraft along the plan.
+    pub(super) fn step(&mut self, fix: Option<&GpsFix>, aboard: Aboard<'_>, habits: Habits) {
         let Some(fix) = fix else {
             self.guidance = None;
             self.glidepath = None;
             self.downgraded = false;
-            return Vec::new();
+            return;
         };
-        let mut passed = Vec::new();
         // One leg can be shorter than the turn onto it, so several may pass in a step.
-        for _ in 0..self.plan.points.len().max(1) {
-            self.guidance = self.along(fix, variation, habits.scale);
-            let Some(ident) = self.sequence(fix, habits.transition) else {
+        for _ in 0..self.plan.legs.len().max(1) {
+            let phase = self.phase(fix, habits.scaling);
+            // Far off the line its end has not been flown over, only drawn level with.
+            let near_nm = (habits.scaling.step(phase).full_scale_nm() * 2.0).max(1.0);
+            let is_held = self.obs_deg().is_some();
+            let over = (!is_held).then(|| self.follow(fix, aboard, near_nm));
+            let full_scale_nm = self.full_scale_nm(fix.at, habits.scaling, phase);
+            self.guidance = self.guide(fix, aboard.flight.variation_deg, (phase, full_scale_nm));
+            if !self.sequence(over.flatten(), (fix, aboard), habits.transition) {
                 break;
-            };
-            passed.push(ident);
+            }
         }
         self.downgraded = self.has_glidepath() && (!fix.augmented || fix.integrity_lost);
         self.glidepath = self.vertical(fix);
-        passed
     }
 
-    fn along(&self, fix: &GpsFix, variation: f64, scale: CdiScale) -> Option<GpsGuidance> {
-        let leg = self.leg.as_ref()?;
-        let to = leg.to.point.at;
-        let distance = fix.at.distance_nm(to);
-        let bearing = fix.at.course_deg(to);
-        let (course, across) = if let Some(obs) = self.obs_deg() {
-            let course = wrap_360(obs + variation);
-            (course, fix.at.about(to, course).across_nm)
-        } else if leg.from.distance_nm(to) < 0.01 {
-            (bearing, 0.0)
-        } else {
-            let course = course_abeam(leg, fix.at);
-            let start = leg.from.course_deg(to);
-            (course, fix.at.about(leg.from, start).across_nm)
+    /// Guidance in a `phase`, with the full scale of the needle.
+    fn guide(
+        &self,
+        fix: &GpsFix,
+        variation: f64,
+        (phase, full_scale_nm): (FlightPhase, f64),
+    ) -> Option<GpsGuidance> {
+        let leg = &self.leg.as_ref()?.to;
+        let about = match self.obs_deg() {
+            Some(held) => about_course(leg.point()?.at, wrap_360(held + variation), fix.at),
+            None => {
+                let on_leg = self.about_leg(leg, fix);
+                on_leg.or_else(|| self.about_end(leg, fix.at))?
+            }
         };
-        let phase = self.phase(fix.at);
-        let scale = match scale {
-            CdiScale::Auto => phase,
-            CdiScale::Fixed(held) => held,
-        };
+        let to_end = about.distance_nm.filter(|_| leg.ends_at().is_some());
         let speed = fix.ground_speed_kt;
+        let ete_s = |nm: f64| (speed > MIN_GROUND_SPEED_KT).then(|| nm / speed * 3_600.0);
         Some(GpsGuidance {
-            course_deg: course,
-            across_nm: across,
-            distance_nm: distance,
-            bearing_deg: bearing,
-            ete_s: (speed > MIN_GROUND_SPEED_KT).then(|| distance / speed * 3_600.0),
-            to: wrap_180(bearing - course).abs() <= 90.0,
+            shown_deg: about.shown_deg,
+            heading: about.heading,
+            across_nm: about.across_nm,
+            course_deg: about.course_deg,
+            bend_nm: about.bend_nm,
+            distance_nm: about.distance_nm,
+            bearing_deg: leg.point().map(|point| fix.at.course_deg(point.at)),
+            ahead_nm: to_end.or_else(|| self.next_place_nm(fix.at)),
+            ete_s: to_end.and_then(ete_s),
+            to: about.to,
             phase,
-            full_scale_nm: scale.full_scale_nm(),
+            full_scale_nm: self.scale_nm.unwrap_or(full_scale_nm),
         })
     }
 
-    fn phase(&self, here: LatLon) -> FlightPhase {
-        let Some(leg) = &self.leg else {
-            return FlightPhase::Enroute;
-        };
-        let near_final = self
-            .plan
-            .points
-            .iter()
-            .any(|p| p.role == FixRole::Final && here.distance_nm(p.point.at) < APPROACH_NM);
-        let on_final = matches!(leg.to.role, FixRole::MissedApproachPoint)
-            || (leg.to.role == FixRole::Final && near_final);
-        if on_final {
-            return FlightPhase::Approach;
-        }
-        let points = self.plan.points.iter().chain(core::iter::once(&leg.to));
-        let runway = self.final_path.map(|path| path.threshold);
-        let airport_near = points
-            .map(|p| &p.point)
-            .chain(self.plan.destination())
-            .filter(|point| point.kind == PointKind::Airport)
-            .map(|point| point.at)
-            .chain(runway)
-            .any(|at| here.distance_nm(at) <= TERMINAL_NM);
-        let in_procedure = leg.to.role != FixRole::Enroute;
-        if airport_near || in_procedure {
-            FlightPhase::Terminal
+    /// Straight from `here` to the first known end of the legs from the active one on.
+    fn next_place_nm(&self, here: LatLon) -> Option<f64> {
+        let place = self.ahead().iter().find_map(PlanLeg::known_end)?;
+        Some(here.distance_nm(place))
+    }
+
+    /// Where the aircraft is about the line of `leg`, or on the way that has none.
+    fn about_leg(&self, leg: &PlanLeg, fix: &GpsFix) -> Option<About> {
+        let here = fix.at;
+        let flown = self.flown.as_ref()?;
+        let to_go_nm = flown.to_go_nm(here);
+        let is_arc = matches!(leg.leg().path(), Path::Arc { .. });
+        let straight_nm = leg.point().map(|point| here.distance_nm(point.at));
+        let distance_nm = if is_arc {
+            Some(to_go_nm.abs())
         } else {
-            FlightPhase::Enroute
-        }
-    }
-
-    /// The course of the leg after the active one, true degrees.
-    fn next_course(&self) -> Option<f64> {
-        let index = self.active_index()?;
-        let (here, next) = (
-            self.plan.points.get(index)?,
-            self.plan.points.get(index + 1)?,
-        );
-        Some(here.point.at.course_deg(next.point.at))
-    }
-
-    /// Starts the next leg when it is time to. Returns the point left behind.
-    fn sequence(&mut self, fix: &GpsFix, transition: Transition) -> Option<String> {
-        let guidance = self.guidance?;
-        if self.sequence != Sequence::Running {
-            return None;
-        }
-        let leg = self.leg.as_ref()?;
-        let holds_at_point = leg.to.role == FixRole::MissedApproachPoint;
-        let lead = match transition {
-            _ if holds_at_point => 0.0,
-            Transition::Distance(nm) => nm,
-            Transition::Auto => self.next_course().map_or(0.0, |next| {
-                turn_lead_nm(fix.ground_speed_kt, wrap_180(next - guidance.course_deg))
-            }),
+            straight_nm
         };
-        let reached = !guidance.to || guidance.distance_nm <= lead.max(0.02);
-        // Far off the course line the point has not been flown over, only drawn level.
-        let near = guidance.distance_nm <= lead.max(guidance.full_scale_nm * 2.0).max(1.0);
-        if !reached || !near {
-            return None;
-        }
-        if holds_at_point {
-            let reached = SequenceEvent::ReachedMissedApproach;
-            self.sequence = self.sequence.after(reached);
-            return None;
-        }
-        let ident = leg.to.point.ident.clone();
-        let next = match leg.kind {
-            LegKind::Plan(index) | LegKind::DirectToPlan(index) | LegKind::Vectors(index) => {
-                index + 1
-            }
-            LegKind::DirectTo => return None,
-        };
-        if next >= self.plan.points.len() {
-            return None;
-        }
-        self.fly_leg(next, Some(fix.at));
-        Some(ident)
+        // The fix of some legs is where they begin.
+        let is_from = leg.point().is_some() && leg.ends_at().is_none();
+        let to = !is_from && to_go_nm > 0.0;
+        Some(match flown.steer(leg.leg(), here)? {
+            Steer::Along(line) => About {
+                shown_deg: flown.shown_deg(here)?,
+                heading: None,
+                across_nm: Some(line.across_nm),
+                course_deg: line.course_deg,
+                bend_nm: flown.radius_ahead_nm(here, fix.ground_speed_kt * BANKED_IN_S / 3_600.0),
+                distance_nm,
+                to,
+            },
+            Steer::Heading { deg, turn } => About {
+                shown_deg: deg,
+                heading: Some(HeadingToFly { deg, turn }),
+                across_nm: None,
+                course_deg: deg,
+                bend_nm: None,
+                distance_nm,
+                to,
+            },
+        })
     }
 
-    /// Distances and times to every point from the active one on, nautical miles and
-    /// seconds: along the leg to the first, and along the plan from there.
+    /// Where the aircraft is about the end of a `leg` without a length, which goes straight
+    /// on as it was come to.
+    fn about_end(&self, leg: &PlanLeg, here: LatLon) -> Option<About> {
+        let course_deg = self.flown.as_ref()?.row().next.course_deg;
+        Some(about_course(leg.place()?, course_deg, here))
+    }
+
+    /// Starts the next leg when it is time to: when the active one is `over`, or before its
+    /// end. Says whether it did.
+    fn sequence(
+        &mut self,
+        over: Option<Begin>,
+        here: (&GpsFix, Aboard<'_>),
+        transition: Transition,
+    ) -> bool {
+        let ahead_nm = self.guidance.and_then(|guidance| guidance.ahead_nm);
+        // A hold begins at its fix too, and is over only once it has been flown round.
+        let goes_round = self.leg.as_ref().is_some_and(|leg| leg.to.is_hold());
+        let left_nm = ahead_nm.filter(|_| self.ends_at_a_place() && !goes_round);
+        let lead_nm = self.lead_nm(transition, here);
+        if over.is_none() && left_nm.is_none_or(|left_nm| left_nm > lead_nm) {
+            return false;
+        }
+        if self.waits_at_end() {
+            self.sequence = self.sequence.after(SequenceEvent::ReachedMissedApproach);
+            return false;
+        }
+        let is_running = self.sequence == Sequence::Running;
+        let Some(next) = self.next_index().filter(|_| is_running) else {
+            return false;
+        };
+        // Straight lines meet at the point itself, whatever way the aircraft comes to it.
+        self.go_on(next, over.filter(|_| self.flies_procedures), here);
+        true
+    }
+
+    /// Distances and times to the ends of the legs from the active one on, nautical miles
+    /// and seconds: along that to the first, and along the plan from there. None for a leg
+    /// that has no length before it is flown.
     #[must_use]
-    pub fn cumulative(&self, ground_speed_kt: f64) -> Vec<(f64, Option<f64>)> {
+    pub fn cumulative(&self, ground_speed_kt: f64) -> Vec<Option<(f64, Option<f64>)>> {
         let Some(guidance) = self.guidance else {
             return Vec::new();
         };
-        let mut sum = guidance.distance_nm;
-        let mut before: Option<LatLon> = None;
-        self.ahead()
-            .iter()
-            .map(|p| {
-                if let Some(at) = before {
-                    sum += at.distance_nm(p.point.at);
-                }
-                before = Some(p.point.at);
+        let figures = self.plan.figures();
+        let ahead = self.ahead().iter().rev().zip(figures.iter().rev());
+        let mut to_first_nm = guidance.ahead_nm;
+        let mut sum = 0.0;
+        ahead
+            .rev()
+            .map(|(leg, figures)| {
+                sum += match to_first_nm {
+                    Some(_) if leg.known_end().is_some() => to_first_nm.take()?,
+                    Some(_) => return None,
+                    None => figures.nm?,
+                };
                 let time = (ground_speed_kt > MIN_GROUND_SPEED_KT)
                     .then(|| sum / ground_speed_kt * 3_600.0);
-                (sum, time)
+                Some((sum, time))
             })
             .collect()
     }
@@ -285,9 +290,9 @@ impl Navigation {
     #[must_use]
     pub fn phase_label(&self) -> &'static str {
         match self.sequence {
-            Sequence::Suspended => "SUSP",
             Sequence::Held(_) => "OBS",
-            Sequence::Running => self.phase_name(),
+            _ if self.is_suspended() => "SUSP",
+            _ => self.phase_name(),
         }
     }
 
@@ -313,9 +318,15 @@ impl Navigation {
     }
 }
 
-/// Distance before a point a turn of `turn_deg` starts, nautical miles.
-fn turn_lead_nm(ground_speed_kt: f64, turn_deg: f64) -> f64 {
-    let radius = pow(ground_speed_kt, 2.0) / (GRAVITY_NM_PER_H2 * tan(TURN_BANK_DEG.to_radians()));
-    let half_turn = (turn_deg.abs().min(150.0) / 2.0).to_radians();
-    (radius * tan(half_turn)).min(MAX_LEAD_NM)
+/// Where the aircraft at `here` is about the course `deg` through the place `to`.
+fn about_course(to: LatLon, deg: f64, here: LatLon) -> About {
+    About {
+        shown_deg: deg,
+        heading: None,
+        across_nm: Some(here.about(to, deg).across_nm),
+        course_deg: deg,
+        bend_nm: None,
+        distance_nm: Some(here.distance_nm(to)),
+        to: wrap_180(here.course_deg(to) - deg).abs() <= 90.0,
+    }
 }

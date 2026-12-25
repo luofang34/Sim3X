@@ -23,7 +23,7 @@ pub(crate) fn draw(
     let up = chart_frame::up(view.suite, &view.state.map, framing);
     let map = chart_frame::looking_at(sight.centre, up, framing);
     p.map(chart_frame::ground(view, "page", map));
-    map::ground_and_symbols(p, view, &map)?;
+    map::ground_and_symbols(p, view, &map, None)?;
     p.scene(|ui| {
         // It is for a glance: it is neither dragged nor pointed at.
         ui.hit(rect, Act::Nothing);

@@ -3,7 +3,8 @@
 use sim3x_avionics::Suite;
 use sim3x_avionics::suite::fms::Navigation;
 
-use super::super::act::{PlanWindow, Popup};
+use super::super::act::{ListId, Page, PlanWindow, Popup};
+use super::super::page::plan_drawn_up;
 use super::super::planning::Worked;
 use super::State;
 
@@ -41,6 +42,19 @@ impl State {
         let waits = Worked::Active.received(suite).is_some() && !self.starting;
         if waits && !self.popups.contains(&window) {
             self.open(window);
+        }
+    }
+
+    /// The list of the flight plan shows the active leg as the page comes up and as the leg
+    /// changes. In between it stays where the pilot draws it.
+    pub(super) fn follow_plan(&mut self, suite: &Suite) {
+        let on_page = self.split && self.page == Page::Plan;
+        let leg = Worked::Active.flown(suite).filter(|_| on_page);
+        let leg = leg.and_then(Navigation::active_index);
+        if leg != self.plan_leg {
+            self.plan_leg = leg;
+            let up = leg.map_or(0.0, |leg| plan_drawn_up(suite, leg));
+            self.scrolls.insert(ListId::Page, up);
         }
     }
 }

@@ -39,7 +39,7 @@ struct View {
 
 /// A crew with `view` set, both pointers at something, and a wind of three figures.
 fn crew(view: View) -> Crew {
-    let mut crew = Crew::aboard();
+    let mut crew = Crew::aboard().over_ground();
     if view.whole {
         crew.hold(Key::Back);
     }
@@ -264,7 +264,7 @@ fn a_limit_in_the_plan_leaves_the_name_and_the_role_of_its_waypoint_free() {
         transition: Some("ALPHA".to_owned()),
         activate: false,
     }));
-    let rows = crew.flier.suite.fms.plan.points.len();
+    let rows = crew.flier.suite.fms.plan.legs.len();
     for row in 0..rows {
         let limit = Some(AltitudeLimit::Between(10_000.0, 14_000.0));
         let edit = PlanCommand::Edit(PlanEdit::Limit(row, limit));

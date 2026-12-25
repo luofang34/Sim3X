@@ -15,7 +15,13 @@ use sim3x_avionics::suite::fms::{LegKind, NavigatorCommand, PlanCommand, PlanSou
 fn offered(crew: &Crew) -> Option<String> {
     assert_eq!(crew.top(), Some(&Popup::Direct));
     let direct = crew.unit.state.direct.as_ref();
-    let flown = crew.flier.suite.fms.leg.as_ref().map(|leg| &leg.to.point);
+    let flown = crew
+        .flier
+        .suite
+        .fms
+        .leg
+        .as_ref()
+        .and_then(|leg| leg.to.point());
     let point = direct.or(flown)?;
     assert!(crew.lettered(&point.ident) > 0);
     Some(point.ident.clone())
@@ -42,9 +48,9 @@ fn stops(act: &Act) -> bool {
 fn the_window_opens_on_the_active_waypoint_and_blank_without_one() {
     let mut crew = Crew::aboard();
     crew.on_own_plan();
-    let active = crew.flier.suite.fms.leg.clone().unwrap().to.point.ident;
+    let active = crew.flier.suite.fms.leg.clone().unwrap().to;
     crew.key(Key::DirectTo);
-    assert_eq!(offered(&crew), Some(active));
+    assert_eq!(offered(&crew), Some(active.ident().to_owned()));
     // Navigation stops from here too, and then there is nothing to offer.
     crew.tap_on(stops);
     assert_eq!((&crew.flier.suite.fms.leg, crew.top()), (&None, None));
@@ -96,8 +102,8 @@ fn the_pointer_on_the_map_chooses_where_to_go() {
     let leg = crew.flier.suite.fms.leg.clone().unwrap();
     assert!(
         leg.to
-            .point
-            .at
+            .place()
+            .unwrap()
             .distance_nm(sim3x_avionics::earth::LatLon::new(lat, lon))
             < 0.2
     );
@@ -133,7 +139,15 @@ fn coordinates_are_entered_from_the_windows_menu() {
     assert!(offered(&crew).unwrap().starts_with("3846N"));
     crew.tap_on(activates);
     assert_eq!(
-        crew.flier.suite.fms.leg.clone().unwrap().to.point.at,
+        crew.flier
+            .suite
+            .fms
+            .leg
+            .clone()
+            .unwrap()
+            .to
+            .place()
+            .unwrap(),
         point.at
     );
 }
@@ -217,7 +231,7 @@ fn the_window_works_for_the_unit_it_was_opened_at() {
     crew.tap_on(activates);
     assert_eq!(crew.top(), Some(&Popup::Plan(PlanWindow::Navigator)));
     let leg = crew.flier.suite.fms.navigator.flown.leg.clone().unwrap();
-    assert_eq!(leg.to.point.ident, "KTST");
+    assert_eq!(leg.to.ident(), "KTST");
     assert!(!matches!(leg.kind, LegKind::Plan(_)), "{:?}", leg.kind);
     // Chosen on the display, the source opens the display's window.
     crew.key(Key::Back);

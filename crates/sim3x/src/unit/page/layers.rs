@@ -13,6 +13,7 @@ mod relief;
 mod reports;
 mod rings;
 mod room;
+mod route;
 mod sky;
 mod surface;
 mod view_ahead;
@@ -34,16 +35,17 @@ pub(crate) use airspace::{
 };
 pub(crate) use aloft::{barb, temperatures, winds};
 pub(crate) use cells::Shading;
+pub(crate) use lost::{crossed, map as crossed_map};
 pub(crate) use pilots::{pilot_report, pilot_reports, pilot_sign};
-#[cfg(test)]
-pub(crate) use points::LEG_PX;
-pub(crate) use points::{few_points, plan, planned, points};
+pub(crate) use points::{plan, planned, points};
 pub(crate) use relief::{Bands, relief};
 pub(crate) use reports::{
     bolt, conditions, flag, flight_conditions, metars, report_place, strikes,
 };
 pub(crate) use rings::rings;
-pub(crate) use room::Room;
+pub(crate) use room::{Plates, Room};
+#[cfg(test)]
+pub(crate) use route::{ARROW_PX, FLOWN_GREY, LEG_PX};
 pub(crate) use sky::{
     LARGE_DROPS, NOT_COVERED, advisories, advisory_line, chosen_advisory, cloud_colour, ice_colour,
     radar, rain_colour, top_ft, turbulence_colour, weather_cells,

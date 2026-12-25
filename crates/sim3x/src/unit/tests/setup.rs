@@ -1,5 +1,7 @@
 //! The setup pages: every row changes what it names.
 
+mod sounds;
+
 use sim_glass::{MapContent, Point, pt};
 use sim3x_avionics::command::{Command, RadioCommand, Setting, TunerId};
 use sim3x_avionics::navdata::{Airspace, AirspaceClass};
@@ -123,19 +125,6 @@ fn the_volume_of_messages_is_set_with_a_finger() {
     let volume = crew.flier.suite.settings.sound.messages;
     assert!((volume - 0.25).abs() < 0.011, "{volume}");
     assert!(crew.lettered("25%") > 0);
-}
-
-#[test]
-fn the_sounds_are_turned_on_and_off() {
-    let mut crew = Crew::aboard();
-    crew.open(Popup::Setup(Setup::Sound));
-    let mut off = crew.flier.suite.settings.sound;
-    off.traffic_lost = false;
-    crew.tap(&Act::Send(Command::Set(Setting::Sound(off))));
-    assert!(!crew.flier.suite.settings.sound.traffic_lost);
-    off.traffic_lost = true;
-    crew.tap(&Act::Send(Command::Set(Setting::Sound(off))));
-    assert!(crew.flier.suite.settings.sound.traffic_lost);
 }
 
 #[test]
@@ -402,7 +391,7 @@ fn the_small_lists_beside_the_compass_scroll_under_a_finger() {
             90.0,
             20.0 + 5.0 * f64::from(index),
         );
-        let end = crew.flier.suite.fms.plan.points.len();
+        let end = crew.flier.suite.fms.plan.legs.len();
         let insert = PlanEdit::Insert(end, Box::new(point));
         crew.flier.send(Command::Plan(PlanCommand::Edit(insert)));
     }
@@ -417,6 +406,15 @@ fn the_small_lists_beside_the_compass_scroll_under_a_finger() {
     }
     assert!(!crew.unit.state.split, "dragging opens nothing");
     assert!(crew.lettered(last) > 0);
+    let airports = &crew.unit.cache.airports;
+    let farthest = airports.last().unwrap().point.ident.clone();
+    assert_eq!(crew.lettered(&farthest), 0, "beneath the edge");
+    let list = crew.place(|act| matches!(act, Act::Take(PointFor::Look, _)));
+    let list = list.unwrap();
+    for _ in 0..3 {
+        crew.finger(&[list, pt(list.x, list.y - 60.0), pt(list.x, list.y - 340.0)]);
+    }
+    assert!(!crew.unit.state.split && crew.lettered(&farthest) > 0);
     // A touch on an airport opens it.
     crew.tap_on(|act| matches!(act, Act::Take(PointFor::Look, _)));
     assert_eq!(

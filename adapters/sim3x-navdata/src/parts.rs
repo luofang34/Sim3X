@@ -3,6 +3,7 @@
 #[cfg(test)]
 mod tests;
 
+use std::cmp::Reverse;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -10,7 +11,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use flightbag_core::AirportDatabase;
 use sim3x_avionics::navdata::NavDb;
 
-use crate::card::read_airports;
+use crate::card::{read_airports, whole_blocking};
 use crate::editions;
 use crate::error::NavDataError;
 use crate::terrain::TerrainHeights;
@@ -49,8 +50,9 @@ pub struct Parts {
     /// Procedures and airways: an `FBCIFP01` pack.
     pub procedures: Option<Vec<u8>>,
     /// The ARINC 424 text the procedure pack was compiled from, `FAACIFP18`. Only it says
-    /// which satellite approaches are published as LPV or LNAV/VNAV. It must be of the
-    /// pack's own cycle.
+    /// which satellite approaches are published as LPV or LNAV/VNAV, and what is flown
+    /// between the fixes of a procedure, for which it must be of the pack's own cycle; and it
+    /// has the off-route altitudes of the squares of one degree.
     pub service_levels: Option<Vec<u8>>,
     /// Airspace: a compiled PMTiles archive.
     pub airspace: Option<Vec<u8>>,
@@ -128,9 +130,11 @@ impl std::fmt::Debug for Parts {
 }
 
 impl Parts {
-    /// Finds the parts in `directories`: each is taken from the first directory that has
-    /// it. A file that is missing or unreadable is logged and left out. The clock of this
-    /// computer says which airports are in force; see [`find_on`](Self::find_on).
+    /// Finds the parts in `directories`: each is taken from the first directory that has it, or
+    /// from another one where its authority corrected the same cycle later. A correction that is
+    /// damaged does not take the place of a sound edition. A file that is missing or unreadable
+    /// is logged and left out. The clock of this computer says which airports are in force; see
+    /// [`find_on`](Self::find_on).
     #[must_use]
     pub fn find(directories: &[PathBuf]) -> Self {
         let now = SystemTime::now().duration_since(UNIX_EPOCH);
@@ -301,16 +305,60 @@ pub(crate) fn read(path: &Path) -> Result<Vec<u8>, NavDataError> {
     })
 }
 
-/// Where the first file called `name` is.
+/// Where the file called `name` is that counts.
 pub(crate) fn first(directories: &[PathBuf], name: &str) -> Option<PathBuf> {
-    let mut paths = directories.iter().map(|directory| directory.join(name));
-    paths.find(|path| path.is_file())
+    all(directories, name).into_iter().next()
+}
+
+/// Where the files called `name` are, the one that counts first: that of the first directory,
+/// or of its cycle the one its authority corrected last. A cycle is published again when it was
+/// wrong, and the wrong one can still lie in a directory that is searched earlier.
+fn all(directories: &[PathBuf], name: &str) -> Vec<PathBuf> {
+    let paths = directories.iter().map(|directory| directory.join(name));
+    let files: Vec<PathBuf> = paths.filter(|path| path.is_file()).collect();
+    let [leading, _, ..] = files.as_slice() else {
+        return files;
+    };
+    let Some(published) = published_beside(leading) else {
+        return files;
+    };
+    let is_edition = |path: &PathBuf| published_beside(path).as_ref() == Some(&published);
+    let (editions, others): (Vec<_>, Vec<_>) = files.into_iter().partition(is_edition);
+    corrected_first_blocking(editions, name)
+        .into_iter()
+        .chain(others)
+        .collect()
+}
+
+/// The files called `name` of one cycle, the last correction that is whole first.
+///
+/// Reading a file as a whole takes time. So one is read only where it would take the place of
+/// an earlier edition, and the earliest, which has none behind it, never.
+fn corrected_first_blocking(files: Vec<PathBuf>, name: &str) -> Vec<PathBuf> {
+    let numbered = files.into_iter().map(|path| {
+        let number = path.parent().map_or(0, correction_in);
+        (number, path)
+    });
+    let mut editions: Vec<(u64, PathBuf)> = numbered.collect();
+    editions.sort_by_key(|(number, _)| Reverse(*number));
+    let earliest = editions.last().map_or(0, |(number, _)| *number);
+    let is_damaged = |(number, path): &&(u64, PathBuf)| {
+        let folder = path.parent().filter(|_| *number > earliest);
+        let Some(Err(error)) = folder.map(|folder| whole_blocking(folder, name)) else {
+            return false;
+        };
+        let error = &error as &dyn std::error::Error;
+        tracing::warn!(path = %path.display(), error, "a damaged correction is not used");
+        true
+    };
+    let damaged = editions.iter().take_while(is_damaged).count();
+    let sound = editions.into_iter().skip(damaged);
+    sound.map(|(_, path)| path).collect()
 }
 
 /// The first readable file called `name`, with where it was.
 fn take(directories: &[PathBuf], name: &str) -> Option<(PathBuf, Vec<u8>)> {
-    let paths = directories.iter().map(|directory| directory.join(name));
-    for path in paths.filter(|path| path.is_file()) {
+    for path in all(directories, name) {
         match read(&path) {
             Ok(bytes) => {
                 tracing::info!(path = %path.display(), bytes = bytes.len(), "navigation data");
@@ -331,12 +379,49 @@ fn with_cycle(taken: Option<(PathBuf, Vec<u8>)>) -> (Option<Vec<u8>>, Option<Str
     (taken.map(|(_, bytes)| bytes), cycle)
 }
 
+/// Whose data it is and of which cycle. A correction shares both with the edition it corrects:
+/// the authorities of two countries name their cycles alike.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Published {
+    /// The authority, `faa_nasr`, where the manifest names one.
+    pub(crate) authority: Option<String>,
+    /// The cycle, `2613`.
+    cycle: String,
+}
+
+/// What the manifest in `directory` says it is of.
+pub(crate) fn published_in(directory: &Path) -> Option<Published> {
+    manifests_in(directory).find_map(|manifest| {
+        let authority = manifest.pointer("/upstream_nasr/authority");
+        let authority = authority.or_else(|| manifest.get("authority"));
+        Some(Published {
+            authority: authority.and_then(|it| it.as_str()).map(str::to_owned),
+            cycle: manifest.get("airac_code")?.as_str()?.to_owned(),
+        })
+    })
+}
+
+fn published_beside(pack: &Path) -> Option<Published> {
+    published_in(pack.parent()?)
+}
+
 /// The cycle the manifest in the directory of `pack` names.
 pub(crate) fn cycle_beside(pack: &Path) -> Option<String> {
-    let directory = pack.parent()?;
-    MANIFESTS.iter().find_map(|name| {
+    published_beside(pack).map(|published| published.cycle)
+}
+
+/// How often the cycle in `directory` was corrected after it was published, as its manifest
+/// says. One that says nothing is the first edition.
+pub(crate) fn correction_in(directory: &Path) -> u64 {
+    let numbers = manifests_in(directory)
+        .filter_map(|manifest| manifest.get("correction")?.get("number")?.as_u64());
+    numbers.max().unwrap_or(0)
+}
+
+/// What the readable manifests in `directory` say.
+fn manifests_in(directory: &Path) -> impl Iterator<Item = serde_json::Value> {
+    MANIFESTS.iter().filter_map(|name| {
         let text = std::fs::read(directory.join(name)).ok()?;
-        let manifest: serde_json::Value = serde_json::from_slice(&text).ok()?;
-        Some(manifest.get("airac_code")?.as_str()?.to_owned())
+        serde_json::from_slice(&text).ok()
     })
 }

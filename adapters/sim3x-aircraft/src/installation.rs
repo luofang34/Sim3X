@@ -26,12 +26,15 @@ use crate::data_link::{self, DataLink, Ground};
 use crate::failing::taken_in;
 use crate::radio::Receivers;
 use crate::standby::{StandbyInstrument, StandbyReadings};
+use crate::transponder::Answering;
 use crate::voice::{Cockpit, Outside, VoiceRadios};
-use crate::{daylight, engine, satellites};
+use crate::{cabin, daylight, engine, satellites};
 
 const SECONDS_PER_HOUR: f64 = 3_600.0;
 /// Horizontal error the receiver estimates for itself with corrections in use, feet.
 const FIX_ACCURACY_FT: f64 = 6.0;
+/// How far out the landing gear is when it is locked down, one being fully.
+const GEAR_LOCKED: f64 = 0.999;
 /// Slower than this over the ground a track means nothing, knots.
 const LEAST_TRACK_KT: f64 = 1.0;
 
@@ -86,6 +89,7 @@ pub struct Installation {
     alignment: Alignment,
     standby: StandbyInstrument,
     receivers: Receivers,
+    answering: Answering,
     data_link: DataLink,
     ground: Ground,
     voice: VoiceRadios,
@@ -103,6 +107,7 @@ impl Installation {
             alignment: Alignment::new(uptime_s),
             standby: StandbyInstrument::default(),
             receivers: Receivers::default(),
+            answering: Answering::default(),
             data_link: DataLink::default(),
             ground: Ground::default(),
             voice: VoiceRadios::default(),
@@ -166,6 +171,13 @@ impl Installation {
         }
     }
 
+    /// Whether the transponder begins to answer a radar.
+    fn replying(&mut self, readings: &Readings<'_>, on_ground: bool) -> bool {
+        let operation = self.suite.radios.transponder.operation(on_ground);
+        self.answering
+            .begins(operation, &readings.antenna, readings.around)
+    }
+
     fn sense(
         &mut self,
         readings: Readings<'_>,
@@ -189,10 +201,9 @@ impl Installation {
             field,
             db,
         };
-        let cockpit = &readings.cockpit;
-        let voices = self.voice.step(cockpit, &self.suite, &outside, dt_s);
-        let sweep_s = [readings.utc_s - dt_s, readings.utc_s];
-        let replying = self.ground.interrogated(height, sweep_s);
+        let voices = self
+            .voice
+            .step(&readings.cockpit, &self.suite, &outside, dt_s);
         let reference = motion.filter(|_| readings.reference);
         let measured = reference.map(|m| m.attitude(db));
         let (attitude, aligning) = self.alignment.step(measured, dt_s);
@@ -201,6 +212,12 @@ impl Installation {
             .standby
             .map(|standby| self.standby.step(standby, standby_level, db, dt_s));
         let utc_s = readings.fix.then_some(readings.utc_s);
+        let fix = motion.filter(|_| readings.fix).map(|m| m.fix());
+        let units = RadioUnits {
+            com: voices.faults,
+            replying: self.replying(&readings, on_ground),
+            ..RadioUnits::default()
+        };
         Sensed {
             uptime_s: self.uptime_s,
             utc_s,
@@ -208,13 +225,13 @@ impl Installation {
             attitude,
             aligning,
             standby,
-            gps: motion.filter(|_| readings.fix).map(|m| m.fix()),
+            gps: fix,
             satellites: satellites::in_view(antenna, readings.utc_s, readings.fix),
             engine: engine::sense(readings.airframe),
-            navigator: Navigator {
-                fix: motion.filter(|_| readings.fix).map(|m| m.fix()),
-                ..Navigator::default()
-            },
+            cabin: cabin::sense(&self.suite.aircraft, &readings.around, &antenna),
+            lights_controller: self.suite.aircraft.fitted.lights_controller,
+            gear_down: readings.airframe.gear_pos_norm >= GEAR_LOCKED,
+            navigator: navigator(fix),
             nav: self
                 .receivers
                 .receive(&self.suite, &readings.antenna, readings.around),
@@ -222,11 +239,7 @@ impl Installation {
             broadcasts: voices.broadcasts,
             com_transmitting: voices.transmitting,
             data_link: link.receiver,
-            units: RadioUnits {
-                com: voices.faults,
-                replying,
-                ..RadioUnits::default()
-            },
+            units,
             traffic: link.traffic,
             weather: link.weather,
             on_ground,
@@ -237,11 +250,20 @@ impl Installation {
             cockpit_lux: Some(daylight::on_the_panel_lux(antenna, readings.utc_s)),
             faults: faults(reference.is_none(), utc_s),
             terrain_failed: false,
+            display_unpowered: false,
             databases_expired: false,
             demonstration: false,
             // The host samples every unit for this very step.
             ages: Ages::default(),
         }
+    }
+}
+
+/// The external navigator, which finds the same position as the display's own receiver.
+fn navigator(fix: Option<GpsFix>) -> Navigator {
+    Navigator {
+        fix,
+        ..Navigator::default()
     }
 }
 

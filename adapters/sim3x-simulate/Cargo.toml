@@ -3,6 +3,7 @@ name = "sim3x-simulate"
 description = "The Sim3X flight deck as avionics that Simulate installs in its aircraft, with its panel, its memory, its sound and its link to other devices"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [lints]
@@ -37,9 +38,9 @@ sim-glass-link = { workspace = true }
 wasm-bindgen-futures = { workspace = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
-flightbag-core = { workspace = true }
 glam = { workspace = true }
 indicate-instrument-scene = { workspace = true }
 sim-scenery = { workspace = true }
 sim3x = { workspace = true }
+sim3x-navdata = { workspace = true, features = ["demo"] }
 tempfile = { workspace = true }

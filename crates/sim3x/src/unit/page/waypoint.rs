@@ -19,7 +19,7 @@ use super::super::fields::to_magnetic;
 use super::super::forms::{self, Row};
 use super::super::painter::Painter;
 use super::super::planning::Worked;
-use super::super::popup::{choose_radio, deleting, editing, is_stored};
+use super::super::popup::{deleting, editing, is_stored};
 use super::super::position::{self, written};
 use super::super::style::{bold, compass, distance};
 use super::super::symbols;
@@ -90,7 +90,7 @@ fn about(
     let up = chart_frame::up(view.suite, &view.state.map, framing);
     let map = chart_frame::looking_at(centre, up, framing);
     p.map(chart_frame::ground(view, "page", map));
-    map::ground_and_symbols(p, view, &map)?;
+    map::ground_and_symbols(p, view, &map, None)?;
     p.scene(|ui| {
         ui.clip(rect, |ui| {
             let at = map.project(point.at.lat_deg, point.at.lon_deg);
@@ -136,18 +136,13 @@ fn position(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, panel: Rect, point: &NavP
     position::letter(ui.canvas, at, style, 15.5, &lines);
 }
 
-/// Which radio a frequency goes to.
-pub(crate) fn radios(name: &str, khz: u32) -> Act {
-    Act::Open(choose_radio(name, khz))
-}
-
 /// The page's menu.
 pub(super) fn menu(view: &View<'_>) -> Vec<Row> {
     let Some(point) = view.state.subject(view.suite) else {
         return Vec::new();
     };
     let take = |what| Act::Take(what, Box::new(point.clone()));
-    let end = view.suite.fms.plan.points.len();
+    let end = view.suite.fms.plan.legs.len();
     let mut rows = vec![Row::Button("Direct-To".to_owned(), take(PointFor::Direct))];
     if Worked::Active.is_open(view.suite) {
         let add = take(PointFor::Insert(end));

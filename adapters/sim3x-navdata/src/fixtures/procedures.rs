@@ -98,7 +98,7 @@ fn pack(airways: &[(&str, Vec<AirwayFix>)], procedures: &[Procedure]) -> Vec<u8>
     pack
 }
 
-const HADIN: Option<[f64; 2]> = Some([39.575, -75.622]);
+const HADIN: Option<[f64; 2]> = Some([39.58128, -75.61391]);
 const ZEMAR: Option<[f64; 2]> = Some([39.520, -75.628]);
 const RW01: Option<[f64; 2]> = Some([39.6706, -75.6076]);
 

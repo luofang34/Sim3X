@@ -51,7 +51,7 @@ pub(super) fn expanded<'a>(view: &View<'a>, point: Option<&NavPoint>) -> Option<
     let look = &view.state.chart;
     let airport = point.filter(|point| point.kind == PointKind::Airport)?;
     let is_open =
-        look.expanded && view.state.charts_drawn && view.state.tab(Tabs::Waypoint) == CHARTS;
+        look.expanded && view.state.host.charts && view.state.tab(Tabs::Waypoint) == CHARTS;
     is_open.then(|| charts(view, airport).get(look.chosen))?
 }
 
@@ -70,7 +70,7 @@ pub(super) fn draw(
             not_available(ui, inside);
         });
     };
-    let drawn = view.state.charts_drawn;
+    let drawn = view.state.host.charts;
     let [tall, from] = NAME;
     let (head, _) = inside.split_top(tall);
     let (_, body) = inside.split_top(from - ASIDE);

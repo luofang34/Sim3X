@@ -41,6 +41,7 @@ pub(crate) fn draw(
         match kind {
             Inset::Off => {}
             Inset::Map => map(p, view, index, rect)?,
+            Inset::Traffic => traffic(p, view, index, rect)?,
             _ => p.scene(|ui| plain(ui, view, (index, kind), rect))?,
         }
     }
@@ -76,6 +77,11 @@ fn range(view: &View<'_>, index: usize) -> f64 {
     RANGES_NM.get(at).copied().unwrap_or(8.0)
 }
 
+/// The name of the map in the window at `index`.
+fn name_of(index: usize) -> &'static str {
+    MAPS.get(index).copied().unwrap_or("inset-0")
+}
+
 fn zoom(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, index: usize, inside: Rect) {
     if !view.suite.settings.display.zoom_buttons {
         return;
@@ -96,17 +102,21 @@ fn map(p: &mut Painter<'_>, view: &View<'_>, index: usize, rect: Rect) -> Result
     // The instruments beneath are not to show through where the host has no map.
     p.scene(|ui| ui.canvas.fill(inside, Theme::BLACK))?;
     if let Some(projection) = &projection {
-        let name = MAPS.get(index).copied().unwrap_or("inset-0");
-        p.map(page::ground(view, name, *projection));
+        p.map(page::ground(view, name_of(index), *projection));
+    }
+    if let Some(map) = &projection {
+        page::small_map(p, view, map)?;
     }
     p.scene(|ui| {
         ui.canvas.layer(LayerId::Guidance);
         ui.hit(rect, Act::Show(Page::Map));
         if let Some(projection) = &projection {
             ui.clip(inside, |ui| {
-                page::small_map(ui.canvas, view, projection);
                 page::inset_chrome(ui, view, projection);
             });
+            if view.state.host.lacks(name_of(index)) {
+                page::crossed_map(ui.canvas, inside);
+            }
             zoom(ui, view, index, inside);
         } else {
             ui.lines(inside, "No Position", bold(PageCaps::LABEL, Theme::YELLOW));
@@ -115,10 +125,42 @@ fn map(p: &mut Painter<'_>, view: &View<'_>, index: usize, rect: Rect) -> Result
     })
 }
 
+fn traffic(
+    p: &mut Painter<'_>,
+    view: &View<'_>,
+    index: usize,
+    rect: Rect,
+) -> Result<(), GlassError> {
+    let inside = rect.inset(FRAME).split_top(TITLE_H - FRAME).1;
+    p.scene(|ui| {
+        ui.hit(rect, Act::Show(Page::Traffic));
+        title(ui, rect.split_top(TITLE_H).0, "Traffic", None);
+        frame(ui, rect);
+        ui.canvas.fill(inside, Theme::BLACK);
+    })?;
+    let range_nm = range(view, index).clamp(2.0, 40.0);
+    let (_, free) = inside.split_left(page::INSET_KEYS_W);
+    let scope = page::Scope {
+        ringed: true,
+        centre: free.centre(),
+        radius: radius(free),
+        rings_nm: &[range_nm / 2.0, range_nm],
+        idents: false,
+        relative: view.suite.settings.hazards.traffic.relative_vectors,
+        chosen: None,
+    };
+    scope.draw(p, view.suite, inside)?;
+    p.scene(|ui| zoom(ui, view, index, inside))
+}
+
+/// Of what is round in a window.
+fn radius(inside: Rect) -> f32 {
+    inside.h.min(inside.w) / 2.0 - 10.0
+}
+
 fn plain(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, (index, kind): (usize, Inset), rect: Rect) {
     let suite = view.suite;
     let (named, opens, heading) = match kind {
-        Inset::Traffic => ("Traffic", Act::Show(Page::Traffic), None),
         Inset::FlightPlan => (
             "Active Flight Plan",
             Act::Show(Page::Plan),
@@ -139,7 +181,6 @@ fn plain(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, (index, kind): (usize, Inset
     let (head, inside) = rect.inset(FRAME).split_top(TITLE_H - FRAME);
     title(ui, head, named, heading);
     match kind {
-        Inset::Traffic => traffic(ui, view, index, inside),
         Inset::FlightPlan => plan::draw(ui, view, ListId::Inset(index), inside),
         Inset::GMeter => {
             let radius = inside.h.min(inside.w) / 2.0 - 10.0;
@@ -148,24 +189,4 @@ fn plain(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, (index, kind): (usize, Inset
         _ => lists::airports(ui, view, ListId::Inset(index), inside),
     }
     frame(ui, rect);
-}
-
-/// The traffic, beside the keys that change the range.
-fn traffic(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, index: usize, inside: Rect) {
-    let suite = view.suite;
-    let range_nm = range(view, index).clamp(2.0, 40.0);
-    let (_, free) = inside.split_left(page::INSET_KEYS_W);
-    ui.clip(inside, |ui| {
-        let scope = page::Scope {
-            centre: free.centre(),
-            radius: free.h.min(free.w) / 2.0 - 8.0,
-            rings_nm: &[range_nm / 2.0, range_nm],
-            idents: false,
-            relative: suite.settings.hazards.traffic.relative_vectors,
-            chosen: None,
-            ringed: true,
-        };
-        scope.draw(ui, suite);
-    });
-    zoom(ui, view, index, inside);
 }

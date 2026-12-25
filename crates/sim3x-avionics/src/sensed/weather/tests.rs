@@ -20,10 +20,32 @@ fn aged(minutes: f64) -> Weather {
     flier.suite.sensed.weather.clone().unwrap()
 }
 
+/// How long the guide keeps each product, minutes.
+const KEPT_MIN: [(WeatherProduct, f64); 15] = [
+    (WeatherProduct::NationalRadar, 75.0),
+    (WeatherProduct::RegionalRadar, 75.0),
+    (WeatherProduct::CloudTops, 105.0),
+    (WeatherProduct::Aloft, 12.0 * 60.0),
+    (WeatherProduct::Lightning, 75.0),
+    (WeatherProduct::Metar, 8.0 * 60.0),
+    (WeatherProduct::Taf, 12.0 * 60.0),
+    (WeatherProduct::CentreAdvisory, 2.0 * 60.0),
+    (WeatherProduct::Airmet, 12.0 * 60.0),
+    (WeatherProduct::Sigmet, 12.0 * 60.0),
+    (WeatherProduct::PilotReport, 4.0 * 60.0),
+    (WeatherProduct::Notam, 12.0 * 60.0),
+    (WeatherProduct::FlightRestriction, 12.0 * 60.0),
+    (WeatherProduct::Turbulence, 105.0),
+    (WeatherProduct::Icing, 105.0),
+];
+
 #[test]
 fn every_product_is_taken_away_when_it_expires() {
     for product in WeatherProduct::ALL {
-        let limit = product.expires_min();
+        let listed = KEPT_MIN.iter().filter(|(listed, _)| *listed == product);
+        assert_eq!(listed.count(), 1, "{product:?}");
+    }
+    for (product, limit) in KEPT_MIN {
         assert_eq!(aged(limit - 1.0).age_min(product), Some(limit - 1.0));
         assert_eq!(aged(limit + 1.0).age_min(product), None, "{product:?}");
     }
@@ -50,13 +72,10 @@ fn the_radar_keeps_an_hour_of_pictures_apart_from_each_other() {
 
 #[test]
 fn a_product_is_old_when_more_than_half_of_its_time_is_over() {
-    let limits = WeatherProduct::ALL.map(|product| (product, product.expires_min() / 2.0));
-    for (product, half) in limits {
+    for (product, half) in KEPT_MIN.map(|(product, kept)| (product, kept / 2.0)) {
         assert!(!product.is_old(half), "{product:?}");
         assert!(product.is_old(half + 0.1), "{product:?}");
     }
-    assert_eq!(WeatherProduct::RegionalRadar.expires_min(), 75.0);
-    assert_eq!(WeatherProduct::Metar.expires_min(), 8.0 * 60.0);
 }
 
 #[test]

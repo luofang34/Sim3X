@@ -14,12 +14,13 @@ const WIDE_PX: f32 = 2.0;
 /// wants them and there is such a view.
 pub(crate) fn view_ahead(c: &mut Canvas<'_>, view: &View<'_>, map: &MapProjection) {
     let suite = view.suite;
-    let wanted = suite.settings.map.field_of_view && pfd::synthetic(view);
+    // The flight instruments have the other half of the screen, as large as the map's.
+    let instruments = pfd::Layout::new(map.rect);
+    let wanted = suite.settings.map.field_of_view && pfd::synthetic(view, &instruments);
     let Some(fix) = suite.sensed.gps.filter(|_| wanted) else {
         return;
     };
-    // The flight instruments have the other half of the screen, as large as the map's.
-    let Some(sides) = pfd::sides_of_view(suite, &pfd::Layout::new(map.rect)) else {
+    let Some(sides) = pfd::sides_of_view(suite, &instruments) else {
         return;
     };
     let ground = Shows::on(view, map).ground();

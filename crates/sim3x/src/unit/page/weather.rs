@@ -25,7 +25,7 @@ pub(crate) use column::{next_product, turned_to_product};
 pub(crate) use legend::{draw as legend, size as legend_size};
 pub(crate) use pointed::{Pointed, Report, pointed};
 pub(crate) use reports::{notices, report};
-pub(crate) use sky::{ages, areas, ground, shown, symbols};
+pub(crate) use sky::{Ages, areas, ground, shown, symbols};
 pub(crate) use status::{data_link_menu, products, stations};
 
 /// The page.
@@ -46,14 +46,17 @@ pub(super) fn draw(
     p.scene(|ui| ui.hit(rect, Act::Map(MapAct::Look)))?;
     let products = shown(view, &map);
     ground(p, view, &map, &products)?;
+    let foot = features::left_h(view, rect.w);
+    let ages = Ages::of(view, &map, &products, foot, p.buffers.faces());
+    let room = layers::Room::beside(view, &map, super::map::plate_of(p, ages.as_ref()));
     p.scene(|ui| {
         ui.clip(rect, |ui| areas(ui.canvas, view, &map, &products));
     })?;
-    layers::points(p, view, &map, &layers::Room::on(view, &map))?;
+    layers::points(p, view, &map, &room)?;
     p.scene(|ui| {
         ui.clip(rect, |ui| {
             symbols(ui.canvas, view, &map, &products);
-            layers::plan(ui.canvas, view, &map);
+            layers::plan(ui.canvas, view, &map, &room);
             layers::ownship(ui.canvas, suite, &map);
             chart_frame::chrome(ui, view, &map);
             choice::draw(ui, view, rect, sky::chosen(view));
@@ -63,7 +66,9 @@ pub(super) fn draw(
                 let style = bold(PageCaps::ROW, Theme::YELLOW);
                 ui.canvas.text(at, style, "NO WEATHER DATA");
             }
-            ages(ui, view, &map, &products, features::left_h(view, rect.w));
+            if let Some(ages) = &ages {
+                ages.draw(ui.canvas);
+            }
         });
     })?;
     Ok(Some(map))

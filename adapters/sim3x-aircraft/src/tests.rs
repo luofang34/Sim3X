@@ -24,16 +24,21 @@ use sim3x_avionics::suite::afcs::{AfcsKey, ServoCommands};
 use crate::{Cockpit, Installation, Readings, StandbyReadings, servo_demand, servos_told};
 
 mod broadcast;
+mod course;
 mod data_link;
 mod distance;
 mod failing;
+mod localizers;
 mod modes;
 mod protection;
+mod radials;
 mod receiver;
 mod sensing;
 mod shown;
+mod silence;
 mod standby;
 mod voice;
+mod which_way;
 
 /// Cycles of the flight controller between two steps of the avionics.
 const CYCLES: u64 = 5;
@@ -89,6 +94,8 @@ struct Flown {
     /// The ground stations broadcast the weather.
     weather: bool,
     cockpit: Cockpit,
+    /// How far out the landing gear is, one being fully, if not where the aeroplane has it.
+    gear_out: Option<f64>,
     /// The runway a tower nearby lands its traffic on.
     runway: Option<RunwayInUse>,
     elapsed_s: f64,
@@ -103,6 +110,12 @@ impl Flown {
 
     /// The same `height_ft` above the sea.
     fn at_height(at: LatLon, heading_deg: f64, height_ft: f64) -> Self {
+        let air = SharedAir::new(GeoidStandardAtmosphere::new());
+        Self::in_air(at, heading_deg, height_ft, air)
+    }
+
+    /// The same in the `air`.
+    fn in_air(at: LatLon, heading_deg: f64, height_ft: f64, air: SharedAir) -> Self {
         let geoid_m = egm96_undulation_m(at.lat_deg.to_radians(), at.lon_deg.to_radians());
         let height_m = height_ft / FEET_PER_METRE + geoid_m;
         let position = Geodetic::from_degrees(at.lat_deg, at.lon_deg, height_m);
@@ -120,7 +133,6 @@ impl Flown {
             seed: 11,
         };
         let suite = c172_sensor_suite(2026.5, 11);
-        let air = SharedAir::new(GeoidStandardAtmosphere::new());
         let board = c172_board(&setup, &suite, air).unwrap();
         let hands = board.airframe().trim();
         let mut flown = Self {
@@ -135,6 +147,7 @@ impl Flown {
             broken: Broken::default(),
             weather: false,
             cockpit: Cockpit::default(),
+            gear_out: None,
             runway: None,
             elapsed_s: 0.0,
         };
@@ -161,7 +174,8 @@ impl Flown {
         }
         self.elapsed_s += STEP_S;
         let avionics = self.board.avionics();
-        let airframe = self.board.airframe().fdm().articulation();
+        let mut airframe = self.board.airframe().fdm().articulation();
+        airframe.gear_pos_norm = self.gear_out.unwrap_or(airframe.gear_pos_norm);
         let broken = self.broken;
         let indicated_m_s = self
             .air

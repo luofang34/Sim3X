@@ -10,33 +10,45 @@ mod command;
 mod direct;
 mod edit;
 mod file;
+mod flying;
 mod guidance;
+mod leg;
+mod lines;
 mod memory;
 mod navigation;
 mod navigator;
 mod plan;
 mod procedure;
+mod replaced;
+mod scale;
 mod sequence;
 mod sharing;
 mod steering;
 mod stored;
+mod strokes;
 #[cfg(test)]
-mod tests;
+pub(in crate::suite) mod tests;
 mod user;
 
-pub use approach::{FinalPath, GlidepathSignal};
+pub use approach::{CourseWidth, FinalDescent, FinalPath, GlidepathSignal};
 pub use card::{Card, CardCommand, CardFile, CardJob, CardOutcome};
 pub(super) use command::Here;
 pub use command::{Answer, NavigatorCommand, PlanCommand, PlanEdit, StoredCommand, UserCommand};
 pub use file::FileFault;
-pub use guidance::{CdiScale, FlightPhase, GpsGuidance, Transition};
+pub(super) use flying::Aboard;
+pub use guidance::{CdiScale, FlightPhase, GpsGuidance, HeadingToFly, Transition};
+pub use leg::{LegFigures, PlanLeg, PointOrigin};
+pub use lines::{LegLine, OnLine};
 pub use memory::PlanMemory;
 pub use navigation::Navigation;
 pub use navigator::{NavigatorMessage, NavigatorUnit};
-pub use plan::{FlightPlan, LoadedProcedure, PlanPoint, PointOrigin};
+pub use plan::{FlightPlan, LoadedProcedure};
+pub use replaced::Replaced;
+pub use scale::WidestScale;
 pub use sequence::Sequence;
 pub use steering::{Health, Steering};
 pub use stored::MAX_STORED;
+pub use strokes::{Mark, Phase, Stroke};
 pub use user::MAX_USER;
 
 use core::ops::Deref;
@@ -49,12 +61,13 @@ use crate::navdata::NavPoint;
 use crate::sensed::Sensed;
 
 use guidance::Habits;
+use scale::Scaling;
 use sharing::Apart;
 
 /// What defines the leg being flown.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub enum LegKind {
-    /// The plan's leg that ends at this index.
+    /// The plan's leg at this index.
     Plan(usize),
     /// A course direct to a point of the plan, after which the plan goes on.
     DirectToPlan(usize),
@@ -70,13 +83,13 @@ pub enum LegKind {
 pub struct ActiveLeg {
     /// What defines it.
     pub kind: LegKind,
-    /// Where it starts.
-    pub from: LatLon,
+    /// Where it starts; none where that follows from where the aircraft is.
+    pub from: Option<LatLon>,
     /// Identifier of the point it starts at, empty for a course from where the pilot
     /// was.
     pub from_ident: String,
-    /// The point it ends at.
-    pub to: PlanPoint,
+    /// The leg itself, as it is flown.
+    pub to: PlanLeg,
 }
 
 /// Which navigator's plan steers the aircraft.
@@ -127,7 +140,10 @@ impl Fms {
         Self {
             fitted,
             own: Navigation::of(PlanSource::Internal, fitted),
-            navigator: NavigatorUnit::with(Navigation::of(PlanSource::Navigator, fitted)),
+            navigator: NavigatorUnit::with(
+                Navigation::of(PlanSource::Navigator, fitted),
+                WidestScale::default(),
+            ),
             steering: Steering::first(PlanSource::Navigator, fitted),
             crossfill: true,
             apart: Apart::default(),
@@ -171,18 +187,18 @@ impl Fms {
     }
 
     /// Follows the aircraft along both plans, and lets the one steer that can.
-    pub(super) fn step(&mut self, sensed: &Sensed, variation: f64) {
-        self.navigator.step(sensed, variation);
+    pub(super) fn step(&mut self, sensed: &Sensed, aboard: Aboard<'_>) {
+        self.navigator.step(sensed, aboard);
         let here = Here {
             at: sensed.gps.map(|fix| fix.at),
-            variation_deg: variation,
+            variation_deg: aboard.flight.variation_deg,
         };
         self.follow(here);
         let habits = Habits {
-            scale: self.scale,
+            scaling: Scaling::Steps(self.scale),
             transition: self.transition,
         };
-        self.own.step(sensed.gps.as_ref(), variation, habits);
+        self.own.step(sensed.gps.as_ref(), aboard, habits);
         // A scale set by hand gives way to the automatic one once the two agree.
         let phase = self.own.guidance.map(|guidance| guidance.phase);
         if phase.is_some_and(|phase| self.scale == CdiScale::Fixed(phase)) {

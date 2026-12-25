@@ -5,20 +5,97 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 mod c172s;
+mod fitted;
+mod load_dial;
+mod probes;
+mod speed;
+mod total_time;
 
-pub use c172s::c172s;
+pub use c172s::{c172s, c172s_with_glide};
+pub use fitted::{CoDetector, Fitted};
+pub use load_dial::LoadDial;
+pub use probes::{EngineProbes, ExhaustProbes, TooManyCylinders};
+pub use speed::SpeedUnit;
+pub use total_time::TotalTime;
 
 use serde::{Deserialize, Serialize};
 
-use crate::checklists::Checklist;
+use crate::checklists::Checklists;
+use crate::command::TunerId;
+
+/// Whether the external navigator guides an aircraft whose engine has stopped to an airport,
+/// and how the crew asks for it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum GlideControl {
+    /// It does not.
+    #[default]
+    None,
+    /// It does, asked by a key of the display or of its own.
+    Keys,
+    /// It does, asked by a key of the display or by a switch on the panel, which takes the
+    /// place of its own key.
+    Switch,
+}
+
+impl GlideControl {
+    /// Whether the navigator can do it.
+    #[must_use]
+    pub const fn is_fitted(self) -> bool {
+        !matches!(self, Self::None)
+    }
+}
+
+/// What makes an airport a poor one for an aircraft whose engine has stopped, as whoever
+/// installs the display sets it.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+pub struct GlideLimits {
+    /// A longest runway shorter than this, feet.
+    pub least_runway_ft: Option<f64>,
+    /// Gusts stronger than this, knots.
+    pub greatest_gust_kt: Option<f64>,
+    /// Whether only a paved runway will do.
+    pub paved_only: bool,
+}
+
+/// What a receiver flies of the published departures, arrivals and approaches.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum OwnProcedures {
+    /// None: they are the external navigator's.
+    #[default]
+    None,
+    /// The final course of an approach, from the final approach fix to the missed approach
+    /// point, as a display flies it that stands alone.
+    FinalCourse,
+    /// All of them.
+    All,
+}
 
 /// The satellite navigators of a flight deck.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Navigators {
     /// There is an external navigator beside the display's own receiver.
     pub external: bool,
-    /// The display's own receiver flies departures, arrivals and approaches.
-    pub own_procedures: bool,
+    /// What the display's own receiver flies of the published procedures.
+    pub own_procedures: OwnProcedures,
+    /// Whether the external one guides a glide without the engine.
+    pub emergency_glide: GlideControl,
+}
+
+impl Aircraft {
+    /// Whether it has the radio `id`.
+    #[must_use]
+    pub const fn has_radio(&self, id: TunerId) -> bool {
+        match id {
+            TunerId::Com(n) => n < self.com_radios,
+            TunerId::Nav(n) => n < self.nav_receivers,
+        }
+    }
+
+    /// Whether the display itself flies the aircraft, by servos of its own.
+    #[must_use]
+    pub const fn has_own_autopilot(&self) -> bool {
+        !self.fitted.other_autopilot
+    }
 }
 
 /// The airspeeds painted on the tape, knots.
@@ -36,6 +113,10 @@ pub struct SpeedMarks {
     pub rough_air_kt: f64,
     /// Never exceed.
     pub never_exceed_kt: f64,
+    /// Nor this true airspeed, where the installation knows one.
+    pub never_exceed_tas_kt: Option<f64>,
+    /// Nor this Mach number, where the installation knows one.
+    pub never_exceed_mach: Option<f64>,
 }
 
 /// A reference speed flagged beside the tape.
@@ -130,8 +211,10 @@ pub struct EngineLimits {
     pub oil_temperature: Gauge,
     /// Cylinder head temperature.
     pub cht: Gauge,
-    /// Exhaust gas temperature.
+    /// Temperature of the exhaust, wherever it is measured.
     pub egt: Gauge,
+    /// The probes of the two temperatures.
+    pub probes: EngineProbes,
     /// Fuel pressure.
     pub fuel_pressure: Gauge,
     /// Quantity in each tank.
@@ -163,10 +246,16 @@ pub struct AutopilotFit {
 pub struct AutopilotLimits {
     /// Slowest and fastest airspeed it flies at, knots.
     pub speed_kt: [f64; 2],
+    /// Come to the slowest speed it flies on faster than the first of these, and come to the
+    /// fastest on slower than the second, knots.
+    pub recovered_speed_kt: [f64; 2],
     /// Least and greatest pitch it commands, degrees.
     pub pitch_deg: [f64; 2],
     /// Greatest bank it commands, degrees.
     pub bank_deg: f64,
+    /// Pitch and bank, either way, in which the servos take the controls. Beyond them the
+    /// autopilot can neither be engaged nor stay so, and protection does not push, degrees.
+    pub attitude_deg: [f64; 2],
     /// Pitch of the takeoff and go-around modes, degrees.
     pub takeoff_pitch_deg: f64,
     /// Speed of the best rate of climb, knots.
@@ -240,16 +329,24 @@ pub struct Aircraft {
     pub registration: String,
     /// Type.
     pub type_name: String,
-    /// The airspeeds painted on the tape.
+    /// The unit of the airspeeds on the tape.
+    pub speed_unit: SpeedUnit,
+    /// The airspeeds painted on it.
     pub speeds: SpeedMarks,
     /// The reference speeds flagged beside it.
     pub flags: Vec<SpeedFlag>,
+    /// The dial of its accelerometer; without one the display never shows it.
+    pub load_dial: Option<LoadDial>,
     /// Speed of the best glide, knots.
     pub glide_kt: f64,
     /// Distance flown for each foot lost at that speed, feet.
     pub glide_ratio: f64,
+    /// Where it would rather not glide to.
+    pub glide_limits: GlideLimits,
     /// The engine's gauges.
     pub engine: EngineLimits,
+    /// While what holds its total time runs.
+    pub total_time: TotalTime,
     /// Usable fuel with full tanks, gallons.
     pub fuel_capacity_gal: f64,
     /// Usable fuel filled to the tabs, gallons.
@@ -258,14 +355,18 @@ pub struct Aircraft {
     pub fuel_lb_per_gal: f64,
     /// Height above the ground below which that height is not shown, feet.
     pub least_height_ft: f64,
+    /// Communication radios fitted, one or two.
+    pub com_radios: u8,
     /// Navigation receivers fitted.
     pub nav_receivers: u8,
     /// Satellite navigators fitted.
     pub navigators: Navigators,
+    /// The units it has beyond those every aircraft has.
+    pub fitted: Fitted,
     /// What its autopilot may do.
     pub autopilot: AutopilotLimits,
     /// How it is loaded.
     pub mass: MassLayout,
-    /// Its checklists.
-    pub checklists: Vec<Checklist>,
+    /// Its checklists, which a new memory card is given a file of.
+    pub checklists: Checklists,
 }

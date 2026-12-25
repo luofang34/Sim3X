@@ -11,6 +11,7 @@ use sim3x_avionics::earth::FEET_PER_NM;
 use sim3x_avionics::suite::hazards::{Threat, TrafficTrack};
 
 use super::super::act::Act;
+use super::super::symbols;
 use super::eye::Eye;
 use super::{Scene, pathways};
 
@@ -25,11 +26,9 @@ const MOVING_KT: f64 = 30.0;
 pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, eye: &Eye) {
     let pfd = &scene.suite.settings.pfd;
     ui.canvas.layer(LayerId::Attitude);
-    if scene.synthetic {
-        ground::draw(ui, scene, eye);
-        runways::draw(ui, scene, eye);
-        ground::signs(ui, scene, eye);
-    }
+    ground::draw(ui, scene, eye);
+    runways::draw(ui, scene, eye);
+    ground::signs(ui, scene, eye);
     if super::unusual(scene.suite) {
         return;
     }
@@ -59,7 +58,7 @@ fn traffic(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, eye: &Eye) {
         };
         let half = (12.0 / track.distance_nm.max(0.5)).clamp(4.0, 16.0) as f32;
         if track.threat == Threat::Alert {
-            ui.canvas.disc(at, half + 1.0, Theme::BLACK);
+            ui.canvas.disc(at, half + symbols::EDGE_PX, Theme::BLACK);
             ui.canvas.disc(at, half, Theme::YELLOW);
             continue;
         }
@@ -71,9 +70,10 @@ fn traffic(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, eye: &Eye) {
                 pt(at.x - half, at.y),
             ]
         };
-        let edged = corners(half + 1.0);
+        let body = corners(half);
         ui.canvas
-            .edged_polygon(&edged, Theme::WHITE, 1.0, Theme::BLACK);
+            .outline(&body, 2.0 * symbols::EDGE_PX, Theme::BLACK);
+        ui.canvas.polygon(&body, Theme::WHITE);
         if track.threat != Threat::Near {
             ui.canvas.polygon(&corners(half * 0.55), Theme::BLACK);
         }
@@ -105,13 +105,13 @@ pub(super) fn flight_path(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, eye: &Eye
         (pt(at.x, at.y - 18.5), pt(at.x, at.y - 11.0)),
     ];
     ui.canvas.clipped(scene.at.between_tapes(), |c| {
-        c.ring(at, 10.0, 5.0, Theme::BLACK);
-        for (a, b) in strokes {
-            c.line(a, b, 4.5, Theme::BLACK);
+        for (from, to) in strokes {
+            symbols::edge(c, &[from, to], 2.5, Theme::GREEN);
         }
+        c.ring(at, 10.0, 2.5 + 2.0 * symbols::EDGE_PX, Theme::BLACK);
         c.ring(at, 10.0, 2.5, Theme::GREEN);
-        for (a, b) in strokes {
-            c.line(a, b, 2.5, Theme::GREEN);
+        for (from, to) in strokes {
+            c.line(from, to, 2.5, Theme::GREEN);
         }
     });
 }

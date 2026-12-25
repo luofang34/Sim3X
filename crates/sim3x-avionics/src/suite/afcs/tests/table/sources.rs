@@ -70,3 +70,26 @@ fn every_approach_brings_its_localizer_again() {
         assert_eq!(status_box(&flier), "AP | GPS | ALT", "after the {approach}");
     }
 }
+
+#[test]
+fn an_in_scale_localizer_on_another_frequency_cannot_take_over() {
+    let mut flier = inbound();
+    press(
+        &mut flier,
+        &[AfcsKey::Autopilot, AfcsKey::Altitude, AfcsKey::Nav],
+    );
+    flier.fault = |sensed| {
+        if let Some(signal) = &mut sensed.nav[0] {
+            signal.khz = 109_500;
+        }
+    };
+    let received =
+        |f: &Flier| f.suite.fms.approach_guidance().is_some() && f.suite.sensed.nav[0].is_some();
+    assert!(flier.fly_until(1500.0, received));
+    flier.fly(1.0);
+    assert_eq!(flier.suite.nav.source, NavSource::Gps);
+    assert_eq!(flier.suite.nav.localizer_switch, LocalizerSwitch::Due);
+    flier.fault = |_| {};
+    flier.fly(1.0);
+    assert_eq!(flier.suite.nav.localizer_switch, LocalizerSwitch::Automatic);
+}

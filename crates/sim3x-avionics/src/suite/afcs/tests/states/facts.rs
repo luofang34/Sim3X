@@ -15,6 +15,8 @@ pub(super) enum Fact {
     Air,
     Position,
     Servos,
+    /// There is no navigation database.
+    NoNavdata,
     /// The aircraft is on the ground.
     Ground,
     /// The disconnect button is held, or the trim switch is.
@@ -28,10 +30,10 @@ pub(super) enum Fact {
     Switched,
     /// The source will still do so.
     LocalizerAhead,
-    /// The source is a receiver that is not on a localizer; it has a signal.
+    /// The source is a receiver tuned to a range; it has a signal.
     Range,
     RangeHeard,
-    /// The source is a receiver with a localizer, met on its back course.
+    /// The source is a receiver that hears a localizer, met on its back course.
     Localizer,
     Back,
     /// The course of the source is less than a dot away.
@@ -52,6 +54,10 @@ pub(super) enum Fact {
     FreeDescent,
     /// The selected altitude is far enough below for a descent.
     Room,
+    /// The crew holds a course to a waypoint.
+    CourseHeld,
+    /// The final approach fix is behind and the missed approach point ahead.
+    PastFinal,
     /// The altitude of the descent comes before the selected one.
     TargetFirst,
     /// The installation has a key to level, a track mode, a takeoff mode, and flies the
@@ -145,9 +151,8 @@ pub(super) const LOSSES: [Loss; 11] = [
             if facts.has(GpsSource) {
                 return facts;
             }
-            facts
-                .without(&[RangeHeard, Localizer, Back, Near, Slope, PathMet])
-                .with(&[Range])
+            // The frequency stays: nothing heard on a localizer's is not a range.
+            facts.without(&[RangeHeard, Localizer, Back, Near, Slope, PathMet])
         },
     ),
     (

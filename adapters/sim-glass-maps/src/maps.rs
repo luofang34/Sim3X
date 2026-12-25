@@ -9,6 +9,7 @@ use web_time::Instant;
 
 use crate::{
     GlassMapError, MapSources, Pacing, attribution,
+    clock::Clock,
     surface::{Common, Map},
     vectors::Vectors,
 };
@@ -51,8 +52,10 @@ pub struct GlassMaps {
     pacing: Pacing,
     vectors: Vectors,
     maps: Vec<(String, Map)>,
-    /// When a frame was last drawn.
-    frame_at: Duration,
+    clock: Clock,
+    /// The maps the frame last drawn asks for that could not be drawn when they were last
+    /// tried, and when that was.
+    failed: Vec<(String, Duration)>,
     /// When a page of the terminal charts last failed to be drawn.
     page_failed_at: Option<Duration>,
 }
@@ -72,7 +75,8 @@ impl GlassMaps {
             pacing: Pacing::default(),
             vectors,
             maps: Vec::new(),
-            frame_at: Duration::ZERO,
+            clock: Clock::default(),
+            failed: Vec::new(),
             page_failed_at: None,
         })
     }
@@ -85,11 +89,13 @@ impl GlassMaps {
     }
 
     /// Draws the maps `frame` asks for, at `scale` physical pixels for each pixel of the
-    /// frame, and submits them to the GPU. `now` is any clock that does not run backwards.
+    /// frame, and submits them to the GPU. `now` is any clock: while it stands, and when it is
+    /// set back, the maps go on from the time they had.
     ///
     /// It never waits for a tile: a map shows what has arrived. When the time allowed in
-    /// [`Pacing::budget`] runs out, the maps left over keep their last picture. A map that
-    /// fails keeps its last picture too; the others are drawn, and the first failure is
+    /// [`Pacing::budget`] runs out, the maps left over keep their last picture and go first the
+    /// next time. A map that fails has no picture, because its last one would pass for the
+    /// present: [`Self::failed`] names it, the others are drawn, and the first failure is
     /// returned.
     pub fn draw(
         &mut self,
@@ -97,25 +103,37 @@ impl GlassMaps {
         frame: &UnitFrame,
         scale: f64,
     ) -> Result<(), GlassMapError> {
+        self.clock.begin_frame(now);
+        let now = self.clock.now();
         self.vectors.poll(&self.runtime, now);
-        self.frame_at = now;
         let keep = self.pacing.keep;
         self.maps
             .retain(|(_, map)| now.saturating_sub(map.asked_at()) <= keep);
+        self.failed
+            .retain(|(id, _)| frame.maps().any(|view| view.id == *id));
         let started = Instant::now();
         let mut failure = None;
-        for (turn, view) in self.stalest_first(frame, now).into_iter().enumerate() {
+        for (turn, view) in self.stalest_first(frame).into_iter().enumerate() {
             if turn > 0 && started.elapsed() >= self.pacing.budget {
                 break;
             }
-            if let Err(error) = self.draw_one(view, now, scale) {
+            let drawn = self.draw_one(view, scale);
+            self.failed.retain(|(id, _)| *id != view.id);
+            if let Err(error) = drawn {
                 if shows_page(view) {
                     self.page_failed_at = Some(now);
                 }
+                self.failed.push((view.id.clone(), now));
                 failure.get_or_insert(error);
             }
         }
         failure.map_or(Ok(()), Err)
+    }
+
+    /// The names of the maps the frame last drawn asks for that cannot be drawn. They have no
+    /// picture until they can.
+    pub fn failed(&self) -> impl Iterator<Item = &str> {
+        self.failed.iter().map(|(id, _)| id.as_str())
     }
 
     /// Whether a page of the terminal charts can be drawn. It cannot without the archive they
@@ -125,7 +143,7 @@ impl GlassMaps {
     pub fn draws_terminal_charts(&self) -> bool {
         let failed_lately = self
             .page_failed_at
-            .is_some_and(|at| self.frame_at.saturating_sub(at) <= self.pacing.keep);
+            .is_some_and(|at| self.clock.now().saturating_sub(at) <= self.pacing.keep);
         self.sources.charts.get(Chart::Terminal).is_some() && !failed_lately
     }
 
@@ -164,9 +182,9 @@ impl GlassMaps {
     }
 
     /// The maps the frame last drawn asks for.
-    fn shown(&self) -> impl Iterator<Item = &Map> {
+    pub(crate) fn shown(&self) -> impl Iterator<Item = &Map> {
         let maps = self.maps.iter().map(|(_, map)| map);
-        maps.filter(|map| map.asked_at() == self.frame_at)
+        maps.filter(|map| map.asked_in() == self.clock.frame())
     }
 
     /// The credits to show wherever the maps are shown. That of the published charts is
@@ -194,37 +212,40 @@ impl GlassMaps {
         )
     }
 
-    /// Notes the maps `frame` asks for and returns their views, those longest without a new
-    /// picture first.
-    fn stalest_first<'a>(&mut self, frame: &'a UnitFrame, now: Duration) -> Vec<&'a MapView> {
+    /// Notes the maps `frame` asks for and returns their views, those that were longest not
+    /// tried first. One that fails waits for its turn like the others, or it would keep them
+    /// from being drawn whenever time is short.
+    fn stalest_first<'a>(&mut self, frame: &'a UnitFrame) -> Vec<&'a MapView> {
         let mut views: Vec<_> = frame
             .maps()
             .map(|view| {
+                let failed = self.failed.iter().find(|(id, _)| *id == view.id);
+                let failed_at = failed.map(|(_, at)| *at);
                 let held = self.maps.iter().position(|(id, _)| *id == view.id);
                 let drawn_at = held.and_then(|index| {
                     let (_, map) = self.maps.get_mut(index)?;
-                    if map.asked(view, now) {
+                    if map.asked(view, &self.clock) {
                         return map.drawn_at();
                     }
                     // The name now stands for a map of another kind.
                     self.maps.remove(index);
                     None
                 });
-                (drawn_at, view)
+                (drawn_at.or(failed_at), view)
             })
             .collect();
-        views.sort_by_key(|(drawn_at, _)| *drawn_at);
+        views.sort_by_key(|(tried_at, _)| *tried_at);
         views.into_iter().map(|(_, view)| view).collect()
     }
 
-    fn draw_one(&mut self, view: &MapView, now: Duration, scale: f64) -> Result<(), GlassMapError> {
+    fn draw_one(&mut self, view: &MapView, scale: f64) -> Result<(), GlassMapError> {
         let common = Common {
             runtime: &self.runtime,
             sources: &self.sources,
             pacing: &self.pacing,
             scale,
             vectors: self.vectors.ready(),
-            now,
+            clock: &self.clock,
         };
         if let Some((_, map)) = self.maps.iter_mut().find(|(id, _)| *id == view.id) {
             return map.draw(view, common);

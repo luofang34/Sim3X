@@ -12,7 +12,7 @@ use sim3x_avionics::suite::receiver::GpsCommand;
 use sim3x_avionics::suite::settings::{MapOrientation, TrackColour, TrackVector};
 
 use super::super::crew::Crew;
-use super::{Shot, map_setup, set_map, settings};
+use super::{Shot, map_setup, set_map, settings, show_page};
 use crate::unit::Key;
 use crate::unit::act::{MapAct, Page, PointFor, Popup, SavePart, Tabs, Tool};
 
@@ -63,7 +63,11 @@ fn save_a_track(crew: &mut Crew) {
 /// Puts circles around the first two points of the plan.
 fn add_circles(crew: &mut Crew) {
     let plan = &crew.flier.suite.fms.plan;
-    let points: Vec<_> = plan.points.iter().map(|p| p.point.clone()).collect();
+    let points: Vec<_> = plan
+        .legs
+        .iter()
+        .map(|p| p.point().unwrap().clone())
+        .collect();
     for (index, (point, nm)) in points.into_iter().zip([2.5, 6.0]).enumerate() {
         let add = ProximityCommand::Add(Box::new(point));
         crew.flier.send(Command::Proximity(add));
@@ -78,6 +82,12 @@ fn load(crew: &mut Crew, commands: &[LoadCommand]) {
         crew.flier.send(Command::Load(*command));
     }
     tool(crew, Tool::WeightBalance);
+}
+
+/// The engine runs and nobody measures what it burns.
+fn lose_the_flow(crew: &mut Crew) {
+    crew.flier.failures.switch("probe-fuel-flow", true);
+    crew.pass(3.0);
 }
 
 fn map(crew: &mut Crew, steps: i32) {
@@ -138,6 +148,10 @@ pub(super) const SHOTS: &[Shot] = &[
         save_a_track(crew);
         tool(crew, Tool::SavedTrack(0));
     }),
+    ("51-saved-track-menu", |crew| {
+        save_a_track(crew);
+        menu(crew, Tool::SavedTrack(0));
+    }),
     ("51-tracks-on-the-map", |crew| {
         save_a_track(crew);
         track(crew, TrackCommand::Clear);
@@ -179,6 +193,16 @@ pub(super) const SHOTS: &[Shot] = &[
         load(crew, &[LoadCommand::Station(1, 850.0)]);
     }),
     ("52-balance-menu", |crew| menu(crew, Tool::WeightBalance)),
+    ("52-balance-without-fuel", |crew| {
+        lose_the_flow(crew);
+        crew.hold(Key::Back);
+        tool(crew, Tool::WeightBalance);
+    }),
+    ("52-fuel-lost", |crew| {
+        lose_the_flow(crew);
+        crew.unit.state.tabs.insert(Tabs::Engine, 1);
+        show_page(crew, Page::Engine);
+    }),
     ("53-proximity", |crew| {
         add_circles(crew);
         crew.unit.state.tabs.insert(Tabs::UserPoints, 1);

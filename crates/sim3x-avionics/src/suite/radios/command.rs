@@ -3,6 +3,8 @@
 use super::{Radios, Tuner};
 use crate::command::{RadioCommand, TunerId};
 use crate::refusal::Refusal;
+use crate::sensed::Sensed;
+use crate::sensed::units::TransponderFault;
 
 impl Radios {
     /// The radio `id`.
@@ -30,8 +32,16 @@ impl Radios {
         }
     }
 
-    /// Does `command` whole, or refuses it and changes nothing.
-    pub(in crate::suite) fn command(&mut self, command: RadioCommand) -> Result<(), Refusal> {
+    /// Does `command` whole, or refuses it and changes nothing. A unit that is not heard by
+    /// `sensed` stays as it was set.
+    pub(in crate::suite) fn command(
+        &mut self,
+        command: RadioCommand,
+        sensed: &Sensed,
+    ) -> Result<(), Refusal> {
+        if !command.is_heard(sensed) {
+            return Err(Refusal::UnitSilent);
+        }
         match command {
             RadioCommand::Swap(id) => self.tuner_mut(id)?.swap(),
             RadioCommand::Standby(id, khz) => self.tuner_mut(id)?.set_standby(khz)?,
@@ -64,6 +74,34 @@ impl Radios {
             RadioCommand::Link(command) => self.wireless.command(command)?,
         }
         Ok(())
+    }
+}
+
+impl RadioCommand {
+    /// Whether the unit it is for answers.
+    fn is_heard(&self, sensed: &Sensed) -> bool {
+        let units = &sensed.units;
+        match *self {
+            Self::Hear(..)
+            | Self::Microphone(_)
+            | Self::Audio(_)
+            | Self::Intercom(..)
+            | Self::PlayBack
+            | Self::Isolate(_) => sensed.audio_panel_works(),
+            Self::Swap(id)
+            | Self::Standby(id, _)
+            | Self::Active(id, _)
+            | Self::Monitor(id, _)
+            | Self::Squelch(id, _)
+            | Self::Volume(id, _) => !units.is_silent(id),
+            Self::Code(_)
+            | Self::VisualCode
+            | Self::Transponder(_)
+            | Self::Ident
+            | Self::FlightId(_)
+            | Self::Broadcast(_) => units.transponder != Some(TransponderFault::Silent),
+            Self::User(_) | Self::Link(_) => true,
+        }
     }
 }
 

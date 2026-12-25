@@ -5,14 +5,14 @@ mod profile;
 pub(crate) mod scale;
 
 use sim_glass::{
-    Canvas, GlassError, Lost, MapProjection, PageCaps, Point, Rect, Rgba8, Theme, Ui, pt,
+    Canvas, GlassError, Keep, MapProjection, PageCaps, Point, Rect, Rgba8, Theme, Ui, pt,
 };
 
+use sim3x_avionics::suite::Suite;
 use sim3x_avionics::suite::settings::{CautionElevation, LookAhead};
 
 use super::super::View;
 use super::super::act::{Act, HazardWindow, MapAct, Popup};
-use super::super::detail::Shows;
 use super::super::forms::Row;
 use super::super::painter::Painter;
 use super::super::style::bold;
@@ -22,12 +22,15 @@ use super::features;
 use super::layers;
 use super::warning::level_colour;
 
-pub(crate) use obstacle::draw as obstacles;
+pub(crate) use obstacle::{draw as obstacles, plate as obstacle_plate};
 pub(super) use profile::draw as profile;
 
-/// The part of `area` for the map, and the one beneath it for the profile while it is shown.
-pub(super) fn with_profile(area: Rect, shown: bool) -> (Rect, Option<Rect>) {
-    if !shown {
+/// The part of `area` for the map, and the one beneath it for the profile while it is wanted.
+/// Without a height there is nothing to draw in it, and the map has the whole of `area`, as in
+/// the guide's picture of the page crossed out. That it is so too while the terrain aboard
+/// cannot be read is our own reading.
+pub(super) fn with_profile(suite: &Suite, area: Rect, wanted: bool) -> (Rect, Option<Rect>) {
+    if !wanted || layers::Bands::of(suite).is_none() {
         return (area, None);
     }
     let (map, side) = area.split_top(area.h * 0.503);
@@ -41,7 +44,7 @@ pub(super) fn draw(
     area: Rect,
 ) -> Result<Option<MapProjection>, GlassError> {
     let suite = view.suite;
-    let (rect, side) = with_profile(area, suite.settings.hazards.terrain.profile);
+    let (rect, side) = with_profile(suite, area, suite.settings.hazards.terrain.profile);
     let framing = Framing {
         ahead: true,
         ..Framing::of_scale(rect, view.state.map.scale_nm())
@@ -56,31 +59,26 @@ pub(super) fn draw(
     })?;
     p.shade(rect, &layers::relief(suite, &map, &view.cache.relief))?;
     let room = &mut layers::Room::on(view, &map);
-    layers::points(p, view, &map, room)?;
-    p.scene(|ui| {
-        ui.clip(rect, |ui| {
-            layers::plan(ui.canvas, view, &map);
-            if Shows::on(view, &map).obstacles() {
-                obstacle::draw(ui.canvas, view, &map, room);
-            }
-        });
-    })?;
+    p.keeping(Keep::Long, |p| layers::points(p, view, &map, room))?;
+    p.scene(|ui| ui.clip(rect, |ui| layers::plan(ui.canvas, view, &map, room)))?;
+    obstacle::draw(p, view, &map, room)?;
     p.scene(|ui| {
         ui.clip(rect, |ui| {
             impact(ui, view, &map);
             layers::ownship(ui.canvas, suite, &map);
-            features::draw(ui, view, &map);
-            scale::colours(ui, view, rect, features::left_h(view, rect.w));
-            // The height of the aircraft or that of the ground is not known.
-            if layers::Bands::of(suite).is_none() {
-                ui.canvas.crossed(rect, Lost::ON_GROUND);
-            }
-            chart_frame::chrome(ui, view, &map);
+            scale::draw(ui, view, rect, features::left_h(view, rect.w));
             if !suite.settings.hazards.terrain.alerts {
                 let at = pt(rect.centre().x, rect.y + 14.0);
                 let words = bold(PageCaps::LABEL, Theme::YELLOW);
                 ui.canvas.text(at, words, "ALERTS INHIBITED");
             }
+            // The height of the aircraft or that of the ground is not known.
+            if layers::Bands::of(suite).is_none() {
+                layers::crossed_map(ui.canvas, rect);
+            }
+            // The keys lie over the cross.
+            chart_frame::chrome(ui, view, &map);
+            features::draw(ui, view, &map);
         });
         if let Some(side) = side {
             profile::draw(ui, view, side);

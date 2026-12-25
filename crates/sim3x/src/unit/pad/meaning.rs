@@ -185,8 +185,9 @@ fn measured(
         NumberFor::FuelRemaining => engine(EngineCommand::FuelRemaining(value)),
         NumberFor::FuelUsed => engine(EngineCommand::FuelUsed(value)),
         NumberFor::ActualFuel => {
-            let estimated = suite.engine.fuel_estimated_gal();
-            if !(estimated * 0.5..=estimated * 2.0).contains(&value) {
+            let estimated = suite.engine.fuel_estimated();
+            let near = estimated.is_some_and(|gal| (gal * 0.5..=gal * 2.0).contains(&value));
+            if !near {
                 return Err("Too far from the estimate");
             }
             engine(EngineCommand::CalibrateFlow(value))
@@ -222,7 +223,7 @@ fn measured(
         }
         NumberFor::DirectCourse => {
             let leg = worked.flown(suite).and_then(|flown| flown.leg.as_ref());
-            let point = leg.map(|leg| leg.to.point.clone());
+            let point = leg.and_then(|leg| leg.to.point().cloned());
             let point = point.ok_or("No direct-to waypoint")?;
             let direct = PlanCommand::DirectTo(Box::new(point), Some(compass(typed)?));
             Ok(Act::SendClose(worked.command(direct)))
@@ -372,15 +373,15 @@ fn airway(
     plan: Option<&FlightPlan>,
     db: &dyn NavDb,
 ) -> Result<Act, &'static str> {
-    let points = plan.map(|plan| &plan.points).ok_or("No flight plan")?;
-    let entry = points.get(index).ok_or("No entry point")?;
-    let points = db.airway_through(route, &entry.point.ident);
+    let legs = plan.map(|plan| &plan.legs).ok_or("No flight plan")?;
+    let entry = legs.get(index).ok_or("No entry point")?;
+    let points = db.airway_through(route, entry.ident());
     if points.is_empty() {
         return Err("Airway does not pass the entry");
     }
     let options = points
         .into_iter()
-        .filter(|point| point.ident != entry.point.ident)
+        .filter(|point| point.ident != entry.ident())
         .map(|point| {
             let load = PlanEdit::InsertAirway {
                 index,

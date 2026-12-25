@@ -6,14 +6,16 @@ use sim_glass::{Align, ButtonLook, PageCaps, Rect, Rgba8, Theme, Ui, pt};
 use sim3x_avionics::Suite;
 use sim3x_avionics::command::{Command, NavCommand};
 use sim3x_avionics::navdata::ProcedureKind;
+use sim3x_avionics::suite::emergency_glide::GlideCommand;
 use sim3x_avionics::suite::fms::{
     Navigation, NavigatorCommand, NavigatorMessage, NavigatorUnit, PlanCommand, PlanSource,
+    WidestScale,
 };
 use sim3x_avionics::suite::nav::NavSource;
 
 use super::super::View;
 use super::super::act::{Act, ListId, PlanWindow, Popup};
-use super::super::forms::{self, Tile};
+use super::super::forms::{self, Row, Tile};
 use super::super::page::{Listed, plan_list};
 use super::super::planning::Worked;
 use super::super::style::bold;
@@ -35,6 +37,7 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
     let (told, rest) = screen.split_top(28.0);
     annunciations(ui, told, view.suite);
     let rest = messages(ui, rest, unit);
+    let rest = offered(ui, rest, view.suite);
     let body = super::footer(ui, rest, keys(view, &unit.flown));
     if let Some(listed) = Listed::of(Worked::Navigator, view.suite) {
         plan_list(ui, view, (ListId::Popup, body), &listed, Vec::new());
@@ -56,19 +59,24 @@ fn casing(ui: &mut Ui<'_, '_, Act>, window: Rect) -> Rect {
     glass.inset(6.0)
 }
 
-/// What the unit gives the needle, the phase of the flight, and what keeps the plan from
-/// going on by itself.
+/// What the unit gives the needle, the phase of the flight with the scale the crew has set,
+/// and what keeps the plan from going on by itself.
 fn annunciations(ui: &mut Ui<'_, '_, Act>, area: Rect, suite: &Suite) {
-    let flown = &suite.fms.navigator.flown;
+    let unit = &suite.fms.navigator;
+    let flown = &unit.flown;
     let y = area.centre().y;
     let style = bold(PageCaps::ROW, Theme::MAGENTA);
-    let phase = flown.guidance.map_or("", |_| flown.phase_name());
+    let phase = flown.guidance.map_or("", |_| flown.unit_phase_name());
+    let scale = match unit.widest {
+        WidestScale::Auto => String::new(),
+        set => format!("   {}", scale_name(set)),
+    };
     let given = if needle(suite) == Some(RECEIVER) {
         (bold(PageCaps::ROW, Theme::GREEN), "VLOC   ")
     } else {
         (style, "GPS   ")
     };
-    let runs = [given, (style, phase)];
+    let runs = [given, (style, phase), (style, scale.as_str())];
     ui.canvas.runs(pt(area.x + 8.0, y), Align::Left, &runs);
     let halted = if flown.is_suspended() {
         "SUSP"
@@ -104,6 +112,42 @@ fn messages(ui: &mut Ui<'_, '_, Act>, area: Rect, unit: &NavigatorUnit) -> Rect 
         rest = below;
     }
     rest
+}
+
+/// The airport that has come within reach of a glide that goes to none. Touching it has the
+/// unit steer there.
+fn offered(ui: &mut Ui<'_, '_, Act>, area: Rect, suite: &Suite) -> Rect {
+    let Some(airport) = suite.offered_airport() else {
+        return area;
+    };
+    let (band, rest) = area.split_top(MESSAGE_H);
+    let look = ButtonLook::default().sized(PageCaps::ROW);
+    let act = Act::Send(Command::EmergencyGlide(GlideCommand::FlyOffered));
+    let name = format!("Glide To {}", airport.ident);
+    ui.button(band.inset(2.0), &name, look.coloured(Theme::CYAN), act);
+    rest
+}
+
+fn scale_name(scale: WidestScale) -> String {
+    match scale {
+        WidestScale::Auto => "Auto".to_owned(),
+        set => format!("{:.1} NM", set.nm()),
+    }
+}
+
+/// The widest scale of the needle, in the menu of the unit.
+pub(super) fn scale_row(suite: &Suite) -> Row {
+    let scales = [
+        WidestScale::Auto,
+        WidestScale::Enroute,
+        WidestScale::Terminal,
+        WidestScale::Approach,
+    ];
+    let now = suite.fms.navigator.widest;
+    let chosen = scales.iter().position(|scale| *scale == now);
+    let set = |scale| Act::SendClose(Command::Navigator(NavigatorCommand::Scale(scale)));
+    let options = scales.map(|scale| (scale_name(scale), set(scale)));
+    Row::choice("CDI Scale", chosen.unwrap_or(0), options.to_vec())
 }
 
 /// The keys at the foot of the unit.
@@ -143,8 +187,8 @@ fn needle_key(suite: &Suite) -> Tile {
     Tile::new("CDI", act).enabled(other.is_some())
 }
 
-/// The key that holds the course of the leg and lets it go, and that lets a plan go on
-/// which has stopped at the missed approach point.
+/// The key that holds the course of the leg and lets it go. On a leg along no such course it
+/// stops the plan instead, and it lets one go on that waits.
 fn hold_key(view: &View<'_>, flown: &Navigation) -> Tile {
     let worked = Worked::Navigator;
     let send = |command| Act::Send(worked.command(command));
@@ -152,6 +196,9 @@ fn hold_key(view: &View<'_>, flown: &Navigation) -> Tile {
         return Tile::new("SUSP", send(PlanCommand::Resume)).lamp(true);
     }
     let held = flown.obs_deg().is_some();
+    if flown.leg.is_some() && !held && !flown.takes_a_course() {
+        return Tile::new("SUSP", send(PlanCommand::Suspend));
+    }
     let course = worked.course(view.suite).filter(|_| !flown.on_vectors());
     let act = match course {
         _ if held => send(PlanCommand::Obs(None)),
@@ -160,4 +207,26 @@ fn hold_key(view: &View<'_>, flown: &Navigation) -> Tile {
     };
     let key = Tile::new("OBS", act).lamp(held);
     key.enabled(held || course.is_some())
+}
+pub(super) fn needle_source(suite: &Suite) -> Row {
+    let plan = |source| Act::Send(Command::Plan(PlanCommand::Source(source)));
+    let needle = |source| Act::SendClose(Command::Nav(NavCommand::Source(source)));
+    let along = |source| Act::All(vec![plan(source), needle(NavSource::Gps)]);
+    let (gps, vloc) = (NavSource::Gps, NavSource::Vloc);
+    let mut options: Vec<_> = (0..suite.aircraft.nav_receivers)
+        .map(|n| (suite.receiver_name(n), (vloc(n), None), needle(vloc(n))))
+        .collect();
+    let ours = (gps, Some(PlanSource::Internal));
+    if suite.aircraft.navigators.external {
+        let theirs = (gps, Some(PlanSource::Navigator));
+        options.insert(0, ("GPS".to_owned(), theirs, along(PlanSource::Navigator)));
+        options.push(("Internal GPS".to_owned(), ours, along(PlanSource::Internal)));
+    } else {
+        options.insert(0, ("GPS".to_owned(), ours, needle(gps)));
+    }
+    let now = suite.nav.source;
+    let now = (now, (now == gps).then_some(suite.fms.source));
+    let chosen = options.iter().position(|(_, source, _)| *source == now);
+    let options = options.into_iter().map(|(name, _, act)| (name, act));
+    Row::choice("CDI Source", chosen.unwrap_or(0), options.collect())
 }

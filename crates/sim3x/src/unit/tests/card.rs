@@ -15,14 +15,14 @@ fn host(crew: &mut Crew, command: CardCommand) {
 
 /// The host does the job that is waiting, and keeps what it writes in `files`.
 fn serve(crew: &mut Crew, files: &mut Vec<(String, String)>) {
-    let fms = &crew.flier.suite.fms;
-    let done = match fms.card.job.clone().unwrap() {
+    let suite = &crew.flier.suite;
+    let done = match suite.fms.card.job.clone().unwrap() {
         CardJob::Read(name) => {
             let file = files.iter().find(|(known, _)| *known == name);
             CardCommand::Text(file.unwrap().1.clone())
         }
         CardJob::Write { name, .. } => {
-            files.push((name, fms.card_text().unwrap()));
+            files.push((name, suite.card_text().unwrap()));
             CardCommand::Written
         }
     };
@@ -79,7 +79,7 @@ fn a_flight_plan_is_exported_deleted_and_imported_again() {
     let after = &crew.flier.suite.fms.stored;
     assert_eq!(after.len(), 1);
     let points = |plan: &sim3x_avionics::suite::fms::FlightPlan| {
-        let points = plan.points.iter().map(|p| p.point.clone());
+        let points = plan.legs.iter().map(|p| p.point().unwrap().clone());
         points.collect::<Vec<_>>()
     };
     assert_eq!(points(&after[0]), points(&before[0]));

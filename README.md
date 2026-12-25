@@ -1,8 +1,11 @@
 # Sim3X
 
-Simulated integrated flight decks in Rust, for the Cessna 172S N642SP of
+A simulated integrated flight deck in Rust, for the Cessna 172S N642SP of
 [Simulate](https://github.com/SokolySystems/Simulate), for FlightGear, and for an iPad or an iPhone
-beside them. **For simulation only: not approved for flight, navigation or training credit.**
+beside them.
+
+**In development, and for simulation only.** It is not approved for flight, navigation or training credit,
+and must not be used for them. Functions are missing or may be wrong, and anything can still change.
 
 | Path | What it is |
 |---|---|
@@ -18,7 +21,6 @@ beside them. **For simulation only: not approved for flight, navigation or train
 | `apps/simulate-sim3x` | Simulate, for desktop and the browser, with the decks of this repository in its aircraft |
 | `apps/sim3x-display` | The panel on a tablet or a screen of its own; `ios/install-device.sh` puts it on an iPad or an iPhone |
 | `apps/sim3x-flightgear` | Runs the avionics beside FlightGear |
-| `sim1000` | The second flight deck, with two displays and softkeys; a workspace of its own |
 
 `cargo run -p simulate-sim3x` flies N642SP with the deck; the tail N172SP keeps its dials.
 `cargo run -p sim3x-display` flies a demonstration. Every crate of Simulate is taken at one revision, named
@@ -36,8 +38,8 @@ It takes every option of Simulate, and these:
 |---|---|---|
 | `SIMULATE_GLASS_LINK` | `IP:port` / `off` (default `0.0.0.0:46420`) | Where `sim3x-display` on other devices reaches the panel while N642SP is flown; every device that does can see and work it. `off` or `--no-panel-bridge` keeps it to its window |
 | `SIMULATE_GLASS_SOUND` | percentage / `off` (default `100`) | How loud its voices and tones are |
-| `SIMULATE_PANEL_DIR` | folder / `off` (default `~/Library/Application Support/Simulate/glass-panel`) | Its memory, and under `card/` the flight plans to import, data logs and pictures of the screen; `off` keeps nothing |
-| `SIMULATE_NAVDATA_DIR` | folders separated by `:` | Searched first for navigation data (`*.bin`) and charts (`*.pmtiles`), before `~/Library/Application Support/Simulate/navdata` and the newest cycle under `~/Flightbag` |
+| `SIMULATE_PANEL_DIR` | folder / `off` (default `~/Library/Application Support/Simulate/glass-panel`) | Its memory, and under `card/` the flight plans to import, the checklists (`*.ace`), data logs and pictures of the screen; `off` keeps nothing |
+| `SIMULATE_NAVDATA_DIR` | folders separated by `:` | Searched first for navigation data (`*.bin`) and charts (`*.pmtiles`), before `~/Library/Application Support/Simulate/navdata` and the cycle in force under `~/Flightbag`; of the navigation data of one cycle of one authority the last correction that is not damaged is taken, and the charts are taken from the first folder that has them |
 | `--fault` | `NAME[@SECONDS]` | Something aboard that fails, at once or so many seconds after the deck comes on in a flight; may be given again for more. `--fault` alone lists the names |
 
 ## Sound of `sim3x-display`
@@ -57,3 +59,10 @@ The program runs the avionics and draws nothing; `sim3x-display` shows and works
 `--help` lists the ports, the folder for the memory and the card, the directories with navigation data and
 what can fail. A joystick button works the yoke through the properties `/sim3x/yoke/disconnect` (`1` while
 held) and `/sim3x/yoke/trim` (`1` nose up, `-1` nose down, `0` let go).
+
+## Licence
+
+Copyright (C) 2026 Fang Luo. AGPL-3.0-or-later, see [LICENSE](LICENSE). It comes without any warranty.
+
+The lettering is made from the B612 typeface, under the SIL Open Font License 1.1:
+[B612-OFL.txt](crates/sim-glass/assets/faces/B612-OFL.txt).

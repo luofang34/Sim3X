@@ -230,6 +230,24 @@ pub struct TimeSetup {
     pub offset_min: Option<i16>,
 }
 
+/// What sets the fuel used to zero.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum FuelUsedReset {
+    /// The first start of the engine or takeoff after the power came on.
+    Auto,
+    /// The pilot alone.
+    #[default]
+    Manual,
+}
+
+/// The engine monitor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct EngineSetup {
+    /// What sets the fuel used to zero. What the reminder to change tanks has counted goes
+    /// with it: unless the pilot alone does, it is forgotten with the power.
+    pub fuel_used_reset: FuelUsedReset,
+}
+
 /// The bar along the top.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DataBarSetup {
@@ -239,6 +257,8 @@ pub struct DataBarSetup {
     pub most_fields: u8,
     /// The side of the button that splits the screen; none for the side of the page.
     pub mode_side: Option<Side>,
+    /// The side of the communication radio, where there is only one.
+    pub com_side: Side,
     /// A volume is shown on its radio for a moment after it changed.
     pub com_volume: bool,
     /// A knob works the volume and the squelch while a communication radio is tuned.
@@ -273,6 +293,7 @@ impl Default for DataBarSetup {
             ],
             most_fields: 3,
             mode_side: None,
+            com_side: Side::Left,
             com_volume: true,
             com_shortcut: false,
             transponder_side: Side::Left,
@@ -301,6 +322,8 @@ pub struct Settings {
     pub position: PositionSetup,
     /// The alarms.
     pub alarms: AlarmSetup,
+    /// The engine monitor.
+    pub engine: EngineSetup,
     /// The bar along the top.
     pub data_bar: DataBarSetup,
     /// The map.

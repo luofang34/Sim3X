@@ -17,7 +17,9 @@ pub(in crate::demo) fn tune(sensed: &mut Sensed, suite: &Suite, weather: &Weathe
         return;
     };
     let now = libm::floor(utc_s / 60.0) as i64;
-    let radios = suite.radios.com.iter().zip(&mut sensed.broadcasts);
+    let fitted = suite.radios.com.iter();
+    let fitted = fitted.take(suite.aircraft.com_radios.into());
+    let radios = fitted.zip(&mut sensed.broadcasts);
     for ((tuner, broadcasts), receiving) in radios.zip(&mut sensed.com_receiving) {
         let read = |khz| read_out(khz, here, now, weather, world);
         *broadcasts = Broadcasts {

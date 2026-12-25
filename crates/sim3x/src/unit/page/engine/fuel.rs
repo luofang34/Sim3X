@@ -133,13 +133,19 @@ fn calculator(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
     let ends = [pt(area.x + 12.0, rule), pt(area.right() - 12.0, rule)];
     ui.canvas.path(&ends, 1.5, Theme::RULE);
 
-    let used = engine.fuel_used_gal;
-    let shown = format!("{used:.1}");
-    let nudged =
-        [-STEP_GAL, STEP_GAL].map(|by| send(EngineCommand::FuelUsed((used + by).max(0.0))));
+    let used = engine.fuel_used();
+    let shown = used.map_or_else(|| "___".to_owned(), |gal| format!("{gal:.1}"));
+    let nudged = [-STEP_GAL, STEP_GAL]
+        .map(|by| send(EngineCommand::FuelUsed((used.unwrap_or(0.0) + by).max(0.0))));
     let place = row(260.0);
     let set = (NumberFor::FuelUsed, shown.as_str());
-    let [less, value, more] = amount(place.w - RESET_W, "Fuel Used", set, nudged, used > 0.0);
+    let [less, value, more] = amount(
+        place.w - RESET_W,
+        "Fuel Used",
+        set,
+        nudged,
+        used.is_some_and(|gal| gal > 0.0),
+    );
     let reset = Part {
         wide: RESET_W,
         face: Face::Named("Reset"),

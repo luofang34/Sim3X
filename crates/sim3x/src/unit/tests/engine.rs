@@ -1,5 +1,8 @@
 //! The engine strip, its page, the fuel computer and the crew alerts.
 
+mod leaning;
+mod pointers;
+mod ranges;
 mod shapes;
 
 use sim_glass::{Lost, Rect, Theme};
@@ -7,13 +10,15 @@ use sim_glass::{Lost, Rect, Theme};
 use sim3x_avionics::command::{Command, Setting};
 use sim3x_avionics::sensed::{EngineSensors, Sensed};
 use sim3x_avionics::suite::afcs::AfcsKey;
-use sim3x_avionics::suite::engine::EngineCommand;
-use sim3x_avionics::suite::settings::{DataField, FuelField};
+use sim3x_avionics::suite::engine::{EngineCommand, EngineMonitor};
+use sim3x_avionics::suite::settings::{DataField, FuelField, FuelUsedReset};
 
 use super::crew::Crew;
 use super::painted::{Mark, Shape};
+use super::setup::choose;
 use crate::unit::Key;
-use crate::unit::act::{Act, Entry, KeyCap, NumberFor, Page, Popup, Tabs, Tool};
+use crate::unit::act::{Act, Entry, KeyCap, NumberFor, Page, Popup, Setup, Tabs, Tool};
+use crate::unit::fields::value;
 
 fn on_page(tab: usize) -> Crew {
     let mut crew = Crew::aboard();
@@ -36,6 +41,11 @@ fn the_fuel_is_set_by_the_gallon_and_typed() {
         Act::Send(Command::Engine(EngineCommand::FuelRemaining(gal))) => (*gal > now) == more,
         _ => false,
     };
+    let [less, more] = [false, true].map(|more| crew.place(|act| nudge(act, more, before)));
+    assert!(
+        less.unwrap().x < more.unwrap().x,
+        "as the signs on them say"
+    );
     crew.tap_on(|act| nudge(act, false, before));
     crew.tap_on(|act| nudge(act, false, before - 1.0));
     crew.tap_on(|act| nudge(act, true, before - 2.0));
@@ -44,15 +54,51 @@ fn the_fuel_is_set_by_the_gallon_and_typed() {
     crew.enter("30");
     assert!((remaining(&crew) - 30.0).abs() < 0.05);
 
-    let used = |crew: &Crew| crew.flier.suite.engine.fuel_used_gal;
+    let used = |crew: &Crew| crew.flier.suite.engine.fuel_used().unwrap();
     let before = used(&crew);
-    crew.tap_on(|act| match act {
-        Act::Send(Command::Engine(EngineCommand::FuelUsed(gal))) => *gal > before,
+    let turn = |act: &Act, more: bool, now: f64| match act {
+        Act::Send(Command::Engine(EngineCommand::FuelUsed(gal))) => (*gal > now) == more,
         _ => false,
-    });
+    };
+    crew.tap_on(|act| turn(act, true, before));
+    crew.tap_on(|act| turn(act, true, before + 1.0));
+    assert!((used(&crew) - before - 2.0).abs() < 0.05);
+    crew.tap_on(|act| turn(act, false, before + 2.0));
     assert!((used(&crew) - before - 1.0).abs() < 0.05);
     crew.tap(&Act::Send(Command::Engine(EngineCommand::ResetUsed)));
     assert!(used(&crew) < 0.05);
+}
+
+#[test]
+fn counts_that_miss_what_was_burnt_have_dashes_until_the_crew_sets_them() {
+    let mut crew = on_page(1);
+    let missing = |crew: &Crew| {
+        let words = crew.words("___");
+        crew.unit
+            .hits
+            .iter()
+            .filter(|hit| {
+                matches!(
+                    hit.action,
+                    Act::Enter(Entry::Number(
+                        NumberFor::FuelRemaining | NumberFor::FuelUsed
+                    ))
+                ) && words.iter().any(|word| hit.rect.contains(word.middle()))
+            })
+            .count()
+    };
+    assert_eq!(missing(&crew), 0);
+    assert!(crew.flier.failures.switch("probe-fuel-flow", true));
+    crew.pass(3.0);
+    assert_eq!(missing(&crew), 2, "remaining and used");
+    assert!(crew.flier.failures.switch("probe-fuel-flow", false));
+    crew.pass(3.0);
+    assert_eq!(missing(&crew), 2);
+    crew.tap(&Act::Enter(Entry::Number(NumberFor::FuelRemaining)));
+    crew.enter("30");
+    assert_eq!(missing(&crew), 1);
+    crew.tap(&Act::Send(Command::Engine(EngineCommand::ResetUsed)));
+    assert_eq!(missing(&crew), 0);
 }
 
 #[test]
@@ -151,6 +197,19 @@ fn what_the_fuel_is_good_for_stands_beside_it() {
     let economy = over_ground / suite.engine.flow_gph(sensors).unwrap();
     assert_eq!(crew.lettered(&format!("{economy:.1}")), 1, "{economy}");
     assert_eq!(crew.lettered("mpg"), 1);
+}
+
+#[test]
+fn the_fuel_over_the_destination_is_known_once_the_crew_told_what_is_in_the_tanks() {
+    let mut crew = Crew::aboard();
+    let shown = |crew: &Crew| {
+        let field = DataField::Fuel(FuelField::OverDestination);
+        value(&crew.flier.suite, field).text
+    };
+    assert!(shown(&crew).parse::<f64>().is_ok(), "{}", shown(&crew));
+    crew.flier.suite.engine = EngineMonitor::default();
+    crew.pass(0.5);
+    assert_eq!(shown(&crew), "___");
 }
 
 #[test]
@@ -325,4 +384,76 @@ fn the_attitude_tells_how_far_its_reference_has_aligned() {
     crew.flier.fault = |_| {};
     crew.pass(0.5);
     assert_eq!(crew.lettered("ALIGNING"), 0);
+}
+
+#[test]
+fn the_crew_chooses_what_resets_the_fuel_used() {
+    let mut crew = Crew::aboard();
+    let reset = |crew: &Crew| crew.flier.suite.settings.engine.fuel_used_reset;
+    crew.open(Popup::MainMenu);
+    crew.tap(&Act::Open(Popup::SetupMenu));
+    crew.tap(&Act::Open(Popup::Setup(Setup::Engine)));
+    assert_eq!(reset(&crew), FuelUsedReset::Manual);
+    choose(&mut crew, "Fuel Used Reset", "Auto");
+    assert_eq!(reset(&crew), FuelUsedReset::Auto);
+    choose(&mut crew, "Fuel Used Reset", "Manual");
+    assert_eq!(reset(&crew), FuelUsedReset::Manual);
+}
+
+/// Page 89 and its figures: the hours and minutes that the fuel lasts, and the power as a
+/// share of what the engine is rated for.
+#[test]
+fn the_endurance_is_told_in_hours_and_minutes_and_the_power_in_percent() {
+    let mut crew = on_page(1);
+    crew.flier.fault = |sensed| sensed.engine.fuel_flow_gph = Some(8.0);
+    crew.tap(&Act::Enter(Entry::Number(NumberFor::FuelRemaining)));
+    crew.enter("30");
+    // Thirty gallons at eight an hour are three hours and three quarters, less what was used
+    // since they were typed in.
+    assert_eq!(crew.lettered("3:45") + crew.lettered("3:44"), 1);
+    crew.flier.fault = |sensed| {
+        sensed.engine.fuel_flow_gph = Some(9.0);
+        sensed.engine.rpm = Some(2_430.0);
+        sensed.engine.manifold_inhg = Some(28.6);
+    };
+    crew.tap(&Act::Enter(Entry::Number(NumberFor::FuelRemaining)));
+    crew.enter("10");
+    assert_eq!(crew.lettered("1:06") + crew.lettered("1:07"), 1);
+    // At nine tenths of the rated speed and with all the pressure of the air there is.
+    crew.unit.state.tabs.insert(Tabs::Engine, 0);
+    crew.pass(0.3);
+    let name = crew.words("Power")[0].middle();
+    let row = Rect::new(name.x, name.y - 4.0, 300.0, 8.0);
+    let figures = crew.words("90");
+    assert!(figures.iter().any(|word| row.contains(word.at[0])));
+    assert!(crew.words("%").iter().any(|word| row.contains(word.at[0])));
+}
+
+/// The two figures on page 88.
+#[test]
+fn the_page_has_the_tabs_the_groups_and_the_gauges_of_the_figures() {
+    let mut crew = on_page(0);
+    let tab = |index| move |act: &Act| *act == Act::Tab(Tabs::Engine, index);
+    assert!(crew.is_called(tab(0), "Main") && crew.is_called(tab(1), "Fuel Calculator"));
+    let page = Rect::new(660.0, 60.0, 620.0, 660.0);
+    let there = |crew: &Crew, name: &str| {
+        let words = crew.words(name);
+        let mut places = words
+            .iter()
+            .map(Mark::middle)
+            .filter(|at| page.contains(*at));
+        places.next().map(|at| at.x)
+    };
+    let across = ["Temperature", "Fuel", "Electrical"].map(|name| there(&crew, name).unwrap());
+    assert!(across.is_sorted(), "{across:?}");
+    let across = ["CHT", "PSI", "VOLTS", "AMPS"].map(|name| there(&crew, name).unwrap());
+    assert!(across.is_sorted(), "{across:?}");
+    assert!(there(&crew, "Lean Assist").is_some());
+    crew.tap_on(tab(1));
+    let names = ["PSI", "Endurance", "Fuel Remaining"].map(|name| there(&crew, name).unwrap());
+    assert!(names.is_sorted(), "{names:?}");
+    for name in ["No-Wind Range", "Economy", "Fuel Used", "Reset"] {
+        assert!(there(&crew, name).is_some(), "{name}");
+    }
+    assert!(there(&crew, "Lean Assist").is_none());
 }

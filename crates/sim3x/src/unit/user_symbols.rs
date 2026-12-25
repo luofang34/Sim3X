@@ -23,7 +23,8 @@ pub(crate) fn draw(c: &mut Canvas<'_>, at: Point, half: f32, symbol: UserSymbol)
     };
     match symbol {
         UserSymbol::Waypoint => {
-            c.edged_polygon(&square(0.8, -0.8, 0.8), Theme::WHITE, 1.0, Theme::BLACK);
+            // Half of the edge lies on the ground, and covers a whole pixel of that.
+            c.edged_polygon(&square(0.8, -0.8, 0.8), Theme::WHITE, 2.0, Theme::BLACK);
             c.text(at, bold(half, Theme::BLACK), "U");
         }
         UserSymbol::Flag => {

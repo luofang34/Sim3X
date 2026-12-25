@@ -24,7 +24,7 @@ impl LeftOut {
         match self.0 {
             Some(AlertLevel::Warning) => Some(Theme::RED),
             Some(AlertLevel::Caution) => Some(Theme::YELLOW),
-            Some(AlertLevel::Advisory) | None => None,
+            Some(AlertLevel::Advisory | AlertLevel::Safe) | None => None,
         }
     }
 

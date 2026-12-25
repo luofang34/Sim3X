@@ -6,7 +6,7 @@ use sim3x_avionics::suite::nav::{BearingSource, ToFrom};
 
 use super::super::act::Act;
 use super::Scene;
-use super::hsi::{Card, MARKS, RADIUS};
+use super::hsi::{Card, RADIUS};
 
 /// Pixels from the centre to full scale.
 const FULL_PX: f32 = 61.0;
@@ -119,7 +119,7 @@ pub(super) fn bearings(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, card: &Card)
     // The ring keeps the pointers apart from the needle, and says that one is selected
     // even while it has nothing to point at.
     if nav.bearing_sources.iter().any(selected) {
-        ui.canvas.ring(card.centre, RING_PX, 1.5, MARKS);
+        ui.canvas.ring(card.centre, RING_PX, 1.2, Theme::WHITE);
     }
     for (index, (source, bearing)) in nav.bearing_sources.iter().zip(&nav.bearings).enumerate() {
         let (true, Some(deg)) = (*source != BearingSource::Off, bearing.bearing_deg) else {

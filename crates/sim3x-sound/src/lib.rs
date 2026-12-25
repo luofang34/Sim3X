@@ -23,6 +23,7 @@ mod hiss;
 mod listener;
 mod mixer;
 mod radio;
+mod sentence;
 mod station;
 mod tone;
 mod urgency;
@@ -32,7 +33,7 @@ mod voice;
 mod tests;
 
 pub use bank::{Bank, render};
-pub use held::{Held, Marker, Stalling};
+pub use held::{Held, LetGo, Marker, Stalling, Standing};
 pub use listener::Listener;
 pub use mixer::{Levels, Mixer, Order};
 pub use radio::{Message, Radio};

@@ -83,9 +83,8 @@ pub(crate) fn page(c: &mut Canvas<'_>, at: Point, half: f32, page: Page) {
         }
         Page::Engine => engine(c, spot),
         Page::Checklists => {
-            c.outline(&square(at, half * 0.8), 2.0, Theme::WHITE);
-            let tick = spot.all([(-0.45, 0.0), (-0.1, 0.4), (0.5, -0.45)]);
-            c.path(&tick, 2.5, Theme::GREEN);
+            let tick = spot.all([(-0.85, 0.15), (-0.3, 0.75), (0.85, -0.75)]);
+            c.path(&tick, 4.0, Theme::GREEN);
         }
         Page::Nearest(of) => nearest(c, spot, of),
     }

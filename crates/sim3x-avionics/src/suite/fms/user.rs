@@ -7,13 +7,24 @@ use alloc::vec::Vec;
 use crate::navdata::{NavPoint, PointKind};
 use crate::refusal::{PlanRefusal, Refusal};
 
-use super::Fms;
 use super::command::UserCommand;
+use super::{ActiveLeg, Fms, Navigation, PlanLeg};
 
 /// Waypoints the memory holds.
 pub const MAX_USER: usize = 3_000;
 /// Letters in a waypoint's name.
 pub(super) const LONGEST_IDENT: usize = 10;
+
+impl Navigation {
+    /// The waypoint `ident` of the pilot has become `point`: a leg that ends there leads there.
+    fn move_end(&mut self, ident: &str, point: &NavPoint) {
+        let ends_there = |leg: &ActiveLeg| is_to_user(&leg.to, ident);
+        if let Some(mut leg) = self.leg.clone().filter(ends_there) {
+            leg.to.lead_to(point.clone());
+            self.go_on_along(leg);
+        }
+    }
+}
 
 impl Fms {
     pub(super) fn user_command(&mut self, command: UserCommand) -> Result<(), Refusal> {
@@ -47,21 +58,20 @@ impl Fms {
             return Err(PlanRefusal::WaypointExists.into());
         }
         let units = [&mut self.own, &mut self.navigator.flown];
-        let mut flown = Vec::new();
         let mut plans: Vec<_> = self.stored.iter_mut().collect();
         for unit in units {
+            unit.move_end(ident, &point);
             plans.push(&mut unit.plan);
-            flown.extend(unit.leg.iter_mut().map(|leg| &mut leg.to.point));
         }
-        let planned = plans
+        plans
             .into_iter()
-            .flat_map(|plan| &mut plan.points)
-            .map(|p| &mut p.point);
-        planned
-            .chain(flown)
-            .chain(&mut self.recent)
-            .filter(|p| is_user(p, ident))
-            .for_each(|p| *p = point.clone());
+            .flat_map(|plan| &mut plan.legs)
+            .filter(|leg| is_to_user(leg, ident))
+            .for_each(|leg| leg.lead_to(point.clone()));
+        self.recent
+            .iter_mut()
+            .filter(|recent| is_user(recent, ident))
+            .for_each(|recent| *recent = point.clone());
         if let Some(kept) = self.user_points.get_mut(place) {
             *kept = point;
         }
@@ -80,6 +90,10 @@ impl Fms {
         let next = free.map_or(taken.range(1..).count() + 1, |(free, _)| free);
         alloc::format!("USR{next:03}")
     }
+}
+
+fn is_to_user(leg: &PlanLeg, ident: &str) -> bool {
+    leg.point().is_some_and(|point| is_user(point, ident))
 }
 
 fn is_user(point: &NavPoint, ident: &str) -> bool {

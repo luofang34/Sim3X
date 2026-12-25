@@ -6,7 +6,7 @@ use core::cmp::Reverse;
 use sim3x_avionics::suite::alerts::Sound;
 
 use crate::bank::Bank;
-use crate::held::{Held, Sounders};
+use crate::held::{Held, LetGo, Sounders, is_same};
 use crate::radio::{Message, Voices};
 use crate::urgency::Urgency;
 
@@ -45,9 +45,8 @@ impl Default for Levels {
 pub enum Order {
     /// Plays a sound once, when its turn comes.
     Play(Sound),
-    /// Says no more of a sound, whether it is heard now or still waits.
-    Silence(Sound),
-    /// Holds these tones and lets go of the others. To be repeated while they hold.
+    /// Holds these tones and this warning and lets go of the others. To be repeated while they
+    /// hold.
     Hold(Held),
     /// Sets how loud it is.
     Level(Levels),
@@ -65,7 +64,7 @@ pub enum Order {
     PlayBack,
 }
 
-/// The sound that is heard now.
+/// A sound that is heard now.
 #[derive(Debug, Clone, Copy)]
 struct Heard {
     sound: Sound,
@@ -73,6 +72,31 @@ struct Heard {
     at: usize,
     /// It is being cut short, and this much of it is left.
     fading: Option<f64>,
+}
+
+impl Heard {
+    const fn begin(sound: Sound) -> Self {
+        Self {
+            sound,
+            at: 0,
+            fading: None,
+        }
+    }
+
+    fn cut_short(&mut self) {
+        self.fading = self.fading.or(Some(1.0));
+    }
+
+    /// The next of its samples until it has ended.
+    fn next(&mut self, bank: &Bank, rate: f64) -> Option<f64> {
+        let sample = bank.sample(self.sound, self.at)?;
+        self.at = self.at.saturating_add(1);
+        let left = self.fading.unwrap_or(1.0);
+        if let Some(fading) = &mut self.fading {
+            *fading -= 1.0 / (FADE_S * rate);
+        }
+        (left > 0.0).then_some(f64::from(sample) * left)
+    }
 }
 
 /// The sounds that wait, in the order they came, and the free places after them.
@@ -99,9 +123,22 @@ impl Waiting {
         }
     }
 
-    /// Takes out the most urgent, the first of them if there are several.
-    fn take_most_urgent(&mut self) -> Option<Sound> {
+    fn tells_of(&self, sound: Sound) -> bool {
+        self.0.iter().flatten().any(|other| is_same(*other, sound))
+    }
+
+    /// Puts what `now` gives for each in its place, and lets go of those it gives nothing for.
+    fn renew(&mut self, now: impl Fn(Sound) -> Option<Sound>) {
+        let mut renewed = self.0.into_iter().flatten().filter_map(now);
+        for place in &mut self.0 {
+            *place = renewed.next();
+        }
+    }
+
+    /// Takes out the most urgent of `which`, the first of them if there are several.
+    fn take_most_urgent(&mut self, which: impl Fn(Sound) -> bool) -> Option<Sound> {
         let waiting = self.0.iter().flatten().copied().enumerate();
+        let waiting = waiting.filter(|(_, sound)| which(*sound));
         let (next, sound) =
             waiting.min_by_key(|(place, sound)| (Reverse(Urgency::of(*sound)), *place))?;
         self.keep(|place, _| place != next);
@@ -116,10 +153,14 @@ pub struct Mixer {
     rate: f64,
     levels: Levels,
     heard: Option<Heard>,
+    /// The tone of the autopilot that the crew let go of, which is heard beside the rest.
+    let_go: Option<Heard>,
     waiting: Waiting,
     /// Samples until the next sound may begin.
     pause: u32,
     held: Held,
+    /// The warning that is held has been said since anything else was.
+    is_after_a_pull_up: bool,
     /// Seconds since the held tones were ordered.
     unrenewed_s: f64,
     /// How much of the held tones is heard, which sinks under a voice.
@@ -137,9 +178,11 @@ impl Mixer {
             bank,
             levels: Levels::default(),
             heard: None,
+            let_go: None,
             waiting: Waiting::default(),
             pause: 0,
             held: Held::default(),
+            is_after_a_pull_up: false,
             unrenewed_s: 0.0,
             room: 1.0,
             sounders: Sounders::default(),
@@ -163,14 +206,7 @@ impl Mixer {
     pub fn obey(&mut self, order: Order) {
         match order {
             Order::Play(sound) => self.play(sound),
-            Order::Silence(sound) => {
-                self.waiting.keep(|_, other| other != sound);
-                self.cut_short(|heard| heard == sound);
-            }
-            Order::Hold(held) => {
-                self.held = held;
-                self.unrenewed_s = 0.0;
-            }
+            Order::Hold(held) => self.follow(held),
             Order::Level(levels) => self.levels = levels,
             Order::Receive {
                 radio,
@@ -184,24 +220,66 @@ impl Mixer {
     /// Falls silent and forgets what waits.
     pub fn hush(&mut self) {
         self.waiting = Waiting::default();
-        self.held = Held::default();
+        self.hold_nothing();
         self.voices.hush();
         self.cut_short(|_| true);
     }
 
+    /// Holds what `held` has, and begins and ends what begins and ends with it.
+    fn follow(&mut self, held: Held) {
+        let was = self.held;
+        if held.pull_up.is_some() && was.pull_up.is_none() {
+            self.is_after_a_pull_up = false;
+            if let Some(heard) = self.heard
+                && heard.fading.is_none()
+                && Urgency::of(heard.sound) < Urgency::Warning
+                && !self.waiting.tells_of(heard.sound)
+            {
+                // It will not have been told to its end.
+                self.waiting.push(heard.sound);
+            }
+            self.cut_short(|heard| Urgency::of(heard) < Urgency::Warning);
+        }
+        if held.pull_up.or(was.pull_up).is_some() {
+            // What waits is dropped with its cause. A warning was given to be said once.
+            self.waiting.renew(|sound| match Urgency::of(sound) {
+                Urgency::Warning => Some(sound),
+                _ => held.standing.now(sound),
+            });
+        }
+        let by_hand = |held: &Held| held.disconnect == Some(LetGo::ByHand);
+        if by_hand(&held) && !by_hand(&was) {
+            self.let_go = Some(Heard::begin(Sound::Disconnect));
+        } else if !by_hand(&held) {
+            self.let_go.iter_mut().for_each(Heard::cut_short);
+        }
+        self.held = held;
+        self.unrenewed_s = 0.0;
+    }
+
+    fn hold_nothing(&mut self) {
+        self.held = Held::default();
+        self.let_go.iter_mut().for_each(Heard::cut_short);
+    }
+
+    /// Has `sound` wait for its turn. Under a warning that goes on and on it waits once, however
+    /// often it is given.
+    fn wait(&mut self, sound: Sound) {
+        if self.held.pull_up.is_none() || !self.waiting.tells_of(sound) {
+            self.waiting.push(sound);
+        }
+    }
+
     fn play(&mut self, sound: Sound) {
-        self.waiting.push(sound);
+        self.wait(sound);
         if Urgency::of(sound) == Urgency::Warning {
             self.cut_short(|heard| Urgency::of(heard) < Urgency::Warning);
         }
     }
 
     fn cut_short(&mut self, which: impl Fn(Sound) -> bool) {
-        if let Some(heard) = &mut self.heard
-            && heard.fading.is_none()
-            && which(heard.sound)
-        {
-            heard.fading = Some(1.0);
+        if let Some(heard) = self.heard.as_mut().filter(|heard| which(heard.sound)) {
+            heard.cut_short();
         }
     }
 
@@ -213,7 +291,7 @@ impl Mixer {
         let sound = self.sample_of_sound();
         self.unrenewed_s += 1.0 / self.rate;
         if self.unrenewed_s > RENEWED_S {
-            self.held = Held::default();
+            self.hold_nothing();
         }
         let aim = if self.heard.is_some() {
             UNDER_A_VOICE
@@ -225,52 +303,64 @@ impl Mixer {
         let held = &self.held;
         let voices = self.voices.next(held.radios, held.talked_on, &self.bank);
         let tones = self.sounders.next(held, voices, self.rate);
+        let let_go = self.let_go.as_mut();
+        let let_go = let_go.and_then(|tone| tone.next(&self.bank, self.rate));
+        if let_go.is_none() {
+            self.let_go = None;
+        }
+        let tones = tones.map(|tones| tones + let_go.unwrap_or(0.0));
         let alerts = f64::from(self.levels.alerts);
         tones.map(|tones| ((sound + tones * self.room) * alerts).clamp(-1.0, 1.0) as f32)
     }
 
-    /// Begins the most urgent of those that wait, the first of them if there are several.
+    /// What is to be heard next: the most urgent of the sounds that wait, the first of them if
+    /// there are several.
+    ///
+    /// A warning that is held is said again and again. Another one comes before it, and of what
+    /// may speak between its words one after each. All else waits for its end.
+    fn take_next(&mut self) -> Option<Sound> {
+        let Some(pull_up) = self.held.pull_up else {
+            return self.waiting.take_most_urgent(|_| true);
+        };
+        let may_come_between = self.is_after_a_pull_up;
+        let next = self.waiting.take_most_urgent(|sound| {
+            Urgency::of(sound) == Urgency::Warning
+                || may_come_between && Urgency::speaks_between(sound)
+        });
+        self.is_after_a_pull_up = next.is_none();
+        next.or(Some(pull_up))
+    }
+
+    /// Begins the next sound once the pause after the last is over.
     fn begin_next(&mut self) {
         if self.pause > 0 {
             self.pause -= 1;
             return;
         }
-        let Some(sound) = self.waiting.take_most_urgent() else {
+        let Some(sound) = self.take_next() else {
             return;
         };
-        self.heard = Some(Heard {
-            sound,
-            at: 0,
-            fading: None,
-        });
+        self.heard = Some(Heard::begin(sound));
     }
 
     fn sample_of_sound(&mut self) -> f64 {
         let Some(heard) = &mut self.heard else {
             return 0.0;
         };
-        let sample = self.bank.sample(heard.sound, heard.at);
-        heard.at = heard.at.saturating_add(1);
-        let left = heard.fading.unwrap_or(1.0);
-        if let Some(fading) = &mut heard.fading {
-            *fading -= 1.0 / (FADE_S * self.rate);
-        }
         let loud = match heard.sound {
             Sound::Chime => f64::from(self.levels.messages),
             _ => 1.0,
         };
-        match sample {
-            Some(sample) if left > 0.0 => f64::from(sample) * left * loud,
-            _ => {
-                // What cuts a sound short does not wait.
-                self.pause = if heard.fading.is_some() {
-                    0
-                } else {
-                    (PAUSE_S * self.rate) as u32
-                };
-                self.heard = None;
-                0.0
-            }
+        if let Some(sample) = heard.next(&self.bank, self.rate) {
+            return sample * loud;
         }
+        // What cuts a sound short does not wait.
+        self.pause = if heard.fading.is_some() {
+            0
+        } else {
+            (PAUSE_S * self.rate) as u32
+        };
+        self.heard = None;
+        0.0
     }
 }

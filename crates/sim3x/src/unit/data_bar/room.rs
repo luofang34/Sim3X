@@ -10,7 +10,7 @@ use sim3x_avionics::suite::settings::{
 use super::super::act::Act;
 use super::super::forms;
 use super::super::style::bold;
-use super::RADIO_W;
+
 use super::audio::Format;
 
 /// Width of the button that stands in the place of a field: its name is longer than any of
@@ -43,9 +43,11 @@ const fn widest(field: DataField) -> (&'static str, &'static str) {
         },
         DataField::Flight(flight) => match flight {
             FlightField::Track => TURN,
-            FlightField::AboveGround | FlightField::DensityAltitude | FlightField::GpsAltitude => {
-                HEIGHT
-            }
+            FlightField::AboveGround
+            | FlightField::CabinAltitude
+            | FlightField::DensityAltitude
+            | FlightField::GpsAltitude => HEIGHT,
+            FlightField::CarbonMonoxide => ("000", ""),
             FlightField::ClimbPercent => ("-00.0", "%"),
             FlightField::ClimbPerMile => ("-000", "FT/NM"),
             FlightField::FlightLevel => ("FL000", ""),
@@ -108,8 +110,14 @@ const BOXES: [[bool; 2]; 4] = [[true, true], [true, false], [false, true], [fals
 /// receiver with something to tell the crew has its box whatever was set up, because the
 /// message stands nowhere else on the bar: the last of the fields give way to it, but never
 /// the button for an emergency.
-pub(super) fn shared(ui: &mut Ui<'_, '_, Act>, suite: &Suite, free: f32) -> Shares {
-    let minimized = suite.settings.data_bar.audio_minimized;
+pub(super) fn shared(ui: &mut Ui<'_, '_, Act>, suite: &Suite, free: f32, radio_w: f32) -> Shares {
+    let minimized = if suite.aircraft.com_radios == 1 {
+        Format::Plain
+    } else if suite.settings.data_bar.audio_minimized {
+        Format::Minimized
+    } else {
+        Format::Normal
+    };
     let fitted = |index: u8| index < suite.aircraft.nav_receivers;
     let [first, second] = suite.sensed.units.nav.map(|fault| fault.is_some());
     let told = [first && fitted(0), second && fitted(1)];
@@ -124,7 +132,7 @@ pub(super) fn shared(ui: &mut Ui<'_, '_, Act>, suite: &Suite, free: f32) -> Shar
             allowed(0, one, one_told) && allowed(1, other, other_told)
         });
         let fits = may_stand.find_map(|receivers| {
-            let left = left - boxes_w(receivers);
+            let left = left - boxes_w(receivers, radio_w);
             let format = Format::fitting(minimized, left);
             (format.width() <= left).then_some((receivers, format))
         });
@@ -141,7 +149,7 @@ pub(super) fn shared(ui: &mut Ui<'_, '_, Act>, suite: &Suite, free: f32) -> Shar
                 fields.remove(last);
             }
             _ => {
-                let format = Format::fitting(minimized, left - boxes_w(told));
+                let format = Format::fitting(minimized, left - boxes_w(told, radio_w));
                 return Shares {
                     receivers: told,
                     format,
@@ -153,9 +161,9 @@ pub(super) fn shared(ui: &mut Ui<'_, '_, Act>, suite: &Suite, free: f32) -> Shar
 }
 
 /// How wide the boxes of `receivers` are together.
-fn boxes_w(receivers: [bool; 2]) -> f32 {
+fn boxes_w(receivers: [bool; 2], radio_w: f32) -> f32 {
     let there = receivers.into_iter().filter(|there| *there);
-    there.map(|_| RADIO_W).sum()
+    there.map(|_| radio_w).sum()
 }
 
 /// The fields that are asked for: as many as there are, and no more than was set up.

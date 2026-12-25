@@ -15,8 +15,8 @@ use crate::suite::settings::TrafficSetup;
 const NEAR_FT: f64 = 1_200.0;
 /// Traffic within this distance is near, nautical miles.
 const NEAR_NM: f64 = 6.0;
-/// A report older than this is not judged, seconds.
-const STALE_S: f64 = 20.0;
+/// Traffic nothing was heard of for this long is taken away, seconds: by then it is elsewhere.
+const LOST_S: f64 = 12.0;
 
 /// How threatening traffic is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -93,6 +93,16 @@ impl Hazards {
             .filter(|track| track.threat == Threat::Alert)
     }
 
+    /// There is a traffic alert that the crew has not seen yet.
+    pub(in crate::suite) fn tells_of_traffic(&self) -> bool {
+        self.traffic_alert().is_some() && !self.traffic_silenced
+    }
+
+    /// Not all the traffic around is received.
+    pub(in crate::suite) fn lacks_traffic(&self) -> bool {
+        self.service < TrafficService::Full
+    }
+
     /// Judges the traffic, and calls what is new about it.
     pub(super) fn follow_traffic(
         &mut self,
@@ -153,6 +163,7 @@ fn judge(
 ) -> Vec<TrafficTrack> {
     received
         .iter()
+        .filter(|traffic| traffic.age_s < LOST_S)
         .map(|traffic| {
             let above_ft = traffic
                 .altitude_ft
@@ -185,9 +196,7 @@ fn velocity(speed_kt: f64, track_deg: f64) -> [f64; 2] {
 
 fn threat(fix: &GpsFix, track: &TrafficTrack) -> Threat {
     // Without a height there is no telling whether it comes near, so it is no alert.
-    if let Some(above) = track.above_ft
-        && track.traffic.age_s < STALE_S
-    {
+    if let Some(above) = track.above_ft {
         let [north, east] = track.place_nm();
         // One that sends no track is taken to stay where it is seen.
         let [to_north, to_east] = track.relative_kt.unwrap_or_default();

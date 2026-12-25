@@ -3,6 +3,7 @@ name = "sim3x-sound"
 description = "The voices and tones of the Sim3X flight display, made from numbers: a formant speech synthesizer, the alert tones, and the order they are heard in, without an operating system"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [lints]

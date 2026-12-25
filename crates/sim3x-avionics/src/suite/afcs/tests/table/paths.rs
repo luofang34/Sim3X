@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::refusal::DirectorRefusal;
-use crate::sensed::Sensed;
+use crate::sensed::{NavGuidance, Sensed};
 use crate::suite::fms::{PlanCommand, PlanSource};
 
 const AP: AfcsKey = AfcsKey::Autopilot;
@@ -147,14 +147,14 @@ fn a_descent_leads_to_the_path_of_the_approach() {
 }
 
 /// Level on the localizer until its glide slope is met, and settled on it.
-fn on_slope() -> Flier {
+pub(super) fn on_slope() -> Flier {
     let mut flier = on_localizer();
     press(&mut flier, &[AP, ALT, APR]);
     settle(flier, Vertical::Glideslope)
 }
 
 /// The same with a satellite approach.
-fn on_glidepath() -> Flier {
+pub(super) fn on_glidepath() -> Flier {
     let mut flier = descent_to("R09");
     flier.send(Command::Vnav(VnavCommand::Set(None)));
     flier.altitude_ft = 2_000.0;
@@ -176,9 +176,18 @@ fn without_position(flier: &mut Flier) {
 }
 
 /// The satellites still give a position, but none good enough for a glidepath.
-fn less_exact(sensed: &mut Sensed) {
+pub(super) fn less_exact(sensed: &mut Sensed) {
     if let Some(fix) = &mut sensed.gps {
         fix.augmented = false;
+    }
+}
+
+/// The localizer is there without its glide slope.
+pub(super) fn without_slope(sensed: &mut Sensed) {
+    if let Some(signal) = &mut sensed.nav[0]
+        && let NavGuidance::Localizer { up_deg, .. } = &mut signal.guidance
+    {
+        *up_deg = None;
     }
 }
 
@@ -277,15 +286,19 @@ fn a_glidepath_is_not_captured_while_the_needle_is_at_full_scale() {
     };
     assert!(flier.fly_until(1_500.0, near));
     // Set down beside the course, further than the needle can show.
-    flier.at = flier.at.moved(0.0, 0.8);
-    let mut met = false;
+    flier.at = flier.at.moved(0.0, 1.3);
+    let (mut met, mut was_captured) = (false, false);
     for _ in 0..600 {
         flier.fly(0.1);
         let right = flier.suite.nav.cdi.right.unwrap();
         let up = flier.suite.nav.vdi.and_then(|vdi| vdi.up).unwrap();
         met |= right.abs() >= 1.0 && up.abs() < 0.05;
         let captured = flier.suite.afcs.vertical == Vertical::Glidepath;
-        assert!(!captured || right.abs() < 1.0, "p. 316, needle at {right}");
+        assert!(
+            was_captured || !captured || right.abs() < 1.0,
+            "p. 316, captured with the needle at {right}"
+        );
+        was_captured = captured;
     }
     assert!(met, "the glidepath was crossed at full scale");
 }

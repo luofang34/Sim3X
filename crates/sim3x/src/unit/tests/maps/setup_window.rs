@@ -48,6 +48,19 @@ fn word(crew: &Crew, text: &str) -> Point {
 }
 
 #[test]
+fn the_ring_of_the_glide_cannot_be_chosen_without_a_temperature() {
+    let mut crew = setup();
+    crew.turn_to_tab(1);
+    let offered = |crew: &Crew| crew.offers(|act| opens_list(act, "Glide Range Ring"));
+    crew.reach(|act| opens_list(act, "Glide Range Ring"));
+    assert!(offered(&crew));
+    crew.flier.suite.sensed.air.as_mut().unwrap().oat_c = None;
+    crew.look();
+    assert!(!offered(&crew));
+    assert_eq!(crew.lettered("Glide Range Ring"), 1, "its name stays");
+}
+
+#[test]
 fn the_setup_shows_the_map_as_it_is_being_set_up() {
     let mut crew = setup();
     let map = strip(&crew);

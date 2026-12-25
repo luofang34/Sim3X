@@ -120,11 +120,13 @@ pub(super) fn main(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
         Entrance::instead(Sign::Headset, "Audio\nPanel", Popup::Audio),
         Entrance::new(Sign::Sweep, "XPDR", Act::Enter(Entry::Code)),
         Entrance::instead(Sign::Autopilot, "Flight\nControls", Popup::ModeController),
+        Entrance::instead(Sign::Setup(Setup::Pfd), "PFD", Popup::PfdOptions),
+        Entrance::new(Sign::Flag, "Direct-To", Act::DirectTo),
         tool(Sign::Book, "Flight Log", Tool::FlightLog).open(split),
         tool(Sign::Plans, "Flight Plan\nList", Tool::StoredPlans),
         Entrance::instead(Sign::Profile, "VNAV", Popup::Vnav),
         tool(Sign::Track, "Track Log", Tool::TrackLog).open(split),
-        Entrance::instead(Sign::Watch, "User Timer", Popup::Timer),
+        Entrance::instead(Sign::Watch, "User\nTimer", Popup::Timer),
         tool(Sign::Flag, "User\nWaypoints", Tool::UserPoints),
         tool(Sign::Scales, "Weight\n& Balance", Tool::WeightBalance),
         Entrance::instead(
@@ -134,7 +136,7 @@ pub(super) fn main(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
         ),
     ];
     // A list that is not there is not offered.
-    if !view.suite.checklists().is_empty() {
+    if view.suite.checks.has_file() {
         let list = Act::Show(Page::Checklists);
         entrances.push(Entrance::new(Sign::Checks, "Checklists", list));
     }
@@ -145,6 +147,13 @@ pub(super) fn main(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
         Entrance::new(Sign::Toolbox, "Tools", Act::Open(Popup::Tool(Tool::More))),
         Entrance::new(Sign::Callipers, "Setup", Act::Open(Popup::SetupMenu)),
     ]);
+    let aircraft = &view.suite.aircraft;
+    entrances.retain(|item| match item.act {
+        Act::Enter(Entry::Frequency(id)) => aircraft.has_radio(id),
+        Act::Instead(Popup::ModeController) => aircraft.has_own_autopilot(),
+        Act::Instead(Popup::Plan(PlanWindow::Navigator)) => aircraft.navigators.external,
+        _ => true,
+    });
     board(ui, view, window, ("Main Menu", Sign::List), entrances);
 }
 
@@ -181,16 +190,22 @@ pub(super) fn setup(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
         ("Airspace", Setup::Airspace),
         ("Bluetooth", Setup::Devices),
         ("PFD", Setup::Pfd),
+        ("Engine", Setup::Engine),
         ("XPDR", Setup::Transponder),
         ("Autopilot", Setup::Autopilot),
         ("Flight\nDirector", Setup::Director),
         ("Navigation", Setup::Navigation),
         ("Keyboard", Setup::Keyboard),
     ]
+    .into_iter()
+    .filter(|(_, page)| {
+        view.suite.aircraft.has_own_autopilot()
+            || !matches!(page, Setup::Autopilot | Setup::Director)
+    })
     .map(|(name, page)| {
         let act = Act::Open(Popup::Setup(page));
         Entrance::new(Sign::Setup(page), name, act)
     });
     let title = ("Setup", Sign::Callipers);
-    board(ui, view, window, title, entrances.into());
+    board(ui, view, window, title, entrances.collect());
 }

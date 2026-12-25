@@ -11,7 +11,7 @@ use sim3x_avionics::suite::nav::BearingSource;
 
 use super::super::album::instruments::{much_fails, ridge};
 use super::super::painted::{Shape, marks};
-use super::{Crew, card, faulty, full, hold_attitude, layout};
+use super::{Crew, card, faulty, full, hold_attitude, layout, set_up};
 use crate::unit::Key;
 use crate::unit::act::{Act, Entry, Popup, Tool};
 
@@ -83,6 +83,14 @@ fn what_has_no_data_is_crossed_with_its_name() {
     let crew = faulty(|sensed| sensed.air = None);
     assert!(crossed(&crew, "TAS") && no_air(&crew) && !crossed(&crew, "GS"));
     assert_eq!(vertical(&crew), 2);
+    // The true airspeed is worked out from the temperature too, and the wind from that.
+    for round_gauges in [false, true] {
+        let mut crew = faulty(|sensed| sensed.air.as_mut().unwrap().oat_c = None);
+        set_up(&mut crew, |pfd| pfd.round_gauges = round_gauges);
+        assert!(crossed(&crew, "TAS") && no_air(&crew), "{round_gauges}");
+        assert_eq!(crew.words("NO WIND").len(), 1);
+        assert_eq!(vertical(&crew), 0);
+    }
     let mut crew = full();
     crew.flier.gps = false;
     crew.pass(3.0);
@@ -245,10 +253,9 @@ fn an_unusual_attitude_leaves_out_what_matters_less() {
 
 #[test]
 fn red_chevrons_begin_at_fifty_up_and_thirty_down() {
-    let mut crew = full();
     let round = Rect::centred(layout().centre, 150.0, 150.0);
-    let mut chevrons = |pitch: f64| {
-        hold_attitude(&mut crew, 0.0, pitch);
+    let chevrons = |crew: &mut Crew, pitch: f64| {
+        hold_attitude(crew, 0.0, pitch);
         let marks = crew.painted_in(round, Theme::RED);
         // Each has two legs. Where they lie tells which way they point.
         let lowest = marks.iter().flat_map(|mark| &mark.at).map(|at| at.y);
@@ -257,11 +264,19 @@ fn red_chevrons_begin_at_fifty_up_and_thirty_down() {
             lowest.fold(0.0, f32::max) - layout().centre.y,
         )
     };
-    assert_eq!(chevrons(40.0).0, 0);
-    assert_eq!(chevrons(-22.0).0, 0);
-    let (count, tip) = chevrons(50.0);
-    assert!(count >= 1 && tip.abs() < 3.0, "its tip is at fifty: {tip}");
-    assert!(chevrons(-31.0).0 >= 1);
+    // The plain scale is closer: they come near the symbol at a lesser pitch.
+    let views = [
+        (full().over_ground(), [40.0, -22.0]),
+        (full(), [35.0, -15.0]),
+    ];
+    for (mut crew, short_of) in views {
+        for pitch in short_of {
+            assert_eq!(chevrons(&mut crew, pitch).0, 0, "{pitch}");
+        }
+        let (count, tip) = chevrons(&mut crew, 50.0);
+        assert!(count >= 1 && tip.abs() < 3.0, "its tip is at fifty: {tip}");
+        assert!(chevrons(&mut crew, -31.0).0 >= 1);
+    }
 }
 
 #[test]
@@ -356,13 +371,15 @@ fn a_failed_pitch_trim_is_told_whatever_the_autopilot_does() {
 #[test]
 fn ground_that_nothing_watches_is_told() {
     let mut crew = full();
-    assert!(crew.words("TAWS N/A").is_empty());
+    let told = |crew: &Crew| ["TAWS FAIL", "TAWS N/A"].map(|word| crew.words(word).len());
+    assert_eq!(told(&crew), [0, 0]);
     crew.flier.gps = false;
     crew.pass(3.0);
-    assert!(crew.reads("TAWS N/A", Theme::YELLOW), "without a position");
+    assert_eq!(told(&crew), [1, 0], "without a position");
+    assert!(crew.reads("TAWS FAIL", Theme::YELLOW));
     crew.flier.gps = true;
     crew.pass(3.0);
-    assert!(crew.words("TAWS N/A").is_empty());
+    assert_eq!(told(&crew), [0, 0]);
     let Crew {
         unit, flier, now, ..
     } = &mut crew;
@@ -417,15 +434,24 @@ fn unknown_ground_ahead_is_told_unless_known_ground_threatens() {
 fn envelope_protection_shows_its_limits_in_yellow_while_it_pushes() {
     let mut crew = full();
     let round = Rect::centred(layout().centre, 330.0, 300.0);
-    let yellow = |crew: &Crew| crew.painted_in(round, Theme::YELLOW).len();
-    // The symbol of the aircraft is yellow too.
-    let usual = yellow(&crew);
+    // The symbol of the aircraft is yellow too, and stands still.
+    let symbol = crew.painted_in(round, Theme::YELLOW);
+    let yellow = |crew: &Crew| {
+        let mut marks = crew.painted_in(round, Theme::YELLOW);
+        marks.retain(|mark| !symbol.contains(mark));
+        marks
+    };
     hold_attitude(&mut crew, 52.0, 3.0);
-    assert_eq!(yellow(&crew) - usual, 2, "a bar at each side");
+    assert_eq!(yellow(&crew).len(), 2, "a bar at each side");
     hold_attitude(&mut crew, 0.0, 3.0);
-    assert_eq!(yellow(&crew), usual);
-    hold_attitude(&mut crew, 0.0, 26.0);
-    assert_eq!(yellow(&crew) - usual, 4, "two chevrons of two legs");
+    assert!(yellow(&crew).is_empty());
+    // Two chevrons of two legs, whose tips point back to the horizon.
+    for (pitch_deg, points_down) in [(26.0, true), (-21.0, false)] {
+        hold_attitude(&mut crew, 0.0, pitch_deg);
+        let legs = yellow(&crew);
+        let points = legs.iter().map(|leg| leg.at[0].y > leg.at[2].y);
+        assert_eq!(points.collect::<Vec<_>>(), [points_down; 4], "{pitch_deg}");
+    }
 }
 
 #[test]

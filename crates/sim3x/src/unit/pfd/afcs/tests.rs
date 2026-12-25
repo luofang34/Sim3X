@@ -18,13 +18,14 @@ const LATERAL: [Lateral; 10] = [
     Lateral::Takeoff,
     Lateral::GoAround,
 ];
-const VERTICAL: [Vertical; 12] = [
+const VERTICAL: [Vertical; 13] = [
     Vertical::Pitch,
     Vertical::SelectedCapture,
     Vertical::ProfileCapture,
     Vertical::Altitude,
     Vertical::VerticalSpeed,
     Vertical::Airspeed,
+    Vertical::Glide,
     Vertical::Profile,
     Vertical::Glidepath,
     Vertical::Glideslope,
@@ -46,7 +47,7 @@ struct Rows {
 /// The box of `afcs` beside a page, whose words must not leave their parts.
 fn rows(buffers: &mut CanvasBuffers, afcs: &Afcs) -> Rows {
     let at = Layout::new(Rect::new(0.0, 0.0, 562.0, 684.0));
-    let mut told = told(afcs, 0.0);
+    let mut told = told(afcs, SpeedUnit::Knots, 0.0);
     let mut parts = [Rect::new(0.0, 0.0, 0.0, 0.0); 3];
     let mut lettered = [(0.0, [0.0; 2]); 3];
     let mut hits = Vec::new();

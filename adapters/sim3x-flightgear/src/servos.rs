@@ -76,7 +76,8 @@ impl Servos {
     /// Moves the `controls` for `dt_s` as the avionics that read `sensed` ask, or as the
     /// yoke's trim switch does. While neither moves any there is nothing to send, and the
     /// pilot has them. The yoke's disconnect button takes the power from the servos and the
-    /// trim motor for as long as it is held, whatever is asked.
+    /// trim motor for as long as it is held, whatever is asked, and the switch is dead while
+    /// the autopilot has failed.
     pub fn drive(
         &mut self,
         asked: &ServoCommands,
@@ -89,12 +90,13 @@ impl Servos {
             return None;
         }
         let mut moved = controls;
-        let switched = f64::from(yoke.trim.signum()) * SWITCH_PER_S * dt_s;
+        let switch = if asked.trim_dead { 0 } else { yoke.trim };
+        let switched = f64::from(switch.signum()) * SWITCH_PER_S * dt_s;
         moved.trim = (moved.trim - switched).clamp(-1.0, 1.0);
         let attitude = sensed.attitude.zip(asked.follow).filter(|_| dt_s > 0.0);
         let Some((attitude, follow)) = attitude else {
             *self = Self::default();
-            return (yoke.trim != 0).then_some(moved);
+            return (switch != 0).then_some(moved);
         };
         let is = Commands {
             roll_deg: attitude.roll_deg,

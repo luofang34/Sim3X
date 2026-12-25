@@ -188,6 +188,16 @@ pub(super) const SHOTS: &[Shot] = &[
             sensed.units.transponder = Some(TransponderFault::Misconfigured);
         });
     }),
+    ("09-radio-silent", |crew| {
+        for failure in ["com1-power", "nav1-power", "audio-panel-power", "adahrs"] {
+            assert!(crew.flier.failures.switch(failure, true), "{failure}");
+        }
+        crew.pass(0.3);
+    }),
+    ("09-radio-no-position", |crew| {
+        assert!(crew.flier.failures.switch("navigator-position", true));
+        crew.pass(0.3);
+    }),
     ("09-radio-volume", |crew| {
         radio(crew, [RadioCommand::Volume(COM, 0.47)]);
         crew.pass(0.3);

@@ -11,8 +11,8 @@ use super::*;
 fn waiting(bench: &Bench) -> [String; 2] {
     let fms = &suite(bench).fms;
     [&fms.received, &fms.navigator.received].map(|plan| {
-        let points = plan.iter().flat_map(|plan| &plan.points);
-        let names: Vec<&str> = points.map(|point| point.point.ident.as_str()).collect();
+        let points = plan.iter().flat_map(|plan| plan.points());
+        let names: Vec<&str> = points.map(|point| point.ident.as_str()).collect();
         names.join(" ")
     })
 }

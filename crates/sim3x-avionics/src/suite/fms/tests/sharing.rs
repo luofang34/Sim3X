@@ -8,7 +8,7 @@ use crate::refusal::{PlanRefusal, Refusal};
 use crate::suite::fms::PlanSource::{Internal as Own, Navigator as Theirs};
 use crate::suite::fms::{
     Answer, FlightPlan, Navigation, NavigatorCommand, NavigatorMessage, PlanCommand, PlanEdit,
-    StoredCommand,
+    PlanLeg, StoredCommand,
 };
 use alloc::borrow::ToOwned;
 use alloc::boxed::Box;
@@ -21,8 +21,8 @@ fn insert(ident: &str, course: f64, nm: f64) -> PlanCommand {
 }
 
 fn names(flown: &Navigation) -> Vec<String> {
-    let points = flown.plan.points.iter();
-    points.map(|p| p.point.ident.clone()).collect()
+    let points = flown.plan.legs.iter();
+    points.map(|p| p.ident().to_owned()).collect()
 }
 
 fn theirs(flier: &Flier) -> Vec<String> {
@@ -180,11 +180,11 @@ fn a_plan_that_waits_goes_with_the_lead_to_the_navigator() {
 #[test]
 fn a_plan_that_is_too_long_comes_in_cut_and_the_pilot_is_told() {
     let mut flier = alone();
-    let p = flier.suite.fms.plan.points[0].clone();
+    let p = flier.suite.fms.plan.legs[0].clone();
     let of = |count: usize| {
-        let points = alloc::vec![p.clone(); count];
+        let legs = alloc::vec![p.clone(); count];
         FlightPlan {
-            points,
+            legs,
             ..FlightPlan::default()
         }
     };
@@ -195,7 +195,7 @@ fn a_plan_that_is_too_long_comes_in_cut_and_the_pilot_is_told() {
     };
     let waiting = |flier: &Flier| {
         let received = flier.suite.fms.received.as_ref();
-        received.map(|plan| (plan.points.len(), plan.procedures.len()))
+        received.map(|plan| (plan.legs.len(), plan.procedures.len()))
     };
     flier.ask(receive(of(300))).unwrap();
     assert_eq!((waiting(&flier), told(&flier)), (Some((300, 0)), false));
@@ -211,11 +211,11 @@ fn a_plan_that_is_too_long_comes_in_cut_and_the_pilot_is_told() {
     with_approach.send(plan(load));
     let flown = &with_approach.suite.fms.plan;
     long.procedures = flown.procedures.clone();
-    long.points.extend(
+    long.legs.extend(
         flown
-            .points
+            .legs
             .iter()
-            .filter(|p| p.role != Default::default())
+            .filter(|p| p.role() != Default::default())
             .cloned(),
     );
     assert!(long.is_too_long() && !long.procedures.is_empty());
@@ -230,7 +230,8 @@ fn a_plan_that_is_too_long_comes_in_cut_and_the_pilot_is_told() {
 fn a_plan_off_the_earth_does_not_come_in() {
     let mut flier = alone();
     let mut plan_off = flier.suite.fms.plan.clone();
-    plan_off.points[0].point.at.lat_deg = f64::NAN;
+    let nowhere = point("NOWHERE", PointKind::Fix, 0.0, f64::NAN);
+    plan_off.legs[0] = PlanLeg::to(nowhere);
     let receive = plan(PlanCommand::Receive(Box::new(plan_off)));
     assert_eq!(flier.ask(receive), Err(Refusal::ValueOutOfRange));
     assert!(flier.suite.fms.received.is_none());

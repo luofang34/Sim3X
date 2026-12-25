@@ -8,7 +8,7 @@ use super::super::crew::Crew;
 use super::super::drawn::{on_screen, projection};
 use super::super::ink::{Fill, Ink, Line, Ring, Word};
 use crate::unit::Key;
-use crate::unit::act::{Act, MapAct, Page, Popup, Tabs, Tool};
+use crate::unit::act::{Act, Entry, MapAct, NumberFor, Page, Popup, Tabs, Tool};
 use crate::unit::state::RANGES_NM;
 use sim3x_avionics::demo::{FIELD, VARIATION_DEG};
 use sim3x_avionics::navdata::NavDb;
@@ -52,6 +52,50 @@ fn a_high_airway_has_its_name_on_green_and_a_low_one_on_black() {
 }
 
 #[test]
+fn a_high_airway_is_drawn_in_green_and_a_low_one_in_gray() {
+    let mut crew = Crew::aboard();
+    let mut drawn = |airways, ends: [&str; 2]| {
+        set_map(&mut crew, |map| map.navaids.airways = airways);
+        let [from, to] = ends.map(|ident| crew.flier.world.named(ident, FIELD).remove(0).at);
+        let place = |part: f64| from.moved(from.course_deg(to), from.distance_nm(to) * part);
+        crew.unit.state.map.act(MapAct::Go(place(0.4)));
+        crew.unit.state.map.cursor = None;
+        crew.pass(0.5);
+        let map = projection(&crew);
+        let [start, middle, end] = [0.39, 0.4, 0.41].map(|part| on_screen(&map, place(part)));
+        let way = (end.x - start.x).hypot(end.y - start.y);
+        let off = |at: &Point| {
+            ((at.x - middle.x) * (end.y - start.y) - (at.y - middle.y) * (end.x - start.x)) / way
+        };
+        let past = |at: &Point| {
+            (at.x - middle.x) * (end.x - start.x) + (at.y - middle.y) * (end.y - start.y)
+        };
+        let ink = ink(&crew);
+        let lines = ink.lines.iter().filter(|line| {
+            let [one, .., other] = &line.points[..] else {
+                return false;
+            };
+            line.points.iter().all(|at| off(at).abs() < 1.5) && past(one) * past(other) < 0.0
+        });
+        let colours: Vec<_> = lines.map(|line| line.colour).collect();
+        let parts = |c: &Rgba8| [c.r, c.g, c.b].map(i32::from);
+        let gray = |c: &Rgba8| parts(c).iter().all(|part| (part - parts(c)[1]).abs() < 20);
+        let green = |c: &Rgba8| parts(c)[1] > 60 + parts(c)[0].max(parts(c)[2]);
+        [colours.iter().any(gray), colours.iter().any(green)]
+    };
+    let [low, high] = [["TSV", "GAMMA"], ["TSV", "HOTLY"]];
+    for (airways, on_low, on_high) in [
+        (Airways::Low, [true, false], [false; 2]),
+        (Airways::High, [false; 2], [false, true]),
+        (Airways::Both, [true, false], [false, true]),
+        (Airways::Off, [false; 2], [false; 2]),
+    ] {
+        assert_eq!(drawn(airways, low), on_low, "{airways:?}");
+        assert_eq!(drawn(airways, high), on_high, "{airways:?}");
+    }
+}
+
+#[test]
 fn the_names_of_the_plan_stand_on_plates_the_one_flown_to_in_magenta() {
     let mut crew = Crew::aboard();
     crew.unit.state.map.zoom(-3);
@@ -60,8 +104,8 @@ fn the_names_of_the_plan_stand_on_plates_the_one_flown_to_in_magenta() {
     let fms = &crew.flier.suite.fms;
     let active = fms.active_index().unwrap();
     let mut seen = 0;
-    for (index, planned) in fms.plan.points.iter().enumerate() {
-        let named = |word: &&Word| word.text == planned.point.ident;
+    for (index, planned) in fms.plan.legs.iter().enumerate() {
+        let named = |word: &&Word| word.text == planned.ident();
         let Some(word) = ink.words_in(map).find(named) else {
             continue;
         };
@@ -165,6 +209,9 @@ fn lightning_and_the_circles_of_proximity_go_with_the_last_step_of_map_detail() 
     crew.menu(creates);
     crew.choose("Use Identifier");
     crew.enter("KTST");
+    let reach_nm = 2.5;
+    crew.tap(&Act::Enter(Entry::Number(NumberFor::ProximityRadius(0))));
+    crew.enter("2.5");
     show_page(&mut crew, Page::Map);
     set_map(&mut crew, |map| map.weather.lightning = Shown::UpTo(500));
     let strike = crew.flier.weather.as_ref().unwrap().lightning.of[0];
@@ -187,9 +234,14 @@ fn lightning_and_the_circles_of_proximity_go_with_the_last_step_of_map_detail() 
             .iter()
             .any(|f| f.colour == BOLT && near(f.at, place));
         let (ink, place) = at(FIELD);
-        let circle =
-            |ring: &Ring| ring.colour == PROXIMITY && ring.radius >= 3.0 && near(ring.at, place);
-        let circle = ink.rings.iter().any(circle);
+        let circle = |ring: &&Ring| ring.colour == PROXIMITY && near(ring.at, place);
+        let circle = ink.rings.iter().find(circle);
+        // As far on the map as the alarm reaches.
+        let edge = on_screen(&projection(&crew), FIELD.moved(90.0, reach_nm));
+        let circle = circle.is_some_and(|ring| {
+            assert!((ring.radius - (edge.x - place.x)).abs() < 1.0, "{ring:?}");
+            ring.radius >= 3.0
+        });
         [bolt, circle]
     };
     assert_eq!(shown(2), [true, true]);

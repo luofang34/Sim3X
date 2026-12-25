@@ -25,8 +25,8 @@ fn wrong(crew: &Crew) -> Vec<String> {
 
 #[test]
 fn no_name_of_a_data_field_runs_into_what_it_stands_for() {
-    let bar: Vec<DataField> = DataField::of_the_bar().collect();
-    let page = DataField::of_the_page().collect();
+    let bar: Vec<DataField> = DataField::of_the_bar(&Crew::aboard().flier.suite.aircraft).collect();
+    let page = DataField::of_the_page(&Crew::aboard().flier.suite.aircraft).collect();
     for (place, offered) in [(FieldPlace::Bar(0), bar), (FieldPlace::Page(0), page)] {
         let mut crew = Crew::aboard();
         crew.open(Popup::Field(place));

@@ -4,7 +4,7 @@
 use super::super::super::super::{ArmedDescent, Lateral, Vertical};
 use super::super::facts::Fact::{self, *};
 use super::super::facts::Facts;
-use super::{Alert, LOC, Modes, course_given, course_of};
+use super::{Alert, LOC, Modes, barred, course_given, course_of};
 use Lateral::{BackCourse, GoAround, Gps, Heading as Hdg, Level, Roll, Takeoff, Track as Trk, Vor};
 use Vertical::{Glidepath, Glideslope, Pitch, Profile};
 
@@ -55,6 +55,32 @@ fn armed_vertical_needs(mode: Vertical) -> &'static [&'static [Fact]] {
     }
 }
 
+/// A lateral mode can stay as it is. What a receiver gives is not flown without a navigation
+/// database (p. 325).
+fn lateral_stays(mode: Lateral, facts: Facts) -> bool {
+    let receives = matches!(mode, Vor | Lateral::Localizer | BackCourse);
+    !(receives && facts.has(NoNavdata)) && given(facts, lateral_needs(mode))
+}
+
+/// The same of an armed one. A station is waited for whatever is missing.
+fn armed_lateral_stays(mode: Lateral, facts: Facts) -> bool {
+    let receives = matches!(mode, Lateral::Localizer | BackCourse);
+    !(receives && facts.has(NoNavdata)) && given(facts, armed_lateral_needs(mode))
+}
+
+/// A vertical mode can stay as it is, by what is there and by what bars it. A descent ends
+/// too where the selected altitude is not below the aircraft (supplement, section 4).
+fn vertical_stays(mode: Vertical, facts: Facts) -> bool {
+    let barred = mode == Profile && (barred(facts).is_some() || !facts.has(Room));
+    !barred && given(facts, vertical_needs(mode))
+}
+
+/// The same of an armed one. A descent waits for a lower selected altitude.
+fn armed_vertical_stays(mode: Vertical, facts: Facts) -> bool {
+    let barred = mode == Profile && barred(facts).is_some();
+    !barred && given(facts, armed_vertical_needs(mode))
+}
+
 fn given(facts: Facts, needs: &[&[Fact]]) -> bool {
     needs
         .iter()
@@ -66,9 +92,9 @@ pub(in super::super) fn sourceless(modes: Modes, facts: Facts) -> bool {
     let lateral = modes.lateral_armed;
     let descent = modes.descent_armed.map(|_| Profile);
     let paths = [modes.path_armed, descent];
-    lateral.is_some_and(|mode| !given(facts, armed_lateral_needs(mode)))
+    lateral.is_some_and(|mode| !armed_lateral_stays(mode, facts))
         || paths.into_iter().flatten().any(|path| {
-            !given(facts, armed_vertical_needs(path))
+            !armed_vertical_stays(path, facts)
                 || course_of(path, facts).is_some_and(|course| !modes.on(course))
         })
 }
@@ -102,7 +128,7 @@ pub(in super::super) fn stepped(modes: Modes, facts: Facts) -> Modes {
 
 /// Every mode whose source is gone gives way (pp. 303, 313, 314, 322, 323).
 fn loses(mut modes: Modes, facts: Facts) -> Modes {
-    let keeps = |mode: &Lateral| given(facts, armed_lateral_needs(*mode));
+    let keeps = |mode: &Lateral| armed_lateral_stays(*mode, facts);
     // The source that has changed itself brings its localizer (p. 322).
     let now = facts.has(SwitchedItself) && !modes.switch_answered;
     modes.switch_answered = facts.has(SwitchedItself);
@@ -111,16 +137,16 @@ fn loses(mut modes: Modes, facts: Facts) -> Modes {
         modes.lateral_armed = Some(LOC);
     }
     modes.lateral_armed = modes.lateral_armed.filter(keeps);
-    if !given(facts, lateral_needs(modes.lateral)) {
+    if !lateral_stays(modes.lateral, facts) {
         if modes.lateral == Vor && facts.has(Range) {
             modes.lateral_armed = Some(Vor);
         }
         modes.lateral = Roll;
     }
-    let keeps = |mode: Vertical| given(facts, armed_vertical_needs(mode));
+    let keeps = |mode: Vertical| armed_vertical_stays(mode, facts);
     modes.path_armed = modes.path_armed.filter(|path| keeps(*path));
     modes.descent_armed = modes.descent_armed.filter(|_| keeps(Profile));
-    if !given(facts, vertical_needs(modes.vertical)) {
+    if !vertical_stays(modes.vertical, facts) {
         // The descent may be met again, but not where it was given up (p. 314).
         if modes.vertical == Profile && keeps(Profile) {
             modes.descent_armed = Some(ArmedDescent::Crossing);
@@ -152,7 +178,7 @@ fn captures(mut modes: Modes, facts: Facts) -> Modes {
             Gps => facts.has(GpsSource),
             _ => facts.has(RangeHeard),
         };
-        let located = facts.has(GpsSource) || facts.has(Position);
+        let located = facts.has(GpsSource) || (facts.has(Position) && !facts.has(NoNavdata));
         if there && located && facts.has(Near) {
             (modes.lateral, modes.lateral_armed) = (course, None);
         }

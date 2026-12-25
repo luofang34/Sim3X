@@ -9,7 +9,9 @@ pub mod alerts;
 pub mod baro_sync;
 pub mod checks;
 mod commands;
+pub mod emergency_glide;
 pub mod engine;
+mod fitted;
 pub mod flight;
 pub mod fms;
 pub mod glide;
@@ -26,6 +28,7 @@ pub mod receiver;
 pub mod safe;
 pub mod selections;
 pub mod settings;
+mod standing;
 mod status;
 pub mod tanks;
 pub mod timers;
@@ -35,33 +38,36 @@ pub mod vnav;
 #[cfg(test)]
 mod tests;
 
+use alloc::vec::Vec;
+
 use serde::{Deserialize, Serialize};
 
 use crate::aircraft::Aircraft;
 use crate::navdata::{NavDb, NavPoint, PointKind};
-use crate::sensed::Sensed;
+use crate::sensed::{Navigator, Sensed};
 
 use advisories::{Advisories, Progress};
 use afcs::{Afcs, Situation};
 use alerts::{Alerts, Sound};
 use baro_sync::BaroSync;
 use checks::Checks;
+use emergency_glide::EmergencyGlide;
 use engine::EngineMonitor;
 use flight::FlightData;
-use fms::Fms;
-use glide::{Glide, Known, Start};
+use fms::{Aboard, Fms, LegLine};
+use glide::{Glide, Start};
 use hazards::{Hazards, Surroundings};
 use load::Load;
 use logs::Logs;
 use messages::Installed;
-use nav::{Airports, Nav};
+use nav::{Airports, Around, Nav, SourceKind};
 use proximity::Proximity;
 use radios::Radios;
 use receiver::Receiver;
 use safe::SafeAltitudes;
 use selections::Selections;
 use settings::Settings;
-pub use status::{AhrsInput, Reversion, Status};
+pub use status::{AhrsInput, DisplayPower, Reversion, Status};
 use tanks::TankTimer;
 use timers::{Motion, Timers};
 use updates::Updates;
@@ -115,12 +121,14 @@ pub struct Suite {
     pub settings: Settings,
     /// The load.
     pub load: Load,
-    /// What of the checklists is ticked, and the file of them on the memory card.
+    /// The checklists of the memory card, and what of them is ticked.
     pub checks: Checks,
     /// The nearest airport.
     pub nearest_airport: Option<NavPoint>,
     /// The glide.
     pub glide: Glide,
+    /// What helps the crew to fly it when the engine has stopped.
+    pub emergency_glide: EmergencyGlide,
     /// Altitudes that clear the ground.
     pub safe: SafeAltitudes,
     /// The health of the sensors.
@@ -132,6 +140,9 @@ pub struct Suite {
     advisories: Advisories,
     installed: Installed,
     since_around_s: f64,
+    /// For how long there has been more carbon monoxide than each amount the crew is
+    /// cautioned of, seconds.
+    co_above_s: [f64; 4],
 }
 
 impl Suite {
@@ -157,9 +168,10 @@ impl Suite {
             receiver: Receiver::default(),
             settings: Settings::default(),
             load: Load::new(&aircraft.mass),
-            checks: Checks::new(&aircraft.checklists),
+            checks: Checks::default(),
             nearest_airport: None,
             glide: Glide::default(),
+            emergency_glide: EmergencyGlide::default(),
             safe: SafeAltitudes::default(),
             status: Status::default(),
             baro_sync: BaroSync::default(),
@@ -167,6 +179,7 @@ impl Suite {
             advisories: Advisories::default(),
             installed: Installed::default(),
             since_around_s: AROUND_EVERY_S,
+            co_above_s: [0.0; 4],
             aircraft,
         }
     }
@@ -180,25 +193,41 @@ impl Suite {
         };
         self.sensed = sensed;
         self.sensed.discard_invalid();
+        let probes = self.aircraft.engine.probes;
+        probes.keep_fitted(&mut self.sensed.engine);
+        if !self.aircraft.navigators.external {
+            // The transponder then has a receiver of its own, which finds what this one does.
+            self.sensed.navigator = Navigator {
+                fix: self.sensed.gps,
+                ..Navigator::default()
+            };
+        }
+        self.power_display(dt_s, db);
         self.receiver.step(&self.sensed);
         self.fms.navigator.lend_position(&mut self.sensed);
-        self.status.stand_in(&mut self.sensed);
+        self.status.stand_in(&mut self.sensed, dt_s);
         self.look_around(dt_s, db);
         self.share_baro(dt_s);
         self.flight
             .step(&self.sensed, self.selections.baro_inhg, dt_s);
         self.radios.step(&mut self.sensed, dt_s);
-        self.navigate();
+        self.nav.range(&self.sensed, db);
+        self.navigate_with(Some(db));
         self.nav.measure(&self.sensed, db);
+        self.go_on_gliding(dt_s, db);
         self.fly(dt_s);
-        self.engine.step(
-            &self.sensed.engine,
-            &self.aircraft.engine,
+        let reset = self.settings.engine.fuel_used_reset;
+        self.engine
+            .begin_flight(&self.sensed, self.timers.flying, reset);
+        let burnt_gal = self.engine.step(
+            (&self.sensed.engine, self.sensed.ages.engine_s),
+            &self.aircraft,
             self.timers.flying,
             dt_s,
         );
         self.keep_time(dt_s);
-        self.watch(dt_s, db);
+        self.measure_cabin(dt_s);
+        self.watch(dt_s, burnt_gal, db);
     }
 
     /// Keeps the altimeter and that of the standby on one setting.
@@ -223,6 +252,7 @@ impl Suite {
         }
         let Some(fix) = self.sensed.gps else {
             self.flight.above_ground_ft = None;
+            self.safe = SafeAltitudes::default();
             return;
         };
         self.flight.above_ground_ft = db
@@ -239,22 +269,22 @@ impl Suite {
             track_deg: fix.track_deg,
             wind: self.flight.wind,
         };
-        let weather = self.sensed.weather.as_ref();
-        let known = Known {
-            aircraft: &self.aircraft,
-            db,
-            reports: weather.map_or(&[], |weather| &weather.metars),
-        };
-        self.glide = Glide::from(start, known);
-        let leg_end = self.fms.leg.as_ref().map(|leg| leg.to.point.at);
+        self.look_at_glide(start, db);
+        let leg_end = self.fms.leg.as_ref().and_then(|leg| leg.to.place());
         self.safe = SafeAltitudes::from(fix.at, leg_end, db);
     }
 
     fn navigate(&mut self) {
+        self.navigate_with(None);
+    }
+
+    fn navigate_with(&mut self, db: Option<&dyn NavDb>) {
         let fix = self.sensed.gps;
         let variation = self.flight.variation_deg;
         let steered = self.fms.source;
-        self.fms.step(&self.sensed, variation);
+        let attitude = self.sensed.attitude;
+        let aboard = Aboard::of(&self.flight, &self.aircraft.autopilot, attitude);
+        self.fms.step(&self.sensed, aboard);
         if self.fms.source != steered {
             self.check_descent();
         }
@@ -265,17 +295,31 @@ impl Suite {
         if event == Some(VnavEvent::Approaching) {
             self.alerts.play(Sound::VerticalTrack);
         }
+        let tuned = [0, 1].map(|n| self.receiver_kind(n).unwrap_or(SourceKind::Vor));
         let airports = Airports {
             nearest: self.nearest_airport.as_ref(),
-            best: self.glide.best.as_ref(),
+            best: self.glide.pointed.as_ref(),
         };
+        // Only a fresh receiver sample may cause an automatic source change.
+        if let Some(db) = db {
+            self.nav.switch_to_localizer(&self.sensed, &self.fms, db);
+        }
         self.nav.step(
             &self.sensed,
             &self.fms,
             &mut self.selections,
             variation,
-            airports,
+            Around { airports, tuned },
         );
+    }
+
+    /// The lines of the flight plan as they are drawn, for an aircraft that flies as this
+    /// one does now.
+    #[must_use]
+    pub fn plan_lines(&self) -> Vec<LegLine> {
+        let attitude = self.sensed.attitude;
+        let aboard = Aboard::of(&self.flight, &self.aircraft.autopilot, attitude);
+        self.fms.lines(self.flight.last_fix.as_ref(), aboard)
     }
 
     /// What the flight director reads.
@@ -293,11 +337,16 @@ impl Suite {
             nav: &self.nav,
             fms: &self.fms,
             vnav: &self.vnav,
+            has_navdata: self.installed.has_navigation(),
             limits: &self.aircraft.autopilot,
+            speed_unit: self.aircraft.speed_unit,
         }
     }
 
     fn fly(&mut self, dt_s: f64) {
+        if !self.aircraft.has_own_autopilot() {
+            return;
+        }
         let mut afcs = self.afcs.clone();
         let mut selections = self.selections;
         afcs.step(&self.situation(), &mut selections, dt_s);
@@ -308,13 +357,20 @@ impl Suite {
         self.go_on_with(afcs);
     }
 
-    /// Takes the director as it now is, and tells aloud what has let go of the controls.
+    /// Takes the director as it now is, and tells aloud what has let go of the controls. One
+    /// that flies nothing stays as it is.
     fn go_on_with(&mut self, afcs: Afcs) {
+        if !self.aircraft.has_own_autopilot() {
+            return;
+        }
         if afcs.disconnect.is_some() && self.afcs.disconnect.is_none() {
             self.alerts.play(Sound::Disconnect);
         }
         if afcs.yaw_disconnect.is_some() && self.afcs.yaw_disconnect.is_none() {
             self.alerts.play(Sound::YawDamper);
+        }
+        if afcs.limit.is_some() && afcs.limit != self.afcs.limit {
+            self.alerts.play(Sound::Airspeed);
         }
         self.afcs = afcs;
     }
@@ -346,7 +402,7 @@ impl Suite {
         self.proximity.follow(&self.fms.user_points);
     }
 
-    fn watch(&mut self, dt_s: f64, db: &dyn NavDb) {
+    fn watch(&mut self, dt_s: f64, burnt_gal: f64, db: &dyn NavDb) {
         let sounds = self.settings.sound;
         let altitude = self.flight.altitude_ft;
         let vs_fpm = self.sensed.air.map_or(0.0, |air| air.vs_fpm);
@@ -367,31 +423,34 @@ impl Suite {
             on_ground: self.sensed.on_ground,
             traffic: self.sensed.traffic.as_deref(),
             service: self.sensed.traffic_service(),
-            airport: self.nearest_airport.as_ref(),
             user_points: &self.fms.user_points,
-            destination: hazards::destination(&self.fms),
+            // Of a glide that leads to no airport the heights above the ground are called.
+            destination: hazards::destination(&self.fms)
+                .filter(|_| !self.emergency_glide.leads_nowhere()),
             terrain_failed: self.sensed.terrain_failed,
         };
         self.hazards
             .step(&around, &self.settings, db, &mut self.alerts, dt_s);
-        let used_gal = self.engine.flow_gph(&self.sensed.engine).unwrap_or(0.0) * dt_s / 3_600.0;
         let progress = Progress {
             fix: self.sensed.gps.as_ref(),
             fms: &self.fms,
             variation_deg: self.flight.variation_deg,
-            tanks_due: self
-                .tanks
-                .step(self.timers.flying, (dt_s, used_gal), &self.settings.alarms),
+            tanks_due: self.tanks.step(
+                self.timers.flying,
+                (dt_s, burnt_gal),
+                &self.settings.alarms,
+            ),
             flying: self.timers.flying,
             uptime_s: self.sensed.uptime_s,
         };
         self.advisories
             .step(&progress, &self.settings.alarms, &mut self.alerts);
-        let causes = self.status.causes(
+        let mut causes = self.status.causes(
             &self.sensed,
             &self.aircraft.engine,
-            self.afcs.protection.enabled,
+            self.afcs.protection.enabled || !self.aircraft.has_own_autopilot(),
         );
+        causes.extend(self.causes_of_units());
         self.alerts.hold(&causes);
         let messages = self.message_causes();
         self.alerts

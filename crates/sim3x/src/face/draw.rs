@@ -9,9 +9,9 @@ use crate::unit::style::flash;
 use sim3x_avionics::suite::afcs::{Afcs, AfcsKey, Lateral, Vertical};
 
 use super::layout::{
-    CARD, CONTROLLER, CREDITS, DISCONNECT, DISPLAY, Grip, HANDS, INNER_RADIUS, KEYS, MODE_KEYS,
-    NAME, OUTER_RADIUS, PARTED_AT, SCREEN, SELECTOR_RADIUS, SELECTORS, TRIM, WHEEL, key_rect,
-    knob_centre, mode_key_rect,
+    CARD, CONTROLLER, CREDITS, DISCONNECT, DISPLAY, GLIDE, Grip, HANDS, INNER_RADIUS, KEYS,
+    MODE_KEYS, NAME, OUTER_RADIUS, PARTED_AT, SCREEN, SELECTOR_RADIUS, SELECTORS, TRIM, WHEEL,
+    key_rect, knob_centre, mode_key_rect,
 };
 use super::{DETENTS, Face};
 
@@ -41,6 +41,8 @@ pub(super) struct Look {
     turned: [[i32; 2]; 2],
     selected: [i32; 2],
     credit: String,
+    glide_switch: bool,
+    controller: bool,
 }
 
 impl Look {
@@ -56,6 +58,8 @@ impl Look {
             turned: face.turned,
             selected: face.selected,
             credit: face.credit.clone(),
+            glide_switch: face.glide_switch,
+            controller: face.controller,
         }
     }
 
@@ -78,32 +82,18 @@ fn lit(key: AfcsKey, afcs: &Afcs) -> bool {
 
 /// How long the mode of a button still flashes because it lost its source, seconds.
 fn lost_for_s(key: AfcsKey, afcs: &Afcs) -> Option<f64> {
-    let of_lateral = |mode| match mode {
-        Lateral::Heading => Some(AfcsKey::Heading),
-        Lateral::Track => Some(AfcsKey::Track),
-        Lateral::Gps | Lateral::Vor | Lateral::Localizer | Lateral::BackCourse => {
-            Some(AfcsKey::Nav)
-        }
-        _ => None,
-    };
-    let of_vertical = |mode| match mode {
-        Vertical::Altitude => Some(AfcsKey::Altitude),
-        Vertical::VerticalSpeed => Some(AfcsKey::VerticalSpeed),
-        Vertical::Airspeed => Some(AfcsKey::Airspeed),
-        Vertical::Profile => Some(AfcsKey::VerticalNav),
-        Vertical::Glidepath | Vertical::Glideslope => Some(AfcsKey::Approach),
-        _ => None,
-    };
-    let lateral = afcs.flashing.lost_lateral;
-    let vertical = afcs.flashing.lost_vertical;
-    lateral
-        .filter(|(mode, _)| of_lateral(*mode) == Some(key))
-        .map(|(_, left_s)| left_s)
-        .or_else(|| {
-            vertical
-                .filter(|(mode, _)| of_vertical(*mode) == Some(key))
-                .map(|(_, left_s)| left_s)
-        })
+    let flashing = &afcs.flashing;
+    let lateral = flashing
+        .lost_lateral
+        .map(|(mode, left_s)| (mode.key(), left_s));
+    let vertical = flashing
+        .lost_vertical
+        .map(|(mode, left_s)| (mode.key(), left_s));
+    let of_key = [lateral, vertical]
+        .into_iter()
+        .flatten()
+        .find(|(lost, _)| *lost == Some(key));
+    of_key.map(|(_, left_s)| left_s)
 }
 
 fn works(key: AfcsKey, afcs: &Afcs) -> bool {
@@ -138,7 +128,9 @@ fn works(key: AfcsKey, afcs: &Afcs) -> bool {
         AfcsKey::Approach => on_glidepath(),
         AfcsKey::Altitude => afcs.director && afcs.vertical == Vertical::Altitude,
         AfcsKey::VerticalSpeed => afcs.director && afcs.vertical == Vertical::VerticalSpeed,
-        AfcsKey::Airspeed => afcs.director && afcs.vertical == Vertical::Airspeed,
+        AfcsKey::Airspeed => {
+            afcs.director && matches!(afcs.vertical, Vertical::Airspeed | Vertical::Glide)
+        }
         AfcsKey::VerticalNav => vertical(&[Vertical::Profile]),
         AfcsKey::TakeoffGoAround => {
             afcs.director && matches!(afcs.lateral, Lateral::Takeoff | Lateral::GoAround)
@@ -149,7 +141,12 @@ fn works(key: AfcsKey, afcs: &Afcs) -> bool {
 
 pub(super) fn face(canvas: &mut Canvas<'_>, look: &Look) {
     canvas.layer(LayerId::Annunciation);
-    controller(canvas, look);
+    if look.controller {
+        controller(canvas, look);
+    } else if look.glide_switch {
+        case(canvas, HANDS);
+        glide_switch(canvas, look);
+    }
     case(canvas, DISPLAY);
     canvas.rounded(
         SCREEN.inset(-7.0),
@@ -239,7 +236,7 @@ fn controller(canvas: &mut Canvas<'_>, look: &Look) {
     hands(canvas, look);
 }
 
-/// The disconnect button and the trim switch of the yoke.
+/// The disconnect button and the trim switch of the yoke, and the switch of the glide.
 fn hands(canvas: &mut Canvas<'_>, look: &Look) {
     let pressed = look.pressed(Grip::Disconnect);
     canvas.rounded(DISCONNECT.inset(-4.0), 15.0, Some(GROOVE), None);
@@ -252,6 +249,14 @@ fn hands(canvas: &mut Canvas<'_>, look: &Look) {
         cap(canvas, half, look.pressed(Grip::Trim(toward)));
         canvas.text(half.centre(), lettering(16.0), name);
     }
+    if look.glide_switch {
+        glide_switch(canvas, look);
+    }
+}
+
+fn glide_switch(canvas: &mut Canvas<'_>, look: &Look) {
+    cap(canvas, GLIDE, look.pressed(Grip::Glide));
+    canvas.text(GLIDE.centre(), lettering(17.0), "GLIDE");
 }
 
 /// The wheel, seen on its edge, with where it takes the nose as it is rolled.

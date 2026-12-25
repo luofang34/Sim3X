@@ -99,8 +99,8 @@ fn lettered(c: &mut Canvas<'_>, at: Point, number: &str, ground: Ground) {
 
 /// The airport the flight leads to, or the nearest.
 fn led_to<'a>(view: &View<'a>) -> Option<&'a str> {
-    let planned = view.suite.fms.plan.points.iter().map(|p| &p.point);
-    let direct = view.suite.fms.leg.iter().map(|leg| &leg.to.point);
+    let planned = view.suite.fms.plan.points();
+    let direct = view.suite.fms.leg.iter().filter_map(|leg| leg.to.point());
     let mut airports = planned.chain(direct).filter(|point| point.is_airport());
     let nearest = view.suite.nearest_airport.as_ref();
     let point = airports.next_back().or(nearest)?;

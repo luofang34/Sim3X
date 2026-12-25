@@ -75,6 +75,7 @@ fn the_scale_bar_is_as_long_as_it_says_at_every_range_and_on_every_map() {
         Page::Weather,
         Page::Terrain,
     ];
+    assert_eq!(RANGES_NM.len(), 23, "as many as the guide has");
     for page in pages {
         show_page(&mut crew, page);
         for (index, range) in RANGES_NM.into_iter().enumerate() {
@@ -104,12 +105,15 @@ fn the_scale_bar_of_a_small_map_is_as_long_as_that_of_a_page() {
     let mut said = Vec::new();
     for _ in RANGES_NM.iter().skip(2) {
         let ink = Ink::of(crew.frame());
+        // The marks of the attitude scale are drawn like the bar.
+        let small = crew.frame().maps().find(|map| map.id == "inset-0").unwrap();
         let ends = ink.lines.iter().filter_map(|line| {
             let [a, b, c, d] = *line.points.as_slice() else {
                 return None;
             };
             let upright = (a.x - b.x).abs() < 0.1 && (c.x - d.x).abs() < 0.1;
-            (upright && line.width == 2.0).then_some((b, c))
+            let there = small.rect.contains(b) && small.rect.contains(c);
+            (upright && there && line.width == 2.0).then_some((b, c))
         });
         let ends: Vec<_> = ends.collect();
         let [(left, right)] = ends[..] else {
@@ -141,8 +145,8 @@ fn a_course_held_up_runs_straight_up_the_map() {
         // The course where the aircraft is: a great circle turns along the way.
         let along = fix
             .at
-            .moved(crew.flier.suite.fms.guidance.unwrap().course_deg, 1.0);
-        assert!(leg.from.distance_nm(leg.to.point.at) > 1.0);
+            .moved(crew.flier.suite.fms.guidance.unwrap().shown_deg, 1.0);
+        assert!(leg.from.unwrap().distance_nm(leg.to.place().unwrap()) > 1.0);
         [fix.at, along].map(|at| on_screen(&map, at))
     };
     set_map(&mut crew, |map| map.orientation = MapOrientation::CourseUp);
@@ -158,12 +162,22 @@ fn a_held_course_is_drawn_through_its_waypoint_and_the_leg_is_not() {
     crew.flier.send(Command::Plan(PlanCommand::Obs(Some(held))));
     crew.pass(0.5);
     let map = projection(&crew);
-    let at = crew.flier.suite.fms.leg.clone().unwrap().to.point.at;
+    let at = crew
+        .flier
+        .suite
+        .fms
+        .leg
+        .clone()
+        .unwrap()
+        .to
+        .place()
+        .unwrap();
     let ink = Ink::of(crew.frame());
     let map_line = |line: &&Line| line.width == LEG_PX[0];
     let lines: Vec<&Line> = ink.lines_of(Theme::MAGENTA).filter(map_line).collect();
     assert_eq!(lines.len(), 1);
-    let [a, b] = [lines[0].points[0], lines[0].points[1]].map(|p| on_ground(&map, p));
+    let ends = [lines[0].points.first(), lines[0].points.last()];
+    let [a, b] = ends.map(|p| on_ground(&map, *p.unwrap()));
     let true_course = held + VARIATION_DEG;
     // A great circle turns along the way, so its course is told at the waypoint.
     let off = (at.course_deg(b) - true_course).abs();
@@ -191,6 +205,20 @@ fn vectors_to_final_draw_one_line_along_the_final_course() {
     let far = on_ground(&map, lines[0].points[0]);
     // The final course of the demonstration's runway is due east through the field.
     assert!(far.about(FIELD, 270.0).across_nm.abs() < 0.2);
+    // The line comes from far beyond the final approach fix, as bold as the active leg.
+    let fix = crew
+        .flier
+        .suite
+        .fms
+        .leg
+        .as_ref()
+        .unwrap()
+        .to
+        .place()
+        .unwrap();
+    let beyond = FIELD.distance_nm(far) - FIELD.distance_nm(fix);
+    assert!(beyond > 10.0, "{beyond}");
+    assert!(lines[0].width == LEG_PX[0] && LEG_PX[0] > 1.5 * LEG_PX[1]);
 }
 
 fn with_airspace(class: AirspaceClass, outline: Vec<LatLon>) -> (Crew, MapProjection, Ink) {

@@ -5,16 +5,16 @@ mod on_map;
 mod scope;
 mod symbol;
 
-use sim_glass::{PageCaps, Point, Rect, Rgba8, Theme, Ui, pt};
+use sim_glass::{GlassError, PageCaps, Point, Rect, Rgba8, Theme, Ui, pt};
 
 use sim3x_avionics::Suite;
-use sim3x_avionics::sensed::ReceiverState;
 use sim3x_avionics::suite::hazards::TrafficTrack;
 use sim3x_avionics::suite::settings::AltitudeMode;
 
 use super::super::View;
 use super::super::act::{Act, HazardAct};
 use super::super::forms::Row;
+use super::super::painter::Painter;
 use super::super::style::bold;
 use super::alerting::{ALERTS, choice, switch};
 use super::chart_frame::zoom_buttons;
@@ -37,65 +37,64 @@ const FOOT: f32 = 72.0;
 const TOGETHER_PX: f32 = 34.0;
 
 /// The page.
-pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
+pub(super) fn draw(p: &mut Painter<'_>, view: &View<'_>, area: Rect) -> Result<(), GlassError> {
     let suite = view.suite;
     let look = &view.state.hazards;
     let setup = suite.settings.hazards.traffic;
-    ui.canvas.fill(area, OUTSIDE);
-    ui.hit(area, Act::Hazard(HazardAct::Choose(None)));
     let (_, foot) = area.split_bottom(FOOT);
     let radius = (area.w - BESIDE).min(area.h - ABOVE) / 2.0;
     let spare = (area.h - ABOVE) / 2.0 - radius;
     let middle = area.centre();
     let centre = pt(middle.x, middle.y - RAISED.min(spare));
-    ui.canvas.disc(centre, radius, Theme::BLACK);
-    let known = |ident: &&str| {
-        suite
-            .hazards
-            .traffic
-            .iter()
-            .any(|t| t.traffic.ident == **ident)
-    };
-    let chosen = look.chosen.as_deref().filter(known);
+    p.scene(|ui| {
+        ui.canvas.fill(area, OUTSIDE);
+        ui.hit(area, Act::Hazard(HazardAct::Choose(None)));
+        ui.canvas.disc(centre, radius, Theme::BLACK);
+    })?;
+    let mut heard = suite.hazards.traffic.iter();
+    let chosen = look.chosen.as_deref();
+    let chosen = chosen.filter(|ident| heard.any(|track| track.traffic.ident == **ident));
     let shown = Scope {
+        ringed: true,
         centre,
         radius,
         rings_nm: &look.rings_nm(),
         idents: setup.idents,
         relative: setup.relative_vectors,
         chosen,
-        ringed: true,
     };
-    let mut placed = Vec::new();
-    ui.clip(area, |ui| placed = shown.draw(ui, suite));
-    for (track, at) in &placed {
-        let ident = Some(track.traffic.ident.clone());
-        let act = Act::Hazard(HazardAct::Choose(ident));
-        ui.hit(Rect::centred(*at, 44.0, 44.0), act);
-    }
-    boxes::source(ui, suite, area);
-    states(ui, suite, area, centre, radius);
-    let picked = placed
-        .iter()
-        .find(|(t, _)| Some(t.traffic.ident.as_str()) == chosen);
-    let corner = pt(area.x + 6.0, area.bottom() - 56.0);
-    let above = if picked.is_some() { FOOT } else { 0.0 };
-    on_map::service(ui.canvas, pt(corner.x, corner.y - above), suite);
-    if let Some((track, at)) = picked {
-        boxes::details(ui, suite, foot, track, next(&placed, track, *at));
-    }
-    if setup.relative_vectors {
-        boxes::look_ahead(ui, foot, look.rings_nm()[1]);
-    }
-    if suite.settings.display.zoom_buttons {
-        let below = Rect::new(area.x, area.y + 20.0, area.w, area.h - 20.0);
-        let zoom = |steps| Act::Hazard(HazardAct::ZoomTraffic(steps));
-        zoom_buttons(ui, below, [zoom(1), zoom(-1)]);
-    }
+    let placed = shown.draw(p, suite, area)?;
+    p.scene(|ui| {
+        // Of two that lie over each other the later one is pressed, as it is seen.
+        for (track, at) in &placed {
+            let ident = Some(track.traffic.ident.clone());
+            let act = Act::Hazard(HazardAct::Choose(ident));
+            ui.hit(Rect::centred(*at, 44.0, 44.0), act);
+        }
+        let source = boxes::source(ui, suite, area);
+        let sign = pt(source.x, source.bottom() + 7.0);
+        let beside = pt(sign.x + on_map::SIGN_PX + 4.0, sign.y);
+        on_map::service(ui.canvas, [sign, beside], suite);
+        states(ui, suite, area, centre);
+        let is_picked =
+            |(track, _): &&(&TrafficTrack, Point)| Some(track.traffic.ident.as_str()) == chosen;
+        let picked = placed.iter().find(is_picked);
+        if let Some((track, at)) = picked {
+            boxes::details(ui, suite, foot, track, next(&placed, track, *at));
+        }
+        if setup.relative_vectors {
+            boxes::look_ahead(ui, foot, look.rings_nm()[1]);
+        }
+        if suite.settings.display.zoom_buttons {
+            let below = Rect::new(area.x, area.y + 20.0, area.w, area.h - 20.0);
+            let zoom = |steps| Act::Hazard(HazardAct::ZoomTraffic(steps));
+            zoom_buttons(ui, below, [zoom(1), zoom(-1)]);
+        }
+    })
 }
 
-/// Which way is up, and the words that say why there is nothing to see or to hear.
-fn states(ui: &mut Ui<'_, '_, Act>, suite: &Suite, area: Rect, centre: Point, radius: f32) {
+/// Which way is up, and that no alert is given.
+fn states(ui: &mut Ui<'_, '_, Act>, suite: &Suite, area: Rect, centre: Point) {
     if let Some((_, heading)) = scope::nose(suite) {
         let up = if heading { "HDG UP" } else { "TRK UP" };
         let plate = Rect::new(area.right() - 81.0, area.y + 2.0, 77.0, 20.0);
@@ -103,17 +102,6 @@ fn states(ui: &mut Ui<'_, '_, Act>, suite: &Suite, area: Rect, centre: Point, ra
         ui.canvas.frame(plate, 1.0, Theme::EDGE);
         ui.canvas
             .text(plate.centre(), bold(PageCaps::LABEL, Theme::WHITE), up);
-    }
-    let words = match suite.sensed.data_link.state {
-        ReceiverState::Operating => None,
-        ReceiverState::Standby => Some("TRAFFIC STANDBY"),
-        ReceiverState::Unavailable => Some("TRAFFIC UNAVAILABLE"),
-        ReceiverState::Failed => Some("TRAFFIC FAILED"),
-    };
-    if let Some(words) = words {
-        let at = pt(centre.x, centre.y + radius * 0.5);
-        ui.canvas
-            .text(at, bold(PageCaps::ROW, Theme::YELLOW), words);
     }
     if !suite.settings.hazards.traffic.in_force().alerts {
         let at = pt(centre.x, area.y + 14.0);

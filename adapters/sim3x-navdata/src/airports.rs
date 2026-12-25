@@ -3,7 +3,7 @@
 use flightbag_core::airport::{AirportLightingPolicy, LightingSchedule};
 use flightbag_core::{
     AirportDatabase, AirportRecord, CommFrequencyRecord, CommFrequencyRole, CommIndex,
-    FrequencyRole, RunwayEndRecord, RunwayRecord, RunwaySurfaceKind, VgsiSystem,
+    FrequencyRole, RunwayEndRecord, RunwayRecord, RunwaySurfaceKind,
 };
 use sim3x_avionics::earth::{FEET_PER_METRE, LatLon, METRES_PER_NM};
 use sim3x_avionics::navdata::{
@@ -235,14 +235,11 @@ fn runway(record: &RunwayRecord, policy: &AirportLightingPolicy) -> Runway {
 fn end(record: &RunwayEndRecord) -> RunwayEnd {
     let course_deg = f64::from(record.true_heading_deg);
     let displaced_nm = f64::from(record.displaced_threshold_m) / METRES_PER_NM;
-    // The record has an angle for every end, a nominal one where nothing is published.
-    let published = record.has_ils || record.vgsi != VgsiSystem::None;
     RunwayEnd {
         ident: record.designator.to_string(),
         threshold: LatLon::new(record.lat_deg, record.lon_deg).moved(course_deg, displaced_nm),
         course_deg,
         elevation_ft: feet(record.elevation_msl_m),
-        glidepath_deg: published.then(|| f64::from(record.glidepath_deg)),
         displaced_ft: feet(record.displaced_threshold_m),
         traffic: None,
     }

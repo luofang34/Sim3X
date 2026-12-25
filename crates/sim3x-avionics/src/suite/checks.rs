@@ -1,134 +1,136 @@
-//! The checklists the crew works through: those of a file on the memory card, or else those of
-//! the aircraft.
+//! The checklists the crew works through: those of the file on the memory card.
 
 #[cfg(test)]
 mod tests;
 
-use alloc::string::String;
+use alloc::boxed::Box;
 use alloc::vec;
 use alloc::vec::Vec;
 
 use serde::{Deserialize, Serialize};
 
 use super::Suite;
-use crate::checklists::{self, CheckItem, Checklist, ChecklistFault};
+use crate::checklists::{CardLists, CheckItem, ChecklistFault, Checklists, ListAt};
 use crate::command::CheckCommand;
 use crate::refusal::Refusal;
 
-/// The file on the card.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-struct CardLists {
-    /// A number that tells its text from another.
-    mark: u64,
-    lists: Vec<Checklist>,
-    /// Why there are none.
-    fault: Option<ChecklistFault>,
-}
-
-/// What is ticked, and the lists of the card.
+/// The checklists, which of them is turned to, and what is ticked.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct Checks {
-    file: Option<CardLists>,
-    /// The ticked items of each list.
-    ticked: Vec<Vec<bool>>,
+    file: Option<Box<CardLists>>,
+    /// The list that is turned to.
+    at: ListAt,
+    /// The ticked items of each list of each group.
+    ticked: Vec<Vec<Vec<bool>>>,
 }
 
 impl Checks {
-    pub(super) fn new(lists: &[Checklist]) -> Self {
-        Self {
-            file: None,
-            ticked: unticked(lists),
-        }
+    /// Whether there is a file on the card. The crew is offered no checklists without one.
+    #[must_use]
+    pub const fn has_file(&self) -> bool {
+        self.file.is_some()
     }
 
-    /// Whether the file on the card is known to have this `text`, or to be missing.
+    /// Whether the file on the card is known to be this one, or to be missing.
     #[must_use]
-    pub fn knows(&self, text: Option<&str>) -> bool {
-        self.file.as_ref().map(|file| file.mark) == text.map(mark)
+    pub fn knows(&self, file: Option<&CardLists>) -> bool {
+        match (self.file.as_deref(), file) {
+            (Some(known), Some(file)) => known.is_same(file),
+            (known, file) => known.is_none() && file.is_none(),
+        }
     }
 
     /// Why the file on the card is not used.
     #[must_use]
     pub fn fault(&self) -> Option<ChecklistFault> {
-        self.file.as_ref()?.fault
+        self.file.as_ref()?.fault()
+    }
+
+    /// The checklists, if there is a file that can be used.
+    #[must_use]
+    pub fn lists(&self) -> Option<&Checklists> {
+        let file = self.file.as_ref()?;
+        file.fault().is_none().then(|| file.lists())
+    }
+
+    /// The list that is turned to.
+    #[must_use]
+    pub const fn at(&self) -> ListAt {
+        self.at
     }
 
     /// Whether an item is ticked.
     #[must_use]
-    pub fn is_ticked(&self, list: usize, item: usize) -> bool {
-        let ticks = self.ticked.get(list).and_then(|list| list.get(item));
-        ticks.copied().unwrap_or(false)
+    pub fn is_ticked(&self, at: ListAt, item: usize) -> bool {
+        let list = self
+            .ticked
+            .get(at.group)
+            .and_then(|group| group.get(at.list));
+        let tick = list.and_then(|list| list.get(item));
+        tick.copied().unwrap_or(false)
     }
 
-    /// How many items of a list are ticked.
-    #[must_use]
-    pub fn done(&self, list: usize) -> usize {
-        let ticks = self.ticked.get(list).into_iter().flatten();
-        ticks.filter(|ticked| **ticked).count()
+    fn ticks(&mut self, at: ListAt) -> Result<&mut Vec<bool>, Refusal> {
+        let group = self.ticked.get_mut(at.group);
+        let list = group.and_then(|group| group.get_mut(at.list));
+        list.ok_or(Refusal::NoSuchItem)
     }
-}
 
-fn unticked(lists: &[Checklist]) -> Vec<Vec<bool>> {
-    let items = lists.iter().map(|list| list.items.len());
-    items.map(|items| vec![false; items]).collect()
-}
+    fn turn(&mut self, at: ListAt) -> Result<(), Refusal> {
+        self.ticks(at)?;
+        self.at = at;
+        Ok(())
+    }
 
-/// FNV-1a.
-fn mark(text: &str) -> u64 {
-    text.bytes().fold(0xcbf2_9ce4_8422_2325, |mark, byte| {
-        (mark ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
-    })
+    fn tick(&mut self, at: ListAt, item: usize, done: bool) -> Result<(), Refusal> {
+        let list = self.lists().and_then(|lists| lists.list(at));
+        let line = list.and_then(|list| list.items.get(item));
+        if !matches!(line, Some(CheckItem::Check { .. })) {
+            return Err(Refusal::NoSuchItem);
+        }
+        let tick = self.ticks(at)?.get_mut(item);
+        *tick.ok_or(Refusal::NoSuchItem)? = done;
+        Ok(())
+    }
+
+    /// Takes the file on the card, or that there is none.
+    fn take(&mut self, file: Option<Box<CardLists>>) {
+        if self.knows(file.as_deref()) {
+            return;
+        }
+        self.file = file;
+        let lists = self.lists();
+        let groups = lists.map_or(&[][..], |lists| &lists.groups);
+        let ticked = groups.iter().map(|group| {
+            let lists = group.lists.iter();
+            lists.map(|list| vec![false; list.items.len()]).collect()
+        });
+        let ticked = ticked.collect();
+        let first = lists.map(|lists| lists.first);
+        self.at = first.unwrap_or_default();
+        self.ticked = ticked;
+    }
 }
 
 impl Suite {
-    /// The checklists: those of the card, else those of the aircraft.
-    #[must_use]
-    pub fn checklists(&self) -> &[Checklist] {
-        let card = self.checks.file.as_ref();
-        let card = card.filter(|file| file.fault.is_none());
-        card.map_or(&self.aircraft.checklists, |file| &file.lists)
+    /// Puts a new card in, which has the checklists of the aircraft on it: for a host that has
+    /// no folder to stand for one.
+    pub fn insert_new_card(&mut self) {
+        let file = CardLists::on_new_card(&self.aircraft.checklists);
+        self.checks.take(file.map(Box::new));
     }
 
     pub(super) fn check(&mut self, check: CheckCommand) -> Result<(), Refusal> {
         match check {
-            CheckCommand::Item(list, item, done) => {
-                let of = self.checklists().get(list);
-                let of = of.and_then(|list| list.items.get(item));
-                let is_check = matches!(of, Some(CheckItem::Check { .. }));
-                let ticks = self.checks.ticked.get_mut(list).filter(|_| is_check);
-                let tick = ticks.and_then(|list| list.get_mut(item));
-                *tick.ok_or(Refusal::NoSuchItem)? = done;
+            CheckCommand::Turn(at) => self.checks.turn(at)?,
+            CheckCommand::Item(at, item, done) => self.checks.tick(at, item, done)?,
+            CheckCommand::Clear(at) => self.checks.ticks(at)?.fill(false),
+            CheckCommand::ClearAll => {
+                let lists = self.checks.ticked.iter_mut().flatten();
+                lists.for_each(|list| list.fill(false));
             }
-            CheckCommand::ResetList(list) => {
-                let list = self.checks.ticked.get_mut(list);
-                list.ok_or(Refusal::NoSuchItem)?.fill(false);
-            }
-            CheckCommand::ResetAll => {
-                for list in &mut self.checks.ticked {
-                    list.fill(false);
-                }
-            }
-            CheckCommand::Card(text) => self.take_file(text),
+            CheckCommand::Card(file) => self.checks.take(file),
         }
         Ok(())
-    }
-
-    /// Takes the text of the file on the card, or that there is none.
-    fn take_file(&mut self, text: Option<String>) {
-        if self.checks.knows(text.as_deref()) {
-            return;
-        }
-        self.checks.file = text.map(|text| {
-            let read = checklists::read(&text);
-            CardLists {
-                mark: mark(&text),
-                fault: read.as_ref().err().copied(),
-                lists: read.unwrap_or_default(),
-            }
-        });
-        self.checks.ticked = unticked(self.checklists());
-        if let Some(fault) = self.checks.fault() {
-            self.alerts.tell(fault.message(), self.sensed.uptime_s);
-        }
     }
 }

@@ -1,13 +1,11 @@
 //! Localizers, their back courses, glide slopes and glidepaths.
 
-use alloc::string::String;
-
 use super::*;
 use crate::navdata::FixRole;
 use crate::sensed::{NavGuidance, Sensed};
 use crate::suite::nav::LocalizerSwitch;
 
-fn approach(flier: &mut Flier) {
+pub(super) fn approach(flier: &mut Flier) {
     press(
         flier,
         &[AfcsKey::Autopilot, AfcsKey::Altitude, AfcsKey::Approach],
@@ -15,7 +13,7 @@ fn approach(flier: &mut Flier) {
 }
 
 /// The receiver's approach flown on the satellite course until the source changes itself.
-fn inbound() -> Flier {
+pub(super) fn inbound() -> Flier {
     let mut flier = Flier::at(270.0, 36.0, 90.0);
     flier.altitude_ft = 2_000.0;
     select_altitude(&mut flier, 5_000.0);
@@ -27,12 +25,12 @@ fn inbound() -> Flier {
 }
 
 /// The source has changed itself to the localizer.
-fn switched(flier: &Flier) -> bool {
+pub(super) fn switched(flier: &Flier) -> bool {
     flier.suite.nav.localizer_switch == LocalizerSwitch::Automatic
 }
 
 /// The satellite approach, within one dot of its course.
-fn satellite() -> Flier {
+pub(super) fn satellite() -> Flier {
     let mut flier = Flier::at(270.0, 36.0, 90.0);
     flier.altitude_ft = 2_000.0;
     select_altitude(&mut flier, 5_000.0);
@@ -176,13 +174,7 @@ fn a_glide_slope_is_given_up_or_lost() {
                 approach(f);
                 until_vertical(f, 300.0, Vertical::Glideslope);
                 f.fly(11.0);
-                f.fault = |sensed| {
-                    if let Some(signal) = &mut sensed.nav[0]
-                        && let NavGuidance::Localizer { up_deg, .. } = &mut signal.guidance
-                    {
-                        *up_deg = None;
-                    }
-                };
+                f.fault = super::paths::without_slope;
                 f.fly(0.1);
             },
             "AP | LOC | GS! PIT [ALTS]",
@@ -204,7 +196,7 @@ fn a_glide_slope_is_given_up_or_lost() {
 }
 
 /// The whole approach asked for while the satellite course still leads.
-fn approach_from_afar(flier: &mut Flier) {
+pub(super) fn approach_from_afar(flier: &mut Flier) {
     press(flier, &[AfcsKey::Autopilot, AfcsKey::Nav]);
     press(flier, &[AfcsKey::Altitude, AfcsKey::Approach]);
 }
@@ -297,6 +289,45 @@ fn the_localizer_takes_over_from_the_satellite_course() {
     ]);
 }
 
+/// On to the leg that ends at the missed approach point, below the path. Then the crew stops
+/// the sequence of the plan, and the aircraft flies on through the path.
+fn through_the_path(f: &mut Flier, stop: PlanCommand) {
+    let above_ft = |f: &Flier| {
+        let path = f.suite.fms.final_path.unwrap();
+        f.altitude_ft - path.height_ft(path.out_nm(f.at)).unwrap()
+    };
+    f.altitude_ft = 1_500.0;
+    // Measured there before the sequence stops.
+    f.fly(1.0);
+    approach(f);
+    let last = Some(FixRole::MissedApproachPoint);
+    let end = |f: &Flier| f.suite.fms.leg.as_ref().map(|leg| leg.to.role());
+    assert!(f.fly_until(1_500.0, |f| end(f) == last));
+    assert!(above_ft(f) < -100.0);
+    f.send(Command::Plan(stop));
+    assert!(f.fly_until(300.0, |f| above_ft(f) > 50.0));
+}
+
+#[test]
+fn a_glidepath_is_not_captured_while_the_sequence_of_the_plan_stands() {
+    check(&[
+        row(
+            "path reached with a course held by the crew",
+            316,
+            satellite,
+            |f| through_the_path(f, PlanCommand::Obs(Some(101.0))),
+            "AP | GPS | ALT [GP]",
+        ),
+        row(
+            "path reached with the plan stopped by the crew",
+            316,
+            satellite,
+            |f| through_the_path(f, PlanCommand::Suspend),
+            "AP | GPS | ALT [GP]",
+        ),
+    ]);
+}
+
 #[test]
 fn a_glidepath_follows_its_satellite_course() {
     check(&[
@@ -310,21 +341,6 @@ fn a_glidepath_follows_its_satellite_course() {
                 until_vertical(f, 1_500.0, Vertical::Glidepath);
             },
             "AP | GPS | GP*",
-        ),
-        row(
-            "path reached while the plan waits on a course of the crew's",
-            316,
-            satellite,
-            |f| {
-                f.altitude_ft = 1_500.0;
-                approach(f);
-                let last = Some(FixRole::MissedApproachPoint);
-                let end = |f: &Flier| f.suite.fms.leg.as_ref().map(|leg| leg.to.role);
-                assert!(f.fly_until(1_500.0, |f| end(f) == last));
-                f.send(Command::Plan(PlanCommand::Obs(Some(101.0))));
-                f.fly(120.0);
-            },
-            "AP | GPS | ALT [GP]",
         ),
         row(
             "navigation once",
@@ -371,42 +387,6 @@ fn a_glidepath_follows_its_satellite_course() {
     ]);
 }
 
-fn flown_to(flier: &Flier) -> (String, FixRole) {
-    let leg = flier.suite.fms.leg.as_ref().unwrap();
-    (leg.to.point.ident.clone(), leg.to.role)
-}
-
-#[test]
-fn going_around_from_an_approach_flies_its_missed_approach() {
-    let mut by_satellites = satellite();
-    approach(&mut by_satellites);
-    until_vertical(&mut by_satellites, 1_500.0, Vertical::Glidepath);
-    let mut by_radio = inbound();
-    approach_from_afar(&mut by_radio);
-    until_vertical(&mut by_radio, 1_500.0, Vertical::Glideslope);
-    for mut flier in [by_satellites, by_radio] {
-        press(&mut flier, &[AfcsKey::TakeoffGoAround]);
-        assert_eq!(flown_to(&flier).1, FixRole::Missed);
-        // Again on the way out it does not begin anew.
-        flier.fly_until(900.0, |f| flown_to(f).1 != FixRole::Missed);
-        let before = flown_to(&flier);
-        press(&mut flier, &[AfcsKey::TakeoffGoAround]);
-        assert_eq!(flown_to(&flier), before);
-    }
-}
-
-#[test]
-fn going_around_on_the_way_to_an_approach_leaves_the_plan_alone() {
-    let mut flier = on_course();
-    load(&mut flier, "I09");
-    flier.fly(0.2);
-    assert!(flier.suite.fms.approach().is_some());
-    let before = flown_to(&flier);
-    press(&mut flier, &[AfcsKey::Autopilot, AfcsKey::TakeoffGoAround]);
-    assert_eq!(flier.suite.afcs.lateral, Lateral::GoAround);
-    assert_eq!(flown_to(&flier), before);
-}
-
 /// Presses `keys` as soon as the localizer is armed by the source changing itself.
 fn given_up(flier: &mut Flier, keys: &[AfcsKey]) {
     press(
@@ -422,7 +402,7 @@ fn given_up(flier: &mut Flier, keys: &[AfcsKey]) {
     flier.fly(1.0);
 }
 
-fn beside_localizer(sensed: &mut Sensed) {
+pub(super) fn beside_localizer(sensed: &mut Sensed) {
     if let Some(signal) = &mut sensed.nav[0]
         && let NavGuidance::Localizer { right_deg, .. } = &mut signal.guidance
     {

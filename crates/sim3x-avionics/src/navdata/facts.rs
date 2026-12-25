@@ -278,6 +278,19 @@ impl UserSymbol {
 /// What the notes of a frequency say where traffic without a tower talks on it.
 pub const COMMON_TRAFFIC: &str = "Common traffic advisory frequency";
 
+impl Airport {
+    /// What a pilot calls the airport on: its tower, else its common frequency, of which one
+    /// that is no station's own comes last.
+    #[must_use]
+    pub fn called(&self) -> Option<&AirportFrequency> {
+        let mut choices = [&["Tower"][..], &["Unicom", "Multicom"], &["Other"]].into_iter();
+        choices.find_map(|names| {
+            let mut offered = self.frequencies.iter();
+            offered.find(|f| names.iter().any(|name| f.service.contains(name)))
+        })
+    }
+}
+
 impl AirportFrequency {
     /// Whether traffic without a tower talks on it.
     #[must_use]

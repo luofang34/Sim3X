@@ -199,8 +199,7 @@ fn navaids(view: &View<'_>) -> Vec<Row> {
 fn planned(view: &View<'_>, com: bool) -> Vec<Row> {
     let band = if com { Band::Com } else { Band::Nav };
     let mut rows = Vec::new();
-    for point in &view.suite.fms.plan.points {
-        let point = &point.point;
+    for point in view.suite.fms.plan.points() {
         if point.kind == PointKind::Airport {
             let airport = view.db.airport(&point.ident);
             rows.extend(airport.and_then(|airport| as_row(&airport, band)));

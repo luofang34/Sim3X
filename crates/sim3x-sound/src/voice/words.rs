@@ -111,8 +111,13 @@ const fn said(saying: Saying) -> &'static str {
 
 /// What is said of `word`, sound by sound.
 pub(crate) fn sounds(word: Word) -> Vec<Say> {
+    pronounced(spelled(word))
+}
+
+/// What is said of words that are `spelled` like those of the broadcasts, sound by sound.
+pub(super) fn pronounced(spelled: &str) -> Vec<Say> {
     let mut said = Vec::new();
-    for part in spelled(word).split('|') {
+    for part in spelled.split('|') {
         if !said.is_empty() {
             said.push(pause(45.0));
         }
@@ -246,14 +251,14 @@ fn consonant(name: &str, place: Place<'_>, said: &mut Vec<Say>) {
     said.push(say(phone, ms));
 }
 
-/// The name of every sound in `word` that is not known here.
+/// The name of every sound in the words `spelled` that is not known here.
 #[cfg(test)]
-fn unknown(word: Word) -> Vec<&'static str> {
+pub(super) fn unknown(spelled: &'static str) -> Vec<&'static str> {
     let place = Place {
         before: None,
         after: None,
     };
-    let names = spelled(word).split_whitespace();
+    let names = spelled.split_whitespace();
     let strange = |name: &&str| {
         let mut said = Vec::new();
         consonant(name, place, &mut said);

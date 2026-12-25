@@ -26,7 +26,7 @@ fn sure(crew: &mut Crew, wanted: impl Fn(&Act) -> bool) {
 }
 
 fn idents(plan: &FlightPlan) -> String {
-    let idents: Vec<_> = plan.points.iter().map(|p| p.point.ident.as_str()).collect();
+    let idents: Vec<_> = plan.legs.iter().map(|p| p.ident()).collect();
     idents.join(" ")
 }
 
@@ -148,7 +148,7 @@ fn the_plan_is_worked_out_with_the_pilots_figures_until_it_is_flown() {
     let suite = &crew.flier.suite;
     let plan = &suite.fms.plan;
     assert_eq!((plan.fuel_gph, plan.speed_kt), (Some(10.0), Some(120.0)));
-    let gallons = suite.fms.guidance.unwrap().distance_nm / 120.0 * 10.0;
+    let gallons = suite.fms.guidance.unwrap().distance_nm.unwrap() / 120.0 * 10.0;
     assert!(crew.lettered(&format!("{gallons:.1}")) > 0);
     assert_eq!(crew.lettered("__._"), 0);
 }
@@ -202,7 +202,7 @@ fn a_leg_of_the_approach_offers_to_activate_it() {
     );
     let fms = &crew.flier.suite.fms;
     assert!(fms.approach_active());
-    let last = fms.plan.points.len() - 1;
+    let last = fms.plan.legs.len() - 1;
     let fixed = (0..=last).filter(|index| fms.plan.is_fixed(*index)).count();
     // From the final approach fix to the runway nothing can be taken out by itself.
     assert_eq!(fixed, 2);

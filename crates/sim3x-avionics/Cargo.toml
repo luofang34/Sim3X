@@ -3,6 +3,7 @@ name = "sim3x-avionics"
 description = "The avionics of the Sim3X flight display: navigation, flight director, engine monitor and alerts, without a display, a clock, a file or an operating system"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [features]
@@ -17,4 +18,7 @@ libm = { workspace = true }
 serde = { version = "1", default-features = false, features = ["alloc", "derive"] }
 
 [dev-dependencies]
+# A second opinion on how holds are entered and flown, for the tests alone.
+navigate-contract = { git = "https://github.com/SokolySystems/Navigate", rev = "926442f7309679b9e148fdc4143215376cc8e9a4" }
+navigate-route = { git = "https://github.com/SokolySystems/Navigate", rev = "926442f7309679b9e148fdc4143215376cc8e9a4" }
 postcard = { version = "1.1.3", features = ["use-std"] }

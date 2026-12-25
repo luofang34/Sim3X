@@ -147,3 +147,21 @@ fn a_descent_lasts_as_long_as_its_waypoint_is_ahead() {
     assert!(chosen.suite.vnav.profile.is_none());
     assert!(told(&chosen, "VNAV Cancelled"));
 }
+
+#[test]
+fn the_speed_that_is_needed_is_down_to_a_target_below_and_up_to_one_above() {
+    for target_ft in [4_000.0, 6_000.0, 7_500.0] {
+        let flier = asked_along(PlanSource::Internal, target_ft);
+        let fix = flier.suite.sensed.gps.unwrap();
+        let bravo = point("BRAVO", PointKind::Fix, 270.0, 20.0).at;
+        let minutes = fix.at.distance_nm(bravo) / fix.ground_speed_kt * 60.0;
+        let needed = (target_ft - flier.altitude_ft) / minutes;
+        let path = path(&flier);
+        assert!(
+            (path.required_fpm - needed).abs() < 5.0,
+            "{path:?} {needed}"
+        );
+        // Only a descent has a path to be shown beside.
+        assert!(target_ft < flier.altitude_ft || path.shown_above_ft().is_none());
+    }
+}

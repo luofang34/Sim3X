@@ -144,23 +144,36 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
 fn airspeed(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, dial: Dial) {
     let suite = scene.suite;
     let speeds = &suite.aircraft.speeds;
-    let angle = |kt: f64| ((kt - TOP_KT) * DEG_PER_KT).to_radians() as f32;
+    let unit = suite.aircraft.speed_unit;
+    let factor = if unit == sim3x_avionics::aircraft::SpeedUnit::KilometresPerHour {
+        2.0
+    } else {
+        1.0
+    };
+    let angle = |kt: f64| ((unit.of_kt(kt) / factor - TOP_KT) * DEG_PER_KT).to_radians() as f32;
     dial.face(ui);
     ranges(ui, &dial, speeds, &angle);
     let [first, last] = SPEEDS_KT;
     let steps = ((last - first) / 5.0) as u8;
     for step in 0..=steps {
-        let kt = first + f64::from(step) * 5.0;
+        let value = first + f64::from(step) * 5.0;
+        let kt = unit.to_kt(value * factor);
         speed_mark(ui, &dial, speeds, (kt, angle(kt)), step % 2 == 0);
-        if kt % 20.0 == 0.0 {
+        if value % 20.0 == 0.0 {
             let place = (angle(kt), 92.0);
-            dial.figure(ui, place, FlightCaps::MARK, &format!("{kt:.0}"));
+            dial.figure(
+                ui,
+                place,
+                FlightCaps::MARK,
+                &format!("{:.0}", value * factor),
+            );
         }
     }
+    let [first, last] = [first, last].map(|n| unit.to_kt(n * factor));
     let red = angle(speeds.never_exceed_kt);
     let [inner, outer] = [103.0, 132.0].map(|radius| polar(dial.centre, radius, red));
     ui.canvas.line(inner, outer, 5.0, Theme::RED);
-    dial.named(ui, -57.5, FlightCaps::UNIT, "KNOTS");
+    dial.named(ui, -57.5, FlightCaps::UNIT, unit.label());
     dial.named(ui, -33.0, FlightCaps::LABEL, "AIRSPEED");
     for flag in &suite.aircraft.flags {
         let tip = polar(dial.centre, dial.radius + 0.5, angle(flag.kt));
@@ -174,7 +187,7 @@ fn airspeed(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, dial: Dial) {
     if let Some(kt) = airspeed::held_kt(suite) {
         let shown = kt.clamp(first, last);
         dial.at_rim(ui, angle(shown), altitude::bug_mark);
-        airspeed::held_figure(ui, plates, kt);
+        airspeed::held_figure(ui, scene, plates, kt);
     }
     // Slower than the scale begins, the airspeed is not known.
     let shown = if air.ias_kt < ALIVE_KT {

@@ -12,6 +12,7 @@ use super::Fms;
 use super::file::{self, FileFault};
 use crate::navdata::{NavDb, NavPoint};
 use crate::refusal::{PlanRefusal, Refusal};
+use crate::suite::Suite;
 
 /// How the name of a flight plan file ends.
 const PLAN_END: &str = ".fpl";
@@ -23,7 +24,7 @@ const POINTS_END: &str = ".gpx";
 pub enum CardJob {
     /// Read the file of a name and send its text.
     Read(String),
-    /// Write a file: [`Fms::card_text`] has what goes into it.
+    /// Write a file: [`Suite::card_text`] has what goes into it.
     Write {
         /// Its name.
         name: String,
@@ -39,6 +40,8 @@ pub enum CardFile {
     Plan(usize),
     /// The stored waypoints.
     Points,
+    /// The saved track at the index.
+    Track(usize),
 }
 
 /// How the last job ended.
@@ -52,6 +55,8 @@ pub enum CardOutcome {
         stored: usize,
         /// User waypoints left out, since one of the name is stored at another place.
         kept: usize,
+        /// The flight plan was longer than one can be, and has lost its end.
+        cut: bool,
     },
     /// The file of a name was written.
     Exported(String),
@@ -118,6 +123,15 @@ impl Card {
             .filter(|name| ends(name, POINTS_END))
     }
 
+    /// Whether the job that waited `before` was done and went well.
+    pub(in crate::suite) fn has_transferred_since(&self, before: &Self) -> bool {
+        let well = matches!(
+            self.outcome,
+            Some(CardOutcome::Imported { .. } | CardOutcome::Exported(_))
+        );
+        well && before.job.is_some() && self.job.is_none()
+    }
+
     /// Takes on a job.
     fn begin(&mut self, job: CardJob) -> Result<(), Refusal> {
         if self.files.is_none() {
@@ -129,6 +143,27 @@ impl Card {
         self.outcome = None;
         self.job = Some(job);
         Ok(())
+    }
+
+    /// Takes on the job of writing `what` to a new file named after `title`.
+    fn export(&mut self, title: &str, end: &str, what: CardFile) -> Result<(), Refusal> {
+        let name = self.free_name(title, end);
+        self.begin(CardJob::Write { name, what })
+    }
+
+    /// Takes on the job of writing the saved track at `index`, which has the name `title`.
+    pub(in crate::suite) fn export_track(
+        &mut self,
+        index: usize,
+        title: &str,
+    ) -> Result<(), Refusal> {
+        self.export(title, POINTS_END, CardFile::Track(index))
+    }
+
+    /// Whether the job that waited `before` brought a flight plan that had to be cut.
+    pub(in crate::suite) const fn has_cut_since(&self, before: &Self) -> bool {
+        let cut = matches!(self.outcome, Some(CardOutcome::Imported { cut: true, .. }));
+        cut && before.job.is_some() && self.job.is_none()
     }
 
     /// A name for a new file that no file on the card has.
@@ -146,6 +181,25 @@ impl Card {
         let numbered = (2_u32..).map(|number| format!("{stem}_{number}{end}"));
         let mut names = core::iter::once(plain).chain(numbered);
         names.find(|name| !taken(name)).unwrap_or_default()
+    }
+}
+
+impl Suite {
+    /// The text of the file to be written; nothing when none is, or when what it was to hold
+    /// has been deleted.
+    #[must_use]
+    pub fn card_text(&self) -> Option<String> {
+        let Some(CardJob::Write { what, .. }) = self.fms.card.job else {
+            return None;
+        };
+        match what {
+            CardFile::Plan(index) => self.fms.stored.get(index).map(file::write_plan),
+            CardFile::Points => Some(file::write_points(&self.fms.user_points)),
+            CardFile::Track(index) => {
+                let track = self.logs.track.saved.get(index);
+                track.map(file::write_track)
+            }
+        }
     }
 }
 
@@ -192,41 +246,26 @@ impl Fms {
             }
             CardCommand::ExportPlan(index) => {
                 let plan = self.stored.get(index).ok_or(Refusal::NoSuchPlan)?;
-                let name = self.card.free_name(&plan.title(), PLAN_END);
-                let what = CardFile::Plan(index);
-                self.card.begin(CardJob::Write { name, what })?;
+                self.card
+                    .export(&plan.title(), PLAN_END, CardFile::Plan(index))?;
             }
             CardCommand::ExportPoints => {
-                let name = self.card.free_name("waypoints", POINTS_END);
-                let what = CardFile::Points;
-                self.card.begin(CardJob::Write { name, what })?;
+                self.card
+                    .export("waypoints", POINTS_END, CardFile::Points)?;
             }
             CardCommand::Seen => self.card.outcome = None,
         }
         Ok(())
     }
 
-    /// The text of the file to be written; nothing when none is, or when what it was to hold
-    /// has been deleted.
-    #[must_use]
-    pub fn card_text(&self) -> Option<String> {
-        match self.card.job {
-            Some(CardJob::Write { what, .. }) => match what {
-                CardFile::Plan(index) => self.stored.get(index).map(file::write_plan),
-                CardFile::Points => Some(file::write_points(&self.user_points)),
-            },
-            _ => None,
-        }
-    }
-
     /// Stores what a file holds, all of it or nothing.
     fn import(&mut self, name: &str, text: &str, db: &dyn NavDb) -> CardOutcome {
         let read = if ends(name, POINTS_END) {
-            file::read_points(text).map(|points| (None, points))
+            file::read_points(text).map(|points| (None, false, points))
         } else {
-            file::read_plan(text, db).map(|file| (Some(file.plan), file.points))
+            file::read_plan(text, db).map(|file| (Some(file.plan), file.cut, file.points))
         };
-        let (plan, points) = match read {
+        let (plan, cut, points) = match read {
             Ok(read) => read,
             Err(fault) => return CardOutcome::BadFile(fault),
         };
@@ -241,6 +280,7 @@ impl Fms {
                 plan: title,
                 stored,
                 kept: count.saturating_sub(stored),
+                cut,
             },
             _ => {
                 self.user_points = before;
@@ -274,7 +314,9 @@ impl CardOutcome {
     #[must_use]
     pub fn message(&self) -> String {
         match self {
-            Self::Imported { plan, stored, kept } => {
+            Self::Imported {
+                plan, stored, kept, ..
+            } => {
                 let mut told = match plan {
                     Some(title) => format!("Flight plan {title} imported"),
                     None => format!("{stored} user waypoints imported"),

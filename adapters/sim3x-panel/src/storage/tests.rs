@@ -1,5 +1,6 @@
 //! What outlives the power, and what a crew and a person with a computer put on the card.
 
+mod memory;
 mod pictures;
 
 use std::path::Path;
@@ -62,28 +63,15 @@ fn what_the_unit_knew_when_its_power_went_is_there_when_it_comes_back() {
     unit.ask(PlanCommand::Stored(StoredCommand::Save(None)));
     unit.flier.fly(120.0);
     let memory = unit.flier.suite.memory();
-    assert_eq!(memory.logs, unit.flier.suite.logs);
+    assert_eq!(memory.logs.as_ref(), Some(&unit.flier.suite.logs));
     unit.storage.keep_blocking(memory.clone());
     let kept = Storage::open_blocking(folder.path())
         .unwrap()
         .memory_blocking();
     assert_eq!(kept.as_ref(), Some(&memory));
-    let again = Suite::remembering(c172s("N642SP"), memory, &unit.flier.world);
+    let again = Suite::remembering(c172s("N642SP"), memory);
     assert_eq!(again.fms.stored, unit.flier.suite.fms.stored);
     assert_eq!(again.settings.map, unit.flier.suite.settings.map);
-}
-
-#[test]
-fn a_memory_that_cannot_be_used_is_put_aside_and_not_lost() {
-    let folder = tempfile::tempdir().unwrap();
-    let file = folder.path().join("memory.json");
-    std::fs::write(&file, "{\"settings\": 1}").unwrap();
-    let mut unit = Unit::on(folder.path());
-    assert_eq!(unit.storage.memory_blocking(), None);
-    unit.go_on();
-    let aside = folder.path().join("memory.unusable.json");
-    assert_eq!(std::fs::read_to_string(aside).unwrap(), "{\"settings\": 1}");
-    assert!(unit.storage.memory_blocking().is_some(), "it began another");
 }
 
 #[test]
@@ -141,7 +129,7 @@ fn a_plan_goes_from_one_aircraft_to_another_on_the_card() {
     ));
     let route = |unit: &Unit| {
         let plan = unit.flier.suite.fms.stored.last().unwrap();
-        let points = plan.points.iter().map(|p| p.point.ident.clone());
+        let points = plan.points().map(|point| point.ident.clone());
         points.collect::<Vec<_>>()
     };
     assert_eq!(route(&second), route(&unit));
@@ -151,7 +139,6 @@ fn a_plan_goes_from_one_aircraft_to_another_on_the_card() {
 fn a_card_that_is_pulled_out_is_gone_from_the_pages() {
     let folder = tempfile::tempdir().unwrap();
     let mut unit = Unit::on(folder.path());
-    unit.storage.data_log = None;
     unit.go_on();
     assert!(unit.flier.suite.fms.card.files.is_some());
     std::fs::remove_dir_all(folder.path().join("card")).unwrap();
@@ -184,6 +171,35 @@ fn a_file_is_written_once_and_never_over_another() {
     for name in ["../a.gpx", "/tmp/a.gpx", "b/a.gpx", "..", ""] {
         assert!(!write(name, "one"), "{name}");
     }
+}
+
+/// What a display without power was asked to do it does not do, and it logs nothing.
+#[test]
+fn a_dark_display_leaves_the_card_alone() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut unit = Unit::on(folder.path());
+    unit.go_on();
+    let logs = || std::fs::read_dir(folder.path().join("card/data_log")).map_or(0, Iterator::count);
+    assert_eq!(logs(), 1);
+    unit.ask(PlanCommand::Stored(StoredCommand::Save(None)));
+    let last = unit.flier.suite.fms.stored.len() - 1;
+    let export = PlanCommand::Card(CardCommand::ExportPlan(last));
+    unit.flier.send(Command::Plan(export));
+    assert!(unit.flier.suite.fms.card.job.is_some());
+    unit.flier.send(Command::RestartDisplay);
+    for _ in 0..200 {
+        unit.flier.fly(0.05);
+        if let Some(command) = unit.storage.step_blocking(&unit.flier.suite) {
+            let told = unit.flier.ask(command.clone());
+            assert_eq!(told, Ok(()), "{command:?}");
+        }
+        assert_eq!(unit.flier.suite.fms.card.job, None);
+    }
+    assert_eq!(logs(), 1);
+    unit.flier.fly(30.0);
+    unit.go_on();
+    // It begins a file of its own, as after every start.
+    assert_eq!(logs(), 2);
 }
 
 #[test]

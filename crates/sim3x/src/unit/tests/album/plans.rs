@@ -64,9 +64,11 @@ fn on_map(crew: &mut Crew, beside: Option<[f32; 2]>) {
     crew.pass(3.0);
     let Some([x, y]) = beside else { return };
     let map = crew.unit.projection.unwrap();
-    let points = &crew.flier.suite.fms.plan.points;
-    let [a, b] =
-        [&points[0], &points[1]].map(|p| map.project(p.point.at.lat_deg, p.point.at.lon_deg));
+    let legs = &crew.flier.suite.fms.plan.legs;
+    let [a, b] = [&legs[0], &legs[1]].map(|leg| {
+        let at = leg.place().unwrap();
+        map.project(at.lat_deg, at.lon_deg)
+    });
     crew.finger(&[pt(f32::midpoint(a.x, b.x) + x, f32::midpoint(a.y, b.y) + y)]);
 }
 

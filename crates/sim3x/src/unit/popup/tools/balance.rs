@@ -62,14 +62,20 @@ impl Scale {
         }
     }
 
-    fn weight(self, lb: f64) -> String {
-        format!("{:.1} {}", lb * self.per_lb, self.unit)
+    fn weight(self, lb: Option<f64>) -> String {
+        let lb = written(lb.map(|lb| lb * self.per_lb), |lb| format!("{lb:.1}"));
+        format!("{lb} {}", self.unit)
     }
 
-    /// A moment, in the unit of weight times inches. None at all is `+0`.
-    fn moment(self, lb_in: f64) -> String {
-        format!("{:+.0}", (lb_in * self.per_lb).round() + 0.0)
+    /// A moment, in the unit of weight times inches.
+    fn moment(self, lb_in: Option<f64>) -> String {
+        written(lb_in, |lb_in| format!("{:+.0}", lb_in * self.per_lb))
     }
+}
+
+/// `value` as `write` has it, or dashes for one that is not known.
+fn written(value: Option<f64>, write: impl Fn(f64) -> String) -> String {
+    value.map_or_else(|| "___".to_owned(), write)
 }
 
 /// Draws the panel with the graph over that with the stations, or beside it where there is
@@ -84,7 +90,7 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, body: Rect) {
         [0, 1].map(|index| area.cell([1, 2], [0, index], 6.0))
     };
     let suite = view.suite;
-    let fuel_gal = suite.engine.fuel_remaining_gal;
+    let fuel_gal = suite.engine.fuel_remaining();
     let balance = suite.load.balance(&suite.aircraft, fuel_gal);
     let name = if suite.load.by_moment {
         "Weight vs Moment"
@@ -108,7 +114,7 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, body: Rect) {
 }
 
 /// The empty aircraft, then every station with its arm, its limit and what it carries.
-fn stations(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, panel: Rect, fuel_gal: f64) {
+fn stations(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, panel: Rect, fuel_gal: Option<f64>) {
     let suite = view.suite;
     let layout = &suite.aircraft.mass;
     let scale = Scale::new(suite);
@@ -133,9 +139,9 @@ fn stations(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, panel: Rect, fuel_gal: f6
             ];
             if by_moment {
                 let moment = layout.empty_lb * layout.empty_arm_in;
-                empty.push(format!("Moment {}", scale.moment(moment)));
+                empty.push(format!("Moment {}", scale.moment(Some(moment))));
             }
-            empty.push(format!("Weight {}", scale.weight(layout.empty_lb)));
+            empty.push(format!("Weight {}", scale.weight(Some(layout.empty_lb))));
             lines(ui, cell, Theme::WHITE, &empty);
             return;
         };
@@ -148,14 +154,15 @@ fn stations(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, panel: Rect, fuel_gal: f6
             held,
             entry,
         } = Carried::at(suite, index, station, fuel_gal);
-        let ink = if station.holds(lb) {
+        let ink = if lb.is_none_or(|lb| station.holds(lb)) {
             Theme::WHITE
         } else {
             Theme::YELLOW
         };
         let mut told = vec![station.name.clone(), format!("Arm {:.2}", station.arm_in)];
         if by_moment {
-            told.push(format!("Moment {}", scale.moment(lb * station.arm_in)));
+            let moment = lb.map(|lb| lb * station.arm_in);
+            told.push(format!("Moment {}", scale.moment(moment)));
         }
         told.push(format!("Max {most}"));
         lines(ui, cell, ink, &told);
@@ -168,7 +175,8 @@ fn stations(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, panel: Rect, fuel_gal: f6
 
 /// What a station carries, as it is written there.
 struct Carried {
-    lb: f64,
+    /// What it carries, as far as it is known.
+    lb: Option<f64>,
     /// The most it may carry.
     most: String,
     held: String,
@@ -177,14 +185,15 @@ struct Carried {
 }
 
 impl Carried {
-    fn at(suite: &Suite, index: usize, station: &Station, fuel_gal: f64) -> Self {
+    fn at(suite: &Suite, index: usize, station: &Station, fuel_gal: Option<f64>) -> Self {
         let lb = suite.load.weight_at(index, &suite.aircraft, fuel_gal);
         let scale = Scale::new(suite);
         let per_gal = suite.aircraft.fuel_lb_per_gal;
         let fuel = station.kind == StationKind::Fuel;
-        let written = |lb: f64| {
+        let amount = |lb: Option<f64>| {
             if fuel {
-                format!("{:.1} gal", lb / per_gal)
+                let gal = written(lb.map(|lb| lb / per_gal), |gal| format!("{gal:.1}"));
+                format!("{gal} gal")
             } else {
                 scale.weight(lb)
             }
@@ -196,9 +205,9 @@ impl Carried {
         };
         Self {
             lb,
-            most: written(station.max_lb),
+            most: amount(Some(station.max_lb)),
             // On a button the unit follows without a space.
-            held: written(lb).replace(' ', ""),
+            held: amount(lb).replace(' ', ""),
             entry: Entry::Number(number),
         }
     }
@@ -252,8 +261,8 @@ impl Axis {
     }
 }
 
-/// The envelope with the balance in it.
-fn graph(ui: &mut Ui<'_, '_, Act>, suite: &Suite, area: Rect, balance: Balance) {
+/// The envelope with the balance in it, if there is one.
+fn graph(ui: &mut Ui<'_, '_, Act>, suite: &Suite, area: Rect, balance: Option<Balance>) {
     let scale = Scale::new(suite);
     let layout = &suite.aircraft.mass;
     let by_moment = suite.load.by_moment;
@@ -274,8 +283,6 @@ fn graph(ui: &mut Ui<'_, '_, Act>, suite: &Suite, area: Rect, balance: Balance) 
         .map(|category| category.envelope.iter().copied().map(corner).collect())
         .collect();
     let corners: Vec<[f64; 2]> = shapes.iter().flatten().copied().collect();
-    let here = [across(balance), balance.weight_lb * scale.per_lb];
-    let category = layout.category(balance);
     told(ui, suite, area, balance);
     let plot = Rect::new(area.x + 62.0, area.y + 68.0, area.w - 76.5, area.h - 85.5);
     let most = corners.iter().map(|[x, _]| *x).fold(0.0, f64::max);
@@ -300,43 +307,46 @@ fn graph(ui: &mut Ui<'_, '_, Act>, suite: &Suite, area: Rect, balance: Balance) 
         }
         ui.canvas.outline(&outline, 1.5, Theme::WHITE);
     }
-    let ink = if category.is_some() {
+    let Some(balance) = balance else {
+        return;
+    };
+    let ink = if layout.category(balance).is_some() {
         Theme::CYAN
     } else {
         Theme::RED
     };
-    if by_moment {
-        let empty = without_fuel(suite, balance);
+    if let Some(empty) = by_moment.then(|| without_fuel(suite, balance)).flatten() {
         let at = place([across(empty), empty.weight_lb * scale.per_lb]);
         let mark = [(0.0, -4.0), (4.0, 3.0), (-4.0, 3.0)].map(|(x, y)| pt(at.x + x, at.y + y));
         ui.canvas.polygon(&mark, Theme::WHITE);
     }
-    let at = place(here);
+    let at = place([across(balance), balance.weight_lb * scale.per_lb]);
     for (radius, colour) in [(6.0, Theme::BLACK), (4.7, ink), (1.4, Theme::BLACK)] {
         ui.canvas.disc(at, radius, colour);
     }
 }
 
 /// The weight and where it is over the graph, and the category that holds them.
-fn told(ui: &mut Ui<'_, '_, Act>, suite: &Suite, area: Rect, balance: Balance) {
+fn told(ui: &mut Ui<'_, '_, Act>, suite: &Suite, area: Rect, balance: Option<Balance>) {
     let scale = Scale::new(suite);
-    let category = suite.aircraft.mass.category(balance);
     let (words, _) = area.split_top(50.0);
     let second = if suite.load.by_moment {
-        ("Moment", scale.moment(balance.moment()))
+        ("Moment", scale.moment(balance.map(Balance::moment)))
     } else {
-        ("CG", signed(format!("{:+.1}", balance.arm_in)))
+        let arm_in = balance.map(|balance| balance.arm_in);
+        ("CG", written(arm_in, |arm_in| format!("{arm_in:+.1}")))
     };
-    let totals = [
-        ("Weight", scale.weight(balance.weight_lb).replace(' ', "")),
-        second,
-    ];
+    let weight = scale.weight(balance.map(|balance| balance.weight_lb));
+    let totals = [("Weight", weight.replace(' ', "")), second];
     for (row, (name, value)) in (0_u8..).zip(totals) {
         let y = words.y + 10.0 + f32::from(row) * 22.0;
         let style = bold(PageCaps::ROW, Theme::WHITE).left();
         ui.canvas.text(pt(words.x - 3.0, y), style, name);
         ui.canvas.text(pt(words.x + 77.0, y), style, &value);
     }
+    // Of a weight that is not known nobody can say what holds it.
+    let Some(balance) = balance else { return };
+    let category = suite.aircraft.mass.category(balance);
     let (named, colour) = category.map_or(("Out Of Range", Theme::RED), |category| {
         (category.name.as_str(), Theme::WHITE)
     });
@@ -344,20 +354,22 @@ fn told(ui: &mut Ui<'_, '_, Act>, suite: &Suite, area: Rect, balance: Balance) {
     ui.canvas.text(at, bold(PageCaps::LABEL, colour), named);
 }
 
-/// What is left of `balance` once the fuel is burnt.
-fn without_fuel(suite: &Suite, balance: Balance) -> Balance {
-    let fuel_gal = suite.engine.fuel_remaining_gal;
-    let stations = suite.aircraft.mass.stations.iter().enumerate();
-    let fuel = stations.filter(|(_, station)| station.kind == StationKind::Fuel);
+/// What is left of `balance` once the fuel is burnt, while it is known how much there is.
+fn without_fuel(suite: &Suite, balance: Balance) -> Option<Balance> {
+    let fuel_gal = suite.engine.fuel_remaining();
+    let mut stations = suite.aircraft.mass.stations.iter().enumerate();
     let all = [balance.weight_lb, balance.moment()];
-    let [weight_lb, moment] = fuel.fold(all, |[weight, moment], (index, station)| {
-        let lb = suite.load.weight_at(index, &suite.aircraft, fuel_gal);
-        [weight - lb, moment - lb * station.arm_in]
-    });
-    Balance {
+    let [weight_lb, moment] = stations.try_fold(all, |[weight, moment], (index, station)| {
+        if station.kind != StationKind::Fuel {
+            return Some([weight, moment]);
+        }
+        let lb = suite.load.weight_at(index, &suite.aircraft, fuel_gal)?;
+        Some([weight - lb, moment - lb * station.arm_in])
+    })?;
+    Some(Balance {
         weight_lb,
         arm_in: moment / weight_lb.max(1.0),
-    }
+    })
 }
 
 /// Fills `outline` with slanting strokes that let the grid be seen.

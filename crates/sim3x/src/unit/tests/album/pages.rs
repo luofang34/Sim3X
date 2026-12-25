@@ -2,13 +2,14 @@
 
 use sim_glass::pt;
 use sim3x_avionics::Command;
-use sim3x_avionics::command::TunerId;
+use sim3x_avionics::checklists::ListAt;
+use sim3x_avionics::command::{CheckCommand, TunerId};
 use sim3x_avionics::demo::FIELD;
 use sim3x_avionics::navdata::NavDb;
 use sim3x_avionics::suite::fms::PlanCommand;
 use sim3x_avionics::suite::vnav::VnavProfile;
 
-use super::super::checklists::{OURS, insert};
+use super::super::checklists::{damaged, file, insert, ours};
 use super::super::crew::Crew;
 use super::{Shot, show_page as page};
 use crate::unit::Key;
@@ -26,6 +27,14 @@ fn chart(crew: &mut Crew, chart: usize) {
     crew.flier.at = FIELD.moved(250.0, 7.0);
     tab(crew, Page::Waypoint, Tabs::Waypoint, CHARTS);
     crew.unit.state.chart.act(ChartAct::Choose(chart));
+    crew.pass(0.1);
+}
+
+/// Turns to a list of the card.
+fn list(crew: &mut Crew, group: usize, list: usize) {
+    insert(crew, file(&ours()));
+    let turn = CheckCommand::Turn(ListAt { group, list });
+    crew.flier.send(Command::Check(turn));
     crew.pass(0.1);
 }
 
@@ -111,16 +120,8 @@ pub(super) const SHOTS: &[Shot] = &[
         page(crew, Page::Plan);
     }),
     ("23-plan-direct-to", |crew| {
-        let point = crew
-            .flier
-            .suite
-            .fms
-            .plan
-            .points
-            .last()
-            .unwrap()
-            .point
-            .clone();
+        let points = crew.flier.suite.fms.plan.points();
+        let point = points.last().unwrap().clone();
         let direct = PlanCommand::DirectTo(Box::new(point), None);
         crew.flier.send(Command::Plan(direct));
         page(crew, Page::Plan);
@@ -167,11 +168,21 @@ pub(super) const SHOTS: &[Shot] = &[
     ("28-engine-fuel", |crew| {
         tab(crew, Page::Engine, Tabs::Engine, 1)
     }),
-    ("29-checklists", |crew| page(crew, Page::Checklists)),
-    ("29-checklists-card", |crew| insert(crew, Some(OURS))),
-    ("29-checklists-refused", |crew| {
-        insert(crew, Some("# Normal\n## Ours\n- Doors closed"));
+    ("29-checklists", |crew| {
+        insert(crew, file(&ours()));
+        for item in [0, 1] {
+            let tick = CheckCommand::Item(ListAt::default(), item, true);
+            crew.flier.send(Command::Check(tick));
+        }
+        crew.pass(0.1);
     }),
+    ("29-checklists-aircraft", |crew| {
+        let lists = crew.flier.suite.aircraft.checklists.clone();
+        insert(crew, file(&lists));
+    }),
+    ("29-checklists-note", |crew| list(crew, 0, 1)),
+    ("29-checklists-warning", |crew| list(crew, 1, 0)),
+    ("29-checklists-refused", |crew| insert(crew, damaged())),
     ("30-nearest-airports", |crew| {
         nearest(crew, Nearest::Airport)
     }),

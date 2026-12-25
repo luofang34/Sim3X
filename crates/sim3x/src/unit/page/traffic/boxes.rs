@@ -35,7 +35,8 @@ fn told(ui: &mut Ui<'_, '_, Act>, line: Rect, name: &str, (value, unit): (&str, 
 
 /// Names the receiver and says how it is and which heights are shown. What it hears cannot
 /// be placed while the display does not know where it is itself, and is then not available.
-pub(super) fn source(ui: &mut Ui<'_, '_, Act>, suite: &Suite, area: Rect) {
+/// Gives the box this stands in.
+pub(super) fn source(ui: &mut Ui<'_, '_, Act>, suite: &Suite, area: Rect) -> Rect {
     let source = Rect::new(area.x + 6.0, area.y + 6.0, 130.0, 58.0);
     plate(ui, source);
     let state = suite.sensed.data_link.state;
@@ -64,6 +65,7 @@ pub(super) fn source(ui: &mut Ui<'_, '_, Act>, suite: &Suite, area: Rect) {
         let line = Rect::new(source.x + 8.0, y, source.w - 16.0, LINE);
         told(ui, line, name, (value, ""), colour);
     }
+    source
 }
 
 /// What is known of the aircraft picked out, and the button that turns to the one behind it:

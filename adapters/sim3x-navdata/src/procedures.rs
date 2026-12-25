@@ -1,5 +1,6 @@
 //! Departures, arrivals and approaches, from the compiled FAA procedure pack.
 
+mod legs;
 mod levels;
 mod steps;
 #[cfg(test)]
@@ -9,9 +10,14 @@ mod title;
 use flightdeck_map::cifp::{
     CifpDatabase, CifpLegSummary, CifpProcedureSummary, CifpTransitionSummary,
 };
-use sim3x_avionics::navdata::{ApproachGuidance, ProcedureHead, ProcedureKind};
+use sim3x_avionics::earth::LatLon;
+use sim3x_avionics::navdata::{ApproachGuidance, PathPoint, ProcedureHead, ProcedureKind};
 
-pub(crate) use levels::ServiceLevels;
+use crate::error::NavDataError;
+
+pub use legs::LegProblem;
+pub(crate) use legs::{PublishedLeg, PublishedLegs};
+pub(crate) use levels::{ServiceLevels, columns};
 pub(crate) use steps::Step;
 
 /// The pack's codes for what a stretch of a procedure is.
@@ -24,6 +30,7 @@ const ENROUTE_PHASE: u8 = 2;
 pub(crate) struct Procedures {
     pack: CifpDatabase,
     levels: Option<ServiceLevels>,
+    published: Option<PublishedLegs>,
 }
 
 /// A procedure as the avionics load it.
@@ -37,9 +44,18 @@ struct Variant<'a> {
 }
 
 impl Procedures {
-    /// The procedures of `pack`, with the service levels of its approaches if known.
-    pub(crate) const fn new(pack: CifpDatabase, levels: Option<ServiceLevels>) -> Self {
-        Self { pack, levels }
+    /// The procedures of `pack`, with the service levels of its approaches and the published
+    /// legs of all of them if known.
+    pub(crate) const fn new(
+        pack: CifpDatabase,
+        levels: Option<ServiceLevels>,
+        published: Option<PublishedLegs>,
+    ) -> Self {
+        Self {
+            pack,
+            levels,
+            published,
+        }
     }
 
     /// The procedures of the airport `ident`: departures, arrivals, then approaches, each
@@ -98,6 +114,44 @@ impl Procedures {
             ProcedureKind::Departure => steps::route([&runway, &common, &chosen]),
             ProcedureKind::Arrival => steps::route([&chosen, &common, &runway]),
         }
+    }
+
+    /// Where the antenna of the localizer `ident` nearest to `near` stands, if the text file
+    /// has one.
+    pub(crate) fn localizer(&self, ident: &str, near: LatLon) -> Option<LatLon> {
+        let antennas = self.published.as_ref()?.localizers(ident).iter().copied();
+        antennas.min_by(|a, b| a.distance_nm(near).total_cmp(&b.distance_nm(near)))
+    }
+
+    /// The published legs of the procedure `key` of the airport `ident` from `transition`;
+    /// none if there is no such procedure or transition, or if they are not known.
+    pub(crate) fn published_legs(
+        &self,
+        ident: &str,
+        key: &str,
+        transition: Option<&str>,
+    ) -> Result<Vec<PublishedLeg>, NavDataError> {
+        let summaries = self.of_airport(ident);
+        let found = summaries.iter().find_map(|summary| {
+            let variant = self.variants(summary).into_iter().find(|v| v.key == key)?;
+            Some((summary, variant))
+        });
+        let (Some(published), Some((summary, variant))) = (&self.published, found) else {
+            return Ok(Vec::new());
+        };
+        if transition.is_some_and(|name| enroute(summary).all(|branch| branch.ident != name)) {
+            return Ok(Vec::new());
+        }
+        let route = legs::Route {
+            runway: variant.runways.first().map(|branch| branch.ident.as_str()),
+            transition,
+        };
+        published.of(ident, kind(summary), &summary.procedure_ident, route)
+    }
+
+    /// The path point of the approach `key` of the airport `ident`, if the text file has one.
+    pub(crate) fn path_point(&self, ident: &str, key: &str) -> Option<PathPoint> {
+        self.published.as_ref()?.path_point(ident, key)
     }
 
     /// What the pack has for an airport. The published data has an approach with ways in but

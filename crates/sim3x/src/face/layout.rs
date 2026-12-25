@@ -14,7 +14,8 @@ pub const SCREEN: Rect = Rect::new(40.0, DISPLAY_Y + 30.0, 1_280.0, 768.0);
 
 pub(super) const WHOLE: Rect = Rect::new(0.0, 0.0, 1_360.0, DISPLAY_Y + 950.0);
 pub(super) const CONTROLLER: Rect = Rect::new(0.0, 0.0, 1_120.0, 176.0);
-/// The case of what sits on the throttle and the yoke, not on the controller.
+/// The case of what sits on the throttle, the yoke and the instrument panel, not on the
+/// controller.
 pub(super) const HANDS: Rect = Rect::new(1_126.0, 0.0, 234.0, 176.0);
 pub(super) const DISPLAY: Rect = Rect::new(0.0, DISPLAY_Y, 1_360.0, 950.0);
 /// The slot for the data card.
@@ -32,6 +33,8 @@ pub(super) const TRIM: [(i8, &str, Rect); 2] = [
     (-1, "DN", Rect::new(1_256.0, 110.0, 42.0, 44.0)),
     (1, "UP", Rect::new(1_302.0, 110.0, 42.0, 44.0)),
 ];
+/// The switch that begins an emergency glide, in an aircraft that has one.
+pub(super) const GLIDE: Rect = Rect::new(1_152.0, 125.0, 88.0, 42.0);
 /// The knobs of the mode controller, with their lettering.
 pub(super) const SELECTORS: [(Selector, &str, Point); 2] = [
     (Selector::Heading, "HDG / TRK", pt(148.0, 62.0)),
@@ -90,9 +93,20 @@ pub(super) enum Grip {
     Wheel,
     Disconnect,
     Trim(i8),
+    Glide,
     Selector(Selector),
     /// Nothing that moves.
     Case,
+}
+
+impl Grip {
+    /// It belongs to the controller of the display's autopilot, or to that on the yoke.
+    pub(super) const fn works_autopilot(self) -> bool {
+        matches!(
+            self,
+            Self::Mode(_) | Self::Wheel | Self::Disconnect | Self::Trim(_) | Self::Selector(_)
+        )
+    }
 }
 
 pub(crate) const fn knob_centre(knob: Knob) -> Point {
@@ -158,6 +172,9 @@ pub(super) fn grip_at(at: Point) -> Option<Grip> {
     }
     if DISCONNECT.contains(at) {
         return Some(Grip::Disconnect);
+    }
+    if GLIDE.contains(at) {
+        return Some(Grip::Glide);
     }
     if let Some((toward, _, _)) = TRIM.iter().find(|(_, _, half)| half.contains(at)) {
         return Some(Grip::Trim(*toward));

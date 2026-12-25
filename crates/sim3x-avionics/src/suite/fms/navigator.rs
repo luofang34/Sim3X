@@ -9,8 +9,9 @@ use crate::earth::LatLon;
 use crate::sensed::{NavigatorLink, Sensed};
 
 use super::guidance::Habits;
+use super::scale::Scaling;
 use super::steering::Health;
-use super::{FlightPlan, Fms, Here, Navigation, Steering};
+use super::{Aboard, FlightPlan, Fms, Here, Navigation, Steering, Transition, WidestScale};
 
 /// Something the navigator tells its crew.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -42,6 +43,8 @@ pub struct NavigatorUnit {
     pub flown: Navigation,
     /// What of it reaches the display.
     pub link: NavigatorLink,
+    /// Its guidance does not come in the form the display is set up for.
+    pub unreadable: bool,
     /// Whether it can be followed.
     pub health: Health,
     /// A plan that has come in and waits for an answer.
@@ -52,20 +55,24 @@ pub struct NavigatorUnit {
     pub unread: bool,
     /// The display works with its position, having none of its own.
     pub lends_position: bool,
+    /// The widest full scale its crew lets it use.
+    pub widest: WidestScale,
     at: Option<LatLon>,
 }
 
 impl NavigatorUnit {
-    /// As its power comes on, with the plan it has `flown`.
-    pub(super) fn with(flown: Navigation) -> Self {
+    /// As its power comes on, with the plan it has `flown` and the scale its crew has set.
+    pub(super) fn with(flown: Navigation, widest: WidestScale) -> Self {
         Self {
             flown,
             link: NavigatorLink::default(),
+            unreadable: false,
             health: Health::default(),
             received: None,
             messages: Vec::new(),
             unread: false,
             lends_position: false,
+            widest,
             at: None,
         }
     }
@@ -99,13 +106,15 @@ impl NavigatorUnit {
     }
 
     /// Goes on with what its receiver gives, and with what reaches the display of it.
-    pub(super) fn step(&mut self, sensed: &Sensed, variation: f64) {
+    pub(super) fn step(&mut self, sensed: &Sensed, aboard: Aboard<'_>) {
         let heard = &sensed.navigator;
         let was_on = self.is_on();
         self.link = heard.link;
+        self.unreadable = heard.unreadable;
         // It must know where it is, unless nobody does.
         let located = heard.fix.is_some() || sensed.gps.is_none();
-        let followed = self.link == NavigatorLink::Working && located;
+        let guides = self.link == NavigatorLink::Working && !self.unreadable;
+        let followed = guides && located;
         self.health = self.health.next(followed, sensed.uptime_s);
         let fix = heard.fix.filter(|_| self.is_on());
         self.at = fix.map(|fix| fix.at);
@@ -114,7 +123,11 @@ impl NavigatorUnit {
         } else if !was_on {
             self.flown.resume(self.at);
         }
-        self.flown.step(fix.as_ref(), variation, Habits::default());
+        let habits = Habits {
+            scaling: Scaling::Even(self.widest),
+            transition: Transition::Auto,
+        };
+        self.flown.step(fix.as_ref(), aboard, habits);
         self.tell(heard.message);
     }
 
@@ -155,6 +168,7 @@ impl Fms {
                 navigator.link == NavigatorLink::Silent,
                 "Not receiving data on ARINC 429 channel 1",
             ),
+            (navigator.unreadable, "ARINC 429 receiver error"),
             (own, "Using internal GPS flight plan for navigation"),
         ]
         .into_iter()

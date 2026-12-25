@@ -158,7 +158,7 @@ fn the_display_has_a_name_and_goes_back_to_its_first() {
 
     // It knows its name and its devices when power is applied again, and finds them.
     let memory = flier.suite.memory();
-    flier.suite = Suite::remembering(flier.suite.aircraft.clone(), memory, &flier.world);
+    flier.suite = Suite::remembering(flier.suite.aircraft.clone(), memory);
     assert_eq!(paired(&flier), [(TABLET, DeviceLink::Apart)]);
     flier.fly(0.1);
     assert!(link(&flier).name == "Left Seat" && link(&flier).is_connected(TABLET));

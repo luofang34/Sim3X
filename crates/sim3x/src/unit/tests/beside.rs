@@ -113,7 +113,8 @@ fn direct_to_shows_the_way_there_beside_a_page_and_over_the_instruments() {
         if !split {
             crew.tap(&Act::ToggleSplit);
         }
-        let to = crew.flier.suite.fms.leg.clone().unwrap().to.point;
+        let to = crew.flier.suite.fms.leg.clone().unwrap().to;
+        let to = to.point().unwrap();
         crew.key(Key::DirectTo);
         assert_eq!(crew.top(), Some(&Popup::Direct));
         let map = ground(&crew);
@@ -213,7 +214,7 @@ fn a_bearing_pointer_leads_to_the_best_airport() {
     // How far the aircraft glides is surveyed every few seconds.
     crew.pass(6.0);
     let suite = &crew.flier.suite;
-    let best = suite.glide.best.as_ref().expect("an airport in reach");
+    let best = suite.glide.pointed.as_ref().expect("an airport in reach");
     let here = suite.sensed.gps.unwrap().at;
     let pointer = &suite.nav.bearings[0];
     assert_eq!(pointer.ident, best.ident);

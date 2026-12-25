@@ -4,7 +4,7 @@ use libm::round;
 use serde::{Deserialize, Serialize};
 
 use super::laws::State;
-use super::{Afcs, FLASH_S};
+use super::{Afcs, AfcsKey, FLASH_S};
 
 /// A lateral mode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -50,6 +50,19 @@ impl Lateral {
         }
     }
 
+    /// The key that selects the mode, whose light stands for it.
+    #[must_use]
+    pub const fn key(self) -> Option<AfcsKey> {
+        match self {
+            Self::Roll => None,
+            Self::Heading => Some(AfcsKey::Heading),
+            Self::Track => Some(AfcsKey::Track),
+            Self::Gps | Self::Vor | Self::Localizer | Self::BackCourse => Some(AfcsKey::Nav),
+            Self::Level => Some(AfcsKey::Level),
+            Self::Takeoff | Self::GoAround => Some(AfcsKey::TakeoffGoAround),
+        }
+    }
+
     /// The mode follows a navigation source.
     #[must_use]
     pub const fn navigates(self) -> bool {
@@ -81,6 +94,8 @@ pub enum Vertical {
     VerticalSpeed,
     /// Holds an airspeed.
     Airspeed,
+    /// Holds the airspeed of a glide without the engine, down to the ground.
+    Glide,
     /// Follows a descent.
     Profile,
     /// Follows a satellite glidepath.
@@ -106,12 +121,29 @@ impl Vertical {
             Self::Altitude => "ALT",
             Self::VerticalSpeed => "VS",
             Self::Airspeed => "IAS",
+            Self::Glide => "GLD",
             Self::Profile => "VNAV",
             Self::Glidepath => "GP",
             Self::Glideslope => "GS",
             Self::Level => "LVL",
             Self::Takeoff => "TO",
             Self::GoAround => "GA",
+        }
+    }
+
+    /// The key that selects the mode, whose light stands for it. An altitude is captured
+    /// without one.
+    #[must_use]
+    pub const fn key(self) -> Option<AfcsKey> {
+        match self {
+            Self::Pitch | Self::SelectedCapture | Self::ProfileCapture => None,
+            Self::Altitude => Some(AfcsKey::Altitude),
+            Self::VerticalSpeed => Some(AfcsKey::VerticalSpeed),
+            Self::Airspeed | Self::Glide => Some(AfcsKey::Airspeed),
+            Self::Profile => Some(AfcsKey::VerticalNav),
+            Self::Glidepath | Self::Glideslope => Some(AfcsKey::Approach),
+            Self::Level => Some(AfcsKey::Level),
+            Self::Takeoff | Self::GoAround => Some(AfcsKey::TakeoffGoAround),
         }
     }
 
@@ -191,7 +223,7 @@ impl Afcs {
             Vertical::VerticalSpeed => {
                 reference.vs_fpm = round(air.vs_fpm / 100.0) * 100.0;
             }
-            Vertical::Airspeed => reference.ias_kt = round(air.ias_kt),
+            Vertical::Airspeed => reference.ias_kt = air.whole_ias_kt,
             _ => {}
         }
     }

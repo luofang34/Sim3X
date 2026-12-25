@@ -3,6 +3,7 @@ name = "sim3x-flightgear-host"
 description = "Runs the Sim3X flight deck in an aircraft FlightGear flies, for a tablet or a second screen to show"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [lints]
@@ -22,7 +23,6 @@ tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
 
 [dev-dependencies]
-flightbag-core = { workspace = true }
-sim-scenery = { workspace = true }
 sim3x-avionics = { workspace = true, features = ["demo"] }
+sim3x-navdata = { workspace = true, features = ["demo"] }
 tempfile = { workspace = true }

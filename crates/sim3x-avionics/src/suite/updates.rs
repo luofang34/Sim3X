@@ -255,9 +255,10 @@ impl Updates {
                     let file = self.queue.remove(0);
                     self.forget(&file);
                     self.outcomes.push((file, outcome));
-                    self.installed |= outcome == UpdateOutcome::Installed;
                     self.percent = 0;
                 }
+                // One that was broken off may be aboard all the same.
+                self.installed |= outcome == UpdateOutcome::Installed;
             }
             DatabaseCommand::Update(file) => {
                 let mut offered = self.offered().iter();
@@ -283,6 +284,12 @@ impl Updates {
             }
         }
         Ok(())
+    }
+
+    /// Asks the host for nothing more.
+    pub(super) fn break_off(&mut self) {
+        self.queue.clear();
+        self.percent = 0;
     }
 
     /// Why there is nothing to install.

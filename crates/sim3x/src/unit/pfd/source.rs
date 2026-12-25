@@ -5,7 +5,7 @@ use sim_glass::{FlightCaps, Rgba8, Theme, Ui, pt};
 
 use sim3x_avionics::Suite;
 use sim3x_avionics::suite::fms::{PlanSource, Steering};
-use sim3x_avionics::suite::nav::{NavSource, SourceKind};
+use sim3x_avionics::suite::nav::NavSource;
 
 use super::super::act::{Act, Entry, Popup};
 use super::super::planning::Worked;
@@ -50,19 +50,12 @@ pub(super) fn course_button(suite: &Suite) -> (&'static str, Act) {
     ("CRS", Act::Open(ask))
 }
 
-/// What the needle follows is called. Only what a receiver hears tells a localizer from a
-/// range, so one that hears nothing has the name of the receiver itself.
-pub(in crate::unit) fn name(suite: &Suite) -> String {
-    let NavSource::Vloc(receiver) = suite.nav.source else {
-        return "GPS".to_owned();
-    };
-    let cdi = &suite.nav.cdi;
-    let kind = match cdi.kind {
-        _ if cdi.right.is_none() => "VLOC",
-        SourceKind::Localizer => "LOC",
-        SourceKind::Vor | SourceKind::Gps => "VOR",
-    };
-    format!("{kind}{}", receiver + 1)
+/// What the needle follows is called.
+pub(crate) fn name(suite: &Suite) -> String {
+    match suite.nav.source {
+        NavSource::Gps => "GPS".to_owned(),
+        NavSource::Vloc(receiver) => suite.receiver_name(receiver),
+    }
 }
 
 /// The words in the four quarters of the compass.
@@ -91,12 +84,18 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
     } else {
         own
     };
+    // That it is for flight by sight is told where another navigator is for more than that.
+    let sight = if suite.aircraft.navigators.external {
+        "VFR"
+    } else {
+        ""
+    };
     match (internal, scale) {
         (true, Some(scale)) => {
             word(ui, right, above, &format!("{scale:.2}NM"), own);
-            word(ui, right, beneath, "VFR", visual);
+            word(ui, right, beneath, sight, visual);
         }
-        (true, None) => word(ui, right, above, "VFR", visual),
+        (true, None) => word(ui, right, above, sight, visual),
         (false, _) => {
             if scale.is_some() {
                 word(ui, right, above, suite.fms.phase_name(), own);
@@ -119,7 +118,10 @@ fn whose(suite: &Suite) -> Option<(&'static str, Rgba8)> {
     }
     match suite.fms.steering {
         Steering::Reverted => Some(("REV", Theme::YELLOW)),
-        Steering::Internal => Some(("INT", Theme::CYAN)),
+        Steering::Internal => {
+            let other = suite.aircraft.navigators.external;
+            other.then_some(("INT", Theme::CYAN))
+        }
         Steering::External => {
             let unread = suite.fms.navigator.unread;
             unread.then_some(("MSG", Theme::YELLOW))

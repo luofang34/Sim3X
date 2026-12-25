@@ -15,10 +15,12 @@ use crate::refusal::Refusal;
 use crate::sensed::Unit;
 
 use super::Suite;
-use super::fms::{Fms, PlanCommand, PlanPoint, PointOrigin};
+use super::fms::{Fms, PlanCommand, PlanLeg, PointOrigin};
 use super::receiver::GpsState;
 use super::status::AhrsInput;
 
+/// The autopilot's message that a descent waits for the crew.
+const SELECT_LOWER: &str = "VNAV Unavailable - Select altitude for descent";
 /// A point of a stored plan this far from the database's has moved, nautical miles.
 const MOVED_NM: f64 = 0.1;
 
@@ -31,6 +33,8 @@ pub enum Notice {
     ApproachingProfile,
     /// A change of the plan ended vertical navigation.
     VnavCancelled,
+    /// A file was read from the memory card or written to it.
+    TransferComplete,
     /// The tanks are to be changed.
     SwitchTanks,
     /// The turn ahead is steep.
@@ -67,6 +71,7 @@ impl Notice {
             Self::ApproachingTarget => "Approaching Target Altitude",
             Self::ApproachingProfile => "Approaching VNAV Profile",
             Self::VnavCancelled => "VNAV Cancelled",
+            Self::TransferComplete => "Transfer Complete",
             Self::SwitchTanks => "Switch Fuel Tanks",
             Self::SteepTurn => "Steep Turn Ahead",
             Self::LostReception => "Lost Satellite Reception",
@@ -171,20 +176,25 @@ impl Installed {
         let mut notices = Vec::new();
         // Without a database every waypoint would count as deleted.
         if !missing.contains(&Database::Navigation) {
-            let stored = fms.stored.iter().flat_map(|plan| &plan.points);
-            let found: Vec<_> = stored.map(|p| find(p, db)).collect();
+            let stored = fms.stored.iter().flat_map(|plan| &plan.legs);
+            let found: Vec<_> = stored.map(|leg| find(leg, db)).collect();
             if found.contains(&Found::Nowhere) {
                 notices.push(Notice::WaypointDeleted);
             }
             if found.contains(&Found::Elsewhere) {
                 notices.push(Notice::WaypointMoved);
             }
-            let mut flown = fms.plan.points.iter();
-            if flown.any(|p| find(p, db) == Found::Nowhere) {
+            let mut flown = fms.plan.legs.iter();
+            if flown.any(|leg| find(leg, db) == Found::Nowhere) {
                 notices.push(Notice::PointUnknown);
             }
         }
         Self { missing, notices }
+    }
+
+    /// There is a navigation database.
+    pub(super) fn has_navigation(&self) -> bool {
+        !self.missing.contains(&Database::Navigation)
     }
 }
 
@@ -197,8 +207,10 @@ enum Found {
 
 /// Where the database has the point of `planned`. It is asked only for what it lists by
 /// name: not for what the pilot stored, nor for the fixes of a procedure.
-fn find(planned: &PlanPoint, db: &dyn NavDb) -> Found {
-    let point = &planned.point;
+fn find(planned: &PlanLeg, db: &dyn NavDb) -> Found {
+    let Some(point) = planned.point() else {
+        return Found::Here;
+    };
     let published = matches!(
         point.kind,
         PointKind::Airport
@@ -250,6 +262,9 @@ impl Suite {
         causes.extend(self.installed.missing.iter().map(|database| {
             Cause::system(format!("{display} {} database missing", database.name()))
         }));
+        if self.afcs.waits_for_lower_altitude(&self.situation()) {
+            causes.push(Cause::new(SELECT_LOWER));
+        }
         causes.extend(self.near_circles());
         causes.extend(self.advisories.causes());
         causes.extend(self.hazards.airspace_causes());

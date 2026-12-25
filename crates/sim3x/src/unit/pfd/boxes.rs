@@ -195,6 +195,7 @@ pub(super) fn alerts(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) -> LeftOut {
             AlertLevel::Warning => (Theme::RED, true),
             AlertLevel::Caution => (Theme::YELLOW, false),
             AlertLevel::Advisory => (Theme::WHITE, false),
+            AlertLevel::Safe => (Theme::GREEN, false),
         };
         if !urgent || alert.acknowledged || flash(scene.now_s * 2.0) {
             let style = flight(FlightCaps::MARK, colour).left();

@@ -6,17 +6,17 @@ use sim3x_avionics::suite::afcs::{Commands, ServoCommands};
 use super::Tree;
 use crate::{Controls, Sensing, Servos, yoke};
 
-const DT_S: f64 = 0.02;
+pub(super) const DT_S: f64 = 0.02;
 
 /// An aircraft whose controls work with the square of its speed, as FlightGear flies it.
-struct Aircraft {
-    tree: Tree,
-    servos: Servos,
+pub(super) struct Aircraft {
+    pub(super) tree: Tree,
+    pub(super) servos: Servos,
     sensing: Sensing,
     /// Bank and pitch, degrees, and their rates.
     is: [f64; 2],
     rates: [f64; 2],
-    controls: Controls,
+    pub(super) controls: Controls,
     ias_kt: f64,
     asked: ServoCommands,
     /// What the pilot's hand adds to the elevator against the servo.
@@ -24,7 +24,7 @@ struct Aircraft {
 }
 
 impl Aircraft {
-    fn at(ias_kt: f64) -> Self {
+    pub(super) fn at(ias_kt: f64) -> Self {
         // The pilot holds the nose with the elevator, out of trim.
         let controls = Controls {
             aileron: 0.05,
@@ -44,14 +44,14 @@ impl Aircraft {
         }
     }
 
-    fn follow(&mut self, roll_deg: f64, pitch_deg: f64) {
+    pub(super) fn follow(&mut self, roll_deg: f64, pitch_deg: f64) {
         self.asked.follow = Some(Commands {
             roll_deg,
             pitch_deg,
         });
     }
 
-    fn fly(&mut self, seconds: f64) {
+    pub(super) fn fly(&mut self, seconds: f64) {
         for _ in 0..(seconds / DT_S) as usize {
             let Controls {
                 aileron,
@@ -197,6 +197,16 @@ fn the_held_disconnect_button_takes_the_power_from_the_servos_and_the_trim() {
     aircraft.tree.set("/sim3x/yoke/disconnect", 0);
     aircraft.fly(0.5);
     assert!(aircraft.controls.trim < stopped.trim);
+}
+
+#[test]
+fn a_failed_director_takes_the_trim_switch_with_it() {
+    let mut aircraft = Aircraft::at(100.0);
+    aircraft.asked.trim_dead = true;
+    aircraft.tree.set("/sim3x/yoke/trim", 1);
+    let before = aircraft.controls;
+    aircraft.fly(1.0);
+    assert_eq!(aircraft.controls, before, "the pilot has them all");
 }
 
 #[test]

@@ -19,7 +19,7 @@ use sim3x_avionics::suite::nav::NavSource;
 use sim3x_avionics::{Refusal, Suite};
 use sim3x_navdata::Sim3xNavDb;
 use sim3x_panel::CrewAction;
-use tracing::debug;
+use tracing::{debug, info};
 
 use crate::aboard::Aboard;
 
@@ -34,14 +34,9 @@ pub struct FlightDeck {
     pub(crate) installation: Installation,
     database: Arc<Sim3xNavDb>,
     /// The ground of the world it is in, which its navigation data has the heights of.
-    #[cfg_attr(
-        target_arch = "wasm32",
-        expect(dead_code, reason = "a page installs nothing")
-    )]
     ground: Ground,
     pub(crate) aboard: Rc<Aboard>,
-    /// Its receiver has told it the time since it was switched on.
-    #[cfg(not(target_arch = "wasm32"))]
+    /// It has been told the time since it was switched on.
     knows_time: bool,
 }
 
@@ -63,36 +58,32 @@ impl FlightDeck {
             database,
             ground,
             aboard,
-            #[cfg(not(target_arch = "wasm32"))]
             knows_time: false,
         }
     }
 
-    /// Whether the time that the receiver tells first after the power came on puts other
-    /// airports in force than those the avionics have. A cycle that begins in flight does not:
-    /// they keep what they began with.
-    #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) fn has_airports_of_another_time(&mut self) -> bool {
-        let told = self.suite().sensed.utc_s.filter(|_| !self.knows_time);
-        let Some(utc_s) = told else {
-            return false;
-        };
+    /// Goes by the time told first after the power came on: only now is it known which airports
+    /// are in force, and what the plans that were kept are to be looked up in. A cycle that
+    /// begins in flight changes nothing: the avionics keep what they began with.
+    fn learn_time(&mut self, utc_s: i64) {
         self.knows_time = true;
-        self.aboard.learn_time(utc_s as i64, &self.database)
+        if self.aboard.learn_time(utc_s, &self.database) {
+            info!("the panel has the airports that are in force on the day of the flight");
+            self.database = self.aboard.read_database(&self.ground);
+        }
+        self.installation
+            .suite
+            .look_up_plans(self.database.as_ref());
     }
 
-    /// Starts the avionics again with the navigation data that is on the disk now and in force.
-    /// What is wired to them keeps its power: the sensors, the standby instrument, and what has
-    /// failed.
+    /// Starts the avionics again with the navigation data that is on the disk now. What is
+    /// wired to them keeps its power: the sensors, the standby instrument, and what has failed.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn start_again(&mut self) {
-        if let Some(utc_s) = self.suite().sensed.utc_s {
-            self.aboard.learn_time(utc_s as i64, &self.database);
-        }
         self.database = self.aboard.read_database(&self.ground);
         let suite = &mut self.installation.suite;
-        let (aircraft, memory) = (suite.aircraft.clone(), suite.memory());
-        *suite = Suite::remembering(aircraft, memory, self.database.as_ref());
+        *suite = suite.restarted();
+        self.knows_time = false;
     }
 
     /// The avionics.
@@ -104,6 +95,12 @@ impl FlightDeck {
     /// The navigation data they look places up in.
     #[must_use]
     pub fn database(&self) -> &Sim3xNavDb {
+        &self.database
+    }
+
+    /// The same, for those who have to know when it is another.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) const fn shared_database(&self) -> &Arc<Sim3xNavDb> {
         &self.database
     }
 
@@ -146,6 +143,9 @@ impl InstalledAvionics for FlightDeck {
     }
 
     fn step(&mut self, readings: &Readings<'_>) -> ServoDemand {
+        if !self.knows_time {
+            self.learn_time(readings.utc.unix_seconds() as i64);
+        }
         let yoke = self.yoke();
         let traffic = readings::heard(readings.traffic);
         let given = readings::of_the_simulator(readings, traffic, yoke);
@@ -176,7 +176,8 @@ impl InstalledAvionics for FlightDeck {
     }
 
     fn active_point(&self) -> Option<usize> {
-        self.suite().fms.active_index()
+        let fms = &self.suite().fms;
+        fms.plan.point_flown_to(fms.active_index()?)
     }
 
     fn take_autopilot(&mut self) {
@@ -210,10 +211,13 @@ impl InstalledAvionics for FlightDeck {
             name: listed.title.to_owned(),
             active: failed.contains(&listed.failure),
         };
-        Failure::all().iter().map(fault).collect()
+        let switches = self.installation.failures.switches(&self.suite().aircraft);
+        switches.map(|(listed, _)| fault(listed)).collect()
     }
 
     fn switch_fault(&mut self, id: &str, active: bool) -> bool {
-        self.installation.failures.switch(id, active)
+        let failure = Failure::named(id);
+        failure.is_some_and(|failure| failure.is_aboard(&self.suite().aircraft))
+            && self.installation.failures.switch(id, active)
     }
 }

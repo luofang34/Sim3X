@@ -3,6 +3,7 @@ name = "sim3x-panel"
 description = "The Sim3X panel in a window: the display with its maps in its bezel, the autopilot's mode controller above it, and the hands on them"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [lints]

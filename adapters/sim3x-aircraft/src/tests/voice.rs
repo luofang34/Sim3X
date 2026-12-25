@@ -4,7 +4,7 @@ use sim3x_avionics::command::{AudioSwitch, RadioCommand, TunerId};
 use sim3x_avionics::navdata::NavDb;
 use sim3x_avionics::sensed::units::ComFault;
 use sim3x_avionics::sensed::{GroundStation, Saying, Word};
-use sim3x_avionics::suite::radios::LinkCommand;
+use sim3x_avionics::suite::radios::{LinkCommand, TransponderMode};
 
 use super::*;
 
@@ -80,19 +80,32 @@ fn the_automatic_broadcast_of_an_airport_is_always_on_the_air() {
 #[test]
 fn radar_is_answered_every_few_seconds() {
     let mut flown = Flown::at(FIELD, 70.0);
-    flown.world = World::country();
-    // The stations are looked up every half minute.
-    flown.fly(31.0);
-    let mut answered = 0;
-    let mut steps = 0;
-    flown.watch(48.0, |flown| {
-        steps += 1;
-        if flown.deck.suite.sensed.units.replying {
-            answered += 1;
-        }
-    });
+    let (answered, steps) = answers(&mut flown);
     // Ten turns of every radar in reach.
     assert!((10..steps / 4).contains(&answered), "{answered} of {steps}");
+}
+
+#[test]
+fn no_radar_is_answered_in_standby_or_far_from_all() {
+    let mut flown = Flown::at(FIELD, 70.0);
+    let standby = RadioCommand::Transponder(TransponderMode::Standby);
+    flown.radio(standby);
+    assert_eq!(answers(&mut flown).0, 0, "in standby");
+    flown.radio(RadioCommand::Transponder(TransponderMode::On));
+    assert!(answers(&mut flown).0 > 0, "switched on again");
+    // Over the Atlantic, where nobody has a radar.
+    let mut flown = Flown::at(LatLon::new(35.0, -50.0), 70.0);
+    assert_eq!(answers(&mut flown).0, 0, "out at sea");
+}
+
+/// How often a radar is answered in 48 seconds of flight, and the steps in them.
+fn answers(flown: &mut Flown) -> (usize, usize) {
+    let (mut answered, mut steps) = (0, 0);
+    flown.watch(48.0, |flown| {
+        steps += 1;
+        answered += usize::from(flown.deck.suite.sensed.units.replying);
+    });
+    (answered, steps)
 }
 
 #[test]

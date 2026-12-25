@@ -15,7 +15,7 @@ const PITCHES: [f64; 2] = [7.5, -7.5];
 
 /// An attitude over the terrain or over plain blue and brown.
 fn held(terrain: bool, roll: f64, pitch: f64) -> Crew {
-    let mut crew = full();
+    let mut crew = full().over_ground();
     set_up(&mut crew, |pfd| pfd.synthetic_vision = terrain);
     hold_attitude(&mut crew, roll, pitch);
     crew
@@ -242,6 +242,47 @@ fn the_bars_of_the_director_lie_at_their_pitch_on_either_scale() {
         let wanted = (pitch - asked) as f32 * scale;
         assert!((asked - pitch).abs() > 0.5, "the bars are off the symbol");
         assert!((apex - wanted).abs() < 0.3, "{terrain}: {apex} {wanted}");
+        crew.flier.send(Command::Afcs(AfcsKey::Director));
+        crew.pass(0.2);
+        assert!(cues(&crew).is_empty(), "the bars go with the director");
+    }
+}
+
+/// Everything magenta near the middle of the attitude.
+fn cues(crew: &Crew) -> Vec<Mark> {
+    crew.painted_in(Rect::centred(layout().centre, 220.0, 230.0), Theme::MAGENTA)
+}
+
+/// One bar for the bank and one for the pitch, that cross each other.
+#[test]
+fn the_dual_cue_has_an_upright_and_a_level_bar_in_place_of_the_single_cue() {
+    for (roll, pitch) in [(-10.0, 4.0), (10.0, -4.0)] {
+        let mut crew = held(true, 0.0, 0.0);
+        set_up(&mut crew, |pfd| pfd.dual_cue = true);
+        crew.flier.send(Command::Afcs(AfcsKey::Director));
+        crew.pass(0.2);
+        // The hands leave the wings level and the pitch that the director holds.
+        hold_attitude(&mut crew, roll, pitch);
+        let cues = cues(&crew);
+        assert_eq!(cues.len(), 2, "{cues:?}");
+        let long = |mark: &Mark| {
+            let [from, to] = mark.at.as_slice() else {
+                panic!("no line: {mark:?}");
+            };
+            assert_eq!(mark.shape, Shape::Stroke);
+            [(to.x - from.x).abs(), (to.y - from.y).abs()]
+        };
+        let upright = cues.iter().find(|mark| long(mark)[0] < 0.1).unwrap();
+        let level = cues.iter().find(|mark| long(mark)[1] < 0.1).unwrap();
+        assert!(long(upright)[1] > 100.0 && long(level)[0] > 100.0);
+        // To the side to roll to, and to where the nose is to go.
+        let (right, down) = (upright.middle().x, level.middle().y);
+        let centre = layout().centre;
+        assert!(f64::from(right - centre.x) * roll < -30.0, "{right}");
+        assert!(f64::from(down - centre.y) * pitch > 30.0, "{down}");
+        crew.flier.fault = |sensed| sensed.attitude = None;
+        crew.pass(0.2);
+        assert!(self::cues(&crew).is_empty());
     }
 }
 
@@ -278,4 +319,33 @@ fn the_plain_view_shows_nothing_of_what_is_outside() {
     };
     assert_eq!(rings(&held(true, 0.0, 2.0)), 1);
     assert_eq!(rings(&held(false, 0.0, 2.0)), 0);
+}
+
+/// Pages 303 and 304.
+#[test]
+fn the_bars_are_hollow_by_hand_solid_with_the_autopilot_and_gone_without_attitude() {
+    let mut crew = held(true, 0.0, 0.0);
+    let shapes = |crew: &Crew| {
+        let mut sides: Vec<(bool, Shape)> = Vec::new();
+        for cue in cues(crew) {
+            sides.push((cue.middle().x > layout().centre.x, cue.shape));
+        }
+        sides.sort_by_key(|(right, _)| *right);
+        sides
+    };
+    assert_eq!(shapes(&crew), []);
+    crew.flier.send(Command::Afcs(AfcsKey::Director));
+    crew.pass(0.2);
+    let hollow = shapes(&crew);
+    assert_eq!(hollow.len(), 2, "{hollow:?}");
+    assert!(hollow.iter().all(|(_, shape)| *shape != Shape::Filled));
+    crew.flier.hands = None;
+    crew.flier.fault = |_| {};
+    crew.flier.send(Command::Afcs(AfcsKey::Autopilot));
+    crew.pass(0.2);
+    let solid = [(false, Shape::Filled), (true, Shape::Filled)];
+    assert_eq!(shapes(&crew), solid);
+    crew.flier.fault = |sensed| sensed.attitude = None;
+    crew.pass(0.2);
+    assert_eq!(shapes(&crew), []);
 }

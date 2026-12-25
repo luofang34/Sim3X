@@ -8,7 +8,7 @@ mod windows;
 use std::io::Write as _;
 
 use indicate_instrument_scene::{Cmd, FaceSlot, HAlign, LayerId, PaintMode, SceneCmds};
-use sim_glass::{FaceId, Faces, Point, Rect, UnitFrame, pt};
+use sim_glass::{FaceId, Faces, Point, Rect, UnitFrame, is_rim, pt};
 
 use super::album::SHOTS;
 use super::crew::Crew;
@@ -39,15 +39,6 @@ enum Painted {
     /// A frame, which hides nothing.
     Frame(Rect),
 }
-
-const FACES: [FaceId; 6] = [
-    FaceId::Bold,
-    FaceId::Regular,
-    FaceId::Flight,
-    FaceId::Condensed,
-    FaceId::FlightBold,
-    FaceId::FlightEdge,
-];
 
 /// Where a scene draws: its origin, how far it is turned, and its window.
 #[derive(Debug, Clone, Copy)]
@@ -93,6 +84,14 @@ pub(super) fn lettered(faces: &Faces, frame: &UnitFrame) -> Vec<Lettered> {
         Painted::Surface(_) | Painted::Outside(_) | Painted::Frame(_) => None,
     });
     words.collect()
+}
+
+/// The upright words of `frame` and what their capitals cover on the screen.
+pub(super) fn covered(frame: &UnitFrame) -> Vec<(String, Rect)> {
+    let words = lettered(&Faces::load().unwrap(), frame).into_iter();
+    words
+        .filter_map(|word| word.over.map(|over| (word.text, over)))
+        .collect()
 }
 
 fn painted(faces: &Faces, frame: &UnitFrame) -> Vec<Painted> {
@@ -150,6 +149,8 @@ fn read(faces: &Faces, scene: &[u8], at: Rect) -> Vec<Painted> {
                 found.extend(shape(mode, [solid, outside], pen.shown(points.iter())));
             }
             Cmd::Font { slot } => face = slot,
+            // A rim is beneath the word it belongs to.
+            Cmd::Text { .. } if is_rim(face) => {}
             Cmd::Text {
                 x,
                 y,
@@ -158,7 +159,7 @@ fn read(faces: &Faces, scene: &[u8], at: Rect) -> Vec<Painted> {
                 text,
                 ..
             } => {
-                let face = FACES.into_iter().find(|id| id.slot() == face).unwrap();
+                let face = FaceId::in_slot(face).unwrap();
                 let wide = faces.width(face, size, text).unwrap();
                 let left = match anchor.h {
                     HAlign::Left => x,

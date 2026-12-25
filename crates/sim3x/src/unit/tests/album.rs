@@ -1,7 +1,8 @@
 //! Every page, window, annunciation and flag of the display, one frame of each, to compare
 //! with the pilot's guide.
 //!
-//! `SIM3X_FRAMES` names the folder they go to; `sim3x-display` draws the pictures.
+//! `SIM3X_FRAMES` names the folder they go to; `sim3x-display` draws the pictures. A page whose
+//! host has the ground ahead has a picture of it beside its frame.
 
 use std::path::PathBuf;
 
@@ -17,13 +18,17 @@ use crate::unit::act::{Page, Popup, Setup};
 mod autopilot;
 mod databases;
 mod engine;
+mod fitted;
 pub(super) mod flying;
+mod gliding;
+mod ground;
 mod hazards;
 pub(super) mod instruments;
 mod maps;
 mod navigators;
 mod pages;
 mod plans;
+mod published;
 mod radios;
 mod readouts;
 mod tools;
@@ -39,7 +44,9 @@ pub(super) type Shot = (&'static str, fn(&mut Crew));
 /// Every frame of the album.
 pub(super) const SHOTS: &[&[Shot]] = &[
     engine::SHOTS,
+    fitted::SHOTS,
     flying::SHOTS,
+    gliding::SHOTS,
     instruments::SHOTS,
     autopilot::SHOTS,
     databases::SHOTS,
@@ -48,6 +55,7 @@ pub(super) const SHOTS: &[&[Shot]] = &[
     navigators::SHOTS,
     pages::SHOTS,
     plans::SHOTS,
+    published::SHOTS,
     radios::SHOTS,
     readouts::SHOTS,
     tools::SHOTS,
@@ -97,6 +105,16 @@ fn settings(crew: &Crew) -> Settings {
     crew.flier.suite.settings.clone()
 }
 
+/// The looks of the crew refuse a page that has letters without the rim they were to have.
+#[test]
+fn every_page_of_the_album_has_all_the_rims_it_asks_for() {
+    for (_, act) in SHOTS.concat() {
+        let mut crew = Crew::aboard();
+        act(&mut crew);
+        crew.look();
+    }
+}
+
 #[test]
 #[ignore = "writes frames for pictures to look at"]
 fn write_frames() {
@@ -107,6 +125,10 @@ fn write_frames() {
         crew.look();
         let frame = postcard::to_stdvec(crew.frame()).unwrap();
         std::fs::write(folder.join(format!("{name}.frame")), frame).unwrap();
+        if let Some(ground) = ground::of(&crew) {
+            let ground = postcard::to_stdvec(&ground).unwrap();
+            std::fs::write(folder.join(format!("{name}.ground")), ground).unwrap();
+        }
     }
 }
 

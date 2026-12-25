@@ -47,10 +47,13 @@ fn every_course_of_the_plan_reads_as_the_needle_does() {
     let suite = &crew.flier.suite;
     let needle = compass(suite.nav.cdi.course_deg);
     let guidance = suite.fms.guidance.unwrap();
-    assert_ne!(needle, compass(guidance.course_deg));
+    assert_ne!(needle, compass(guidance.shown_deg));
     // The next leg, from the bridge to the field, is as magnetic as the first.
-    let points = &suite.fms.plan.points;
-    let next = points[0].point.at.course_deg(points[1].point.at);
+    let points = &suite.fms.plan.legs;
+    let next = points[0]
+        .place()
+        .unwrap()
+        .course_deg(points[1].place().unwrap());
     let next = compass(next - suite.flight.variation_deg);
     assert_eq!(courses(&mut crew, &needle), 1);
     assert_eq!(courses(&mut crew, &next), 1);
@@ -71,7 +74,7 @@ fn vectors_chosen_in_the_approach_window_are_flown() {
     });
     let fms = &crew.flier.suite.fms;
     assert!(fms.on_vectors());
-    assert_eq!(fms.leg.as_ref().unwrap().to.point.ident, "FINAL");
+    assert_eq!(fms.leg.as_ref().unwrap().to.ident(), "FINAL");
 }
 
 #[test]
@@ -91,8 +94,8 @@ fn an_approach_stands_in_the_place_of_its_airport_and_gives_it_back() {
         })
     });
     let idents = |crew: &Crew| {
-        let points = &crew.flier.suite.fms.plan.points;
-        let idents: Vec<_> = points.iter().map(|p| p.point.ident.clone()).collect();
+        let points = &crew.flier.suite.fms.plan.legs;
+        let idents: Vec<_> = points.iter().map(|p| p.ident().to_owned()).collect();
         idents.join(" ")
     };
     assert_eq!(idents(&crew), "VPBRG INTER FINAL RW09 MISSD");
@@ -138,7 +141,7 @@ fn stop_navigation_takes_the_plan_away() {
     crew.key(Key::Menu);
     crew.tap(&Act::SendClose(Command::Plan(PlanCommand::Clear)));
     let fms = &crew.flier.suite.fms;
-    assert!(fms.plan.points.is_empty() && fms.leg.is_none());
+    assert!(fms.plan.legs.is_empty() && fms.leg.is_none());
 }
 
 #[test]
@@ -154,8 +157,8 @@ fn a_waypoint_found_by_name_is_entered_where_it_was_looked_for() {
     crew.tap(&Act::Enter(Entry::Text(TextFor::SearchName(end))));
     crew.enter("DUNMORE");
     crew.tap_on(|act| matches!(act, Act::Take(PointFor::Insert(2), _)));
-    let last = crew.flier.suite.fms.plan.points.last().unwrap();
-    assert_eq!(last.point.ident, "KDUN");
+    let last = crew.flier.suite.fms.plan.legs.last().unwrap();
+    assert_eq!(last.ident(), "KDUN");
     assert_eq!((crew.top(), crew.unit.state.page), (None, Page::Plan));
 }
 
@@ -173,7 +176,7 @@ fn a_course_is_held_through_the_waypoint_from_the_menu_of_the_plan() {
     assert_eq!(crew.flier.suite.fms.obs_deg(), None);
     crew.tap(&Act::Key(KeyCap::Enter));
     let suite = &crew.flier.suite;
-    let bearing = suite.fms.guidance.unwrap().bearing_deg - suite.flight.variation_deg;
+    let bearing = suite.fms.guidance.unwrap().bearing_deg.unwrap() - suite.flight.variation_deg;
     let held = suite.fms.obs_deg().unwrap();
     assert!((held - bearing.rem_euclid(360.0)).abs() < 1.0);
     crew.key(Key::Menu);

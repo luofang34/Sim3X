@@ -10,7 +10,7 @@ use super::super::super::painter::Painter;
 use super::super::super::state::State;
 use super::super::super::symbols::{self, Sign};
 use super::super::chart_frame::{self, Framing};
-use super::super::{layers, map, weather};
+use super::super::{layers, map};
 use super::{TABS, field};
 
 /// Where the map is and where the panel with the settings begins, from the corner of the
@@ -74,7 +74,8 @@ fn strip(p: &mut Painter<'_>, view: &View<'_>, rect: Rect) -> Result<(), GlassEr
     let map = chart_frame::frame(view.suite, &view.state.map, framing);
     if let Some(map) = map {
         p.map(chart_frame::ground(view, "page", map));
-        map::ground_and_symbols(p, view, &map)?;
+        let ages = map::ages(p, view, &map, 0.0);
+        map::ground_and_symbols(p, view, &map, ages.as_ref())?;
         p.scene(|ui| {
             // It shows what is chosen beneath it; the page is where it is moved.
             ui.hit(rect, Act::Nothing);
@@ -85,7 +86,9 @@ fn strip(p: &mut Painter<'_>, view: &View<'_>, rect: Rect) -> Result<(), GlassEr
                 }
                 let zooms = [1, -1].map(|steps| Act::Map(MapAct::Zoom(steps)));
                 chart_frame::chrome_of(ui, view, &map, zooms);
-                weather::ages(ui, view, &map, &weather::shown(view, &map), 0.0);
+                if let Some(ages) = &ages {
+                    ages.draw(ui.canvas);
+                }
             });
         })?;
     } else {

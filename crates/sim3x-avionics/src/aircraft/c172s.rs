@@ -6,10 +6,11 @@
 //! from the aircraft's own papers.
 
 use super::{
-    Aircraft, AutopilotFit, AutopilotLimits, BandKind, Category, EngineLimits, Gauge, MassLayout,
-    Navigators, ScaleBand, SpeedFlag, SpeedMarks, Station, StationKind,
+    Aircraft, AutopilotFit, AutopilotLimits, BandKind, Category, EngineLimits, EngineProbes, Gauge,
+    GlideControl, LoadDial, MassLayout, Navigators, OwnProcedures, ScaleBand, SpeedFlag,
+    SpeedMarks, SpeedUnit, Station, StationKind,
 };
-use crate::checklists::{CheckItem, Checklist};
+use crate::checklists::{CheckItem, Checklist, Checklists, ListGroup, Placing};
 use alloc::borrow::ToOwned;
 use alloc::vec;
 use alloc::vec::Vec;
@@ -73,6 +74,7 @@ fn engine() -> EngineLimits {
             ],
         ),
         egt: gauge(1_000.0, 1_600.0, &[(1_000.0, 1_600.0, Plain)]),
+        probes: EngineProbes::FOUR_CYLINDERS,
         fuel_pressure: gauge(
             0.0,
             35.0,
@@ -151,24 +153,40 @@ fn mass() -> MassLayout {
     }
 }
 
-fn checklist(group: &str, title: &str, items: &[(&str, &str)]) -> Checklist {
+fn checklist(title: &str, items: &[(&str, &str)]) -> Checklist {
+    let items = items.iter().map(|&(challenge, response)| CheckItem::Check {
+        placing: Placing::In(0),
+        challenge: challenge.to_owned(),
+        response: Some(response.to_owned()),
+    });
     Checklist {
-        group: group.to_owned(),
         title: title.to_owned(),
-        items: items
-            .iter()
-            .map(|&(challenge, response)| CheckItem::Check {
-                challenge: challenge.to_owned(),
-                response: response.to_owned(),
-            })
-            .collect(),
+        items: items.collect(),
+    }
+}
+
+/// The checklists of `registration`.
+fn checklists(registration: &str) -> Checklists {
+    let mut normal = departure_checklists();
+    normal.extend(arrival_checklists());
+    let groups = [("Normal", normal), ("Emergency", emergency_checklists())];
+    let groups = groups.map(|(name, lists)| ListGroup {
+        name: name.to_owned(),
+        lists,
+    });
+    Checklists {
+        name: "Checklists".to_owned(),
+        model: "Cessna 172S".to_owned(),
+        aircraft: registration.to_owned(),
+        manufacturer: "Cessna".to_owned(),
+        groups: groups.into(),
+        ..Checklists::default()
     }
 }
 
 fn departure_checklists() -> Vec<Checklist> {
-    let list = |title, items| checklist("Normal", title, items);
     vec![
-        list(
+        checklist(
             "Before Start",
             &[
                 ("Preflight inspection", "COMPLETE"),
@@ -180,7 +198,7 @@ fn departure_checklists() -> Vec<Checklist> {
                 ("Fuel shutoff valve", "ON"),
             ],
         ),
-        list(
+        checklist(
             "Engine Start",
             &[
                 ("Throttle", "OPEN 1/4 IN"),
@@ -196,7 +214,7 @@ fn departure_checklists() -> Vec<Checklist> {
                 ("Avionics", "ON"),
             ],
         ),
-        list(
+        checklist(
             "Before Takeoff",
             &[
                 ("Flight controls", "FREE, CORRECT"),
@@ -217,9 +235,8 @@ fn departure_checklists() -> Vec<Checklist> {
 }
 
 fn arrival_checklists() -> Vec<Checklist> {
-    let list = |title, items| checklist("Normal", title, items);
     vec![
-        list(
+        checklist(
             "Climb",
             &[
                 ("Airspeed", "70-85 KIAS"),
@@ -227,7 +244,7 @@ fn arrival_checklists() -> Vec<Checklist> {
                 ("Mixture", "RICH; LEAN ABOVE 3000 FT"),
             ],
         ),
-        list(
+        checklist(
             "Cruise",
             &[
                 ("Power", "2000-2700 RPM"),
@@ -235,7 +252,7 @@ fn arrival_checklists() -> Vec<Checklist> {
                 ("Mixture", "LEAN"),
             ],
         ),
-        list(
+        checklist(
             "Before Landing",
             &[
                 ("Seats, belts", "SECURE"),
@@ -247,7 +264,7 @@ fn arrival_checklists() -> Vec<Checklist> {
                 ("Airspeed", "60-70 KIAS"),
             ],
         ),
-        list(
+        checklist(
             "Shutdown",
             &[
                 ("Parking brake", "SET"),
@@ -262,9 +279,8 @@ fn arrival_checklists() -> Vec<Checklist> {
 }
 
 fn emergency_checklists() -> Vec<Checklist> {
-    let list = |title, items| checklist("Emergency", title, items);
     vec![
-        list(
+        checklist(
             "Engine Failure in Flight",
             &[
                 ("Airspeed", "68 KIAS"),
@@ -275,7 +291,7 @@ fn emergency_checklists() -> Vec<Checklist> {
                 ("Ignition", "BOTH"),
             ],
         ),
-        list(
+        checklist(
             "Forced Landing",
             &[
                 ("Airspeed", "70 KIAS, 65 WITH FLAPS"),
@@ -288,7 +304,7 @@ fn emergency_checklists() -> Vec<Checklist> {
                 ("Touchdown", "SLIGHTLY TAIL LOW"),
             ],
         ),
-        list(
+        checklist(
             "Engine Fire in Flight",
             &[
                 ("Mixture", "IDLE CUTOFF"),
@@ -299,7 +315,7 @@ fn emergency_checklists() -> Vec<Checklist> {
                 ("Airspeed", "100 KIAS"),
             ],
         ),
-        list(
+        checklist(
             "Low Volts",
             &[
                 ("Avionics", "OFF"),
@@ -317,12 +333,10 @@ fn emergency_checklists() -> Vec<Checklist> {
 #[must_use]
 pub fn c172s(registration: &str) -> Aircraft {
     let flag = |letter, kt| SpeedFlag { letter, kt };
-    let mut checklists = departure_checklists();
-    checklists.extend(arrival_checklists());
-    checklists.extend(emergency_checklists());
     Aircraft {
         registration: registration.to_owned(),
         type_name: "C172S".to_owned(),
+        speed_unit: SpeedUnit::Knots,
         speeds: SpeedMarks {
             stall_flaps_kt: 40.0,
             stall_clean_kt: 48.0,
@@ -330,6 +344,8 @@ pub fn c172s(registration: &str) -> Aircraft {
             first_flaps_kt: 110.0,
             rough_air_kt: 129.0,
             never_exceed_kt: 163.0,
+            never_exceed_tas_kt: None,
+            never_exceed_mach: None,
         },
         flags: vec![
             flag('A', 105.0),
@@ -338,24 +354,41 @@ pub fn c172s(registration: &str) -> Aircraft {
             flag('X', 62.0),
             flag('R', 55.0),
         ],
+        // The limits of the normal category with the flaps up; its handbook has no others.
+        load_dial: Some(LoadDial {
+            scale_g: [-2.0, 4.0],
+            red_g: Some([-1.52, 3.8]),
+            yellow_g: None,
+        }),
         glide_kt: 68.0,
         glide_ratio: 9.0,
+        // Its handbook names neither a least runway nor a greatest gust.
+        glide_limits: super::GlideLimits::default(),
         engine: engine(),
+        total_time: super::TotalTime::OilPressure,
         fuel_capacity_gal: 53.0,
         fuel_tabs_gal: 35.0,
         fuel_lb_per_gal: 6.0,
         // Set by whoever installs the display; close to the ground the terrain of the
         // database is no measure of the height.
         least_height_ft: 100.0,
+        com_radios: 2,
         nav_receivers: 2,
         navigators: Navigators {
             external: true,
-            own_procedures: false,
+            own_procedures: OwnProcedures::None,
+            emergency_glide: GlideControl::None,
         },
+        fitted: super::Fitted::default(),
         autopilot: AutopilotLimits {
-            speed_kt: [70.0, 155.0],
+            // The supplement of the autopilot gives the fastest from the speed never to be
+            // exceeded: 10 knots less, and on again at 15 less. A pilot who flies by hand is
+            // pushed back at one more.
+            speed_kt: [60.0, 153.0],
+            recovered_speed_kt: [65.0, 148.0],
             pitch_deg: [-15.0, 20.0],
             bank_deg: 30.0,
+            attitude_deg: [50.0, 75.0],
             takeoff_pitch_deg: 7.0,
             climb_kt: 74.0,
             fit: AutopilotFit {
@@ -367,9 +400,18 @@ pub fn c172s(registration: &str) -> Aircraft {
             },
             protected_bank_deg: [45.0, 30.0],
             protected_pitch_deg: [-15.0, 20.0],
-            protected_speed_kt: [52.0, 163.0],
+            protected_speed_kt: [50.0, 164.0],
         },
         mass: mass(),
-        checklists,
+        checklists: checklists(registration),
     }
+}
+
+/// The same aircraft with another external navigator, which can steer an emergency glide,
+/// and a switch on its panel that asks for one.
+#[must_use]
+pub fn c172s_with_glide(registration: &str) -> Aircraft {
+    let mut aircraft = c172s(registration);
+    aircraft.navigators.emergency_glide = GlideControl::Switch;
+    aircraft
 }

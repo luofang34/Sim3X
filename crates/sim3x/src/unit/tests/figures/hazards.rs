@@ -254,7 +254,9 @@ fn an_obstacle_is_as_large_as_in_the_figures() {
         let map = projection(&crew);
         let foot = on_screen(&map, obstacle.at);
         let around = Rect::centred(pt(foot.x, foot.y - 14.0), 40.0, 40.0);
-        let wanted = |fill: &Fill| fill.colour == Theme::RED && fill.corners == corners;
+        let wanted = |fill: &Fill| {
+            fill.colour == Theme::RED && fill.corners == corners && fill.over.w > 10.0
+        };
         let over = filled(&crew, around, wanted);
         [over.w, over.h]
     };

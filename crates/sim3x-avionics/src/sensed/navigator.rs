@@ -22,7 +22,11 @@ pub enum NavigatorLink {
 pub struct Navigator {
     /// What of it reaches the display.
     pub link: NavigatorLink,
-    /// The position its own receiver gives.
+    /// What comes over the line of its guidance is not what the display is set up for, and
+    /// nothing can be made of it.
+    pub unreadable: bool,
+    /// The position its own receiver gives, which the transponder broadcasts. Where there is
+    /// no navigator it is that of a receiver in the transponder.
     pub fix: Option<GpsFix>,
     /// It has a message that its crew has not read.
     pub message: bool,

@@ -10,6 +10,9 @@ use crate::unit::act::{
 };
 use crate::unit::level::Level;
 use sim3x_avionics::command::{Command, RadioCommand, Setting, TunerId};
+use sim3x_avionics::demo::FIELD;
+use sim3x_avionics::navdata::NavDb;
+use sim3x_avionics::suite::fms::{FlightPlan, PlanCommand, PlanLeg};
 use sim3x_avionics::suite::radios::{Band, TransponderMode, Tuner, UserFrequencyCommand};
 
 const COM: TunerId = TunerId::Com(0);
@@ -224,6 +227,42 @@ fn an_airport_is_typed_to_find_its_frequencies() {
 }
 
 #[test]
+fn the_airports_of_the_plan_and_no_other_are_offered_by_the_plan() {
+    let mut crew = Crew::aboard();
+    let of_plan = |crew: &mut Crew, idents: &[&str]| {
+        let world = &crew.flier.world;
+        let points = idents
+            .iter()
+            .map(|ident| world.named(ident, FIELD).remove(0));
+        let legs = points.map(PlanLeg::to).collect();
+        let plan = FlightPlan {
+            legs,
+            ..FlightPlan::default()
+        };
+        crew.flier
+            .send(Command::Plan(PlanCommand::Replace(Box::new(plan))));
+        crew.unit.state.popups.clear();
+        crew.open(Popup::Radio(RadioWindow::Find(COM)));
+        crew.tap(&Act::Tab(Tabs::Find, 2));
+        let mut offered: Vec<String> = Vec::new();
+        for hit in &crew.unit.hits {
+            if let Act::Open(Popup::Radio(RadioWindow::Airport(COM, ident))) = &hit.action {
+                offered.push(ident.clone());
+            }
+        }
+        offered
+    };
+    assert_eq!(
+        of_plan(&mut crew, &["KELM", "VPBRG", "KTST"]),
+        ["KELM", "KTST"]
+    );
+    assert_eq!(
+        of_plan(&mut crew, &["KCOL", "TSV", "KELM"]),
+        ["KCOL", "KELM"]
+    );
+}
+
+#[test]
 fn the_crew_keeps_frequencies_of_its_own() {
     let mut crew = Crew::aboard();
     crew.open(Popup::Radio(RadioWindow::Find(COM)));
@@ -310,6 +349,7 @@ fn a_code_is_entered_with_an_identification() {
     crew.tap(&Act::Enter(Entry::Code));
     assert_eq!(crew.lettered("ENT+ID"), 0);
     types(&mut crew, "3257");
+    assert!(crew.is_called(|act| *act == Act::Key(KeyCap::EnterIdent), "ENT+ID"));
     crew.tap(&Act::Key(KeyCap::EnterIdent));
     let transponder = &crew.flier.suite.radios.transponder;
     assert_eq!(transponder.code, 0o3257);
@@ -339,7 +379,9 @@ fn the_transponder_is_worked_in_its_window() {
     assert_eq!(crew.lettered("NO ADSB"), 0);
     crew.flier.send(Command::Radio(RadioCommand::Code(0o4321)));
     crew.look();
-    crew.tap(&Act::SendClose(Command::Radio(RadioCommand::VisualCode)));
+    let visual = Act::SendClose(Command::Radio(RadioCommand::VisualCode));
+    assert!(crew.is_called(|act| *act == visual, "VFR"));
+    crew.tap(&visual);
     assert_eq!(crew.flier.suite.radios.transponder.code, 0o1200);
 }
 

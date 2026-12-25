@@ -226,6 +226,25 @@ fn wrong_step(before: &Afcs, after: &Afcs, world: &World) -> Option<String> {
     (!fits).then(|| format!("a step in {} gives not {expected:?}", world.name))
 }
 
+/// `key` selects a mode whose loss still flashes: it ends the flashing, whatever else it can
+/// do (p. 303).
+fn answers_a_loss(key: AfcsKey, afcs: &Afcs) -> bool {
+    let lateral = afcs.flashing.lost_lateral.map(|(mode, _)| mode);
+    let vertical = afcs.flashing.lost_vertical.map(|(mode, _)| mode);
+    match key {
+        AfcsKey::Heading => lateral == Some(Lateral::Heading),
+        AfcsKey::Track => lateral == Some(Lateral::Track),
+        AfcsKey::Nav => lateral.is_some_and(Lateral::navigates),
+        AfcsKey::Altitude => vertical == Some(Vertical::Altitude),
+        AfcsKey::VerticalSpeed => vertical == Some(Vertical::VerticalSpeed),
+        AfcsKey::Airspeed => vertical == Some(Vertical::Airspeed),
+        AfcsKey::VerticalNav => vertical == Some(Vertical::Profile),
+        AfcsKey::Approach => vertical.is_some_and(Vertical::is_approach_path),
+        AfcsKey::Level => vertical == Some(Vertical::Level),
+        _ => false,
+    }
+}
+
 /// What is wrong with `key` pressed in `world`, which led from `before` to `after`.
 fn wrong_key(
     key: AfcsKey,
@@ -236,7 +255,15 @@ fn wrong_key(
     let Some((page, expected)) = pressed(key, Modes::of(before), world.facts) else {
         return Some("the table has no row".to_owned());
     };
+    let answers = answers_a_loss(key, before);
+    let expected = match expected {
+        Err(_) if answers => Ok(Modes::of(before)),
+        expected => expected,
+    };
     let now = match after {
+        Ok(after) if answers && answers_a_loss(key, after) => {
+            return Some("the lost mode still flashes".to_owned());
+        }
         Ok(after) => {
             if let Some(rule) = broken_rule(after) {
                 return Some(rule.to_owned());

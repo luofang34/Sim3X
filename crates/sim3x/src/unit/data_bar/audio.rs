@@ -7,6 +7,7 @@ use sim3x_avionics::command::{Command, RadioCommand, TunerId};
 use sim3x_avionics::suite::radios::{AudioPanel, Isolation};
 
 use super::super::act::{Act, Popup};
+use super::super::pfd::crossed;
 use super::super::style::bold;
 use super::{divide, two_lines};
 
@@ -27,15 +28,11 @@ pub(super) enum Format {
 }
 
 impl Format {
-    /// The format that was set up, or the largest `free` pixels hold.
-    pub(super) fn fitting(minimized: bool, free: f32) -> Self {
-        let first = if minimized {
-            Self::Minimized
-        } else {
-            Self::Normal
-        };
-        [first, Self::Minimized]
+    /// The largest that `free` pixels hold, and no larger than `largest`.
+    pub(super) fn fitting(largest: Self, free: f32) -> Self {
+        [Self::Normal, Self::Minimized]
             .into_iter()
+            .filter(|format| format.width() <= largest.width())
             .find(|format| format.width() <= free)
             .unwrap_or(Self::Plain)
     }
@@ -51,6 +48,19 @@ impl Format {
 
 /// Draws the box.
 pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, suite: &Suite, area: Rect, format: Format) {
+    if !suite.sensed.audio_panel_works() {
+        let narrow = format == Format::Plain;
+        crossed(
+            ui,
+            area,
+            if narrow {
+                "AUDIO\nPANEL"
+            } else {
+                "AUDIO PANEL"
+            },
+        );
+        return;
+    }
     let audio = &suite.radios.audio;
     ui.canvas
         .rounded(area, 4.0, Some(Theme::PANEL), Some((1.5, Theme::EDGE)));

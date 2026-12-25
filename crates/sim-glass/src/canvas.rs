@@ -17,7 +17,7 @@ pub use lost::Lost;
 pub use text::{Align, Text};
 
 use indicate_instrument_scene::{
-    LayerId, MAX_SCENE_BYTES, Rgba8, SCENE_FORMAT_VERSION, SceneError, SceneWriter,
+    FaceSlot, LayerId, MAX_SCENE_BYTES, Rgba8, SCENE_FORMAT_VERSION, SceneError, SceneWriter,
 };
 
 use crate::{FaceId, Faces, GlassError, Point, Rect};
@@ -41,6 +41,7 @@ const ENVELOPE_BYTES: usize = 64;
 pub struct CanvasBuffers {
     faces: Faces,
     layers: [Vec<u8>; LAYERS],
+    rimless: Option<FaceId>,
 }
 
 impl CanvasBuffers {
@@ -50,6 +51,7 @@ impl CanvasBuffers {
         Self {
             faces,
             layers: std::array::from_fn(|_| vec![0; MAX_SCENE_BYTES]),
+            rimless: None,
         }
     }
 
@@ -57,6 +59,12 @@ impl CanvasBuffers {
     #[must_use]
     pub const fn faces(&self) -> &Faces {
         &self.faces
+    }
+
+    /// The face some letters stood in without the rim they were to have, because it has none.
+    #[must_use]
+    pub const fn rimless(&self) -> Option<FaceId> {
+        self.rimless
     }
 
     /// The scene `draw` paints. Drawing starts in the annunciation layer, where a page's
@@ -73,6 +81,7 @@ impl CanvasBuffers {
             frames: Vec::new(),
             under: None,
             faces: &self.faces,
+            rimless: &mut self.rimless,
             refused: None,
         };
         draw(&mut canvas);
@@ -88,7 +97,7 @@ impl CanvasBuffers {
                 continue;
             }
             envelope(&mut scene, |w| w.begin_layer(id))?;
-            scene.extend(content.iter().take(len).skip(1));
+            scene.extend_from_slice(content.get(1..len).unwrap_or_default());
             envelope(&mut scene, |w| w.end_layer(id))?;
         }
         if scene.len() > MAX_SCENE_BYTES {
@@ -106,7 +115,7 @@ impl CanvasBuffers {
 struct Paint {
     fill: Option<Rgba8>,
     stroke: Option<(Rgba8, f32)>,
-    face: Option<FaceId>,
+    face: Option<FaceSlot>,
 }
 
 /// A change of the coordinates or of what can be drawn on, until it is left again.
@@ -157,6 +166,7 @@ pub struct Canvas<'b> {
     /// The red that lies over what is drawn.
     under: Option<Lost>,
     faces: &'b Faces,
+    rimless: &'b mut Option<FaceId>,
     refused: Option<GlassError>,
 }
 
@@ -247,12 +257,12 @@ impl<'b> Canvas<'b> {
         }
     }
 
-    fn set_face(&mut self, face: FaceId) {
+    fn set_face(&mut self, face: FaceSlot) {
         let changed = self
             .paint()
             .is_some_and(|paint| paint.face.replace(face) != Some(face));
         if changed {
-            self.write(|w| w.font(face.slot()));
+            self.write(|w| w.font(face));
         }
     }
 
@@ -294,6 +304,6 @@ fn envelope(
     let mut writer = SceneWriter::new(&mut buffer)?;
     write(&mut writer)?;
     let len = writer.finish();
-    scene.extend(buffer.iter().take(len).skip(1));
+    scene.extend_from_slice(buffer.get(1..len).unwrap_or_default());
     Ok(())
 }

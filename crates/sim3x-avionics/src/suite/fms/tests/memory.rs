@@ -56,7 +56,7 @@ fn a_stored_plan_is_made_and_changed_without_the_active_one() {
     flier.send(stored(StoredCommand::Edit(1, PlanEdit::Speed(Some(120.0)))));
     let titles = flier.suite.fms.stored.iter().map(|plan| plan.title());
     assert!(titles.eq(["KTST-KFAR", "KFAR-KTST"]));
-    assert_eq!(flier.suite.fms.stored[0].points.len(), 3);
+    assert_eq!(flier.suite.fms.stored[0].legs.len(), 3);
     assert_eq!(flier.suite.fms.stored[1].speed_kt, Some(120.0));
     assert_eq!(flier.suite.fms.plan, active);
     flier.send(stored(StoredCommand::DeleteAll));
@@ -72,14 +72,40 @@ fn the_memory_and_a_plan_have_their_limits() {
     let more = flier.ask(stored(StoredCommand::New));
     assert_eq!(more, Err(Refusal::MemoryFull));
     let mut plan = flier.suite.fms.plan.clone();
-    let turns = plan.points.clone();
-    plan.points = turns.iter().cycle().take(300).cloned().collect();
+    let turns = plan.legs.clone();
+    plan.legs = turns.iter().cycle().take(300).cloned().collect();
     let full = PlanCommand::Replace(Box::new(plan));
     assert_eq!(flier.ask(Command::Plan(full)), Ok(()));
     let insert = PlanEdit::Insert(0, Box::new(point("MORE", PointKind::Fix, 0.0, 5.0)));
     let more = flier.ask(Command::Plan(PlanCommand::Edit(insert)));
     assert_eq!(more, Err(Refusal::Plan(PlanRefusal::PlanFull)));
     assert!(told(&flier, "Route Waypoint Memory Full"));
+}
+
+/// The points of an approach count as the others do.
+#[test]
+fn an_approach_finds_no_room_in_a_plan_that_is_nearly_full() {
+    for (points, room) in [(290, true), (298, false)] {
+        let mut flier = eastbound();
+        let mut plan = flier.suite.fms.plan.clone();
+        let last = plan.legs.last().cloned().unwrap();
+        let turns = plan.legs.clone();
+        plan.legs = turns.iter().cycle().take(points - 1).cloned().collect();
+        plan.legs.push(last);
+        flier.send(Command::Plan(PlanCommand::Replace(Box::new(plan.clone()))));
+        let load = PlanCommand::Load {
+            airport: "KTST".to_owned(),
+            key: "R09".to_owned(),
+            transition: None,
+            activate: false,
+        };
+        let done = flier.ask(Command::Plan(load));
+        let legs = &flier.suite.fms.plan.legs;
+        assert_eq!(done.is_ok(), room, "{points}: {done:?}");
+        assert!(legs.len() <= 300);
+        assert_eq!(legs.len() == plan.legs.len(), !room);
+        assert_eq!(told(&flier, "Route Waypoint Memory Full"), !room);
+    }
 }
 
 #[test]
@@ -123,7 +149,7 @@ fn stopping_navigation_takes_the_plan_away() {
     flier.send(Command::Plan(PlanCommand::DirectTo(far, None)));
     flier.send(Command::Plan(PlanCommand::Clear));
     let fms = &flier.suite.fms;
-    assert!(fms.plan.points.is_empty() && fms.leg.is_none());
+    assert!(fms.plan.legs.is_empty() && fms.leg.is_none());
     flier.fly(1.0);
     assert_eq!(flier.suite.fms.guidance, None);
 }

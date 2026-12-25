@@ -20,6 +20,15 @@ fn a_fault_is_named_with_its_moment() {
 }
 
 #[test]
+fn the_other_aircraft_is_asked_for_by_name() {
+    let glide = found("--emergency-glide").unwrap();
+    assert!(glide.emergency_glide && glide.demonstrate());
+    let none = found("").unwrap();
+    assert!(!none.emergency_glide && !none.demonstrate());
+    assert!(found("--fault gps").unwrap().demonstrate());
+}
+
+#[test]
 fn the_help_lists_every_fault() {
     let help = command().render_long_help().to_string();
     for listed in Failure::all() {

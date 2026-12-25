@@ -1,9 +1,13 @@
 //! What a pilot can ask the avionics to do. A display sends these; the suite does them.
 
+use alloc::boxed::Box;
 use alloc::string::String;
+
 use serde::{Deserialize, Serialize};
 
+use crate::checklists::{CardLists, ListAt};
 use crate::suite::afcs::AfcsKey;
+use crate::suite::emergency_glide::GlideCommand;
 use crate::suite::engine::EngineCommand;
 use crate::suite::fms::{NavigatorCommand, PlanCommand};
 use crate::suite::load::LoadCommand;
@@ -13,8 +17,8 @@ use crate::suite::proximity::ProximityCommand;
 use crate::suite::radios::{Isolation, LinkCommand, TransponderMode, UserFrequencyCommand};
 use crate::suite::receiver::GpsCommand;
 use crate::suite::settings::{
-    AlarmSetup, DataBarSetup, DisplaySetup, HazardSetup, InfoFields, MapSetup, NearestSetup,
-    PfdSetup, PositionSetup, SoundSetup, TimeSetup, TrackSetup, Units,
+    AlarmSetup, DataBarSetup, DisplaySetup, EngineSetup, HazardSetup, InfoFields, MapSetup,
+    NearestSetup, PfdSetup, PositionSetup, SoundSetup, TimeSetup, TrackSetup, Units,
 };
 use crate::suite::timers::TimerCommand;
 use crate::suite::updates::DatabaseCommand;
@@ -51,6 +55,9 @@ pub enum Select {
     Minimums(Option<f64>),
     /// Forgets the recorded accelerations.
     ResetG,
+    /// Whether an autopilot of another maker is turned along the plan in place of onto the
+    /// selected heading.
+    GpsSteering(bool),
 }
 
 /// Changes the navigation source or a pointer.
@@ -119,6 +126,24 @@ pub enum RadioCommand {
     Link(LinkCommand),
 }
 
+impl RadioCommand {
+    /// The radio it is for. A split is for the second one, without which there is none.
+    pub(crate) const fn radio(&self) -> Option<TunerId> {
+        match self {
+            Self::Swap(id)
+            | Self::Standby(id, _)
+            | Self::Active(id, _)
+            | Self::Monitor(id, _)
+            | Self::Volume(id, _)
+            | Self::Squelch(id, _)
+            | Self::Hear(id, _) => Some(*id),
+            Self::Microphone(n) => Some(TunerId::Com(*n)),
+            Self::Audio(AudioSwitch::Split) => Some(TunerId::Com(1)),
+            _ => None,
+        }
+    }
+}
+
 /// A switch of the audio panel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AudioSwitch {
@@ -181,6 +206,8 @@ pub enum Setting {
     Position(PositionSetup),
     /// The alarms.
     Alarms(AlarmSetup),
+    /// The engine monitor.
+    Engine(EngineSetup),
     /// The bar along the top.
     DataBar(DataBarSetup),
     /// The map.
@@ -198,14 +225,16 @@ pub enum Setting {
 /// Works the checklists.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CheckCommand {
-    /// Ticks an item of a list, or clears it.
-    Item(usize, usize, bool),
+    /// Turns to a list.
+    Turn(ListAt),
+    /// Ticks the item of a list, or clears it.
+    Item(ListAt, usize, bool),
     /// Clears a list.
-    ResetList(usize),
+    Clear(ListAt),
     /// Clears every list.
-    ResetAll,
-    /// The host: the text of the file of checklists on the card, or none.
-    Card(Option<String>),
+    ClearAll,
+    /// The host: the file of checklists on the card, or none.
+    Card(Option<Box<CardLists>>),
 }
 
 /// Something the pilot asks for.
@@ -225,6 +254,8 @@ pub enum Command {
     Vnav(VnavCommand),
     /// Presses a key of the mode controller.
     Afcs(AfcsKey),
+    /// Works the glide without the engine.
+    EmergencyGlide(GlideCommand),
     /// Answers the alerts.
     Alert(AlertCommand),
     /// Works a timer.
@@ -247,4 +278,6 @@ pub enum Command {
     MemoryFull(bool),
     /// Installs databases from the memory card.
     Databases(DatabaseCommand),
+    /// Starts the display again: three of its keys pressed together.
+    RestartDisplay,
 }

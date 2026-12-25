@@ -1,22 +1,33 @@
 //! The flight instruments as a crew reads and works them.
 
+mod ahead;
 mod attitude;
+mod bank;
 mod card;
 mod climb;
 mod compass;
+mod crossed;
+mod descent;
 mod flashing;
 mod gauges;
 mod ground;
 mod left_out;
+mod limits;
+mod loads;
 mod lost;
 mod measures;
 mod outside;
 mod readouts;
+mod rose;
 mod scales;
 mod source;
+mod speeds;
 mod status;
 mod tapes;
+mod trends;
 mod warnings;
+mod which_way;
+mod wind;
 
 use sim_glass::Rect;
 

@@ -46,6 +46,38 @@ fn nearest_agrees_with_measuring_every_place() {
 }
 
 #[test]
+fn outward_has_everything_within_its_reach_and_nothing_beyond() {
+    let places = scattered();
+    let grid = grid_of(&places);
+    for near in VANTAGES {
+        for reach in [10.0, 200.0, 2_500.0] {
+            let mut every: Vec<f64> = places.iter().map(|at| at.distance_nm(near)).collect();
+            every.retain(|distance| *distance <= reach);
+            every.sort_by(f64::total_cmp);
+            let found = grid.outward(near, reach, |item| places.get(item as usize).copied());
+            let distances: Vec<f64> = found.map(|(distance, _)| distance).collect();
+            assert_eq!(distances, every, "within {reach} of {near:?}");
+        }
+    }
+}
+
+#[test]
+fn outward_looks_no_farther_than_it_is_asked_for() {
+    let near = LatLon::new(39.68, -75.61);
+    let places = [near.moved(90.0, 5.0), near.moved(90.0, 900.0)];
+    let looked_at = std::cell::Cell::new(0_u32);
+    let grid = grid_of(&places);
+    let mut found = grid.outward(near, 2_000.0, |item| {
+        looked_at.set(looked_at.get() | 1 << item);
+        places.get(item as usize).copied()
+    });
+    assert_eq!(found.next().map(|(_, item)| item), Some(0));
+    assert_eq!(looked_at.get(), 0b01);
+    assert_eq!(found.next().map(|(_, item)| item), Some(1));
+    assert_eq!(found.next(), None);
+}
+
+#[test]
 fn nearest_goes_round_the_world_for_the_last_place() {
     let places = [LatLon::new(-39.0, 105.0)];
     let found = grid_of(&places).nearest(LatLon::new(39.0, -75.0), 3, |_| Some(places[0]));

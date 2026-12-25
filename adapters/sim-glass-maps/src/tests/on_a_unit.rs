@@ -1,5 +1,5 @@
 use sim_glass::{
-    CanvasBuffers, Faces, LayerId, MapDetail, MapProjection, Rect, SceneSlot, Sheet, Theme,
+    CanvasBuffers, Faces, Keep, LayerId, MapDetail, MapProjection, Rect, SceneSlot, Sheet, Theme,
     UnitFrame,
 };
 use sim_glass_view::UnitView;
@@ -49,6 +49,7 @@ fn a_symbol_lies_on_what_it_marks() {
                 scenes: vec![SceneSlot {
                     rect: Rect::new(0.0, 0.0, size[0] as f32, size[1] as f32),
                     scene,
+                    keep: Keep::Always,
                 }],
             },
             Sheet::default(),

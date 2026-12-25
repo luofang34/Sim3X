@@ -298,5 +298,5 @@ fn a_new_fuel_computer_is_told_what_is_in_the_tanks() {
     bench.fly(1.0);
     let engine = &bench.suite().engine;
     assert!(engine.fuel_set);
-    assert!((engine.fuel_remaining_gal - 37.5).abs() < 0.1);
+    assert!((engine.fuel_remaining().unwrap() - 37.5).abs() < 0.1);
 }

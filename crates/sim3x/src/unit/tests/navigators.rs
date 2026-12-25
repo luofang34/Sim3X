@@ -5,7 +5,7 @@ use sim3x_avionics::navdata::FixRole;
 use sim3x_avionics::sensed::NavigatorLink;
 use sim3x_avionics::suite::fms::{
     Answer, CdiScale, FlightPhase, FlightPlan, Navigation, NavigatorCommand, PlanCommand, PlanEdit,
-    PlanSource, Sequence, StoredCommand,
+    PlanSource, Sequence, StoredCommand, WidestScale,
 };
 use sim3x_avionics::suite::nav::NavSource;
 
@@ -25,7 +25,7 @@ fn own(command: PlanCommand) -> Act {
 }
 
 fn idents(plan: &FlightPlan) -> String {
-    let idents: Vec<_> = plan.points.iter().map(|p| p.point.ident.as_str()).collect();
+    let idents: Vec<_> = plan.legs.iter().map(|p| p.ident()).collect();
     idents.join(" ")
 }
 
@@ -45,7 +45,7 @@ fn adds(act: &Act) -> bool {
 /// A plan of two stored points, as a tablet sends it.
 fn sent() -> PlanCommand {
     let mut plan = Crew::aboard().flier.suite.fms.plan.clone();
-    plan.points.reverse();
+    plan.legs.reverse();
     plan.name = Some("TABLET".to_owned());
     PlanCommand::Receive(Box::new(plan))
 }
@@ -122,12 +122,12 @@ fn an_approach_is_flown_from_its_loading_to_the_missed_approach() {
     assert!(flown(&crew).approach_active() && !flown(&crew).on_vectors());
 
     // Down to the runway without a word of the crew, where the plan waits.
-    let roles = |crew: &Crew| flown(crew).leg.as_ref().unwrap().to.role;
-    let end = flown(&crew).plan.points.iter();
+    let roles = |crew: &Crew| flown(crew).leg.as_ref().unwrap().to.role();
+    let end = flown(&crew).plan.legs.iter();
     let missed = end
         .clone()
-        .position(|p| p.role == FixRole::MissedApproachPoint);
-    let runway = flown(&crew).plan.points[missed.unwrap()].point.at;
+        .position(|p| p.role() == FixRole::MissedApproachPoint);
+    let runway = flown(&crew).plan.legs[missed.unwrap()].place().unwrap();
     let leg = PlanCommand::ActivateLeg(missed.unwrap());
     crew.flier.send(Worked::Navigator.command(leg));
     crew.flier.at = runway.moved(270.0, 0.3);
@@ -316,6 +316,24 @@ fn the_scale_is_the_pilots_with_the_displays_own_receiver_only() {
 }
 
 #[test]
+fn the_navigators_crew_sets_its_widest_scale_in_the_menu_of_the_unit() {
+    let mut crew = Crew::aboard();
+    crew.open(Popup::Plan(PlanWindow::Navigator));
+    assert_eq!(crew.lettered("1.0 NM"), 0);
+    crew.open(Popup::WindowMenu);
+    crew.tap_on(|act| matches!(act, Act::Open(Popup::Choices(c)) if c.title == "CDI Scale"));
+    crew.choose("1.0 NM");
+    let fms = &crew.flier.suite.fms;
+    assert_eq!(fms.navigator.widest, WidestScale::Terminal);
+    assert!(fms.guidance.unwrap().full_scale_nm <= 1.0);
+    // The scale of the display's own receiver is another.
+    assert_eq!(fms.scale, CdiScale::Auto);
+    crew.unit.state.popups.clear();
+    crew.open(Popup::Plan(PlanWindow::Navigator));
+    assert_eq!(crew.lettered("1.0 NM"), 1);
+}
+
+#[test]
 fn a_stored_plan_is_activated_for_the_display_alone() {
     let mut crew = Crew::aboard();
     let save = PlanCommand::Stored(StoredCommand::Save(None));
@@ -352,7 +370,7 @@ fn a_point_of_an_approach_says_what_it_is() {
     crew.unit.state.show(Page::Plan);
     crew.look();
     let mut seen = [0; 4];
-    for row in 0..crew.flier.suite.fms.navigator.flown.plan.points.len() {
+    for row in 0..crew.flier.suite.fms.navigator.flown.plan.legs.len() {
         crew.reach(|act| *act == Act::Open(Popup::Plan(PlanWindow::Point(row))));
         let shown = named(&crew);
         seen = std::array::from_fn(|role| seen[role].max(shown[role]));

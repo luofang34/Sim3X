@@ -221,7 +221,7 @@ pub(crate) fn menu() -> Popup {
         ("Manage Paired Devices", paired),
         ("Forget All Devices", Act::Instead(forget)),
         (
-            "Edit GDU Name",
+            "Edit Display Name",
             Act::Enter(Entry::Text(TextFor::DisplayName)),
         ),
         ("Restore Default", Act::Instead(restore)),

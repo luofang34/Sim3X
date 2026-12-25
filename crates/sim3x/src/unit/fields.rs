@@ -4,12 +4,14 @@ use sim3x_avionics::Suite;
 use sim3x_avionics::calendar::Date;
 use sim3x_avionics::earth::wrap_360;
 use sim3x_avionics::sensed::Metar;
+use sim3x_avionics::suite::flight::sound_kt;
 use sim3x_avionics::suite::fms::GpsGuidance;
 use sim3x_avionics::suite::settings::{
     DataField, FlightField, FuelField, PlaceField, PlanField, TimeFormat,
 };
 use sim3x_avionics::sun::rise_and_set;
 
+use super::leg_name::leg_name;
 use super::style::{compass, distance};
 
 /// A value as it is lettered.
@@ -201,12 +203,11 @@ pub(crate) fn value(suite: &Suite, field: DataField) -> Shown {
 pub(crate) fn to_destination(suite: &Suite) -> Option<(f64, Option<f64>)> {
     let ground_speed = suite.sensed.gps?.ground_speed_kt;
     let landing = suite.fms.landing()?;
-    suite.fms.cumulative(ground_speed).get(landing).copied()
+    *suite.fms.cumulative(ground_speed).get(landing)?
 }
 
 fn plan(suite: &Suite, field: PlanField) -> Shown {
     let guidance = suite.fms.guidance;
-    let from = |get: fn(&GpsGuidance) -> f64| guidance.as_ref().map(get);
     let toward = |true_deg: Option<f64>| direction(true_deg.map(|deg| to_magnetic(suite, deg)));
     let destination = to_destination(suite);
     let arrival = |ete: Option<f64>| {
@@ -215,10 +216,10 @@ fn plan(suite: &Suite, field: PlanField) -> Shown {
     };
     let path = suite.vnav.path;
     match field {
-        PlanField::Bearing => toward(from(|g| g.bearing_deg)),
-        PlanField::Distance => known(from(|g| g.distance_nm), "NM", distance),
+        PlanField::Bearing => toward(guidance.and_then(|g| g.bearing_deg)),
+        PlanField::Distance => known(guidance.and_then(|g| g.distance_nm), "NM", distance),
         PlanField::DistanceToDestination => known(destination.map(|(nm, _)| nm), "NM", distance),
-        PlanField::DesiredTrack => toward(from(|g| g.course_deg)),
+        PlanField::DesiredTrack => toward(guidance.map(|g| g.shown_deg)),
         PlanField::CourseToSteer => toward(guidance.map(|g| steer(&g))),
         PlanField::ArrivalTime => arrival(guidance.and_then(|g| g.ete_s)),
         PlanField::ArrivalAtDestination => arrival(destination.and_then(|(_, s)| s)),
@@ -234,25 +235,28 @@ fn plan(suite: &Suite, field: PlanField) -> Shown {
                 .fms
                 .leg
                 .as_ref()
-                .map_or_else(|| "____".to_owned(), |leg| leg.to.point.ident.clone()),
+                .map_or_else(|| "____".to_owned(), |leg| leg_name(suite, leg.to.leg())),
             unit: "",
         },
         PlanField::CrossTrack => {
-            let side = match guidance {
-                Some(g) if g.across_nm > 0.005 => "NM R",
-                Some(g) if g.across_nm < -0.005 => "NM L",
+            let across_nm = guidance.and_then(|g| g.across_nm);
+            let side = match across_nm {
+                Some(nm) if nm > 0.005 => "NM R",
+                Some(nm) if nm < -0.005 => "NM L",
                 _ => "NM",
             };
-            known(from(|g| g.across_nm.abs()), side, |nm| format!("{nm:.2}"))
+            known(across_nm.map(f64::abs), side, |nm| format!("{nm:.2}"))
         }
     }
 }
 
-/// The course that meets the leg again half way to its end.
+/// The course that meets the leg again half way to its end, or the heading of one without a
+/// line.
 fn steer(guidance: &GpsGuidance) -> f64 {
-    let ahead = (guidance.distance_nm / 2.0).max(0.5);
-    let correction = guidance.across_nm.atan2(ahead).to_degrees();
-    wrap_360(guidance.course_deg - correction)
+    let ahead = (guidance.distance_nm.unwrap_or(0.0) / 2.0).max(0.5);
+    let across_nm = guidance.across_nm.unwrap_or(0.0);
+    let correction = across_nm.atan2(ahead).to_degrees();
+    wrap_360(guidance.shown_deg - correction)
 }
 
 /// The temperature in the pilot's unit.
@@ -264,17 +268,12 @@ pub(crate) fn temperature(suite: &Suite, celsius: Option<f64>) -> Shown {
     }
 }
 
-/// Speed of sound at a temperature, knots.
-fn sound_kt(celsius: f64) -> f64 {
-    38.967_85 * (celsius + 273.15).max(1.0).sqrt()
-}
-
 fn flight(suite: &Suite, field: FlightField) -> Shown {
     let (air, fix) = (suite.sensed.air, suite.sensed.gps);
     let oat = air.and_then(|a| a.oat_c);
     let mach = suite
         .flight
-        .tas_kt
+        .telling_tas_kt()
         .zip(oat)
         .map(|(tas, oat)| tas / sound_kt(oat));
     let climb = air.zip(fix).and_then(|(air, fix)| {
@@ -286,6 +285,8 @@ fn flight(suite: &Suite, field: FlightField) -> Shown {
             let height = suite.flight.above_ground_ft;
             known(height.filter(|ft| *ft >= least), "FT", whole)
         }
+        FlightField::CabinAltitude => known(suite.sensed.cabin.map(|c| c.altitude_ft), "FT", whole),
+        FlightField::CarbonMonoxide => known(suite.sensed.cabin.map(|c| c.co_ppm), "", whole),
         FlightField::ClimbPerMile => known(climb, "FT/NM", whole),
         FlightField::ClimbPercent => {
             let percent = climb.map(|ft| ft / sim3x_avionics::earth::FEET_PER_NM * 100.0);
@@ -351,7 +352,10 @@ fn fuel(suite: &Suite, field: FuelField) -> Shown {
                 .zip(flow)
                 .map(|(s, flow)| s / 3_600.0 * flow);
             known(
-                burnt.map(|gal| engine.fuel_remaining_gal - gal),
+                engine
+                    .fuel_remaining()
+                    .zip(burnt)
+                    .map(|(left, gal)| left - gal),
                 "GAL",
                 tenth,
             )
@@ -359,7 +363,7 @@ fn fuel(suite: &Suite, field: FuelField) -> Shown {
         FuelField::FlightTime => known(Some(suite.timers.flight_s), "", enroute),
         FuelField::Flow => known(flow, "GPH", tenth),
         FuelField::Remaining => known(engine.fuel_remaining(), "GAL", tenth),
-        FuelField::Used => known(Some(engine.fuel_used_gal), "GAL", tenth),
+        FuelField::Used => known(engine.fuel_used(), "GAL", tenth),
         FuelField::TankTimer => known(Some(suite.tanks.elapsed_s), "", minutes),
     }
 }

@@ -3,6 +3,7 @@ name = "sim3x"
 description = "The Sim3X integrated flight display: its pages and its touch controls, without any input or output of its own"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [lints]

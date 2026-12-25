@@ -57,7 +57,7 @@ const TABS: [Tab; 9] = [
     ),
     (
         "Map",
-        |view| ground(view.suite.settings.map),
+        |view| ground(view.suite),
         |now, made| {
             now.map_type = made.map_type;
             now.fuel_range = made.fuel_range;
@@ -272,7 +272,9 @@ fn fuel_range(setup: MapSetup) -> Field {
     range.with(Amount::Stepped(time, Box::new(steps)))
 }
 
-fn ground(setup: MapSetup) -> Vec<Field> {
+fn ground(suite: &Suite) -> Vec<Field> {
+    let setup = suite.settings.map;
+    let warmth = suite.sensed.air.and_then(|air| air.oat_c);
     let types = [("VFR", MapType::Vfr), ("IFR", MapType::Ifr)];
     vec![
         named(setup, "Map Type", setup.map_type, types, |s, v| {
@@ -284,7 +286,7 @@ fn ground(setup: MapSetup) -> Vec<Field> {
         switch(setup, "Roads", |s| &mut s.layers.roads),
         switch(setup, "Cities", |s| &mut s.layers.cities),
         fuel_range(setup),
-        switch(setup, "Glide Range Ring", |s| &mut s.glide_ring),
+        switch(setup, "Glide Range Ring", |s| &mut s.glide_ring).enabled(warmth.is_some()),
         switch(setup, "Selected Altitude Intercept Arc", |s| {
             &mut s.altitude_arc
         }),
