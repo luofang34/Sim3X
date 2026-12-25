@@ -120,8 +120,6 @@ pub(super) fn main(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
         Entrance::instead(Sign::Headset, "Audio\nPanel", Popup::Audio),
         Entrance::new(Sign::Sweep, "XPDR", Act::Enter(Entry::Code)),
         Entrance::instead(Sign::Autopilot, "Flight\nControls", Popup::ModeController),
-        Entrance::instead(Sign::Setup(Setup::Pfd), "PFD", Popup::PfdOptions),
-        Entrance::new(Sign::Flag, "Direct-To", Act::DirectTo),
         tool(Sign::Book, "Flight Log", Tool::FlightLog).open(split),
         tool(Sign::Plans, "Flight Plan\nList", Tool::StoredPlans),
         Entrance::instead(Sign::Profile, "VNAV", Popup::Vnav),
@@ -142,6 +140,8 @@ pub(super) fn main(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
     }
     let navigator = Popup::Plan(PlanWindow::Navigator);
     entrances.extend([
+        Entrance::instead(Sign::Setup(Setup::Pfd), "PFD", Popup::PfdOptions),
+        Entrance::new(Sign::Flag, "Direct-To", Act::DirectTo),
         Entrance::instead(Sign::Navigator, "GPS\nNavigator", navigator),
         Entrance::instead(Sign::Warning, "Emergency", Popup::Emergency),
         Entrance::new(Sign::Toolbox, "Tools", Act::Open(Popup::Tool(Tool::More))),

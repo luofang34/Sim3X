@@ -144,7 +144,7 @@ impl Sign {
         lines.push(outline);
         let dot = [0.0_f32, 1.0, 2.0, 3.0, 4.0, 5.0];
         lines.push(
-            dot.map(|corner| polar(place([0.0, -1.0]), 1.7 * SCALE, corner * FRAC_PI_3))
+            dot.map(|corner| polar(pt(0.0, -1.0), 1.7 * SCALE, corner * FRAC_PI_3))
                 .to_vec(),
         );
         Self {

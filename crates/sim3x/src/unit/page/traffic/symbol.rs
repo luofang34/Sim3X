@@ -20,10 +20,10 @@ const UNLIT: Rgba8 = Rgba8::rgb(72, 76, 82);
 /// Radius of the disc of an alert and of the white one behind what is picked out, and the dark
 /// edge round either, pixels.
 const ALERT_PX: f32 = 9.5;
-const CHOSEN_PX: f32 = 19.0;
+const CHOSEN_PX: f32 = 21.0;
 const EDGE_PX: f32 = 1.8;
 /// From the middle of a symbol to the letters above or beneath it, and between two lines.
-const WORDS_PX: f32 = 14.5;
+const WORDS_PX: f32 = 13.6;
 const LINES_PX: f32 = 3.0;
 /// Where the line along the track begins and ends, from the middle of a symbol.
 const AHEAD_PX: [f32; 2] = [10.5, 44.0];
@@ -123,7 +123,16 @@ impl Mark<'_> {
 }
 
 /// Draws an aircraft at `at`.
-pub(crate) fn draw(c: &mut Canvas<'_>, at: Point, mark: &Mark<'_>) {
+pub(crate) fn draw(c: &mut Canvas<'_>, place: Point, mark: &Mark<'_>) {
+    let at = pt(place.x.floor() + 0.5, place.y.floor() + 0.5);
+    let vector_to = |to: Point| pt(to.x + at.x - place.x, to.y + at.y - place.y);
+    let mark = &Mark {
+        vector: mark.vector.map(|vector| match vector {
+            Vector::Relative(to) => Vector::Relative(vector_to(to)),
+            Vector::Absolute => vector,
+        }),
+        ..*mark
+    };
     let colour = colour(mark);
     vector(c, at, mark, colour);
     if mark.chosen {
@@ -237,7 +246,12 @@ fn vector(c: &mut Canvas<'_>, at: Point, mark: &Mark<'_>, colour: Rgba8) {
             c.edged_line(from, to, 1.8, colour);
         }
         (Some(Vector::Relative(to)), _) => {
-            c.line(at, to, 4.0, Theme::SHADE);
+            c.line(
+                at,
+                to,
+                2.2 + 2.0 * crate::unit::symbols::EDGE_PX,
+                Theme::BLACK,
+            );
             dashed(c, &[at, to], 2.2, RELATIVE);
         }
         _ => {}
@@ -281,7 +295,13 @@ fn letters(c: &mut Canvas<'_>, middle: Point, style: Text, text: &str) {
     let digits = text.trim_start_matches(['+', '-']);
     let right = middle.x + c.width(style, digits) / 2.0;
     let left = (right - c.width(style, text)).round();
-    c.rimmed_text(pt(left, middle.y), style.left(), (1.6, Theme::BLACK), text);
+    let foot = (middle.y + style.size / 2.0).round();
+    c.rimmed_text(
+        pt(left, foot - style.size / 2.0),
+        style.left(),
+        (1.6, Theme::BLACK),
+        text,
+    );
 }
 
 /// An arrow up or down: page 248.

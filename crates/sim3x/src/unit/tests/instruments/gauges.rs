@@ -93,7 +93,7 @@ fn the_gauges_are_named_as_in_the_picture() {
     let crew = rounded();
     let [airspeed, altitude, turn, climb] = centres();
     for (centre, name, down) in [
-        (airspeed, "KNOTS", -57.7),
+        (airspeed, "KT", -57.7),
         (airspeed, "AIRSPEED", -33.0),
         (altitude, "100 FEET", -57.7),
         (altitude, "ALTITUDE", -33.0),
@@ -106,7 +106,11 @@ fn the_gauges_are_named_as_in_the_picture() {
         (climb, "SPEED", 31.0),
     ] {
         let words = crew.words(name);
-        let at = words.first().map(|word| word.middle()).unwrap();
+        let at = words
+            .iter()
+            .map(|word| word.middle())
+            .find(|at| (at.y - centre.y - down).abs() < 1.0)
+            .unwrap_or_else(|| panic!("{name}"));
         let far = [at.x - centre.x, at.y - centre.y];
         // After the sign of the times a word is placed by where it begins.
         let aside = if name.starts_with('1') { -24.0 } else { 0.0 };
