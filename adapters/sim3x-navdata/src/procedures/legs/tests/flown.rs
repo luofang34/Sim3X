@@ -1,8 +1,8 @@
 //! Headings of real procedures flown to the line of the leg behind them, or past it.
 
-use sim3x_avionics::earth::LatLon;
-use sim3x_avionics::legs::trial::{Tour, Trial};
-use sim3x_avionics::legs::{Leg, Path, Turning, Wind};
+use avionics_base::earth::LatLon;
+use avionics_base::legs::trial::{Tour, Trial};
+use avionics_base::legs::{Leg, Path, Turning, Wind};
 
 use super::{Approach, from, legs};
 

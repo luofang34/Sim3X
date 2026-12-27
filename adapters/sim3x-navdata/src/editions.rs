@@ -3,9 +3,10 @@
 #[cfg(test)]
 mod tests;
 
+use avionics_base::navdata::Holds;
 use flightbag_core::{AiracCycle, AirportDatabase};
 use flightdeck_map::airac::{airac_code_at_unix, utc_ymd_from_unix};
-use sim3x_avionics::navdata::{Edition, Holds};
+use sim3x_avionics::navdata::Edition;
 
 /// What the databases cover, as the crew reads it.
 pub(crate) mod coverage {

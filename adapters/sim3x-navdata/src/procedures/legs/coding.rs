@@ -1,8 +1,9 @@
 //! A leg out of the columns of its record.
 
-use sim3x_avionics::earth::{LatLon, wrap_360};
-use sim3x_avionics::legs::{Code, Fix, Given, Leg, LegFault, LegSpeed, Length, Side, SpeedKind};
-use sim3x_avionics::navdata::{AltitudeLimit, Ident, PointKind};
+use avionics_base::earth::{LatLon, wrap_360};
+use avionics_base::legs::{Code, Fix, Given, Leg, LegFault, LegSpeed, Length, Side, SpeedKind};
+use avionics_base::memory::Ident;
+use avionics_base::navdata::{AltitudeLimit, PointKind};
 
 use super::places::{Places, Station};
 use super::{byte, number, text};

@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use sim3x_avionics::earth::LatLon;
+use avionics_base::earth::LatLon;
 
 use super::{byte, text};
 

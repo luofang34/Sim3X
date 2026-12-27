@@ -8,8 +8,8 @@ mod tests;
 
 use std::collections::HashMap;
 
-use sim3x_avionics::earth::{FEET_PER_METRE, LatLon};
-use sim3x_avionics::navdata::PathPoint;
+use avionics_base::earth::{FEET_PER_METRE, LatLon};
+use avionics_base::navdata::PathPoint;
 
 use super::places::position;
 use super::{ProcedureName, byte, number};

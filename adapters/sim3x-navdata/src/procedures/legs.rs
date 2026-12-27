@@ -13,8 +13,8 @@ mod tests;
 
 use std::collections::HashMap;
 
-use sim3x_avionics::earth::LatLon;
-use sim3x_avionics::navdata::{PathPoint, ProcedureKind};
+use avionics_base::earth::LatLon;
+use avionics_base::navdata::{PathPoint, ProcedureKind};
 
 use super::{COMMON_PHASE, ENROUTE_PHASE, RUNWAY_PHASE};
 use crate::error::NavDataError;

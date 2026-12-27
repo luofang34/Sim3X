@@ -1,12 +1,12 @@
 //! Path points as published.
 
-use sim3x_avionics::earth::LatLon;
+use avionics_base::earth::LatLon;
 
 use crate::fixtures::LEG_TEXT;
 use crate::procedures::PublishedLegs;
 
 /// The path point of the runway 01 of Wilmington, with `from` changed to `to` in its lines.
-fn wilmington((from, to): (&str, &str)) -> Option<sim3x_avionics::navdata::PathPoint> {
+fn wilmington((from, to): (&str, &str)) -> Option<avionics_base::navdata::PathPoint> {
     let text = std::str::from_utf8(LEG_TEXT).expect("it is text");
     let lines = text.lines().map(|line| {
         if line.starts_with("SUSAP KILGK6PR01") {

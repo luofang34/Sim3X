@@ -1,8 +1,8 @@
 //! The branches of a procedure joined to one row of legs.
 
-use sim3x_avionics::earth::{LatLon, wrap_360};
-use sim3x_avionics::legs::{Code, Fix, Leg, Path};
-use sim3x_avionics::navdata::{AltitudeLimit, FixRole};
+use avionics_base::earth::{LatLon, wrap_360};
+use avionics_base::legs::{Code, Fix, Leg, Path};
+use avionics_base::navdata::{AltitudeLimit, FixRole};
 
 use super::coding::PublishedLeg;
 

@@ -1,4 +1,4 @@
-use sim3x_avionics::navdata::Holds;
+use avionics_base::navdata::Holds;
 
 use super::{
     cycle_of, date, good_for, noon_of, of_cycle, of_issue, of_no_date, unix_noon, unix_time,

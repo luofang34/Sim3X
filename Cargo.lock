@@ -6962,6 +6962,7 @@ dependencies = [
 name = "sim3x-navdata"
 version = "0.1.0"
 dependencies = [
+ "avionics-base",
  "flate2",
  "flightbag-core",
  "flightdeck-map",

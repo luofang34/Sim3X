@@ -3,9 +3,9 @@
 mod flown;
 mod whole_file;
 
-use sim3x_avionics::earth::wrap_180;
-use sim3x_avionics::legs::{About, By, End, Leg, Length, Path, Side, SpeedKind};
-use sim3x_avionics::navdata::{AltitudeLimit, FixRole, PointKind, ProcedureKind};
+use avionics_base::earth::wrap_180;
+use avionics_base::legs::{About, By, End, Leg, Length, Path, Side, SpeedKind};
+use avionics_base::navdata::{AltitudeLimit, FixRole, PointKind, ProcedureKind};
 
 use super::coding::LegProblem;
 use super::{PublishedLegs, Route};

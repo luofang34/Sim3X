@@ -14,6 +14,7 @@ workspace = true
 demo = []
 
 [dependencies]
+avionics-base = { workspace = true }
 flate2 = { workspace = true }
 flightbag-core = { workspace = true }
 flightdeck-map = { workspace = true }
@@ -32,6 +33,7 @@ world-core = { workspace = true }
 world-geomag = { workspace = true }
 
 [dev-dependencies]
+avionics-base = { workspace = true, features = ["demo"] }
 indicate-instrument-scene = { workspace = true }
 sim-glass = { workspace = true }
 sim3x = { workspace = true }

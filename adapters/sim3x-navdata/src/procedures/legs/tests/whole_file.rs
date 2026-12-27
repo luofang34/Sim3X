@@ -4,9 +4,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Instant;
 
-use sim3x_avionics::earth::{LatLon, wrap_180, wrap_360};
-use sim3x_avionics::legs::{Begin, End, Leg, Pace, Path, Row, Segment, Turning, Wind};
-use sim3x_avionics::navdata::ProcedureKind;
+use avionics_base::earth::{LatLon, wrap_180, wrap_360};
+use avionics_base::legs::{Begin, End, Leg, Pace, Path, Row, Segment, Turning, Wind};
+use avionics_base::navdata::ProcedureKind;
 
 use super::super::coding::LegProblem;
 use super::super::{LEG_COLUMNS, ProcedureName, PublishedLegs, Route, phase_of, shown, text};
