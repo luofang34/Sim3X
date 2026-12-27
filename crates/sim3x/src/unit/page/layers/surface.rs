@@ -1,7 +1,8 @@
-//! Hold lines, hot spots and taxiway letters on the ground of an airport.
+//! Hold lines, hot spots, taxiway letters and names of buildings on the ground of an airport.
 
 use sim_glass::{Canvas, MapProjection, PageCaps, Point, Rect, Rgba8, Theme};
 
+use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::navdata::{SurfaceKind, SurfacePart};
 
 use super::super::super::View;
@@ -11,7 +12,7 @@ use super::{Room, may_show, traced};
 
 const HOT_SPOT: Rgba8 = Rgba8::rgb(226, 58, 214);
 const HOLD_LINE: Rgba8 = Rgba8::rgb(250, 214, 30);
-/// Between two plates with the letters of one taxiway, pixels.
+/// Between two plates with the same letters or the same name, pixels.
 const REPEATED_PX: f32 = 150.0;
 /// The most parts drawn of a kind. The largest airports have fewer in view.
 const MOST: usize = 240;
@@ -37,19 +38,41 @@ pub(crate) fn surface(c: &mut Canvas<'_>, view: &View<'_>, map: &MapProjection, 
         outline.extend(outline.first().copied());
         c.path(&outline, 2.4, HOT_SPOT);
     }
-    letters(c, map, room, parts);
+    // Who taxies needs the letters more than the names.
+    for kind in [SurfaceKind::TaxiwayName, SurfaceKind::Building] {
+        let named = parts.iter().filter(|part| part.kind == kind);
+        names(c, map, room, named);
+    }
 }
 
-/// The letters of the taxiways with a dark edge, where there is room, and those of one
-/// taxiway only so often.
-fn letters(c: &mut Canvas<'_>, map: &MapProjection, room: &mut Room, parts: &[SurfacePart]) {
+/// The middle between the outermost corners of `part`.
+fn middle(part: &SurfacePart) -> Option<LatLon> {
+    let mut corners = part.outlines.iter().flatten();
+    let first = *corners.next()?;
+    let [low, high] = corners.fold([first, first], |[low, high], at| {
+        [
+            LatLon::new(low.lat_deg.min(at.lat_deg), low.lon_deg.min(at.lon_deg)),
+            LatLon::new(high.lat_deg.max(at.lat_deg), high.lon_deg.max(at.lon_deg)),
+        ]
+    });
+    Some(LatLon::new(
+        f64::midpoint(low.lat_deg, high.lat_deg),
+        f64::midpoint(low.lon_deg, high.lon_deg),
+    ))
+}
+
+/// The letters of taxiways, or the names of buildings, with a dark edge, where there is room,
+/// and the same ones only so often.
+fn names<'a>(
+    c: &mut Canvas<'_>,
+    map: &MapProjection,
+    room: &mut Room,
+    parts: impl Iterator<Item = &'a SurfacePart>,
+) {
     let style = bold(PageCaps::SMALL, Theme::WHITE);
     let mut placed: Vec<(&str, Point)> = Vec::new();
-    let named = parts
-        .iter()
-        .filter(|part| part.kind == SurfaceKind::TaxiwayName);
-    for part in named {
-        let Some(place) = part.outlines.iter().flatten().next() else {
+    for part in parts.filter(|part| !part.name.is_empty()) {
+        let Some(place) = middle(part) else {
             continue;
         };
         let at = map.project(place.lat_deg, place.lon_deg);

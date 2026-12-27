@@ -32,6 +32,7 @@ pub(super) fn found<'a>(view: &View<'a>, map: &MapProjection, at: LatLon) -> Vec
         SurfaceKind::TaxiwayName,
         SurfaceKind::Taxiway,
         SurfaceKind::DeicingPad,
+        SurfaceKind::Building,
         SurfaceKind::Ramp,
     ] {
         // Pavement needs no second mention beside its letters.
@@ -84,13 +85,12 @@ impl Here<'_> {
             SurfaceKind::Taxiway
             | SurfaceKind::Ramp
             | SurfaceKind::DeicingPad
+            | SurfaceKind::Building
             | SurfaceKind::HotSpot => {
                 // A place in a hole lies inside two outlines.
                 let around = part.outlines.iter().filter(|line| inside(line, self.at));
                 (around.count() % 2 == 1).then_some(0.0)
             }
-            // The map has no buildings yet, so there is nothing to point at.
-            SurfaceKind::Building => None,
         }
     }
 }
@@ -100,10 +100,10 @@ const fn kind(part: &SurfacePart) -> &'static str {
         SurfaceKind::Taxiway | SurfaceKind::TaxiwayName => "Taxiway",
         SurfaceKind::Ramp => "Ramp",
         SurfaceKind::DeicingPad => "Deicing Pad",
+        SurfaceKind::Building => "Building",
         SurfaceKind::HotSpot => "Hot Spot",
         SurfaceKind::HoldLine => "Hold Line",
         SurfaceKind::InstrumentHoldLine => "ILS Hold Line",
-        SurfaceKind::Building => "Building",
     }
 }
 

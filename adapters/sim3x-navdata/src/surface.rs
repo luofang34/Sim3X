@@ -1,4 +1,5 @@
-//! Taxiways, ramps, hot spots and hold lines, from a compiled archive of airport surfaces.
+//! Taxiways, ramps, buildings, hot spots and hold lines, from a compiled archive of airport
+//! surfaces.
 //!
 //! The archive has the ground of thousands of airports down to the stripes on the pavement
 //! and is far larger than all the other data together. So only its list of tiles is held in
@@ -38,15 +39,19 @@ pub(crate) struct AirportSurfaces {
     cycle: String,
 }
 
-/// What the tiles have of a hot spot.
+/// What the tiles have of a hot spot, or of the buildings of an airport with the same name.
 #[derive(Debug, Default)]
 struct Pieces {
     note: String,
     outlines: Vec<Vec<[f64; 2]>>,
 }
 
-/// The hot spots by their airports and their names.
-type HotSpots = BTreeMap<[String; 2], Pieces>;
+/// What the edges of the tiles cut, by the airports and the names.
+#[derive(Debug, Default)]
+struct Cut {
+    hot_spots: BTreeMap<[String; 2], Pieces>,
+    buildings: BTreeMap<[String; 2], Pieces>,
+}
 
 fn damaged(detail: Damage) -> NavDataError {
     NavDataError::AirportSurface { detail }
@@ -72,15 +77,16 @@ impl AirportSurfaces {
     /// What lies between the south-west and the north-east corner, and a little beyond.
     pub(crate) fn between_blocking(&self, corners: [LatLon; 2]) -> Vec<SurfacePart> {
         let mut found = Vec::new();
-        let mut hot_spots = HotSpots::new();
+        let mut cut = Cut::default();
         for (tile, payload) in self.touched(corners) {
             let read = self.archive.unpacked_blocking(payload);
-            let read = read.and_then(|bytes| collect(&bytes, tile, &mut found, &mut hot_spots));
+            let read = read.and_then(|bytes| collect(&bytes, tile, &mut found, &mut cut));
             if let Err(error) = read {
                 tracing::warn!(%error, ?tile, "a tile of an airport's surface is left out");
             }
         }
-        found.extend(hot_spots.into_iter().map(joined));
+        found.extend(cut.hot_spots.into_iter().map(hot_spot));
+        found.extend(cut.buildings.into_iter().flat_map(buildings));
         found
     }
 
@@ -116,6 +122,7 @@ fn kind(layer: &str, feature: &Feature<'_>) -> Option<(SurfaceKind, &'static str
     Some(match (layer, kind, feature.shape) {
         ("pavement", "taxiway", Shape::Areas) => (SurfaceKind::Taxiway, "name"),
         ("pavement", "apron", Shape::Areas) => (SurfaceKind::Ramp, "name"),
+        ("pavement", "building", Shape::Areas) => (SurfaceKind::Building, "name"),
         ("special", "deicing_pad", Shape::Areas) => (SurfaceKind::DeicingPad, "label"),
         ("special", "hotspot", Shape::Areas) => (SurfaceKind::HotSpot, "label"),
         ("markings_line", "hold_short_solid", Shape::Lines) => (SurfaceKind::HoldLine, "freq"),
@@ -128,12 +135,13 @@ fn kind(layer: &str, feature: &Feature<'_>) -> Option<(SurfaceKind, &'static str
 }
 
 /// Adds what is on a tile. Tiles overlap a little: a place or a line counts where its middle
-/// lies, and the pieces of a hot spot are kept to be joined.
+/// lies, and the pieces of a hot spot or a building are kept to be joined. A building
+/// without a name is left out: the host draws them all beneath the map.
 fn collect(
     bytes: &[u8],
     [x, y]: [u32; 2],
     found: &mut Vec<SurfacePart>,
-    hot_spots: &mut HotSpots,
+    cut: &mut Cut,
 ) -> Result<(), Damage> {
     let side = f64::from(1_u32 << ZOOM);
     let square = |[u, v]: [f64; 2]| [(f64::from(x) + u) / side, (f64::from(y) + v) / side];
@@ -151,11 +159,18 @@ fn collect(
                 continue;
             }
             let parts = parts.into_iter().map(|part| part.into_iter().map(square));
-            if kind == SurfaceKind::HotSpot {
-                let key = [word("icao"), word(name)].map(str::to_owned);
-                let spot = hot_spots.entry(key).or_default();
-                word("cs_text").clone_into(&mut spot.note);
-                spot.outlines.extend(parts.map(Iterator::collect));
+            let whole = match kind {
+                SurfaceKind::HotSpot => Some(&mut cut.hot_spots),
+                SurfaceKind::Building => Some(&mut cut.buildings),
+                _ => None,
+            };
+            if let Some(whole) = whole {
+                if kind == SurfaceKind::HotSpot || !word(name).is_empty() {
+                    let key = [word("icao"), word(name)].map(str::to_owned);
+                    let pieces = whole.entry(key).or_default();
+                    word("cs_text").clone_into(&mut pieces.note);
+                    pieces.outlines.extend(parts.map(Iterator::collect));
+                }
                 continue;
             }
             let part = SurfacePart {
@@ -209,17 +224,32 @@ fn is_known(found: &[SurfacePart], part: &SurfacePart) -> bool {
         .any(|other| other.kind == part.kind && other.name == part.name && near(other))
 }
 
+/// The outlines on the ground of a shape.
+fn outlines(shape: Vec<Vec<[f64; 2]>>) -> impl Iterator<Item = Vec<LatLon>> {
+    let outlines = shape.into_iter();
+    outlines.map(|outline| outline.into_iter().map(place).collect())
+}
+
 /// A hot spot out of the pieces the tiles cut it into.
-fn joined(([_, name], pieces): ([String; 2], Pieces)) -> SurfacePart {
+fn hot_spot(([_, name], pieces): ([String; 2], Pieces)) -> SurfacePart {
     // Pieces are wound alike, so where two overlap is still inside.
     let shapes = pieces.outlines.simplify_shape(FillRule::NonZero);
-    let outlines = shapes.into_iter().flatten();
     SurfacePart {
         kind: SurfaceKind::HotSpot,
         name,
         note: pieces.note,
-        outlines: outlines
-            .map(|outline| outline.into_iter().map(place).collect())
-            .collect(),
+        outlines: shapes.into_iter().flat_map(outlines).collect(),
     }
+}
+
+/// The buildings of an airport with the same name, each whole again.
+fn buildings(([_, name], pieces): ([String; 2], Pieces)) -> Vec<SurfacePart> {
+    let shapes = pieces.outlines.simplify_shape(FillRule::NonZero);
+    let building = |shape| SurfacePart {
+        kind: SurfaceKind::Building,
+        name: name.clone(),
+        note: String::new(),
+        outlines: outlines(shape).collect(),
+    };
+    shapes.into_iter().map(building).collect()
 }

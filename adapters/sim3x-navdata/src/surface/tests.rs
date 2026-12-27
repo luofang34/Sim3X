@@ -134,6 +134,32 @@ fn taxiways_have_their_pavement_and_their_letters() {
     assert_eq!(of_kind(&parts, SurfaceKind::Ramp).len(), 1);
 }
 
+fn building(name: &'static str, east: f64) -> Mark {
+    let corners = area([LAT, EDGE_LON + east]);
+    mark("pavement", "building", ("name", name), 3, corners)
+}
+
+#[test]
+fn buildings_with_a_name_are_whole_and_apart_from_others_of_that_name() {
+    let marks = [
+        building("TERMINAL", -0.004),
+        // Another, away from the first.
+        building("TERMINAL", 0.012),
+        building("", -0.018),
+    ];
+    let (_kept, surfaces) = read(&marks, "buildings");
+    let parts = surfaces.between_blocking(AROUND);
+    let found = of_kind(&parts, SurfaceKind::Building);
+    assert_eq!((found.len(), parts.len()), (2, 2), "{parts:?}");
+    for part in found {
+        assert_eq!((part.name.as_str(), part.note.as_str()), ("TERMINAL", ""));
+        let [outline] = &part.outlines[..] else {
+            panic!("the edge of a tile cuts it: {part:?}");
+        };
+        assert_eq!(outline.len(), 4, "{outline:?}");
+    }
+}
+
 #[test]
 fn only_what_a_map_looks_at_is_read() {
     let (_kept, surfaces) = read(&[hot_spot()], "far-away");

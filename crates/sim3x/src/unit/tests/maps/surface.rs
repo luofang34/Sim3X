@@ -142,6 +142,35 @@ fn the_pointer_tells_what_part_of_the_airport_it_is_on() {
 }
 
 #[test]
+fn a_building_has_its_name_on_a_close_map_and_at_the_pointer() {
+    let mut crew = Crew::aboard();
+    let at = FIELD.moved(180.0, 0.3);
+    let corners = [45.0, 135.0, 225.0, 315.0].map(|course| at.moved(course, 0.02));
+    crew.flier.world.ground.push(SurfacePart {
+        kind: SurfaceKind::Building,
+        name: "TERMINAL".to_owned(),
+        note: String::new(),
+        outlines: vec![corners.to_vec()],
+    });
+    let shown = |crew: &Crew| {
+        let ink = Ink::of(crew.frame());
+        let rect = projection(crew).rect;
+        let mut words = ink.words_in(rect);
+        words
+            .find(|word| word.text == "TERMINAL")
+            .map(|word| word.at)
+    };
+    look_near(&mut crew, at);
+    assert!(shown(&crew).is_none(), "the map is too wide for it");
+    close_to(&mut crew, at);
+    let place = on_screen(&projection(&crew), at);
+    let word = shown(&crew).unwrap();
+    assert!((word.x - place.x).hypot(word.y - place.y) < 2.0, "{word:?}");
+    touch(&mut crew, at);
+    assert_eq!(feature(&crew), ["Building", "TERMINAL"]);
+}
+
+#[test]
 fn a_hot_spot_says_what_to_look_out_for() {
     let mut crew = Crew::aboard();
     let spot = parts(&crew, SurfaceKind::HotSpot).remove(0);
