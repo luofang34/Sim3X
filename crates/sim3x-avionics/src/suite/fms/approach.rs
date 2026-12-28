@@ -50,6 +50,11 @@ pub struct CourseWidth {
 }
 
 impl CourseWidth {
+    /// Full scale `out_nm` nautical miles before the end of the path, nautical miles.
+    pub(super) fn full_scale_nm(self, out_nm: f64) -> f64 {
+        self.at_end_ft / FEET_PER_NM + out_nm * tan(self.opens_deg.to_radians())
+    }
+
     /// That of the path point `record`.
     fn recorded(record: &PathPoint) -> Self {
         let long_ft = record.threshold.distance_nm(record.beyond) * FEET_PER_NM + OPENS_BEHIND_FT;

@@ -4,15 +4,14 @@
 //! The external navigator sets its own: it narrows evenly toward the airport and the final
 //! approach fix, and down the final course as the beam of a localizer does.
 
-use libm::tan;
 use serde::{Deserialize, Serialize};
 
-use crate::earth::{FEET_PER_NM, LatLon, wrap_180};
+use crate::earth::{LatLon, wrap_180};
 use crate::legs::{Code, Path, Segment};
 use crate::navdata::{ApproachGuidance, FixRole, NavPoint, PointKind, ProcedureKind};
 use crate::sensed::GpsFix;
 
-use super::{CdiScale, FlightPhase, LegKind, Navigation, PlanLeg, PointOrigin};
+use super::{CdiScale, CourseWidth, FlightPhase, LegKind, Navigation, PlanLeg, PointOrigin};
 
 /// Within this distance of an airport the terminal scale applies.
 const TERMINAL_NM: f64 = 30.0;
@@ -23,10 +22,11 @@ const APPROACH_NM: f64 = 2.0;
 /// Track and bearing are within this of the final course where the navigator narrows its
 /// scale toward the final approach fix.
 pub(super) const TOWARD_FINAL_DEG: f64 = 45.0;
-/// Full scale down the final course opens at this angle to either side.
-const FINAL_DEG: f64 = 2.0;
-/// Full scale over the threshold, feet.
-const THRESHOLD_FT: f64 = 350.0;
+/// Full scale down a final course that has no width of its own.
+const FINAL: CourseWidth = CourseWidth {
+    at_end_ft: 350.0,
+    opens_deg: 2.0,
+};
 /// Nearer to a fix than this its bearing says nothing of the way flown past it.
 const BESIDE_NM: f64 = 0.3;
 /// A leg off the course of the runway by less than this is still along it.
@@ -300,14 +300,12 @@ impl Navigation {
         let Some(path) = self.final_path else {
             return widest;
         };
+        // "As defined for the approach" says the navigator's guide of an LPV approach only.
+        let is_approved = self.has_approved_path();
+        let width = path.width.filter(|_| is_approved).unwrap_or(FINAL);
         let angular = |at: LatLon| {
-            let out_nm = path.out_nm(at).max(0.0);
-            let nm = THRESHOLD_FT / FEET_PER_NM + out_nm * tan(FINAL_DEG.to_radians());
-            if self.has_approved_path() {
-                nm
-            } else {
-                nm.min(widest)
-            }
+            let nm = width.full_scale_nm(path.out_nm(at).max(0.0));
+            if is_approved { nm } else { nm.min(widest) }
         };
         let before = (!self.past_final_fix()).then(|| self.leg.as_ref()?.to.place());
         let Some(fix) = before.flatten() else {

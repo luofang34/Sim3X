@@ -4,10 +4,11 @@ use super::steering::{at_navigator, plan};
 use super::{insert, insert_airport};
 use crate::command::Command;
 use crate::demo::{FIELD, Flier, Procedure, World, point};
-use crate::earth::FEET_PER_NM;
+use crate::earth::{FEET_PER_METRE, FEET_PER_NM};
 use crate::legs::{Code, Fix, Given, Leg};
 use crate::navdata::{
-    AltitudeLimit, ApproachGuidance, FixRole, PointKind, ProcedureHead, ProcedureKind, ProcedureLeg,
+    AltitudeLimit, ApproachGuidance, FixRole, NavDb, PathPoint, PointKind, ProcedureHead,
+    ProcedureKind, ProcedureLeg,
 };
 use crate::suite::fms::{NavigatorCommand, PlanCommand, PlanSource, WidestScale};
 use alloc::borrow::ToOwned;
@@ -47,6 +48,13 @@ fn widest(flier: &mut Flier, scale: WidestScale) {
 /// before that.
 fn angular(out_nm: f64) -> f64 {
     350.0 / FEET_PER_NM + out_nm * libm::tan(2.0_f64.to_radians())
+}
+
+/// The same with a path point: `half_ft` over the threshold, and growing from a thousand feet
+/// behind the far end of a runway of a mile.
+fn recorded(half_ft: f64, out_nm: f64) -> f64 {
+    let opens_ft = FEET_PER_NM + 305.0 * FEET_PER_METRE;
+    half_ft * (1.0 + out_nm * FEET_PER_NM / opens_ft) / FEET_PER_NM
 }
 
 /// Loads the procedure `key` of the airport and flies its leg with a `role`.
@@ -159,11 +167,32 @@ fn an_airport_on_the_way_does_not_narrow_it() {
     }
 }
 
+/// Full scale as the path point of the approach has it (navigator's guide, "Flying the LPV
+/// Approach").
+#[test]
+fn on_an_approach_with_a_path_point_it_is_as_wide_as_that_has_it() {
+    let mut flier = Flier::at(270.0, 9.5, 90.0);
+    let record = flier.world.path_point("KTST", "R09").unwrap();
+    let narrow = PathPoint {
+        half_width_ft: 200.0,
+        ..record
+    };
+    let points = &mut flier.world.path_points;
+    points.push(("R09".to_owned(), narrow));
+    flying(&mut flier, "R09", FixRole::MissedApproachPoint);
+    for out_nm in [5.0, 2.0, 0.1] {
+        let (found, name) = west(&mut flier, out_nm + THRESHOLD_NM);
+        assert_eq!(name, "LPV");
+        let wanted = recorded(200.0, out_nm);
+        assert!((found - wanted).abs() < 0.002, "{out_nm}: {found}");
+    }
+}
+
 #[test]
 fn on_an_approach_it_narrows_to_the_beam_of_the_final_course() {
     let mut flier = Flier::at(270.0, 9.5, 90.0);
     flying(&mut flier, "R09", FixRole::Final);
-    let at_fix = angular(6.5 - THRESHOLD_NM);
+    let at_fix = recorded(350.0, 6.5 - THRESHOLD_NM);
     for (before_nm, wanted) in [
         (2.2, (1.0, "TERM")),
         (1.0, ((1.0 + at_fix) / 2.0, "LPV")),
@@ -173,11 +202,11 @@ fn on_an_approach_it_narrows_to_the_beam_of_the_final_course() {
     }
     flying(&mut flier, "R09", FixRole::MissedApproachPoint);
     for out_nm in [5.0, 2.0, 0.1] {
-        let wanted = (angular(out_nm), "LPV");
+        let wanted = (recorded(350.0, out_nm), "LPV");
         is_scaled(west(&mut flier, out_nm + THRESHOLD_NM), wanted);
     }
     // Over the runway it stays as it was at the threshold.
-    is_scaled(west(&mut flier, 0.2), (angular(0.0), "LPV"));
+    is_scaled(west(&mut flier, 0.2), (recorded(350.0, 0.0), "LPV"));
 }
 
 #[test]
@@ -190,8 +219,8 @@ fn it_narrows_before_the_final_approach_fix_only_on_the_way_in() {
     // Abeam the fix, where its bearing is far off the course, nothing changes.
     flier.at = FIELD.moved(270.0, 6.5).moved(0.0, 0.1);
     flier.fly(0.1);
-    assert_eq!(named(&flier), "LPV");
-    assert!(scale(&flier) < 0.35);
+    let at_fix = recorded(350.0, 6.5 - THRESHOLD_NM);
+    is_scaled((scale(&flier), named(&flier)), (at_fix, "LPV"));
 }
 
 #[test]
@@ -328,7 +357,7 @@ fn the_crew_makes_it_narrower_and_never_wider() {
     // On the final course it narrows on.
     flying(&mut flier, "R09", FixRole::MissedApproachPoint);
     let found = west(&mut flier, 2.0 + THRESHOLD_NM);
-    is_scaled(found, (angular(2.0), "LPV"));
+    is_scaled(found, (recorded(350.0, 2.0), "LPV"));
     // It is kept without power, and the display's own receiver knows nothing of it.
     let kept = flier.suite.fms.memory(None);
     assert_eq!(kept.widest, Some(WidestScale::Approach));
