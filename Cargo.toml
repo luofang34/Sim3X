@@ -45,6 +45,7 @@ publish = false
 # What this deck shares with others, all of it at one `rev`. The simulator below is the one
 # that this revision pins.
 avionics-base = { git = "https://github.com/luofang34/avionics-core", rev = "3a42d2cbf6422ddfb285c898157e2fd0b6577379" }
+avionics-screens = { git = "https://github.com/luofang34/avionics-core", rev = "3a42d2cbf6422ddfb285c898157e2fd0b6577379" }
 avionics-simulate = { git = "https://github.com/luofang34/avionics-core", rev = "3a42d2cbf6422ddfb285c898157e2fd0b6577379" }
 cockpit-link = { git = "https://github.com/luofang34/avionics-core", rev = "3a42d2cbf6422ddfb285c898157e2fd0b6577379" }
 sim-glass = { git = "https://github.com/luofang34/avionics-core", rev = "3a42d2cbf6422ddfb285c898157e2fd0b6577379" }
@@ -123,7 +124,6 @@ tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 tzf-dist = "0.0.2026-f"
 tzf-rs = { version = "2.3.0", default-features = false }
-wasm-bindgen-futures = "0.4.79"
 web-time = "1"
 wgpu = "30.0.1"
 winit = "0.30.13"

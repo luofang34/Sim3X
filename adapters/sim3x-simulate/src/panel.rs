@@ -3,35 +3,38 @@
 
 #[cfg(not(target_arch = "wasm32"))]
 mod elsewhere;
-mod fitting;
 mod glass;
 mod maps;
 
 use std::any::Any;
 use std::rc::Rc;
 
+use avionics_screens::Fitting;
 use sim_avionics_bay::InstalledAvionics;
 use sim_glass::TouchPhase;
 use sim_render::OverlayQuad;
-use sim3x_panel::{CrewAction, GlassSize, Panel, Shown, standard_margin_px};
+use sim3x_panel::{CrewAction, GlassSize, Panel, PanelError, Shown, standard_margin_px};
 use sim3x_speaker::Speaker;
 use simulate_app::{
     AvionicsPanel, CockpitScreen, Finger, FingerPhase, PanelFrame, ScreenTouch, Unit,
 };
-use tracing::info;
+use tracing::{error, info};
 
 use crate::aboard::Aboard;
 use crate::controls::MAIN_DISPLAY;
 use crate::flight_deck::FlightDeck;
-use fitting::Fitting;
 use glass::Glass;
 #[cfg(test)]
 pub(crate) use {elsewhere::files, maps::charts};
 
+/// Avionics that have been on this long were switched on well before the flight begins: the
+/// crew has passed the start-up page.
+const STARTED_LONG_AGO_S: f64 = 300.0;
+
 /// The panel in the simulator's window.
 pub(crate) struct DeckPanel {
     aboard: Rc<Aboard>,
-    fitting: Fitting,
+    fitting: Fitting<Panel, PanelError>,
     glass: Glass,
     speaker: Speaker,
     #[cfg(not(target_arch = "wasm32"))]
@@ -52,7 +55,7 @@ impl DeckPanel {
 
     /// The panel, once it is built.
     pub(crate) fn panel(&self) -> Option<&Panel> {
-        self.fitting.panel()
+        self.fitting.ready()
     }
 
     /// Where other devices reach it now.
@@ -67,7 +70,7 @@ impl DeckPanel {
         deck: &mut FlightDeck,
         hand: impl FnOnce(&mut Panel, Shown<'_>) -> Vec<CrewAction>,
     ) {
-        if let Some(panel) = self.fitting.panel_mut() {
+        if let Some(panel) = self.fitting.ready_mut() {
             for action in hand(panel, (deck.suite(), deck.database())) {
                 deck.work(action);
             }
@@ -104,6 +107,15 @@ impl DeckPanel {
     }
 }
 
+/// The panel of avionics that have been on for `uptime_s` seconds.
+async fn switch_on(device: wgpu::Device, uptime_s: f64) -> Result<Panel, PanelError> {
+    let mut panel = Panel::new(&device).await?;
+    if uptime_s > STARTED_LONG_AGO_S {
+        panel.pass_startup();
+    }
+    Ok(panel)
+}
+
 /// The avionics behind a trait of the simulator, which gives a panel those of its own maker
 /// alone.
 fn own(avionics: &mut dyn InstalledAvionics) -> Option<&mut FlightDeck> {
@@ -117,7 +129,7 @@ impl AvionicsPanel for DeckPanel {
         let deck = unit.and_then(|unit| own(unit.avionics));
         let (Some(number), Some(deck)) = (number, deck) else {
             self.speaker.rest();
-            self.fitting = Fitting::None;
+            self.fitting = Fitting::default();
             self.glass = Glass::default();
             #[cfg(not(target_arch = "wasm32"))]
             self.elsewhere.leave();
@@ -144,8 +156,11 @@ impl AvionicsPanel for DeckPanel {
             return;
         };
         let suite = deck.suite();
-        self.fitting.ask(frame.device, suite.sensed.uptime_s);
-        let Some(panel) = self.fitting.panel_mut() else {
+        let (device, uptime_s) = (frame.device.clone(), suite.sensed.uptime_s);
+        if let Err(error) = self.fitting.ask(|| switch_on(device, uptime_s)) {
+            error!(%error, "the panel cannot be drawn");
+        }
+        let Some(panel) = self.fitting.ready_mut() else {
             return;
         };
         if panel.wants_maps() {
@@ -219,7 +234,7 @@ impl AvionicsPanel for DeckPanel {
     }
 
     fn next_size(&mut self) {
-        if let Some(panel) = self.fitting.panel_mut() {
+        if let Some(panel) = self.fitting.ready_mut() {
             self.glass.next_size(panel);
             let (size, in_window) = (panel.size(), self.glass.is_in_window());
             info!(?size, in_window, "resized the panel");
@@ -232,7 +247,7 @@ impl AvionicsPanel for DeckPanel {
     }
 
     fn drop_maps(&mut self) {
-        if let Some(panel) = self.fitting.panel_mut() {
+        if let Some(panel) = self.fitting.ready_mut() {
             panel.drop_maps();
         }
     }
