@@ -11,13 +11,16 @@ and must not be used for them. Functions are missing or may be wrong, and anythi
 |---|---|
 | `crates/sim3x-avionics` | The avionics of Sim3X: flight plan, navigation, autopilot, engine monitor, hazards and alerts, without a display, a clock or an operating system |
 | `crates/sim3x` | The pages and touch controls of its 10.6-inch display, drawn from a copy of the avionics |
-| `crates/sim3x-lines` | What the display and the units beside it say to each other: names, states and requests as plain values; used by `sim3x-avionics`, `sim3x-navigator`, `sim3x-second-radio`, `sim3x-transponder`, `sim3x-tuning` and `sim3x-units` |
-| `crates/sim3x-navigator` | The navigator as a unit of its own beside the display: how it starts, its pages, its messages, what the crew sets and how the radios are tuned; nothing uses it yet |
-| `crates/sim3x-second-radio` | The second radio beside the display as a unit of its own: keys, knobs, speech, navigation, and what its screen shows as data; not finished, and nothing uses it yet |
+| `crates/sim3x-lines` | What the display and the units beside it say to each other: names, states and requests as plain values, and as they stand in a file |
+| `crates/sim3x-navigator` | The navigator as a unit of its own beside the display: how it starts, its pages, its messages, what the crew sets and how the radios are tuned |
+| `crates/sim3x-second-radio` | The second radio beside the display as a unit of its own: keys, knobs, speech, navigation, and what its screen shows as data; not finished |
 | `crates/sim3x-sound` | The voices and tones, worked out without a recording |
-| `crates/sim3x-transponder` | The transponder as a unit of its own beside the display: keys, code, modes and what it sends; nothing uses it yet |
+| `crates/sim3x-stack` | The units beside the display in one aircraft: which are built in, their power, the lines between them and the display, and what they keep without power |
+| `crates/sim3x-standby` | The standby display with its own sensors and its own battery: attitude, speed, height, and how it starts and goes on without the aircraft's power |
+| `crates/sim3x-transponder` | The transponder as a unit of its own beside the display: keys, code, modes and what it sends |
 | `crates/sim3x-tuning` | What the radios of several units have in common: steps through the channels, held keys, talk keys and the names of stations by their Morse code |
-| `crates/sim3x-units` | What every unit beside the display is built on: supply, start and failure, lines and keys; no unit uses it yet |
+| `crates/sim3x-unit-faces` | What the screens of those units look like, and where a finger meets them |
+| `crates/sim3x-units` | What every unit beside the display is built on: supply, start and failure, lines and keys |
 | `adapters/sim-air-link` | The way of the simulated air from a plugin inside a simulator to a program beside it; it knows no deck |
 | `adapters/sim-glass-heights` | Terrain heights around the aircraft from public elevation tiles, for a simulator that does not tell its own: fetched on a thread, kept on disk; it knows no deck |
 | `adapters/sim-glass-shared` | Textures that another program on the same computer can open, on Windows; with unsafe code, and only `sim3x-display` may depend on it. No other crate but the plugin for X-Plane has any |
@@ -57,11 +60,12 @@ It takes every option of Simulate, and these:
 |---|---|---|
 | `SIMULATE_GLASS_LINK` | `IP:port` / `off` (default `127.0.0.1:46420`) | Where `sim3x-display` reaches the panel while N642SP is flown: from this computer alone, unless [opened to the network](#on-an-ipad-or-another-computer). `off` or `--no-panel-bridge` keeps it to its window |
 | `SIMULATE_GLASS_SOUND` | percentage / `off` (default `100`) | How loud its voices and tones are |
-| `SIMULATE_PANEL_DIR` | folder / `off` (default `~/Library/Application Support/Simulate/glass-panel`) | Its memory, and under `card/` the flight plans to import, the checklists (`*.ace`), data logs and pictures of the screen; `off` keeps nothing |
+| `SIMULATE_PANEL_DIR` | folder / `off` (default `~/Library/Application Support/Simulate/glass-panel`) | Its memory, that of the units beside it, and under `card/` the flight plans to import, the checklists (`*.ace`), data logs and pictures of the screen; `off` keeps nothing |
 | `SIMULATE_NAVDATA_DIR` | folders separated by `:` | Searched first for navigation data (`*.bin`) and charts (`*.pmtiles`), before `~/Library/Application Support/Simulate/navdata` and the cycle in force under `~/Flightbag`; of the files of one cycle of one authority the last correction that is not damaged is taken |
 | `--fault` | `NAME[@SECONDS]` | Something aboard that fails, at once or so many seconds after the deck comes on in a flight; may be given again for more. `--fault` alone lists the names |
 
-The display stands on its own screen in N642SP's cockpit, and fingers, keys and knobs work it there. `F6` lays the
+The display stands on its own screen in N642SP's cockpit, and fingers, keys and knobs work it there.
+The navigator, the second radio, the transponder and the standby display beside it are worked likewise. `F6` lays the
 whole panel over the lower part of the window, then over all of it, then takes it away again. From outside it lies over
 the window by itself. `Shift` + `6` throws the master switch of the aircraft and `Shift` + `8` that of the avionics,
 without which the panel is dark: a flight that begins cold on a ramp begins so.
