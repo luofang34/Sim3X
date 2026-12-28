@@ -127,7 +127,7 @@ impl Navigation {
     pub(super) fn fly_plan(&mut self, plan: FlightPlan, here: Here, db: &dyn NavDb) {
         let mut fresh = self.emptied();
         fresh.plan = plan;
-        fresh.plan.look_up_again(fresh.final_course_only, db);
+        fresh.plan.look_up_again(fresh.loading(), db);
         fresh.settle(&[], None, here, db);
         *self = fresh;
     }

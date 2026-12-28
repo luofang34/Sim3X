@@ -4,6 +4,7 @@ use alloc::vec::Vec;
 
 use serde::{Deserialize, Serialize};
 
+use super::plan::Loading;
 use super::sharing::Apart;
 use super::{
     ActiveLeg, CdiScale, FlightPlan, Fms, Here, MAX_STORED, MAX_USER, Navigation, NavigatorUnit,
@@ -158,7 +159,7 @@ impl Navigation {
     pub(in crate::suite) fn look_up_again(&mut self, db: &dyn NavDb) -> bool {
         let was_flying = self.active_index();
         let legs = self.plan.legs.clone();
-        let lost = self.plan.look_up_again(self.final_course_only, db);
+        let lost = self.plan.look_up_again(self.loading(), db);
         let nowhere = Here {
             at: None,
             variation_deg: 0.0,
@@ -237,7 +238,12 @@ impl Fms {
         let mut lost = self.own.look_up_again(db);
         lost |= beside.look_up(&mut self.navigator.view(), db);
         for plan in &mut self.stored {
-            lost |= plan.look_up_again(self.own.final_course_only, db);
+            // As the plan was stored, whichever navigator that was for.
+            let how = Loading {
+                over_destination: plan.is_over_destination(),
+                ..self.own.loading()
+            };
+            lost |= plan.look_up_again(how, db);
         }
         lost
     }

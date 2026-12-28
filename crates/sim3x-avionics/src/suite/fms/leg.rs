@@ -133,6 +133,12 @@ impl PlanLeg {
         is_line && *self.leg.end() == End::Fix && self.point.is_some()
     }
 
+    /// Its fix is an airport.
+    pub(super) fn is_airport(&self) -> bool {
+        let point = self.point.as_ref();
+        point.is_some_and(|point| point.kind == PointKind::Airport)
+    }
+
     /// The identifier of its fix, empty without one.
     #[must_use]
     pub fn ident(&self) -> &str {
@@ -153,6 +159,11 @@ impl PlanLeg {
 
     pub(super) const fn serve_as(&mut self, role: FixRole) {
         self.leg.role = role;
+    }
+
+    /// Its end is flown over, or the turn onto the next leg may begin before it.
+    pub(super) const fn fly_over(&mut self, over: bool) {
+        self.leg.overfly = over;
     }
 
     /// It is flown round its fix.

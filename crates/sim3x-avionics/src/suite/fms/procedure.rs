@@ -11,9 +11,10 @@ use crate::refusal::{PlanRefusal, Refusal};
 
 use super::approach::{FinalPath, runway_end};
 use super::command::Here;
+use super::plan::Loading;
 use super::sequence::SequenceEvent;
 use super::{
-    ActiveLeg, FlightPlan, LegKind, LoadedProcedure, Navigation, PlanLeg, PointOrigin, Sequence,
+    ActiveLeg, FlightPlan, LegKind, LoadedProcedure, Navigation, PlanLeg, PlanSource, Sequence,
 };
 
 /// Distance before the final approach fix the final course is drawn and flown from.
@@ -23,12 +24,11 @@ const EXTENSION_NM: f64 = 30.0;
 pub(super) type Chosen = (String, String, Option<String>);
 
 impl FlightPlan {
-    /// Loads a procedure where one of its kind belongs, or of an approach the `final_only`.
-    /// Returns its kind.
+    /// Loads a procedure where one of its kind belongs, `how` a unit does. Returns its kind.
     pub(super) fn load_chosen(
         &mut self,
         (airport, key, transition): Chosen,
-        final_only: bool,
+        how: Loading,
         db: &dyn NavDb,
     ) -> Result<ProcedureKind, Refusal> {
         let heads = db.procedures(&airport);
@@ -37,13 +37,17 @@ impl FlightPlan {
             .find(|head| head.key == key)
             .ok_or(Refusal::NoSuchProcedure)?;
         let mut legs = db.procedure(&airport, &key, transition.as_deref());
-        if final_only {
+        if how.final_only {
             legs = final_course(&legs).to_vec();
         }
         if legs.is_empty() {
             return Err(Refusal::ProcedureNotFlyable);
         }
-        self.load(LoadedProcedure::of(&airport, head, transition, db), legs);
+        self.load(
+            LoadedProcedure::of(&airport, head, transition, db),
+            legs,
+            how,
+        );
         self.checked()?;
         Ok(head.kind)
     }
@@ -63,11 +67,11 @@ impl Navigation {
         db: &dyn NavDb,
     ) -> Result<(), Refusal> {
         self.takes_procedures()?;
-        let final_only = self.final_course_only;
-        let vectors = chosen.2.is_none() && !final_only;
+        let vectors = chosen.2.is_none() && !self.final_course_only;
         let mut kind = ProcedureKind::Approach;
+        let how = self.loading();
         self.change(here, db, |plan| {
-            kind = plan.load_chosen(chosen, final_only, db)?;
+            kind = plan.load_chosen(chosen, how, db)?;
             Ok(())
         })?;
         if kind != ProcedureKind::Approach {
@@ -91,6 +95,14 @@ impl Navigation {
         Ok(())
     }
 
+    /// How this unit loads a procedure.
+    pub(super) fn loading(&self) -> Loading {
+        Loading {
+            final_only: self.final_course_only,
+            over_destination: self.source == PlanSource::Navigator,
+        }
+    }
+
     /// The final path of the approach in the plan as it is published, whatever the pilot has
     /// made of its legs.
     pub(super) fn final_path_from(&self, db: &dyn NavDb) -> Option<FinalPath> {
@@ -111,10 +123,7 @@ impl Navigation {
     /// Direct to the first fix, which also ends vectors to the final course.
     pub(super) fn activate_approach(&mut self, here: Here) -> Result<(), Refusal> {
         self.takes_procedures()?;
-        let origin = PointOrigin::Procedure(ProcedureKind::Approach);
-        let first = self
-            .first_with(|leg| leg.origin == origin)
-            .ok_or(Refusal::NoApproach)?;
+        let first = self.plan.place_of_approach().ok_or(Refusal::NoApproach)?;
         let at = here.at.ok_or(Refusal::NoPosition)?;
         self.fly_direct_to_leg(first, at).ok_or(Refusal::NoApproach)
     }

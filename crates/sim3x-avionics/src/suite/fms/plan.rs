@@ -66,6 +66,16 @@ impl LoadedProcedure {
     }
 }
 
+/// What a unit makes of a procedure that it loads into a plan.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(super) struct Loading {
+    /// It takes the final course of an approach and nothing else.
+    pub(super) final_only: bool,
+    /// The destination is flown over before an approach that no arrival leads to. Otherwise the
+    /// approach stands in its place.
+    pub(super) over_destination: bool,
+}
+
 /// A flight plan.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct FlightPlan {
@@ -131,7 +141,7 @@ impl FlightPlan {
         }
         let mut points = self.points();
         let first = points.next();
-        let last = self.replaced_destination().or(points.next_back());
+        let last = self.end_before_approach().or(points.next_back());
         match (first, last) {
             (Some(first), Some(last)) if self.legs.len() > 1 => {
                 format!("{}-{}", first.ident, last.ident)
@@ -153,6 +163,27 @@ impl FlightPlan {
     fn replaced_destination(&self) -> Option<&NavPoint> {
         let approach = self.procedure(ProcedureKind::Approach)?;
         approach.replaced.as_ref()?.point()
+    }
+
+    /// Where the plan would end without its approach: at the airport that stands in the place
+    /// of, or that is flown over before it.
+    fn end_before_approach(&self) -> Option<&NavPoint> {
+        self.replaced_destination().or_else(|| {
+            let before = self.place_of_approach()?.checked_sub(1)?;
+            let before = self.legs.get(before)?.point();
+            before.filter(|point| point.kind == PointKind::Airport)
+        })
+    }
+
+    /// The place of the first leg that came with an approach.
+    pub(super) fn place_of_approach(&self) -> Option<usize> {
+        let approach = PointOrigin::Procedure(ProcedureKind::Approach);
+        self.legs.iter().position(|leg| leg.origin == approach)
+    }
+
+    /// Its destination is flown over before its approach.
+    pub(super) fn is_over_destination(&self) -> bool {
+        self.replaced_destination().is_none() && self.end_before_approach().is_some()
     }
 
     /// Course and length of every leg as it lies in the plan.
@@ -203,12 +234,35 @@ impl FlightPlan {
         if let Some(airport) = taken.and_then(|loaded| loaded.replaced) {
             self.insert(self.legs.len(), alloc::vec![*airport]);
         }
+        let last = self.legs.last_mut().filter(|leg| leg.is_airport());
+        if let Some(last) = last.filter(|_| kind == ProcedureKind::Approach) {
+            last.fly_over(false);
+        }
+    }
+
+    /// Takes out the airport that is flown over before the approach, which stands in its place
+    /// from now on.
+    fn replace_destination(&mut self) {
+        let before = self.place_of_approach().and_then(|at| at.checked_sub(1));
+        let before = before.filter(|at| self.legs.get(*at).is_some_and(PlanLeg::is_airport));
+        let mut loaded = self.procedures.iter_mut();
+        let approach = loaded.find(|loaded| loaded.kind == ProcedureKind::Approach);
+        if let Some((at, approach)) = before.zip(approach) {
+            let mut airport = self.legs.remove(at);
+            airport.fly_over(false);
+            approach.replaced = Some(Box::new(airport));
+        }
     }
 
     /// Puts `legs` where a procedure of its kind belongs: a departure after the airport it
     /// leaves, an arrival before the airport or the approach it leads to, and an approach at
-    /// the end, in the place of the airport the plan ends at.
-    pub(super) fn load(&mut self, mut loaded: LoadedProcedure, legs: Vec<ProcedureLeg>) {
+    /// the end, in the place of the airport the plan ends at or behind it.
+    pub(super) fn load(
+        &mut self,
+        mut loaded: LoadedProcedure,
+        legs: Vec<ProcedureLeg>,
+        how: Loading,
+    ) {
         let kind = loaded.kind;
         self.remove_procedure(kind);
         let legs: Vec<PlanLeg> = legs
@@ -222,16 +276,20 @@ impl FlightPlan {
                 left.map_or(0, |index| index + 1)
             }
             ProcedureKind::Arrival => {
-                let approach = PointOrigin::Procedure(ProcedureKind::Approach);
-                let begins = self.legs.iter().position(|leg| leg.origin == approach);
-                begins
+                self.replace_destination();
+                self.place_of_approach()
                     .or_else(|| self.legs.iter().rposition(served))
                     .unwrap_or(self.legs.len())
             }
             ProcedureKind::Approach => {
-                let last = self.legs.last().and_then(PlanLeg::point);
-                if last.is_some_and(|point| point.kind == PointKind::Airport) {
-                    loaded.replaced = self.legs.pop().map(Box::new);
+                let is_led_to = self.procedure(ProcedureKind::Arrival).is_some();
+                if let Some(mut airport) = self.legs.pop_if(|leg| leg.is_airport()) {
+                    if how.over_destination && !is_led_to {
+                        airport.fly_over(true);
+                        self.legs.push(airport);
+                    } else {
+                        loaded.replaced = Some(Box::new(airport));
+                    }
                 }
                 self.legs.len()
             }
