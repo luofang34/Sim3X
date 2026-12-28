@@ -205,6 +205,7 @@ impl Fms {
         let habits = Habits {
             scaling: Scaling::Steps(self.scale),
             transition: self.transition,
+            airport: None,
         };
         self.own.step(sensed.gps.as_ref(), aboard, habits);
         // A scale set by hand gives way to the automatic one once the two agree.

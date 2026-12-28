@@ -83,6 +83,10 @@ fn annunciations(ui: &mut Ui<'_, '_, Act>, area: Rect, suite: &Suite) {
     };
     let runs = [given, (style, phase), (style, scale.as_str())];
     ui.canvas.runs(pt(area.x + 8.0, y), Align::Left, &runs);
+    if unit.advice.low_altitude {
+        let low = bold(PageCaps::ROW, Theme::YELLOW);
+        ui.canvas.text(area.centre(), low, "LOW ALT");
+    }
     let halted = if flown.is_suspended() {
         "SUSP"
     } else if flown.obs_deg().is_some() {

@@ -9,6 +9,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 mod along_track;
+mod annunciated;
 mod another_approach;
 mod card;
 mod drawn;

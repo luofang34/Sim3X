@@ -10,6 +10,8 @@ use super::Reckoned;
 pub struct Advice {
     /// Seconds until the course beside its plan ends, once that is near.
     pub parallel_ends_s: Option<f64>,
+    /// The aircraft is too low before the final approach fix.
+    pub low_altitude: bool,
     /// Where it reckons it is, while it has no position.
     pub reckoned: Option<Reckoned>,
 }

@@ -26,6 +26,8 @@ pub enum FlightPhase {
     Terminal,
     /// On an approach leg.
     Approach,
+    /// Far from any airport.
+    Oceanic,
 }
 
 impl FlightPhase {
@@ -33,7 +35,7 @@ impl FlightPhase {
     #[must_use]
     pub const fn full_scale_nm(self) -> f64 {
         match self {
-            Self::Enroute => 5.0,
+            Self::Enroute | Self::Oceanic => 5.0,
             Self::Terminal => 1.25,
             Self::Approach => 0.25,
         }
@@ -118,6 +120,8 @@ struct About {
 pub(super) struct Habits {
     pub(super) scaling: Scaling,
     pub(super) transition: Transition,
+    /// The nearest airport, for one that tells the oceans from the land.
+    pub(super) airport: Option<LatLon>,
 }
 
 impl Navigation {
@@ -131,7 +135,7 @@ impl Navigation {
         };
         // One leg can be shorter than the turn onto it, so several may pass in a step.
         for _ in 0..self.plan.legs.len().max(1) {
-            let phase = self.phase(fix, habits.scaling);
+            let phase = self.phase(fix, habits);
             // Far off the line its end has not been flown over, only drawn level with.
             let near_nm = (habits.scaling.step(phase).full_scale_nm() * 2.0).max(1.0);
             let is_held = self.obs_deg().is_some();
@@ -360,6 +364,7 @@ impl Navigation {
             (Some(FlightPhase::Approach), None) => "APR",
             (Some(FlightPhase::Terminal), _) => "TERM",
             (Some(FlightPhase::Enroute), _) => "ENR",
+            (Some(FlightPhase::Oceanic), _) => "OCN",
             (None, _) => "",
         }
     }

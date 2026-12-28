@@ -28,6 +28,8 @@ pub struct Told<'a> {
     pub utc_s: Option<f64>,
     /// For how long the display has been on, seconds.
     pub uptime_s: f64,
+    /// Where the nearest airport is, wherever the aircraft is.
+    pub airport: Option<LatLon>,
 }
 
 /// A change of the plan that a navigator flies, or of how it flies it.

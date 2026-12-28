@@ -86,6 +86,8 @@ pub struct NavigatorUnit {
     pub widest: WidestScale,
     /// What keeps it from giving a vertical path.
     pub(in crate::suite) no_descent: Option<VnavLimit>,
+    /// The nearest airport.
+    pub(in crate::suite) airport: Option<LatLon>,
     pub(super) at: Option<LatLon>,
     pub(super) last_known: Option<LastKnown>,
 }
@@ -105,6 +107,7 @@ impl NavigatorUnit {
             lends_position: false,
             widest,
             no_descent: None,
+            airport: None,
             at: None,
             last_known: None,
         }
@@ -140,6 +143,7 @@ impl NavigatorUnit {
             no_descent: self.no_descent,
             utc_s: sensed.utc_s,
             uptime_s: sensed.uptime_s,
+            airport: self.airport,
         };
         beside.guide(&mut self.view(), heard, told);
         self.link = heard.link;
@@ -167,14 +171,16 @@ impl NavigatorView<'_> {
         let habits = Habits {
             scaling: Scaling::Even(*self.widest),
             transition: Transition::Auto,
+            airport: told.airport,
         };
         self.flown.step(fix.as_ref(), told.aboard, habits);
         let ground_kt = fix.map_or(0.0, |fix| fix.ground_speed_kt);
         *self.advice = Advice {
             parallel_ends_s: self.flown.parallel_ends_s(ground_kt),
+            low_altitude: fix.is_some_and(|fix| self.flown.is_low_before_final(&fix)),
             reckoned: self
                 .flown
-                .reckon(self.last_known, (fix, told.uptime_s), habits.scaling),
+                .reckon(self.last_known, (fix, told.uptime_s), habits),
         };
         self.tell(is_on, told, heard.message);
     }

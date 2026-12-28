@@ -11,10 +11,13 @@ use crate::legs::{Code, Path, Segment};
 use crate::navdata::{ApproachGuidance, FixRole, NavPoint, PointKind, ProcedureKind};
 use crate::sensed::GpsFix;
 
+use super::guidance::Habits;
 use super::{CdiScale, CourseWidth, FlightPhase, LegKind, Navigation, PlanLeg, PointOrigin};
 
 /// Within this distance of an airport the terminal scale applies.
 const TERMINAL_NM: f64 = 30.0;
+/// Farther than this from any airport the navigator is over an ocean: 190-02046-01, "GPS CDI Settings".
+const OCEANIC_NM: f64 = 200.0;
 /// The navigator goes over from one scale to the next in this distance.
 const EASING_NM: f64 = 1.0;
 /// Within this distance of the final approach fix the approach scale applies.
@@ -103,7 +106,8 @@ fn airport(point: &NavPoint) -> Option<LatLon> {
 
 impl Navigation {
     /// The phase of flight at `fix`.
-    pub(super) fn phase(&self, fix: &GpsFix, scaling: Scaling) -> FlightPhase {
+    pub(super) fn phase(&self, fix: &GpsFix, habits: Habits) -> FlightPhase {
+        let scaling = habits.scaling;
         let Some(leg) = &self.leg else {
             return FlightPhase::Enroute;
         };
@@ -117,8 +121,11 @@ impl Navigation {
             Scaling::Steps(_) => self.is_near_an_airport(fix.at),
             Scaling::Even(_) => self.is_in_terminal_area(fix.at),
         };
+        let is_far = |airport: LatLon| fix.at.distance_nm(airport) > OCEANIC_NM;
         if is_terminal {
             FlightPhase::Terminal
+        } else if habits.airport.is_some_and(is_far) {
+            FlightPhase::Oceanic
         } else {
             FlightPhase::Enroute
         }

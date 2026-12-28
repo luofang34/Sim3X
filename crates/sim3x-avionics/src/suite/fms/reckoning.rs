@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::earth::LatLon;
 use crate::sensed::GpsFix;
 
-use super::scale::Scaling;
+use super::guidance::Habits;
 use super::{FlightPhase, Navigation};
 
 /// The last position it had.
@@ -46,7 +46,7 @@ impl Navigation {
         &self,
         last: &mut Option<LastKnown>,
         (fix, uptime_s): (Option<GpsFix>, f64),
-        scaling: Scaling,
+        habits: Habits,
     ) -> Option<Reckoned> {
         if let Some(fix) = fix {
             *last = Some(LastKnown { fix, uptime_s });
@@ -54,7 +54,8 @@ impl Navigation {
         }
         let to = self.leg.as_ref().map(|leg| leg.to.place());
         let there = last.map(|last| last.at(uptime_s)).filter(|there| {
-            let is_between = self.phase(there, scaling) == FlightPhase::Enroute;
+            let phase = self.phase(there, habits);
+            let is_between = matches!(phase, FlightPhase::Enroute | FlightPhase::Oceanic);
             to.is_some() && is_between
         });
         if there.is_none() {

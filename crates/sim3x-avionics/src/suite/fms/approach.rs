@@ -10,7 +10,7 @@ use crate::navdata::{
 };
 use crate::sensed::GpsFix;
 
-use super::{LoadedProcedure, Navigation, PointOrigin};
+use super::{FlightPhase, LoadedProcedure, Navigation, PointOrigin};
 
 /// Full-scale deviation as a fraction of the path angle.
 const FULL_SCALE_RATIO: f64 = 0.25;
@@ -25,6 +25,8 @@ const SECTOR_DEG: f64 = 35.0;
 const DAMAGED_FT: f64 = 50.0;
 /// The course of a path point opens from this far behind the second place on its line, feet.
 const OPENS_BEHIND_FT: f64 = 305.0 * FEET_PER_METRE;
+/// Lower than the path at the final approach fix by more than this is too low, feet.
+const LOW_FT: f64 = 50.0 * FEET_PER_METRE;
 
 /// The straight path an approach comes down.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -255,6 +257,28 @@ impl LoadedProcedure {
 }
 
 impl Navigation {
+    /// On the way to the final approach fix the aircraft is lower than the path is there:
+    /// navigator's guide, table "Phase of Flight Annunciations". That it is told from where the
+    /// approach is annunciated until the fix is assumed: behind it every aircraft is lower. A
+    /// navigator that warns of terrain does not tell it; this one does not warn.
+    pub(super) fn is_low_before_final(&self, fix: &GpsFix) -> bool {
+        use ApproachGuidance::{LnavPlusV, LnavVnav, Lpv};
+        let guidance = self.approach_guidance().filter(|_| !self.downgraded);
+        let phase = self.guidance.map(|guidance| guidance.phase);
+        if !matches!(guidance, Some(Lpv | LnavVnav | LnavPlusV))
+            || phase != Some(FlightPhase::Approach)
+            || !self.on_final()
+            || self.past_final_fix()
+        {
+            return false;
+        }
+        let to = self.leg.as_ref().and_then(|leg| leg.to.place());
+        let path = self.final_path.zip(to);
+        let at_fix_ft = path.and_then(|(path, to)| path.height_ft(path.out_nm(to)));
+        let below_ft = at_fix_ft.zip(fix.altitude_ft).map(|(path, own)| path - own);
+        below_ft.is_some_and(|below_ft| below_ft > LOW_FT)
+    }
+
     pub(super) fn vertical(&self, fix: &GpsFix) -> Option<GlidepathSignal> {
         if !self.approach_guidance()?.has_glidepath() || self.is_suspended() || self.downgraded {
             return None;
