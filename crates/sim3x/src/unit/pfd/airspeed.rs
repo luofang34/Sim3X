@@ -12,7 +12,7 @@ use sim3x_avionics::suite::afcs::Vertical;
 
 use super::super::act::Act;
 use super::super::drum::{self, Window};
-use super::super::style::{PLATE, PLATE_EDGE, TAPE, flash, flight, unit};
+use super::super::style::{PLATE, PLATE_EDGE, TAPE, flight, unit};
 use super::corners::{self, ROUND, SHARP};
 use super::{Scene, framed};
 
@@ -437,9 +437,4 @@ pub(super) fn crossed(ui: &mut Ui<'_, '_, Act>, area: Rect, (name, size): (&str,
     let style = flight(size, Theme::YELLOW);
     ui.lines(area, name, style);
     ui.canvas.layer(LayerId::Annunciation);
-}
-
-/// Whether a caution that flashes until something changes is lit.
-pub(super) fn lit(now_s: f64, left_s: f64) -> bool {
-    left_s <= 0.0 || flash(now_s * 2.0)
 }

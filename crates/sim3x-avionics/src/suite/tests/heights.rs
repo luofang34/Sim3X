@@ -3,7 +3,9 @@
 use super::*;
 use crate::command::Setting;
 use crate::suite::afcs::{AfcsKey, Vertical};
+use crate::suite::alerts::AltitudeAlerter;
 use crate::suite::selections::Selections;
+use alloc::string::ToString;
 
 #[test]
 fn minimums_are_near_then_reached_and_called_anew_after_a_climb() {
@@ -113,13 +115,13 @@ fn the_selected_altitude_flashes_five_seconds_at_each_event_and_begins_anew_when
         flier.altitude_ft = altitude;
         flier.vs_fpm = 0.0;
         flier.fly(STEP_S);
-        let flash_s = flier.suite.alerts.altitude.flash_s;
+        let flashes = |flier: &Flier| flier.suite.alerts.altitude.flashes();
+        let begins = flashes(&flier);
         flier.fly(4.8);
-        let still = flier.suite.alerts.altitude.flash_s > 0.0;
+        let still = flashes(&flier);
         flier.fly(0.4);
-        let over = flier.suite.alerts.altitude.flash_s <= 0.0;
         (
-            flash_s > 4.9 && still && over,
+            begins && still && !flashes(&flier),
             flier.suite.alerts.altitude.deviated(),
             heard(&flier.suite, Sound::Altitude),
         )
@@ -135,25 +137,102 @@ fn the_selected_altitude_flashes_five_seconds_at_each_event_and_begins_anew_when
         (8_000.0, None, no_event(2), "reached"),
         (8_180.0, None, no_event(2), "still within two hundred feet"),
         (8_220.0, None, (true, true, 3), "left"),
-        (8_100.0, None, no_event(3), "back in the band"),
+        (8_100.0, None, (true, false, 4), "back in the band"),
         // Another altitude: the alerter begins anew where the aircraft now is.
-        (8_100.0, Some(9_500.0), no_event(3), "another is selected"),
+        (8_100.0, Some(9_500.0), no_event(4), "another is selected"),
         (
             8_600.0,
             None,
-            (true, false, 4),
+            (true, false, 5),
             "within a thousand feet of it",
         ),
         (
             9_400.0,
             None,
-            (true, false, 5),
+            (true, false, 6),
             "within two hundred feet of it",
         ),
     ];
     for (altitude, selected, wanted, what) in flown {
         assert_eq!(at(altitude, selected), wanted, "{what}");
     }
+}
+
+/// What is passed is told each time (190-02472-00, "Altitude Alerting"), also where the aircraft
+/// turned back before it had levelled off.
+#[test]
+fn a_band_that_was_left_again_is_announced_again() {
+    let mut flier = Flier::at(270.0, 5.0, 90.0);
+    flier.send(Command::Select(Select::Altitude(8_000.0)));
+    let mut at = |altitude: f64| {
+        flier.altitude_ft = altitude;
+        flier.vs_fpm = 0.0;
+        flier.fly(STEP_S);
+        let alerter = &flier.suite.alerts.altitude;
+        let shows = (alerter.flashes(), alerter.deviated());
+        flier.fly(6.0);
+        (shows, heard(&flier.suite, Sound::Altitude))
+    };
+    let quiet = (false, false);
+    let flown = [
+        (5_000.0, (quiet, 0)),
+        (7_100.0, ((true, false), 1)),
+        (6_900.0, (quiet, 1)),
+        (7_100.0, ((true, false), 2)),
+        // Within two hundred feet, and out again.
+        (7_850.0, ((true, false), 3)),
+        (7_750.0, ((true, true), 4)),
+        (7_850.0, ((true, false), 5)),
+    ];
+    for (altitude, wanted) in flown {
+        assert_eq!(at(altitude), wanted, "{altitude}");
+    }
+}
+
+/// A display that is sent the state goes on as the one that sent it, wherever the aircraft was.
+#[test]
+fn the_altitude_alerter_crosses_a_wire_at_every_stage() {
+    let mut flier = Flier::at(270.0, 5.0, 90.0);
+    let mut seen = 0;
+    let mut cross = |flier: &mut Flier, case: &str| {
+        for _ in 0..60 {
+            let bytes = postcard::to_allocvec(&flier.suite.alerts.altitude).unwrap();
+            let copy: AltitudeAlerter = postcard::from_bytes(&bytes).unwrap();
+            assert_eq!(copy, flier.suite.alerts.altitude, "{case}");
+            seen += usize::from(copy.flashes());
+            flier.fly(0.1);
+        }
+    };
+    cross(&mut flier, "none is selected");
+    flier.send(Command::Select(Select::Altitude(8_000.0)));
+    // Far, coming near, there, away again and back; and there and gone from the start.
+    for altitude in [5_000.0, 7_100.0, 7_900.0, 7_600.0, 8_000.0] {
+        flier.altitude_ft = altitude;
+        cross(&mut flier, &altitude.to_string());
+    }
+    flier.send(Command::Select(Select::Altitude(8_100.0)));
+    cross(&mut flier, "another where the aircraft is");
+    flier.altitude_ft = 8_900.0;
+    cross(&mut flier, "and it leaves");
+    flier.fault = |sensed| sensed.air = None;
+    cross(&mut flier, "no altitude");
+    assert!(seen > 200, "it flashed in {seen} of the copies");
+}
+
+/// Whenever the altitude is changed, the alerter is reset (190-02472-00, "Altitude Alerting").
+#[test]
+fn an_altitude_just_selected_does_not_flash_for_the_one_before() {
+    let mut flier = Flier::at(270.0, 5.0, 90.0);
+    flier.altitude_ft = 5_000.0;
+    flier.send(Command::Select(Select::Altitude(8_000.0)));
+    flier.fly(STEP_S);
+    flier.altitude_ft = 7_100.0;
+    flier.fly(STEP_S);
+    assert!(flier.suite.alerts.altitude.flashes());
+    flier.send(Command::Select(Select::Altitude(9_000.0)));
+    flier.fly(STEP_S);
+    assert!(!flier.suite.alerts.altitude.flashes());
+    assert_eq!(heard(&flier.suite, Sound::Altitude), 1);
 }
 
 #[test]
@@ -167,7 +246,7 @@ fn the_altitude_alerter_is_silent_with_its_switch_off_and_still_flashes() {
     flier.fly(STEP_S);
     flier.altitude_ft = 7_100.0;
     flier.fly(STEP_S);
-    assert!(flier.suite.alerts.altitude.flash_s > 4.0);
+    assert!(flier.suite.alerts.altitude.flashes());
     assert_eq!(heard(&flier.suite, Sound::Altitude), 0);
 }
 

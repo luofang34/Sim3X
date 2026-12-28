@@ -10,8 +10,10 @@ use serde::{Deserialize, Serialize};
 
 use super::messages::Cause;
 
+mod altitude;
 mod minimums;
 
+pub use altitude::AltitudeAlerter;
 use minimums::Descent;
 pub use minimums::MinimumsStage;
 
@@ -22,12 +24,6 @@ const MESSAGES_KEPT: usize = 60;
 /// A message about something that is over goes this long after the pilot has read it,
 /// seconds.
 const READ_S: f64 = 60.0;
-/// Seconds the selected altitude flashes.
-const FLASH_S: f64 = 5.0;
-/// The first alert comes this far from the selected altitude, feet.
-const FAR_FT: f64 = 1_000.0;
-/// The second alert, and the band flown in, feet.
-const NEAR_FT: f64 = 200.0;
 
 /// How urgent a crew alert is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -184,79 +180,6 @@ pub enum Sound {
     TwoThousand,
     /// "One thousand."
     OneThousand,
-}
-
-/// The altitude alerter.
-#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
-pub struct AltitudeAlerter {
-    selected_ft: Option<f64>,
-    stage: Stage,
-    /// Seconds the selected altitude still flashes.
-    pub flash_s: f64,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-enum Stage {
-    #[default]
-    Away,
-    Approaching,
-    Near,
-    Reached,
-    Deviated,
-}
-
-impl AltitudeAlerter {
-    /// The aircraft has left the altitude it had reached.
-    #[must_use]
-    pub fn deviated(&self) -> bool {
-        self.stage == Stage::Deviated
-    }
-
-    /// What its last tone told of is still so: the selected altitude is near and not reached, or
-    /// it was left.
-    pub(super) const fn is_told(&self) -> bool {
-        matches!(
-            self.stage,
-            Stage::Approaching | Stage::Near | Stage::Deviated
-        )
-    }
-
-    /// Follows the altitude; true when the tone is due.
-    fn step(&mut self, altitude_ft: Option<f64>, selected_ft: Option<f64>, dt_s: f64) -> bool {
-        self.flash_s = (self.flash_s - dt_s).max(0.0);
-        let Some((altitude, selected)) = altitude_ft.zip(selected_ft) else {
-            return false;
-        };
-        let away = (altitude - selected).abs();
-        if self.selected_ft != selected_ft {
-            // An altitude just selected is not announced where the aircraft already is.
-            self.selected_ft = selected_ft;
-            self.stage = match away {
-                a if a > FAR_FT => Stage::Away,
-                a if a > NEAR_FT => Stage::Approaching,
-                a if a > 50.0 => Stage::Near,
-                _ => Stage::Reached,
-            };
-            return false;
-        }
-        let next = match self.stage {
-            Stage::Away if away <= FAR_FT => Stage::Approaching,
-            Stage::Approaching if away <= NEAR_FT => Stage::Near,
-            Stage::Near if away <= 50.0 => {
-                self.stage = Stage::Reached;
-                return false;
-            }
-            Stage::Reached if away > NEAR_FT => Stage::Deviated,
-            Stage::Deviated if away <= NEAR_FT => {
-                self.stage = Stage::Reached;
-                return false;
-            }
-            _ => return false,
-        };
-        self.stage = next;
-        self.flash_s = FLASH_S;
-        true
-    }
 }
 
 /// Alerts, messages and sounds.
