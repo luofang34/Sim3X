@@ -44,13 +44,13 @@ publish = false
 [workspace.dependencies]
 # What this deck shares with others, all of it at one `rev`. The simulator below is the one
 # that this revision pins.
-avionics-base = { git = "https://github.com/luofang34/avionics-core", rev = "3a42d2cbf6422ddfb285c898157e2fd0b6577379" }
-avionics-simulate = { git = "https://github.com/luofang34/avionics-core", rev = "3a42d2cbf6422ddfb285c898157e2fd0b6577379" }
-avionics-systems = { git = "https://github.com/luofang34/avionics-core", rev = "3a42d2cbf6422ddfb285c898157e2fd0b6577379" }
-sim-glass = { git = "https://github.com/luofang34/avionics-core", rev = "3a42d2cbf6422ddfb285c898157e2fd0b6577379" }
-sim-glass-link = { git = "https://github.com/luofang34/avionics-core", rev = "3a42d2cbf6422ddfb285c898157e2fd0b6577379" }
-sim-glass-maps = { git = "https://github.com/luofang34/avionics-core", rev = "3a42d2cbf6422ddfb285c898157e2fd0b6577379" }
-sim-glass-view = { git = "https://github.com/luofang34/avionics-core", rev = "3a42d2cbf6422ddfb285c898157e2fd0b6577379" }
+avionics-base = { git = "https://github.com/luofang34/avionics-core", rev = "2ba18870cf639f46d78132a343832a4b2a88993d" }
+avionics-simulate = { git = "https://github.com/luofang34/avionics-core", rev = "2ba18870cf639f46d78132a343832a4b2a88993d" }
+avionics-systems = { git = "https://github.com/luofang34/avionics-core", rev = "2ba18870cf639f46d78132a343832a4b2a88993d" }
+sim-glass = { git = "https://github.com/luofang34/avionics-core", rev = "2ba18870cf639f46d78132a343832a4b2a88993d" }
+sim-glass-link = { git = "https://github.com/luofang34/avionics-core", rev = "2ba18870cf639f46d78132a343832a4b2a88993d" }
+sim-glass-maps = { git = "https://github.com/luofang34/avionics-core", rev = "2ba18870cf639f46d78132a343832a4b2a88993d" }
+sim-glass-view = { git = "https://github.com/luofang34/avionics-core", rev = "2ba18870cf639f46d78132a343832a4b2a88993d" }
 
 sim-air-link = { path = "adapters/sim-air-link" }
 sim-glass-heights = { path = "adapters/sim-glass-heights" }
