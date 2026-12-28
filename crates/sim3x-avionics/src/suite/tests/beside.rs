@@ -2,6 +2,7 @@
 
 mod ask;
 mod guide;
+mod hear;
 mod tune;
 
 use sim3x_lines::{RadioRequest, Refused};
@@ -13,7 +14,7 @@ use crate::sensed::units::ComFault;
 use crate::sensed::{Navigator, NavigatorLink};
 use crate::suite::beside::{Beside, BuiltIn};
 use crate::suite::fms::{Here, NavigatorView, PlanRequest, Told};
-use crate::suite::radios::{RadioView, Transponder};
+use crate::suite::radios::RadioView;
 use crate::suite::vnav::VnavLimit;
 
 const DIALLED: u16 = 0o4271;
@@ -69,10 +70,10 @@ impl StandIn {
 }
 
 impl Beside for StandIn {
-    fn listen(&mut self, heard: &mut Transponder, sensed: &Sensed, dt_s: f64) {
+    fn listen(&mut self, heard: &mut RadioView<'_>, sensed: &Sensed, dt_s: f64) {
         self.asked.push((sensed.clone(), dt_s));
         if let Some(code) = self.code {
-            heard.code = code;
+            heard.transponder.code = code;
         }
     }
 

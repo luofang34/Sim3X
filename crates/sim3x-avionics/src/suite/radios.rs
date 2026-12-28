@@ -67,8 +67,8 @@ impl Radios {
         }
     }
 
-    /// Follows the units, and takes away what one that has failed cannot give. The transponder
-    /// is heard from `beside`, once the readings are as the display takes them.
+    /// Follows the units, and takes away what one that has failed cannot give. The units are
+    /// heard from `beside`, once the readings are as the display takes them.
     pub(super) fn step(&mut self, sensed: &mut Sensed, dt_s: f64, beside: &mut dyn Beside) {
         let units = sensed.units;
         for (receiving, fault) in sensed.com_receiving.iter_mut().zip(units.com) {
@@ -97,7 +97,7 @@ impl Radios {
         }
         let faint = units.faint_marker.filter(|_| self.audio.marker_high);
         sensed.marker = sensed.marker.or(faint);
-        beside.listen(&mut self.transponder, sensed, dt_s);
+        beside.listen(&mut self.view(), sensed, dt_s);
         self.wireless.step(&sensed.devices, sensed.uptime_s);
     }
 }

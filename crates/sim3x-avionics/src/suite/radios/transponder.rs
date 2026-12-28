@@ -3,7 +3,7 @@
 use alloc::borrow::ToOwned;
 use alloc::string::String;
 use serde::{Deserialize, Serialize};
-use sim3x_lines::{Refused, TransponderRequest};
+use sim3x_lines::{Refused, TransponderRequest, TransponderState};
 
 use crate::earth::LatLon;
 use crate::sensed::Sensed;
@@ -150,6 +150,20 @@ impl Transponder {
         } else if sensed.units.replying {
             self.reply_s = REPLY_S;
         }
+    }
+
+    /// A unit of its own tells `state` of itself. It keeps the time of its signs too: they are
+    /// lit here for as long as it says so. The code before the one for visual rules it keeps
+    /// to itself.
+    pub(super) fn hear(&mut self, state: &TransponderState) {
+        self.code = state.code.get();
+        self.mode = state.mode.into();
+        self.ident_s = state.ident_left.get();
+        self.reply_s = if state.replied { REPLY_S } else { 0.0 };
+        if self.flight_id != state.flight_id.as_str() {
+            state.flight_id.as_str().clone_into(&mut self.flight_id);
+        }
+        self.broadcasts = state.broadcasts;
     }
 
     /// Does `request` whole, or refuses it and changes nothing.
