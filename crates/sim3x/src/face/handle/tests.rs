@@ -4,6 +4,7 @@ use sim_glass::{Faces, UnitInput};
 use sim3x_avionics::command::Select;
 
 use super::*;
+use crate::face::layout;
 
 const NOW: Duration = Duration::ZERO;
 
@@ -105,4 +106,26 @@ fn the_keys_that_start_the_display_again_do_so_in_the_cockpit() {
     let worked = [Key::Back, Key::Menu, Key::Nearest]
         .map(|key| face.move_handle(Handle::Key(key), Move::Press, NOW));
     assert_eq!(worked, [None, None, Some(Worked::Restart)]);
+}
+
+/// A finger that nobody hears of again must not hold the servos off, or the trim running.
+#[test]
+fn fingers_that_are_ended_hold_nothing_and_do_nothing() {
+    let mut face = face();
+    let mut down = |id, at| face.finger(id, TouchPhase::Down, at, NOW);
+    let held = down(1, layout::DISCONNECT.centre());
+    assert_eq!(held, Some(Worked::Disconnect(true)));
+    let [(nose, _, switch), _] = layout::TRIM;
+    assert_eq!(down(u32::MAX, switch.centre()), Some(Worked::Trim(nose)));
+    let director = Handle::Mode(AfcsKey::Director);
+    assert_eq!(down(2, director.place().unwrap()), None);
+    let altitude = Handle::Mode(AfcsKey::Altitude);
+    assert_eq!(face.move_handle(altitude, Move::Press, NOW), None);
+
+    let ended = face.fingers_off(NOW);
+    assert_eq!(ended, [Worked::Disconnect(false), Worked::Trim(0)]);
+    assert!([1, 2, u32::MAX].iter().all(|id| !face.holds(*id)));
+    // The hand in the cockpit is still on its key.
+    let let_go = face.move_handle(altitude, Move::Release, NOW);
+    assert_eq!(let_go, Some(Worked::Autopilot(AfcsKey::Altitude)));
 }

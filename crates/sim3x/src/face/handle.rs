@@ -97,6 +97,16 @@ impl Face {
             Move::Turn(detents) => self.scroll(at, detents),
         }
     }
+
+    /// Ends every finger, as when what they were on is seen no longer: they do nothing more, and
+    /// what they held is let go. The hands on the handles of a cockpit stay where they are.
+    pub fn fingers_off(&mut self, now: Duration) -> Vec<Worked> {
+        let is_finger = |id: &u32| *id & HAND == 0 || *id == u32::MAX;
+        let held: Vec<(u32, Point)> = self.fingers.iter().map(|it| (it.id, it.at)).collect();
+        let held = held.into_iter().filter(|(id, _)| is_finger(id));
+        held.filter_map(|(id, at)| self.finger(id, TouchPhase::Cancel, at, now))
+            .collect()
+    }
 }
 
 #[cfg(test)]

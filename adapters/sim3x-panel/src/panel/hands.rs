@@ -87,6 +87,17 @@ impl Panel {
         self.work(worked, now, shown)
     }
 
+    /// Ends every finger on the panel, for a host that shows it no longer where they are and does
+    /// not hear of them any more. The hands on what a cockpit has built in stay.
+    pub fn fingers_off(&mut self, shown: Shown<'_>) -> Vec<CrewAction> {
+        let now = self.now();
+        let mut asked = Vec::new();
+        for worked in self.face.fingers_off(now) {
+            asked.extend(self.work(Some(worked), now, shown));
+        }
+        asked
+    }
+
     /// Turns the knob or the wheel under a pixel of the window by `rows` of the mouse
     /// wheel, away from the hand positive.
     pub fn scroll(&mut self, at_px: [f64; 2], rows: f64, shown: Shown<'_>) -> Vec<CrewAction> {
