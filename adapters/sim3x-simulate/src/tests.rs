@@ -11,6 +11,7 @@ mod flight;
 mod on_screen;
 mod pictures;
 mod route;
+mod units;
 mod updated;
 
 use std::any::Any;

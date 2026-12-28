@@ -4,6 +4,11 @@ use sim_avionics_bay::PanelControl;
 
 use super::*;
 
+/// An aircraft that has no units beside the display.
+fn named() -> Vec<PanelControl> {
+    super::named(&Fitting::default())
+}
+
 /// How all of them stand, from what is moved alone.
 fn standing(moved: &[(&str, f64)]) -> Vec<Option<f64>> {
     let stands = |control: &PanelControl| {

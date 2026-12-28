@@ -7,24 +7,19 @@ use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::sensed::{Traffic, Yoke};
 
 /// `given` with every unit at work on these `electrics` and the aircraft in `traffic` heard,
-/// while the `yoke`'s buttons are held so, and the pilot holds the key to talk with if it
-/// `talks`.
+/// while the `yoke`'s buttons are held so and the crew works the `cockpit`.
 pub(super) fn of_the_simulator<'a>(
     given: &sim_avionics_bay::Readings<'a>,
     traffic: Vec<Traffic>,
     electrics: Electrics,
-    (yoke, talks): (Yoke, bool),
+    (yoke, cockpit): (Yoke, Cockpit),
 ) -> Readings<'a> {
     Readings {
         sensors: *given,
         traffic: Some(traffic),
         ground_weather: Some(given.weather),
         servos: servos_told(given.servos, yoke),
-        // The simulator has a key for the pilot alone, nobody else on the air, and no dimmer.
-        cockpit: Cockpit {
-            push_to_talk: [talks, false],
-            ..Cockpit::default()
-        },
+        cockpit,
         electrics,
     }
 }

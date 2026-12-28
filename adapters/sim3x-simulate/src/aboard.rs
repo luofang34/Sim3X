@@ -15,6 +15,7 @@ use sim3x_avionics::suite::memory::Memory;
 use sim3x_navdata::{Parts, Sim3xNavDb};
 #[cfg(not(target_arch = "wasm32"))]
 use sim3x_panel::Storage;
+use sim3x_stack::Kept;
 #[cfg(not(target_arch = "wasm32"))]
 use tracing::{info, warn};
 
@@ -39,6 +40,9 @@ pub(crate) struct Aboard {
     directories: RefCell<Vec<PathBuf>>,
     /// What the last unit knew when its power went.
     memory: RefCell<Option<Box<Memory>>>,
+    /// What the units beside it knew then. The disk has nothing of that: in the next run of the
+    /// program they begin with what the display remembers of them.
+    kept: Cell<Kept>,
     /// The disk has been looked at for a memory and a card.
     #[cfg(not(target_arch = "wasm32"))]
     opened: Cell<bool>,
@@ -176,11 +180,17 @@ impl Aboard {
         suite
     }
 
-    /// Keeps what `suite` remembers as its power goes.
-    pub(crate) fn put_to_sleep(&self, suite: &Suite) {
+    /// What the units beside the display knew when their power went last.
+    pub(crate) const fn kept(&self) -> Kept {
+        self.kept.get()
+    }
+
+    /// Keeps what `suite` remembers as its power goes, and what the units beside it have `kept`.
+    pub(crate) fn put_to_sleep(&self, suite: &Suite, kept: Kept) {
         if self.options.keeps == Keeps::Nothing {
             return;
         }
+        self.kept.set(kept);
         let memory = suite.memory();
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(storage) = self.storage.borrow_mut().as_mut() {

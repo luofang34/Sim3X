@@ -4,6 +4,7 @@ use std::rc::Rc;
 
 use sim_avionics_bay::{AvionicsMaker, InstalledAvionics, PanelControl, PowerOn, Tail};
 use sim3x_avionics::aircraft::{Aircraft, c172s, n642sp};
+use sim3x_stack::{Fitting, aircraft};
 use simulate_app::Equipment;
 
 use crate::aboard::Aboard;
@@ -17,17 +18,31 @@ struct Equipped {
     tail: (&'static str, &'static str),
     /// How the flight deck is set up in it.
     installed: fn() -> Aircraft,
+    /// The units it has beside the display.
+    beside: fn() -> Fitting,
 }
 
 const EQUIPPED: [Equipped; 1] = [Equipped {
     tail: ("c172s", "n642sp"),
     installed: n642sp,
+    beside: aircraft::n642sp,
 }];
+
+/// What `tail` has of the flight deck, if it is aboard there.
+fn equipped(tail: &Tail<'_>) -> Option<&'static Equipped> {
+    let here = (tail.aircraft, tail.livery);
+    EQUIPPED.iter().find(|equipped| equipped.tail == here)
+}
+
+/// The units that `tail` has beside the display.
+fn beside_in(tail: &Tail<'_>) -> Fitting {
+    let equipped = equipped(tail);
+    equipped.map_or_else(Fitting::default, |equipped| (equipped.beside)())
+}
 
 /// How the flight deck is set up in `tail`, if it is aboard there.
 fn set_up_in(tail: &Tail<'_>) -> Option<Aircraft> {
-    let here = (tail.aircraft, tail.livery);
-    let equipped = EQUIPPED.iter().find(|equipped| equipped.tail == here)?;
+    let equipped = equipped(tail)?;
     Some(Aircraft {
         registration: tail.registration.into(),
         ..(equipped.installed)()
@@ -58,8 +73,8 @@ impl AvionicsMaker for Maker {
     }
 
     /// An aircraft has them built in or it has not: its model knows.
-    fn controls(&self, _tail: &Tail<'_>) -> Vec<PanelControl> {
-        controls::named()
+    fn controls(&self, tail: &Tail<'_>) -> Vec<PanelControl> {
+        controls::named(&beside_in(tail))
     }
 
     fn switch_on(&self, tail: &Tail<'_>, power: PowerOn) -> Box<dyn InstalledAvionics> {
@@ -67,7 +82,8 @@ impl AvionicsMaker for Maker {
         let aircraft = set_up_in(tail).unwrap_or_else(|| c172s(tail.registration));
         let suite = self.0.wake(aircraft);
         let aboard = Rc::clone(&self.0);
-        Box::new(FlightDeck::on(aboard, suite, database, power))
+        let fitted = (suite, beside_in(tail));
+        Box::new(FlightDeck::on(aboard, fitted, database, power))
     }
 }
 
@@ -93,5 +109,7 @@ mod tests {
         assert_eq!(set_up_in(&tail("n642sp")), Some(n642sp()));
         assert!(!maker.fits(&tail("another")));
         assert_eq!(set_up_in(&tail("another")), None);
+        assert_eq!(beside_in(&tail("n642sp")), aircraft::n642sp());
+        assert_eq!(beside_in(&tail("another")), Fitting::default());
     }
 }

@@ -12,7 +12,7 @@ use sim_avionics_bay::{
 };
 use sim_core::{TICKS_PER_SECOND, TickSpan};
 use sim3x::face::{Handle, Move};
-use sim3x_aircraft::{Installation, servo_demand};
+use sim3x_aircraft::{Cockpit, Installation, servo_demand};
 use sim3x_avionics::command::{Command, NavCommand, Select};
 use sim3x_avionics::sensed::Yoke;
 use sim3x_avionics::sensed::failures::{Failure, Listed};
@@ -21,10 +21,11 @@ use sim3x_avionics::suite::nav::NavSource;
 use sim3x_avionics::{Refusal, Suite};
 use sim3x_navdata::Sim3xNavDb;
 use sim3x_panel::CrewAction;
-use tracing::{debug, info};
+use sim3x_stack::{Fitting, Stack};
+use tracing::{debug, error, info};
 
 use crate::aboard::{Aboard, both};
-use crate::controls::BuiltIn;
+use crate::controls::{BuiltIn, OnUnits};
 
 /// The avionics' step.
 const PERIOD: TickSpan = TickSpan::from_ticks(TICKS_PER_SECOND / 50);
@@ -43,6 +44,8 @@ pub struct FlightDeck {
     knows_time: bool,
     /// The knobs and keys that the aircraft has built in.
     built_in: BuiltIn,
+    /// Those of the units beside the display.
+    on_units: OnUnits,
     /// Where the aircraft tells of the buses they live on.
     buses: ElectricSignals,
     /// Steps since it was switched on.
@@ -52,7 +55,7 @@ pub struct FlightDeck {
 impl FlightDeck {
     pub(crate) fn on(
         aboard: Rc<Aboard>,
-        suite: Suite,
+        (suite, beside): (Suite, Fitting),
         database: Arc<Sim3xNavDb>,
         power: PowerOn,
     ) -> Self {
@@ -63,6 +66,12 @@ impl FlightDeck {
             ..
         } = power;
         let mut installation = Installation::new(suite, on_for_s);
+        if let Err(refused) = installation.fit_units(&beside, &aboard.kept()) {
+            error!(
+                ?refused,
+                "the units beside the display cannot begin with what it remembers of them"
+            );
+        }
         for planned in &aboard.options.failures {
             let from_s = on_for_s + planned.after_s;
             installation.failures.fail_at(planned.failure, from_s);
@@ -81,6 +90,7 @@ impl FlightDeck {
             aboard,
             knows_time: false,
             built_in: BuiltIn::told(&signals),
+            on_units: OnUnits::told(&beside, &signals),
             buses,
             steps: 0,
         }
@@ -114,6 +124,11 @@ impl FlightDeck {
     #[must_use]
     pub const fn suite(&self) -> &Suite {
         &self.installation.suite
+    }
+
+    /// The units beside the display.
+    pub(crate) const fn units(&self) -> &Stack {
+        self.installation.stack()
     }
 
     /// The navigation data they look places up in.
@@ -150,9 +165,7 @@ impl FlightDeck {
     ///
     /// Returns why the avionics refused; they have told the crew.
     pub fn command(&mut self, command: Command) -> Result<(), Refusal> {
-        self.installation
-            .suite
-            .command(command, self.database.as_ref())
+        self.installation.command(command, self.database.as_ref())
     }
 
     /// Does what a hand on a panel asks for, whichever panel it is.
@@ -186,11 +199,19 @@ impl InstalledAvionics for FlightDeck {
         if self.built_in.step(readings.signals) {
             self.ask(Command::Afcs(AfcsKey::TakeoffGoAround));
         }
+        let units = self.installation.stack_mut();
+        self.on_units.step(readings.signals, units);
         let pressed = both(self.built_in.yoke(), self.aboard.take_pressed());
         let pressed = self.installation.yoke(pressed);
         let traffic = readings::heard(readings.traffic);
         let electrics = self.buses.read(readings.signals);
-        let hands = (pressed, self.aboard.talks());
+        let cockpit = Cockpit {
+            // The simulator has a key for the pilot alone, nobody else on the air, and no dimmer.
+            push_to_talk: [self.aboard.talks(), false],
+            clear_is_held: self.on_units.clear_is_held(),
+            ..Cockpit::default()
+        };
+        let hands = (pressed, cockpit);
         let given = readings::of_the_simulator(readings, traffic, electrics, hands);
         let database = self.database.as_ref();
         let asked = self.installation.step(given, database, PERIOD.as_seconds());
@@ -209,7 +230,8 @@ impl InstalledAvionics for FlightDeck {
     }
 
     fn switch_off(&mut self) {
-        self.aboard.put_to_sleep(self.suite());
+        let kept = self.units().kept();
+        self.aboard.put_to_sleep(self.suite(), kept);
     }
 
     fn route(&self) -> Option<Vec<RoutePoint>> {

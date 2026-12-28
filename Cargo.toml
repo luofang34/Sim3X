@@ -53,6 +53,7 @@ cockpit-link = { git = "https://github.com/luofang34/avionics-core", rev = "3a42
 sim-glass = { git = "https://github.com/luofang34/avionics-core", rev = "3a42d2cbf6422ddfb285c898157e2fd0b6577379" }
 sim-glass-link = { git = "https://github.com/luofang34/avionics-core", rev = "3a42d2cbf6422ddfb285c898157e2fd0b6577379" }
 sim-glass-maps = { git = "https://github.com/luofang34/avionics-core", rev = "3a42d2cbf6422ddfb285c898157e2fd0b6577379" }
+sim-glass-screen = { git = "https://github.com/luofang34/avionics-core", rev = "3a42d2cbf6422ddfb285c898157e2fd0b6577379" }
 sim-glass-view = { git = "https://github.com/luofang34/avionics-core", rev = "3a42d2cbf6422ddfb285c898157e2fd0b6577379" }
 
 sim-air-link = { path = "adapters/sim-air-link" }
