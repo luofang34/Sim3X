@@ -1,0 +1,182 @@
+//! The screen of the second radio.
+//!
+//! The windows stand where the unit's own [`Layout`] has them, which is that of its guide. How
+//! high the letters are and how a window is filled is assumed: no figure of that guide could be
+//! measured.
+
+mod bar;
+mod com;
+mod navigation;
+mod page;
+
+use sim_glass::{Canvas, PageCaps, Point, Rect, Rgba8, Theme, pt};
+use sim3x_second_radio::{
+    Area, Ink, Layout, Look, SCREEN as AREA, Side, SoftKey, View, VolumeView,
+};
+
+use crate::faces::bold;
+
+/// Its size, pixels.
+pub const SCREEN: [u32; 2] = [480, 127];
+/// What the unit lays out, in the middle of it.
+pub(crate) const PLACE: Rect = Rect::new(0.0, 1.5, 480.0, 124.0);
+
+/// Height of an active frequency.
+const ACTIVE: f32 = PageCaps::KEY;
+/// Height of a standby frequency.
+const STANDBY: f32 = PageCaps::VALUE;
+/// The strip at the left of a window with the signs of its radio.
+const SIGNS: f32 = 38.0;
+/// How wide the line between two parts of the screen is, and the frame round a window.
+const RULE: f32 = 1.5;
+const FRAME: f32 = 2.0;
+/// The window over the page while the unit powers off.
+const OFF: [f32; 2] = [230.0, 44.0];
+
+/// The pixels of `area`.
+pub(crate) fn rect(area: Area) -> Rect {
+    let [left, top, right, bottom] = [area.left, area.top, area.right, area.bottom].map(f32::from);
+    Rect::new(left, top, right - left, bottom - top)
+}
+
+/// The colour that `ink` stands for.
+pub(crate) const fn colour(ink: Ink) -> Rgba8 {
+    match ink {
+        Ink::Red => Theme::RED,
+        Ink::Green => Theme::GREEN,
+        Ink::White => Theme::WHITE,
+        Ink::Cyan => Theme::CYAN,
+        Ink::Black => Theme::BLACK,
+        Ink::Magenta => Theme::MAGENTA,
+        Ink::Grey => Theme::DISABLED,
+    }
+}
+
+/// Draws the screen of a unit that works.
+pub(crate) fn draw(canvas: &mut Canvas<'_>, view: &View) {
+    let layout = Layout::of(matches!(view.side, Side::Page(_)));
+    canvas.fill(rect(AREA), Theme::BLACK);
+    soft_keys(canvas, &layout, view.soft_keys);
+    com::draw(canvas, &layout, &view.com);
+    match &view.side {
+        Side::Nav(nav) => {
+            let windows = layout.nav_active.zip(layout.nav_lower);
+            if let Some((active, lower)) = windows {
+                navigation::draw(canvas, [rect(active), rect(lower)], nav);
+            }
+        }
+        Side::Page(open) => {
+            if let Some(area) = layout.page {
+                page::draw(canvas, rect(area), open);
+            }
+        }
+    }
+    bar::draw(canvas, rect(layout.bar), &view.bar);
+    rules(canvas, &layout);
+    if let Some(seconds) = view.off_in_s {
+        powering_off(canvas, seconds);
+    }
+}
+
+/// Draws the screen of a unit that starts: the name, as the display has it.
+pub(crate) fn start(canvas: &mut Canvas<'_>) {
+    let screen = rect(AREA);
+    canvas.fill(screen, Theme::BLACK);
+    canvas.text(
+        screen.centre(),
+        bold(PageCaps::BANNER, Theme::WHITE),
+        "SIM3X",
+    );
+}
+
+fn soft_keys(canvas: &mut Canvas<'_>, layout: &Layout, names: [Option<SoftKey>; 2]) {
+    for (area, name) in layout.soft_keys.into_iter().zip(names) {
+        let Some(name) = name else { continue };
+        words(canvas, rect(area), PageCaps::LABEL, name.as_str());
+    }
+}
+
+/// Letters the words of `text` in white one below the other in the middle of `place`.
+fn words(canvas: &mut Canvas<'_>, place: Rect, size: f32, text: &str) {
+    let count = text.split(' ').count() as f32;
+    let line = size * 1.6;
+    let middle = place.centre();
+    let first = middle.y - line * (count - 1.0) / 2.0;
+    for (nth, word) in text.split(' ').enumerate() {
+        let at = pt(middle.x, first + line * nth as f32);
+        canvas.text_fitted(at, bold(size, Theme::WHITE), place.w - 6.0, word);
+    }
+}
+
+/// The lines between the parts of the screen.
+fn rules(canvas: &mut Canvas<'_>, layout: &Layout) {
+    let bar = rect(layout.bar);
+    let [upper, _] = layout.soft_keys.map(rect);
+    let left = (upper.right() + bar.x) / 2.0;
+    let screen = rect(AREA);
+    let mut line = |from: Point, to: Point| canvas.line(from, to, RULE, Theme::RULE);
+    line(pt(left, 0.0), pt(left, screen.bottom()));
+    line(pt(0.0, upper.bottom()), pt(left, upper.bottom()));
+    line(pt(left, bar.y), pt(bar.right(), bar.y));
+    let beside = layout.nav_active.or(layout.page).map(rect);
+    if let Some(beside) = beside {
+        let between = (rect(layout.com_active).right() + beside.x) / 2.0;
+        let foot = if layout.page.is_some() {
+            screen.bottom()
+        } else {
+            bar.y
+        };
+        line(pt(between, 0.0), pt(between, foot));
+    }
+}
+
+/// How the window at `place` stands out.
+fn window(canvas: &mut Canvas<'_>, place: Rect, look: Look) {
+    let place = Rect::new(place.x + 2.0, place.y + 2.0, place.w - 4.0, place.h - 4.0);
+    match look {
+        Look::Plain => {}
+        Look::Framed => canvas.frame(place, FRAME, Theme::CYAN),
+        Look::Filled => canvas.fill(place, Theme::CYAN),
+    }
+}
+
+/// A volume: its name, a wedge that is filled so far, and the number.
+fn volume(canvas: &mut Canvas<'_>, place: Rect, view: VolumeView) {
+    let middle = place.centre().y;
+    let label = bold(PageCaps::SMALL, Theme::WHITE);
+    canvas.text_fitted(pt(place.x + 6.0, middle), label.left(), 52.0, view.name);
+    let number = format!("{}%", view.percent.get());
+    let right = place.right() - 6.0;
+    canvas.text_fitted(pt(right, middle), label.right(), 34.0, &number);
+    let (from, to) = (place.x + 64.0, right - 40.0);
+    let (foot, tall) = (middle + 9.0, 18.0);
+    let wedge = |share: f32| {
+        let x = from + (to - from) * share;
+        [pt(from, foot), pt(x, foot - tall * share), pt(x, foot)]
+    };
+    let share = f32::from(view.percent.get()) / 100.0;
+    if share > 0.0 {
+        canvas.polygon(&wedge(share), Theme::GREEN);
+    }
+    canvas.outline(&wedge(1.0), RULE, Theme::WHITE);
+}
+
+/// The cross over a radio that has failed.
+fn cross(canvas: &mut Canvas<'_>, over: Rect, ink: Ink) {
+    let inside = Rect::new(over.x + 6.0, over.y + 6.0, over.w - 12.0, over.h - 12.0);
+    let [top, foot] = [inside.y, inside.bottom()];
+    for [from, to] in [[top, foot], [foot, top]] {
+        canvas.line(pt(inside.x, from), pt(inside.right(), to), 4.0, colour(ink));
+    }
+}
+
+/// The window over the page while the unit powers off. Its words are assumed.
+fn powering_off(canvas: &mut Canvas<'_>, seconds: u8) {
+    let window = Rect::centred(rect(AREA).centre(), OFF[0], OFF[1]);
+    canvas.rounded(window, 4.0, Some(Theme::BLACK), Some((FRAME, Theme::WHITE)));
+    canvas.text(
+        window.centre(),
+        bold(PageCaps::ROW, Theme::WHITE),
+        &format!("Powering off in {seconds} s"),
+    );
+}

@@ -32,6 +32,7 @@ members = [
     "crates/sim3x-stack",
     "crates/sim3x-transponder",
     "crates/sim3x-tuning",
+    "crates/sim3x-unit-faces",
     "crates/sim3x-units",
 ]
 
@@ -75,6 +76,7 @@ sim3x-stack = { path = "crates/sim3x-stack" }
 sim3x-stations = { path = "adapters/sim3x-stations" }
 sim3x-transponder = { path = "crates/sim3x-transponder" }
 sim3x-tuning = { path = "crates/sim3x-tuning" }
+sim3x-unit-faces = { path = "crates/sim3x-unit-faces" }
 sim3x-units = { path = "crates/sim3x-units" }
 sim3x-xplane = { path = "adapters/sim3x-xplane" }
 

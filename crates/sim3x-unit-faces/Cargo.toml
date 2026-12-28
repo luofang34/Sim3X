@@ -1,0 +1,20 @@
+[package]
+name = "sim3x-unit-faces"
+description = "The pictures on the screens of the units beside the display, drawn from what each unit says stands there, without any input or output of its own"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+sim-glass = { workspace = true }
+sim3x-lines = { workspace = true }
+sim3x-second-radio = { workspace = true }
+sim3x-transponder = { workspace = true }
+
+[dev-dependencies]
+indicate-instrument-scene = { workspace = true }
+postcard = { version = "1.1.3", features = ["use-std"] }
