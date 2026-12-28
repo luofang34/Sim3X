@@ -207,6 +207,19 @@ impl Navigation {
         Ok(())
     }
 
+    /// Turns the active plan round. The point that is flown to stays the goal, and from there
+    /// the flight goes back. Basis: assumed.
+    pub(super) fn turn_round(&mut self, here: Here, db: &dyn NavDb) -> Result<(), Refusal> {
+        // In the new order what lay ahead lies behind, also where a point stands in it twice.
+        let was_flying = self.active_index();
+        let mut old = self.plan.legs.clone();
+        let was_flying = was_flying.and_then(|was| old.len().checked_sub(was + 1));
+        old.reverse();
+        self.plan.edit(PlanEdit::Invert, db)?;
+        self.settle(&old, was_flying, here, db);
+        Ok(())
+    }
+
     /// After an edit: finds the active leg again, and the final path of the approach.
     pub(super) fn settle(
         &mut self,

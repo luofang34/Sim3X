@@ -14,6 +14,7 @@ mod final_path;
 mod legs;
 mod lines;
 mod memory;
+mod passed;
 mod procedures;
 mod rejoining;
 mod scale;

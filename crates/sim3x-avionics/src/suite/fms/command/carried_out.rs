@@ -17,6 +17,7 @@ impl Navigation {
         db: &dyn NavDb,
     ) -> Result<(), Refusal> {
         match change {
+            PlanChange::Edit(PlanEdit::Invert) => return self.turn_round(here, db),
             PlanChange::Edit(edit) => return self.change(here, db, |plan| plan.edit(edit, db)),
             PlanChange::Clear => *self = self.emptied(),
             PlanChange::Replace(plan) => {

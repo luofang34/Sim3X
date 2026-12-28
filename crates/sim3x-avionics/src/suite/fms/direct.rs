@@ -146,8 +146,23 @@ impl Navigation {
         Ok(())
     }
 
-    /// Lets the plan go on. The leg goes on along the course that was held, and the plan
-    /// with the next one where the point already lies behind.
+    /// The end of the active leg, a straight one, lies behind. The missed approach point is not
+    /// passed: there the plan waits.
+    fn is_passed(&self, here: Option<LatLon>) -> bool {
+        let Some(leg) = self.leg.as_ref().filter(|_| !self.waits_at_end()) else {
+            return false;
+        };
+        let ends = leg
+            .from
+            .zip(leg.to.place())
+            .filter(|_| leg.to.takes_a_course());
+        here.zip(ends).is_some_and(|(here, (from, to))| {
+            here.about(from, from.course_deg(to)).along_nm > from.distance_nm(to)
+        })
+    }
+
+    /// Lets the plan go on. The leg goes on along the course that was held, and the plan with
+    /// the first one whose end is still ahead where that point already lies behind.
     pub(super) fn release_course(&mut self, here: Here) {
         let Some(held) = self.obs_deg() else {
             return;
@@ -155,7 +170,13 @@ impl Navigation {
         self.sequence = self.sequence.after(SequenceEvent::Release);
         let past = self.guidance.is_some_and(|guidance| !guidance.to);
         if let Some(next) = self.next_index().filter(|_| past) {
-            return self.fly_leg(next, here.at);
+            self.fly_leg(next, here.at);
+            while self.is_passed(here.at)
+                && let Some(next) = self.next_index()
+            {
+                self.fly_leg(next, here.at);
+            }
+            return;
         }
         if let Some(leg) = &mut self.leg
             && let Some(to) = leg.to.straight()

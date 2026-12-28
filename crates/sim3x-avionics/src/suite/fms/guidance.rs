@@ -231,12 +231,18 @@ impl Navigation {
         Some(about_course(leg.place()?, course_deg, here))
     }
 
-    /// The needle is off its stop, and the end of the active leg ahead.
-    fn is_on_course(&self) -> bool {
+    /// The needle is off its stop, and the end of the active leg ahead or not, as in `to`.
+    fn is_on_course(&self, to: bool) -> bool {
         self.guidance.is_some_and(|guidance| {
             let is_near = |nm: f64| nm.abs() <= guidance.full_scale_nm;
-            guidance.to && guidance.across_nm.is_some_and(is_near)
+            guidance.to == to && guidance.across_nm.is_some_and(is_near)
         })
+    }
+
+    /// The missed approach point lies behind on the final course, however far: also where the
+    /// crew chose its leg from there.
+    fn is_beyond_the_point(&self) -> bool {
+        self.waits_at_end() && self.is_on_course(false)
     }
 
     /// Starts the next leg when it is time to: when the active one is `over`, or before its
@@ -247,7 +253,7 @@ impl Navigation {
         here: (&GpsFix, Aboard<'_>),
         transition: Transition,
     ) -> bool {
-        if self.sequence == Sequence::Beyond && self.is_on_course() {
+        if self.sequence == Sequence::Beyond && self.is_on_course(true) {
             self.change_sequence(SequenceEvent::CameBefore);
         }
         let is_running = self.sequence == Sequence::Running;
@@ -262,7 +268,8 @@ impl Navigation {
         let goes_round = self.leg.as_ref().is_some_and(|leg| leg.to.is_hold());
         let left_nm = ahead_nm.filter(|_| self.ends_at_a_place() && !goes_round);
         let lead_nm = self.lead_nm(transition, here);
-        if over.is_none() && left_nm.is_none_or(|left_nm| left_nm > lead_nm) {
+        let is_short = left_nm.is_none_or(|left_nm| left_nm > lead_nm);
+        if over.is_none() && is_short && !self.is_beyond_the_point() {
             return false;
         }
         if self.waits_at_end() && !self.goes_missed {
