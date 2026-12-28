@@ -10,6 +10,7 @@ use sim_avionics_bay::{
     Fault, Ground, InstalledAvionics, PanelKey, PowerOn, Readings, RoutePoint, ServoDemand,
 };
 use sim_core::{TICKS_PER_SECOND, TickSpan};
+use sim3x::face::{Handle, Move};
 use sim3x_aircraft::{Installation, servo_demand};
 use sim3x_avionics::command::{Command, NavCommand, Select};
 use sim3x_avionics::sensed::Yoke;
@@ -21,7 +22,8 @@ use sim3x_navdata::Sim3xNavDb;
 use sim3x_panel::CrewAction;
 use tracing::{debug, info};
 
-use crate::aboard::Aboard;
+use crate::aboard::{Aboard, both};
+use crate::controls::BuiltIn;
 
 /// The avionics' step.
 const PERIOD: TickSpan = TickSpan::from_ticks(TICKS_PER_SECOND / 50);
@@ -38,6 +40,10 @@ pub struct FlightDeck {
     pub(crate) aboard: Rc<Aboard>,
     /// It has been told the time since it was switched on.
     knows_time: bool,
+    /// The knobs and keys that the aircraft has built in.
+    built_in: BuiltIn,
+    /// Steps since it was switched on.
+    steps: u64,
 }
 
 impl FlightDeck {
@@ -48,7 +54,10 @@ impl FlightDeck {
         power: PowerOn,
     ) -> Self {
         let PowerOn {
-            on_for_s, ground, ..
+            on_for_s,
+            ground,
+            signals,
+            ..
         } = power;
         let mut installation = Installation::new(suite, on_for_s);
         for planned in &aboard.options.failures {
@@ -61,6 +70,8 @@ impl FlightDeck {
             ground,
             aboard,
             knows_time: false,
+            built_in: BuiltIn::told(&signals),
+            steps: 0,
         }
     }
 
@@ -106,10 +117,20 @@ impl FlightDeck {
         &self.database
     }
 
-    /// The buttons the crew holds on the yoke.
+    /// How many steps they have taken, which a host tells by that they go on.
+    pub(crate) const fn steps(&self) -> u64 {
+        self.steps
+    }
+
+    /// What the crew did with the knobs and keys of the cockpit since this was last called.
+    pub(crate) fn take_hands(&mut self) -> Vec<(Handle, Move)> {
+        self.built_in.take()
+    }
+
+    /// The buttons the crew holds on the yoke, on that of the cockpit or on a panel.
     #[must_use]
     pub fn yoke(&self) -> Yoke {
-        self.aboard.yoke()
+        both(self.built_in.yoke(), self.aboard.yoke())
     }
 
     /// Does `command`.
@@ -150,7 +171,12 @@ impl InstalledAvionics for FlightDeck {
     }
 
     fn step(&mut self, readings: &Readings<'_>) -> ServoDemand {
-        let pressed = self.installation.yoke(self.aboard.take_pressed());
+        self.steps = self.steps.wrapping_add(1);
+        if self.built_in.step(readings.signals) {
+            self.ask(Command::Afcs(AfcsKey::TakeoffGoAround));
+        }
+        let pressed = both(self.built_in.yoke(), self.aboard.take_pressed());
+        let pressed = self.installation.yoke(pressed);
         let traffic = readings::heard(readings.traffic);
         let given = readings::of_the_simulator(readings, traffic, (pressed, self.aboard.talks()));
         let database = self.database.as_ref();

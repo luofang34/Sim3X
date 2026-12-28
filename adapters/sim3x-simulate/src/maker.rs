@@ -2,14 +2,14 @@
 
 use std::rc::Rc;
 
-use sim_avionics_bay::{AvionicsMaker, InstalledAvionics, PowerOn, Tail};
+use sim_avionics_bay::{AvionicsMaker, InstalledAvionics, PanelControl, PowerOn, Tail};
 use sim3x_avionics::aircraft::c172s;
 use simulate_app::Equipment;
 
 use crate::aboard::Aboard;
 use crate::flight_deck::FlightDeck;
 use crate::panel::DeckPanel;
-use crate::{FAULT_OPTION, Options};
+use crate::{FAULT_OPTION, Options, controls};
 
 /// The aeroplanes with the flight deck, each by its package and its livery.
 const TAILS: [(&str, &str); 1] = [("c172s", "n642sp")];
@@ -35,6 +35,11 @@ impl AvionicsMaker for Maker {
 
     fn fits(&self, tail: &Tail<'_>) -> bool {
         TAILS.contains(&(tail.aircraft, tail.livery))
+    }
+
+    /// An aircraft has them built in or it has not: its model knows.
+    fn controls(&self, _tail: &Tail<'_>) -> Vec<PanelControl> {
+        controls::named()
     }
 
     fn switch_on(&self, tail: &Tail<'_>, power: PowerOn) -> Box<dyn InstalledAvionics> {
