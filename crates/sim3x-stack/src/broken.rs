@@ -1,7 +1,7 @@
 //! What an instructor has broken of the units.
 
 use sim3x_avionics::sensed::Sensed;
-use sim3x_avionics::sensed::failures::{Failure, Failures};
+use sim3x_avionics::sensed::failures::{Failure, Failures, StandbyFailure};
 use sim3x_avionics::sensed::units::{ComFault, NavFault, TransponderFault};
 
 /// The number of the second radio in the names of the failures.
@@ -22,6 +22,12 @@ pub(crate) struct Broken {
     pub(crate) transponder_power: bool,
     /// The transponder cannot send.
     pub(crate) replies: bool,
+    /// The standby display is dead.
+    pub(crate) standby: bool,
+    /// Its sensors for attitude and heading have failed.
+    pub(crate) standby_attitude: bool,
+    /// Its sensors for the air have failed.
+    pub(crate) standby_air: bool,
 }
 
 impl Broken {
@@ -37,6 +43,9 @@ impl Broken {
                 Failure::Nav(SECOND, NavFault::Failed) => broken.receiver = true,
                 Failure::TransponderPower => broken.transponder_power = true,
                 Failure::Transponder(TransponderFault::Failed) => broken.replies = true,
+                Failure::Standby(StandbyFailure::Lost) => broken.standby = true,
+                Failure::Standby(StandbyFailure::Attitude) => broken.standby_attitude = true,
+                Failure::Standby(StandbyFailure::AirData) => broken.standby_air = true,
                 _ => {}
             }
         }

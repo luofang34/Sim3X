@@ -11,11 +11,12 @@ use sim3x_avionics::suite::radios::{RadioView, Radios};
 use sim3x_lines::{Radio, RadioRequest, Refused, SupplyInput};
 use sim3x_navigator::Navigator as OwnNavigator;
 use sim3x_second_radio::SecondRadio;
+use sim3x_standby::StandbyDisplay;
 use sim3x_transponder::Transponder;
 use sim3x_units::{Supply, SupplyLimits};
 
 use crate::broken::Broken;
-use crate::{Fitting, Kept, Told, navigator, second_radio, transponder};
+use crate::{Fitting, Kept, Told, navigator, second_radio, standby, transponder};
 
 /// A unit works on as few volts, and lives through as long a gap, as the display does. That is
 /// assumed: their installation manuals are not at hand.
@@ -56,6 +57,7 @@ pub struct Stack {
     pub(crate) navigator: Option<navigator::Own>,
     pub(crate) second_radio: Option<Fed<SecondRadio>>,
     pub(crate) transponder: Option<Fed<Transponder>>,
+    pub(crate) standby: Option<Fed<StandbyDisplay>>,
 }
 
 impl Stack {
@@ -83,6 +85,10 @@ impl Stack {
             let memory = memory.map_or_else(|| transponder::as_heard(radios), Ok)?;
             stack.transponder = Some(Fed::new(Transponder::new(setup, memory)));
         }
+        stack.standby = fitting.standby.map(|setup| {
+            let memory = kept.standby.unwrap_or_default();
+            Fed::new(StandbyDisplay::new(setup, memory))
+        });
         Ok(stack)
     }
 
@@ -93,6 +99,7 @@ impl Stack {
             navigator: self.navigator().map(OwnNavigator::memory),
             second_radio: self.second_radio().map(SecondRadio::memory),
             transponder: self.transponder().map(Transponder::memory),
+            standby: self.standby().map(StandbyDisplay::memory),
         }
     }
 
@@ -129,6 +136,17 @@ impl Stack {
         self.transponder.as_mut().map(|fed| &mut fed.unit)
     }
 
+    /// The standby display, if the aircraft has one of its own.
+    #[must_use]
+    pub fn standby(&self) -> Option<&StandbyDisplay> {
+        self.standby.as_ref().map(|fed| &fed.unit)
+    }
+
+    /// The same for hands that work it, and for the display that sets it.
+    pub fn standby_mut(&mut self) -> Option<&mut StandbyDisplay> {
+        self.standby.as_mut().map(|fed| &mut fed.unit)
+    }
+
     /// The units go on by `dt_s` with what they are `told` and what was `sensed` for the
     /// display, from which `failures` have taken away what they take. What the units say of
     /// themselves then stands in `sensed`.
@@ -143,6 +161,9 @@ impl Stack {
         }
         if let Some(transponder) = &mut self.transponder {
             transponder::step(transponder, told, broken, sensed, dt_s);
+        }
+        if let Some(own) = &mut self.standby {
+            standby::step(own, told, broken, sensed, dt_s);
         }
     }
 }

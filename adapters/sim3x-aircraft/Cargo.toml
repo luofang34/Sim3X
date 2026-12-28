@@ -39,3 +39,4 @@ sim3x = { workspace = true }
 sim3x-avionics = { workspace = true, features = ["demo"] }
 sim3x-navigator = { workspace = true }
 sim3x-second-radio = { workspace = true }
+sim3x-standby = { workspace = true }

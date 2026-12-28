@@ -30,6 +30,8 @@ pub struct Cockpit {
     pub devices: Vec<String>,
     /// The key of a transponder in the panel that takes figures back is held.
     pub clear_is_held: bool,
+    /// The key of a standby display in the panel is held.
+    pub standby_power_is_held: bool,
 }
 
 /// Seconds after which a key that is held has got stuck.

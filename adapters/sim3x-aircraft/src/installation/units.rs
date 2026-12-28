@@ -7,9 +7,10 @@ use sim3x_avionics::sensed::units::{RadioUnits, TransponderFault};
 use sim3x_avionics::sensed::{Satellite, Sensed};
 use sim3x_avionics::suite::radios::Operation;
 use sim3x_lines::{Radio, Refused, SupplyInput};
-use sim3x_stack::{Feeds, Fitting, Kept, Stack, ToNavigator, Told};
+use sim3x_stack::{Feeds, Fitting, Kept, Stack, ToNavigator, ToStandby, Told};
+use sim3x_stations::on_the_panel_lux;
 
-use super::{Installation, Readings};
+use super::{Installation, Readings, place_of};
 use crate::voice::Tuned;
 
 /// The supply of every unit on a bus of `volts`.
@@ -49,14 +50,26 @@ impl Installation {
         self.suite.command_with(command, db, &mut self.stack)
     }
 
-    /// The units go on while the display is dark, and nothing but their supplies reaches them.
-    pub(super) fn starve(&mut self, feeds: Feeds, dt_s: f64) {
+    /// The units go on while the display is dark. Nothing reaches them but their supplies, and the
+    /// `standby` display what it measures itself.
+    pub(super) fn starve(
+        &mut self,
+        feeds: Feeds,
+        standby: ToStandby,
+        readings: &Readings<'_>,
+        dt_s: f64,
+    ) {
+        let utc_s = readings.sensors.around.utc.unix_seconds();
         let mut sensed = Sensed {
             uptime_s: self.uptime_s,
             display_unpowered: true,
+            cockpit_lux: Some(on_the_panel_lux(place_of(&readings.sensors), utc_s)),
             ..Sensed::default()
         };
-        let told = Told::only(feeds);
+        let told = Told {
+            standby,
+            ..Told::only(feeds)
+        };
         self.stack.step(&told, &self.failures, &mut sensed, dt_s);
     }
 

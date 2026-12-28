@@ -44,6 +44,7 @@ mod sensing;
 mod shown;
 mod silence;
 mod standby;
+mod standby_display;
 mod trim;
 mod units;
 mod voice;

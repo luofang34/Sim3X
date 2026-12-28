@@ -14,6 +14,7 @@ sim3x-avionics = { workspace = true }
 sim3x-lines = { workspace = true }
 sim3x-navigator = { workspace = true }
 sim3x-second-radio = { workspace = true }
+sim3x-standby = { workspace = true }
 sim3x-transponder = { workspace = true }
 sim3x-units = { workspace = true }
 

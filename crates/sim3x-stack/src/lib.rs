@@ -22,10 +22,12 @@ pub mod aircraft;
 mod broken;
 mod fitting;
 mod heard;
+mod light;
 mod listening;
 mod navigator;
 mod second_radio;
 mod stack;
+mod standby;
 mod stations;
 mod stuck;
 mod transponder;
@@ -35,7 +37,7 @@ extern crate std;
 #[cfg(test)]
 mod tests;
 
-pub use fitting::{Feeds, Fitting, Kept, ToNavigator, Told};
+pub use fitting::{Feeds, Fitting, Kept, ToNavigator, ToStandby, Told};
 pub use listening::Listening;
 pub use stack::Stack;
 pub use stations::Stations;

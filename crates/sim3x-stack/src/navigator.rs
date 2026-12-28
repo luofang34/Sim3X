@@ -11,7 +11,6 @@ use sim3x_avionics::sensed::failures::{Failure, Failures, NavigatorFailure};
 use sim3x_avionics::sensed::units::{ComFault, NavFault};
 use sim3x_avionics::sensed::{Broadcasts, NavigatorLink, Sensed};
 use sim3x_avionics::suite::radios::{RadioView, Radios};
-use sim3x_avionics::suite::settings::{BacklightControl, DisplaySetup};
 use sim3x_lines::{
     ComChannel, Direction, NavChannel, PressureAltitude, Radio, RadioRequest, Refused, Volume,
 };
@@ -20,6 +19,7 @@ use sim3x_navigator::{Action, Inputs, Memory, Navigator, Pair, Setup};
 use crate::Told;
 use crate::broken::silence;
 use crate::heard;
+use crate::light::light;
 use crate::stack::Fed;
 use crate::stuck::stuck;
 
@@ -115,17 +115,6 @@ pub(crate) fn step(
 
 fn direction(deg: f64) -> Option<Direction> {
     Direction::new(wrap_360(deg)).ok()
-}
-
-/// The light that suits the picture: the eye that looks at it is the one that looks at the
-/// display.
-fn light(sensed: &Sensed) -> Option<f64> {
-    let follows = DisplaySetup {
-        backlight_control: BacklightControl::PhotoCell,
-        ..DisplaySetup::default()
-    };
-    let lux = sensed.cockpit_lux?;
-    Some(follows.brightness(None, Some(lux)).into())
 }
 
 /// What it says of itself goes into the readings of the display.

@@ -1,6 +1,6 @@
 //! What an aircraft has beside its display, and what a host tells of it.
 
-use sim3x_avionics::sensed::{NavSignal, Satellite};
+use sim3x_avionics::sensed::{NavSignal, Satellite, Standby};
 use sim3x_lines::SupplyInput;
 use sim3x_navigator::{Answer, Found, SATELLITES};
 
@@ -14,6 +14,8 @@ pub struct Fitting {
     pub second_radio: Option<sim3x_second_radio::Setup>,
     /// The transponder.
     pub transponder: Option<sim3x_transponder::Setup>,
+    /// The standby display.
+    pub standby: Option<sim3x_standby::Setup>,
 }
 
 /// What the units keep while they have no power, as far as it is known. A unit of which nothing
@@ -26,6 +28,8 @@ pub struct Kept {
     pub second_radio: Option<sim3x_second_radio::Memory>,
     /// The transponder.
     pub transponder: Option<sim3x_transponder::Memory>,
+    /// The standby display.
+    pub standby: Option<sim3x_standby::Memory>,
 }
 
 /// The supplies of the units, each behind a breaker of its own.
@@ -39,6 +43,8 @@ pub struct Feeds {
     pub second_radio: SupplyInput,
     /// That of the transponder.
     pub transponder: SupplyInput,
+    /// That of the standby display, which has a battery too.
+    pub standby: SupplyInput,
 }
 
 impl Feeds {
@@ -49,6 +55,7 @@ impl Feeds {
             navigator_com: supply,
             second_radio: supply,
             transponder: supply,
+            standby: supply,
         }
     }
 }
@@ -81,6 +88,18 @@ impl ToNavigator {
     }
 }
 
+/// What reaches the standby display and not the display.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct ToStandby {
+    /// What its own sensors measure. Whether it has found its level yet is for the unit to say, and
+    /// what its altimeter is set to is its own.
+    pub measured: Option<Standby>,
+    /// Magnetic variation where the aircraft is, degrees, east positive.
+    pub variation_deg: f64,
+    /// Its key is held.
+    pub power_is_down: bool,
+}
+
 /// What a host knows of the units in one step and the display has no reading for.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Told {
@@ -96,6 +115,8 @@ pub struct Told {
     pub clear_is_down: bool,
     /// What reaches the navigator alone.
     pub navigator: ToNavigator,
+    /// What reaches the standby display alone.
+    pub standby: ToStandby,
 }
 
 impl Told {
@@ -107,6 +128,7 @@ impl Told {
             nav_standby: None,
             clear_is_down: false,
             navigator: ToNavigator::default(),
+            standby: ToStandby::default(),
         }
     }
 }
