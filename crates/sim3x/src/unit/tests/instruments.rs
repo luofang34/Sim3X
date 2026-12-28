@@ -16,6 +16,7 @@ mod limits;
 mod loads;
 mod lost;
 mod measures;
+mod narrow;
 mod outside;
 mod readouts;
 mod rose;
@@ -42,7 +43,7 @@ use super::crew::Crew;
 use crate::unit::painter::SCREEN;
 use crate::unit::pfd::Layout;
 use crate::unit::screen::panes;
-use crate::unit::{Key, data_bar, eis};
+use crate::unit::{Key, data_bar};
 
 /// A crew with the instruments over the whole screen.
 pub(super) fn full() -> Crew {
@@ -59,11 +60,16 @@ fn faulty(fault: fn(&mut Sensed)) -> Crew {
     crew
 }
 
+/// Width of the strip on which every value has a gauge of its own.
+pub(super) const STRIP: f32 = 158.0;
+/// Width of the one on which each tank has a scale.
+pub(super) const WIDE_STRIP: f32 = 214.0;
+
 /// Where the instruments stand on the whole screen.
 pub(super) fn layout() -> Layout {
     let (_, rest) = SCREEN.split_top(data_bar::HEIGHT);
     let (middle, _) = rest.split_bottom(data_bar::STATUS_H);
-    Layout::new(middle.split_left(eis::WIDTH).1)
+    Layout::new(middle.split_left(STRIP).1)
 }
 
 /// Where they stand while a page has its half of the screen, or while none has.

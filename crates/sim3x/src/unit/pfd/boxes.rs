@@ -21,13 +21,24 @@ const PAD_PX: f32 = 3.5;
 /// Height of the mark that there are more.
 const MORE_PX: f32 = 20.0;
 
-/// How far right of the compass the window of the alerts begins, and its width.
+/// How far right of the compass the window of the alerts begins where there is room, its width,
+/// and what it leaves free at the edge of the pane.
 const ALERTS_PX: f32 = 138.5;
 const ALERTS_W: f32 = 134.5;
+const ALERTS_FREE: f32 = 7.5;
+/// How far the wind and the minimums reach from the middle of the compass, with what is free
+/// beside them.
+pub(super) const ROUND_COMPASS: f32 = 254.0;
+
+/// Where the window of the alerts begins.
+fn alerts_from(at: &Layout) -> f32 {
+    let last = at.area.right() - ALERTS_FREE - ALERTS_W;
+    (at.compass.x + ALERTS_PX).min(last)
+}
 
 /// Where the window of the alerts ends.
 pub(super) fn alerts_end(at: &Layout) -> f32 {
-    at.compass.x + ALERTS_PX + ALERTS_W
+    alerts_from(at) + ALERTS_W
 }
 
 pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
@@ -172,7 +183,7 @@ pub(super) fn alerts(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) -> LeftOut {
     let shown = alerts.len().min(room);
     let foot_px = if more { MORE_PX } else { 0.0 };
     let height = shown as f32 * ALERT_PX + 2.0 * PAD_PX + foot_px;
-    let window = Rect::new(centre.x + ALERTS_PX, top, ALERTS_W, height);
+    let window = Rect::new(alerts_from(&scene.at), top, ALERTS_W, height);
     ui.canvas
         .rounded(window, 5.0, Some(Theme::BLACK), Some((3.0, MARKS)));
     let seen = Act::Send(Command::Alert(AlertCommand::Acknowledge));

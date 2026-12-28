@@ -1,11 +1,11 @@
 //! Puts the parts of the screen together.
 
-use sim_glass::{
-    ButtonLook, GlassError, Knob, LayerId, MapContent, MapView, PageCaps, Rect, Theme, Ui,
-    UnitFrame, pt,
-};
+mod startup;
+
+use sim_glass::{GlassError, Knob, LayerId, MapContent, MapView, Rect, Theme, Ui, UnitFrame, pt};
 
 use sim3x_avionics::Suite;
+use sim3x_avionics::aircraft::StartupExtent;
 use sim3x_avionics::navdata::NavDb;
 use sim3x_avionics::suite::nav::NavSource;
 use sim3x_avionics::suite::settings::{KnobAction, Side};
@@ -14,7 +14,6 @@ use super::act::{Act, Entry, Page, Popup};
 use super::input::KnobJob;
 use super::painter::{Painter, SCREEN};
 use super::state::instruments_left;
-use super::style::bold;
 use super::{DisplayUnit, HostTerrain, View};
 use super::{data_bar, eis, inset, level, notice, page, pfd, popup};
 
@@ -28,10 +27,11 @@ pub(super) struct Panes {
 pub(super) fn panes(suite: &Suite, split: bool) -> Panes {
     let (_, rest) = SCREEN.split_top(data_bar::HEIGHT);
     let (middle, _) = rest.split_bottom(data_bar::STATUS_H);
+    let strip = eis::width(&suite.aircraft);
     let (engine, rest) = if suite.settings.display.engine_side == Side::Left {
-        middle.split_left(eis::WIDTH)
+        middle.split_left(strip)
     } else {
-        let (rest, engine) = middle.split_left(middle.w - eis::WIDTH);
+        let (rest, engine) = middle.split_left(middle.w - strip);
         (engine, rest)
     };
     if !split {
@@ -80,6 +80,7 @@ fn hint(unit: &DisplayUnit, knob: Knob, suite: &Suite, now_s: f64) -> [&'static 
             Some(Popup::Pad(_)) => ["Enter", "Cursor"],
             Some(menu) if popup::is_board(menu) => ["Scroll List", "Scroll List"],
             Some(_) => ["Move Selector", "Move Selector"],
+            None if unit.state.starting => ["Continue", "Continue"],
             None if unit.changes_weather() => ["Zoom Map / Push Change Wx", "Select Page"],
             None if unit.maps() => ["Zoom Map", "Select Page"],
             None if unit.state.page == Page::Checklists => ["Scroll List", "Select Page"],
@@ -119,8 +120,9 @@ pub(super) fn draw(
         .settings
         .display
         .brightness(sensed.light_bus, sensed.cockpit_lux);
-    let (projection, top_from) = if view.state.starting {
-        (None, startup(&mut p, &view)?)
+    let alone = suite.aircraft.startup == StartupExtent::Whole;
+    let (projection, top_from) = if view.state.starting && alone {
+        (None, startup::whole(&mut p, &view)?)
     } else {
         compose(&mut p, &view, hints, baro_on_knob)?
     };
@@ -151,8 +153,8 @@ fn dark(unit: &mut DisplayUnit) -> Result<UnitFrame, GlassError> {
 
 type Composed = (Option<sim_glass::MapProjection>, usize);
 
-/// The whole screen in use. Returns the map that can be dragged and where the regions of
-/// what is on top begin.
+/// The whole screen in use, or with the start-up page where a page will be. Returns the map
+/// that can be dragged and where the regions of what is on top begin.
 fn compose(
     p: &mut Painter<'_>,
     view: &View<'_>,
@@ -179,7 +181,8 @@ fn compose(
     let (_, foot) = SCREEN.split_bottom(data_bar::STATUS_H);
     let station = |khz: u32| view.cache.stations.get(&khz).cloned();
     let look = data_bar::BarLook {
-        split: view.state.split,
+        // The start-up page is left before the screen is divided anew.
+        split: (!view.state.starting).then_some(view.state.split),
         station: &station,
         volumes: view.state.volumes,
     };
@@ -204,18 +207,12 @@ fn compose(
         p.pane(area.split_bottom(page::BAR_H).0);
         if let Some(over) = popup::draw_mapped(p, view, area)? {
             windows = over;
+        } else if view.state.starting {
+            startup::half(p, view, area)?;
         } else {
             projection = page::draw(p, view, area)?;
         }
-        let edge = if instruments_left(suite) {
-            area.x
-        } else {
-            area.right()
-        };
-        p.scene(|ui| {
-            let ends = [pt(edge, area.y), pt(edge, area.bottom())];
-            ui.canvas.path(&ends, 2.0, Theme::EDGE);
-        })?;
+        edge(p, suite, area)?;
     }
     let page = panes.page.map(|area| area.split_bottom(page::BAR_H).0);
     let page = page.unwrap_or(panes.instruments);
@@ -226,6 +223,19 @@ fn compose(
     }
     p.scene(|ui| notice::advise(ui, view, page))?;
     Ok((projection, top_from))
+}
+
+/// The line between the page on `area` and the flight instruments.
+fn edge(p: &mut Painter<'_>, suite: &Suite, area: Rect) -> Result<(), GlassError> {
+    let x = if instruments_left(suite) {
+        area.x
+    } else {
+        area.right()
+    };
+    p.scene(|ui| {
+        let ends = [pt(x, area.y), pt(x, area.bottom())];
+        ui.canvas.path(&ends, 2.0, Theme::EDGE);
+    })
 }
 
 /// The warnings over the `whole` of a page, and over them the open `windows` over what is
@@ -287,40 +297,6 @@ fn instruments(
     p.scene(|ui| ui.clip(at.area, |ui| pfd::draw_behind(ui, &scene)))?;
     p.scene(|ui| ui.clip(at.area, |ui| pfd::draw_upper(ui, &scene)))?;
     p.scene(|ui| ui.clip(at.area, |ui| pfd::draw_lower(ui, &scene)))
-}
-
-/// The page power comes on with: the databases aboard, to be read before flight. Those on the
-/// card come before it. Returns where the regions of what is on top begin.
-fn startup(p: &mut Painter<'_>, view: &View<'_>) -> Result<usize, GlassError> {
-    p.scene(|ui| {
-        ui.canvas.fill(SCREEN, Theme::BLACK);
-        let middle = SCREEN.centre().x;
-        ui.canvas.text(
-            pt(middle, 44.0),
-            bold(PageCaps::BANNER, Theme::WHITE),
-            "SIM3X",
-        );
-        let tail = format!(
-            "{}  {}",
-            view.suite.aircraft.type_name, view.suite.aircraft.registration
-        );
-        ui.canvas
-            .text(pt(middle, 90.0), bold(PageCaps::ROW, Theme::LABEL), &tail);
-        let words = "For simulation only. Not for navigation.";
-        ui.canvas
-            .text(pt(middle, 120.0), bold(PageCaps::ROW, Theme::YELLOW), words);
-        let window = Rect::centred(pt(middle, 401.5), 600.0, 503.0);
-        popup::databases(ui, view, window);
-        let button = Rect::centred(pt(middle, 706.0), 260.0, 72.0);
-        let look = ButtonLook::default().sized(PageCaps::VALUE);
-        ui.button(button, "Continue", look, Act::Continue);
-    })?;
-    let mut top_from = 0;
-    for open in &view.state.popups {
-        top_from = p.hits.len();
-        p.scene(|ui| popup::draw(ui, view, open))?;
-    }
-    Ok(top_from)
 }
 
 /// Marks what the knob is on, or else the keys whose work it does.

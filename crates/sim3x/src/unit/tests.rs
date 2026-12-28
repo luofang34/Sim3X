@@ -48,6 +48,7 @@ mod reaching;
 mod route;
 mod setup;
 mod silent;
+mod starting;
 mod waypoints;
 mod windows;
 

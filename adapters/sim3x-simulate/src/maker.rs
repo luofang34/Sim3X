@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use sim_avionics_bay::{AvionicsMaker, InstalledAvionics, PanelControl, PowerOn, Tail};
-use sim3x_avionics::aircraft::c172s;
+use sim3x_avionics::aircraft::{Aircraft, c172s, n642sp};
 use simulate_app::Equipment;
 
 use crate::aboard::Aboard;
@@ -11,8 +11,28 @@ use crate::flight_deck::FlightDeck;
 use crate::panel::DeckPanel;
 use crate::{FAULT_OPTION, Options, controls};
 
-/// The aeroplanes with the flight deck, each by its package and its livery.
-const TAILS: [(&str, &str); 1] = [("c172s", "n642sp")];
+/// An aeroplane with the flight deck.
+struct Equipped {
+    /// Its package and its livery.
+    tail: (&'static str, &'static str),
+    /// How the flight deck is set up in it.
+    installed: fn() -> Aircraft,
+}
+
+const EQUIPPED: [Equipped; 1] = [Equipped {
+    tail: ("c172s", "n642sp"),
+    installed: n642sp,
+}];
+
+/// How the flight deck is set up in `tail`, if it is aboard there.
+fn set_up_in(tail: &Tail<'_>) -> Option<Aircraft> {
+    let here = (tail.aircraft, tail.livery);
+    let equipped = EQUIPPED.iter().find(|equipped| equipped.tail == here)?;
+    Some(Aircraft {
+        registration: tail.registration.into(),
+        ..(equipped.installed)()
+    })
+}
 
 /// Adds the flight deck to `equipment`, for the aeroplanes that have it, with what
 /// `options` let it have.
@@ -34,7 +54,7 @@ impl AvionicsMaker for Maker {
     }
 
     fn fits(&self, tail: &Tail<'_>) -> bool {
-        TAILS.contains(&(tail.aircraft, tail.livery))
+        set_up_in(tail).is_some()
     }
 
     /// An aircraft has them built in or it has not: its model knows.
@@ -44,7 +64,8 @@ impl AvionicsMaker for Maker {
 
     fn switch_on(&self, tail: &Tail<'_>, power: PowerOn) -> Box<dyn InstalledAvionics> {
         let database = self.0.database(&power.ground);
-        let suite = self.0.wake(c172s(tail.registration));
+        let aircraft = set_up_in(tail).unwrap_or_else(|| c172s(tail.registration));
+        let suite = self.0.wake(aircraft);
         let aboard = Rc::clone(&self.0);
         Box::new(FlightDeck::on(aboard, suite, database, power))
     }
@@ -58,5 +79,19 @@ mod tests {
     fn the_hangar_can_name_the_flight_deck() {
         let maker = Maker(Rc::new(Aboard::with(Options::default())));
         assert_eq!(maker.name(), Some("Sim3X"));
+    }
+
+    #[test]
+    fn a_tail_has_the_flight_deck_as_it_is_set_up_in_it() {
+        let maker = Maker(Rc::new(Aboard::with(Options::default())));
+        let tail = |livery| Tail {
+            aircraft: "c172s",
+            livery,
+            registration: "N642SP",
+        };
+        assert!(maker.fits(&tail("n642sp")));
+        assert_eq!(set_up_in(&tail("n642sp")), Some(n642sp()));
+        assert!(!maker.fits(&tail("another")));
+        assert_eq!(set_up_in(&tail("another")), None);
     }
 }

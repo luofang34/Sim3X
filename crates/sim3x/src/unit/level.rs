@@ -235,7 +235,7 @@ pub(super) fn has_shortcut(view: &View<'_>) -> bool {
 /// The panel for the free knob, at the foot of the half without the window.
 pub(super) fn shortcut(ui: &mut Ui<'_, '_, Act>, view: &View<'_>) {
     let window = popup::area(view.suite);
-    let left = super::eis::WIDTH;
+    let left = super::eis::width(&view.suite.aircraft);
     let x = if window.x > left {
         left
     } else {

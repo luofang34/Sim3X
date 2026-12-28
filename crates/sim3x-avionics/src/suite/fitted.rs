@@ -12,7 +12,21 @@ use super::afcs::plan_turn_deg;
 use super::alerts::AlertLevel;
 use super::nav::NavSource;
 
+/// How far the altitude may be off the elevation of the field before the crew is reminded to
+/// set the altimeter, feet.
+const UNSET_FT: f64 = 100.0;
+
 impl Suite {
+    /// The aircraft stands on a field whose elevation the altimeter does not show. Without a
+    /// field, or without an altitude, there is nothing to compare.
+    fn altimeter_is_unset(&self) -> bool {
+        let field = self.nearest_airport.as_ref();
+        let field = field.and_then(|airport| airport.elevation_ft);
+        let shown = self.sensed.on_ground.then_some(self.flight.altitude_ft);
+        let both = field.zip(shown.flatten());
+        both.is_some_and(|(field, shown)| (shown - field).abs() > UNSET_FT)
+    }
+
     /// There is too much carbon monoxide in the cabin, and has been for too long.
     #[must_use]
     pub fn co_is_high(&self) -> bool {
@@ -66,17 +80,19 @@ impl Suite {
 
     /// The crew alerts whose causes hold now.
     pub(super) fn causes_of_units(&self) -> Vec<(&'static str, AlertLevel)> {
-        use AlertLevel::{Caution, Safe};
+        use AlertLevel::{Advisory, Caution, Safe};
         let fitted = &self.aircraft.fitted;
         let co_silent = fitted.co_detector.is_some() && self.sensed.cabin.is_none();
         let lights_silent = fitted.lights_controller && !self.sensed.lights_controller;
         let gear_down = fitted.retractable_gear && self.sensed.gear_down;
+        let baro_unset = fitted.baro_reminder && self.altimeter_is_unset();
         let causes = [
             ("GLIDE", Caution, self.emergency_glide.active.is_some()),
             ("CO LEVEL", Caution, self.co_is_high()),
             ("CO FAIL", Caution, co_silent),
             ("ECS FAIL", Caution, lights_silent),
             ("GEAR DOWN", Safe, gear_down),
+            ("SET BARO", Advisory, baro_unset),
         ];
         let holding = causes.into_iter().filter(|(_, _, holds)| *holds);
         holding.map(|(text, level, _)| (text, level)).collect()

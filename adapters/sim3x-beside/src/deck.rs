@@ -20,7 +20,7 @@ mod satellites;
 use std::time::{Duration, Instant};
 
 use sim3x_avionics::Suite;
-use sim3x_avionics::aircraft::c172s;
+use sim3x_avionics::aircraft::n642sp;
 use sim3x_avionics::command::Command;
 use sim3x_avionics::navdata::NavDb;
 use sim3x_avionics::sensed::failures::{Failure, Failures, PlannedFailure};
@@ -41,7 +41,6 @@ use hands::Hands;
 use pace::Pace;
 use power::{Power, Supply};
 
-const REGISTRATION: &str = "N642SP";
 /// A simulator may take this long over a frame, as when it loads scenery, without its sensors
 /// having failed. The avionics wait with it.
 const HITCH: Duration = Duration::from_secs(1);
@@ -116,7 +115,7 @@ impl<E: Equipment> Deck<E> {
         for planned in fails {
             failures.fail_at(planned.failure, planned.after_s);
         }
-        let aircraft = c172s(REGISTRATION);
+        let aircraft = n642sp();
         let suite = match memory {
             Some(memory) => Suite::remembering(aircraft, memory),
             None => Suite::new(aircraft),

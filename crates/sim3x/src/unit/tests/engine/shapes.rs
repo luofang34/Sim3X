@@ -31,7 +31,7 @@ fn reach(mark: &Mark) -> [f32; 4] {
 }
 
 /// The filled shapes of one colour that reach over no more than `area`.
-fn filled(crew: &Crew, area: Rect, colour: Rgba8) -> Vec<[f32; 4]> {
+pub(super) fn filled(crew: &Crew, area: Rect, colour: Rgba8) -> Vec<[f32; 4]> {
     let marks = crew.painted().into_iter();
     let filled = marks.filter(|mark| mark.colour == colour && mark.shape == Shape::Filled);
     let reached = filled.map(|mark| reach(&mark));
@@ -42,7 +42,7 @@ fn filled(crew: &Crew, area: Rect, colour: Rgba8) -> Vec<[f32; 4]> {
         .collect()
 }
 
-fn near(a: [f32; 4], b: [f32; 4], within: f32) -> bool {
+pub(super) fn near(a: [f32; 4], b: [f32; 4], within: f32) -> bool {
     a.iter().zip(b).all(|(a, b)| (a - b).abs() <= within)
 }
 

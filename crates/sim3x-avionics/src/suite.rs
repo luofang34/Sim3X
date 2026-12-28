@@ -162,7 +162,7 @@ impl Suite {
             logs: Logs::default(),
             proximity: Proximity::default(),
             receiver: Receiver::default(),
-            settings: Settings::default(),
+            settings: Settings::first_in(&aircraft),
             load: Load::new(&aircraft.mass),
             checks: Checks::default(),
             nearest_airport: None,
