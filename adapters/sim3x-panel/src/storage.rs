@@ -8,6 +8,7 @@ mod card;
 mod checklists;
 mod data_log;
 mod databases;
+mod memory_file;
 mod picture;
 mod salvage;
 #[cfg(test)]
@@ -15,14 +16,12 @@ mod tests;
 
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use sim3x_avionics::Suite;
 use sim3x_avionics::checklists::ChecklistFault;
 use sim3x_avionics::command::Command;
 use sim3x_avionics::suite::memory::Memory;
 use tracing::{info, warn};
-use web_time::Instant;
 
 use crate::Panel;
 use card::Card;
@@ -30,10 +29,8 @@ use checklists::ChecklistFile;
 use data_log::DataLog;
 pub use data_log::DataLogError;
 use databases::Databases;
+pub use memory_file::MemoryFile;
 pub use picture::{asked_picture_blocking, pixels_blocking};
-
-/// How often the unit's memory is written while it changes.
-const KEPT_EVERY: Duration = Duration::from_secs(30);
 
 /// Why something was not kept on the disk, or read from it.
 #[derive(Debug, thiserror::Error)]
@@ -104,11 +101,7 @@ fn regret(error: &StorageError, lost: &'static str) {
 /// The disk of one unit.
 #[derive(Debug)]
 pub struct Storage {
-    memory: PathBuf,
-    kept: Option<Box<Memory>>,
-    /// The memory could not be written the last time.
-    full: bool,
-    looked: Option<Instant>,
+    memory: MemoryFile<Memory>,
     card: Card,
     checklists: ChecklistFile,
     databases: Databases,
@@ -134,10 +127,7 @@ impl Storage {
             made => made.map(|()| true).map_err(at(&card))?,
         };
         Ok(Self {
-            memory: folder.join("memory.json"),
-            kept: None,
-            full: false,
-            looked: None,
+            memory: MemoryFile::in_folder(folder, "memory"),
             data_log: DataLog::new(&card),
             pictures: card.join("screenshots"),
             checklists: ChecklistFile::on(card.clone(), new),
@@ -161,17 +151,11 @@ impl Storage {
     /// that cannot be read is put aside, so that the next does not take its place, and is given
     /// [without them](Memory::lost).
     pub fn memory_blocking(&mut self) -> Option<Memory> {
-        let memory = self.read_blocking().unwrap_or_else(|error| {
-            regret(&error, "the memory cannot be read");
-            Some(Memory::default())
-        })?;
+        let memory = self.memory.read_blocking()?;
         let lost = memory.lost();
-        if lost.is_empty() {
-            self.kept = Some(Box::new(memory.clone()));
-        } else {
+        if !lost.is_empty() {
             warn!(lost = lost.join(", "), "the panel starts partly as new");
-            let aside = self.memory.with_extension("unusable.json");
-            std::fs::rename(&self.memory, aside).ok();
+            self.memory.put_aside_blocking();
         }
         Some(memory)
     }
@@ -179,24 +163,7 @@ impl Storage {
     /// `suite` has come on with what was [remembered](Self::memory_blocking). A unit puts some
     /// of it back to what it always starts with, which alone is no reason to write.
     pub fn powered_on(&mut self, suite: &Suite) {
-        if self.kept.is_some() && !self.full {
-            self.kept = Some(Box::new(suite.memory()));
-        }
-    }
-
-    fn read_blocking(&self) -> Result<Option<Memory>, StorageError> {
-        let path = &self.memory;
-        let text = match std::fs::read(path) {
-            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
-            read => read.map_err(at(path))?,
-        };
-        let whole = serde_json::from_slice(&text);
-        Ok(Some(whole.unwrap_or_else(|source| {
-            let path = path.clone();
-            let error = StorageError::Memory { path, source };
-            regret(&error, "each part of it is read by itself");
-            salvage::what_is_left(&text)
-        })))
+        self.memory.begins_with(suite.memory());
     }
 
     /// Goes on with the card, the log and the memory for avionics that have power, once for
@@ -205,15 +172,12 @@ impl Storage {
         if let Err(error) = self.data_log.step_blocking(suite) {
             regret(&error.into(), "flight data is not logged to this card");
         }
-        let since = self.looked.map(|looked| looked.elapsed());
-        if since.is_none_or(|since| since > KEPT_EVERY) {
-            self.looked = Some(Instant::now());
-            self.keep_blocking(suite.memory());
-        }
+        self.memory.step_blocking(|| suite.memory());
         // Nobody but the crew can do something about a memory that is not kept.
-        let full = Command::MemoryFull(self.full);
+        let is_full = self.memory.is_full();
+        let full = Command::MemoryFull(is_full);
         self.card_blocking(suite)
-            .or_else(|| (suite.status.memory_full != self.full).then_some(full))
+            .or_else(|| (suite.status.memory_full != is_full).then_some(full))
     }
 
     /// Goes on with the card alone, for avionics that are to forget.
@@ -229,27 +193,7 @@ impl Storage {
 
     /// Writes down `memory`, unless it is what was written before.
     pub fn keep_blocking(&mut self, memory: Memory) {
-        if self.kept.as_deref() == Some(&memory) {
-            return;
-        }
-        let written = self.write_blocking(&memory);
-        self.full = written.is_err();
-        match written {
-            Ok(()) => self.kept = Some(Box::new(memory)),
-            Err(error) => regret(&error, "what the panel remembers is not kept"),
-        }
-    }
-
-    /// Puts a whole memory in the place of the one before, whenever the power goes.
-    fn write_blocking(&self, memory: &Memory) -> Result<(), StorageError> {
-        let path = &self.memory;
-        let text = serde_json::to_vec(memory).map_err(|source| StorageError::Memory {
-            path: path.clone(),
-            source,
-        })?;
-        let new = path.with_extension("new");
-        std::fs::write(&new, text).map_err(at(&new))?;
-        std::fs::rename(&new, path).map_err(at(path))
+        self.memory.keep_blocking(memory);
     }
 
     /// Saves the screen of `panel` as it was last drawn, if the crew asked for that, and has
