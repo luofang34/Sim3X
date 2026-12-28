@@ -109,6 +109,8 @@ pub enum PlanRequest<'a> {
     ReadMessages,
     /// Sets the widest full scale of its needle.
     Scale(WidestScale),
+    /// Its crew stays on the final course beyond the missed approach point for now.
+    RemainSuspended,
 }
 
 /// What the display hears of the navigator: the part of a [`NavigatorUnit`] that the navigator
@@ -200,6 +202,7 @@ impl NavigatorView<'_> {
             PlanRequest::GiveBack(kept, db) => self.flown.give_back(kept.clone(), db),
             PlanRequest::ReadMessages => *self.unread = false,
             PlanRequest::Scale(widest) => *self.widest = widest,
+            PlanRequest::RemainSuspended => self.advice.asks_missed = false,
         }
         Ok(())
     }

@@ -35,6 +35,7 @@ mod stored;
 mod strokes;
 #[cfg(test)]
 pub(in crate::suite) mod tests;
+mod turn;
 mod user;
 
 pub use advice::Advice;
@@ -62,6 +63,7 @@ pub use sequence::Sequence;
 pub use steering::{Health, Steering};
 pub use stored::MAX_STORED;
 pub use strokes::{Mark, Phase, Stroke};
+pub use turn::TurnAhead;
 pub use user::MAX_USER;
 
 use core::ops::Deref;

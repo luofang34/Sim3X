@@ -178,6 +178,8 @@ pub enum NavigatorCommand {
     ReadMessages,
     /// Sets the widest full scale of the needle.
     Scale(WidestScale),
+    /// Flies on along the final course when it asks about the missed approach.
+    RemainSuspended,
 }
 
 impl PlanEdit {

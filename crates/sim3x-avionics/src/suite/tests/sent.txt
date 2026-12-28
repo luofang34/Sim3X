@@ -161,6 +161,7 @@ Navigator Scale Auto: 04 02 00
 Navigator Scale Enroute: 04 02 01
 Navigator Scale Terminal: 04 02 02
 Navigator Scale Approach: 04 02 03
+Navigator RemainSuspended: 04 03
 Vnav Set None: 05 00 00
 Vnav Set Some VnavProfile: 05 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
 Vnav Capture: 05 01

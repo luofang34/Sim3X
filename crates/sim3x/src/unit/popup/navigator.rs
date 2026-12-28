@@ -15,10 +15,11 @@ use sim3x_avionics::suite::nav::NavSource;
 
 use super::super::View;
 use super::super::act::{Act, ListId, PlanWindow, Popup};
+use super::super::fields::to_magnetic;
 use super::super::forms::{self, Row, Tile};
 use super::super::page::{Listed, plan_list};
 use super::super::planning::Worked;
-use super::super::style::bold;
+use super::super::style::{bold, compass};
 use super::menus::procedures_airport;
 
 /// Height of the band a message stands on.
@@ -36,6 +37,8 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
     }
     let (told, rest) = screen.split_top(28.0);
     annunciations(ui, told, view.suite);
+    let rest = turn(ui, rest, view.suite);
+    let rest = question(ui, rest, unit);
     let rest = messages(ui, rest, unit);
     let rest = offered(ui, rest, view.suite);
     let rest = hold_to_skip(ui, rest, &unit.flown);
@@ -97,6 +100,42 @@ fn annunciations(ui: &mut Ui<'_, '_, Act>, area: Rect, suite: &Suite) {
     let right = pt(area.right() - 8.0, y);
     ui.canvas
         .text(right, bold(PageCaps::ROW, Theme::YELLOW).right(), halted);
+}
+
+/// The seconds that are left until the next turn. The words are assumed.
+fn turn(ui: &mut Ui<'_, '_, Act>, area: Rect, suite: &Suite) -> Rect {
+    let Some(turn) = suite.fms.navigator.advice.turn else {
+        return area;
+    };
+    let (band, rest) = area.split_top(MESSAGE_H);
+    let onto = turn.course_deg.map_or_else(String::new, |deg| {
+        format!("to {}° ", compass(to_magnetic(suite, deg)))
+    });
+    let words = format!("Turn {onto}in {} s", turn.in_s);
+    let style = bold(PageCaps::ROW, Theme::WHITE);
+    ui.canvas.text(band.centre(), style, &words);
+    rest
+}
+
+/// What the unit asks at the missed approach point.
+fn question(ui: &mut Ui<'_, '_, Act>, area: Rect, unit: &NavigatorUnit) -> Rect {
+    if !unit.advice.asks_missed {
+        return area;
+    }
+    let (band, rest) = area.split_top(MESSAGE_H);
+    let half = band.w / 2.0;
+    let stay = Command::Navigator(NavigatorCommand::RemainSuspended);
+    let fly = Worked::Navigator.command(PlanCommand::MissedApproach);
+    let answers = [
+        ("Remain Suspended", stay),
+        ("Activate GPS Missed Approach", fly),
+    ];
+    let look = ButtonLook::default().sized(PageCaps::LABEL);
+    for (place, (words, command)) in answers.into_iter().enumerate() {
+        let button = Rect::new(band.x + half * place as f32, band.y, half, band.h);
+        ui.button(button.inset(2.0), words, look, Act::Send(command));
+    }
+    rest
 }
 
 /// What the unit tells its crew, yellow until it is read. Touching it reads it.

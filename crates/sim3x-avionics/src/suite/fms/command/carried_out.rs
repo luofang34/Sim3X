@@ -102,6 +102,7 @@ impl Fms {
             }
             NavigatorCommand::ReadMessages => PlanRequest::ReadMessages,
             NavigatorCommand::Scale(widest) => PlanRequest::Scale(widest),
+            NavigatorCommand::RemainSuspended => PlanRequest::RemainSuspended,
         };
         self.navigator.ask(request, here, beside)
     }

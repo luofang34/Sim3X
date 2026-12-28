@@ -110,6 +110,11 @@ fn the_plan_of_the_navigator_is_changed_at_its_own_controls_only() {
     assert_eq!(idents(&crew.flier.suite.fms.plan), format!("{before} KIVY"));
 }
 
+/// The crew leaves the plan where it waits when it is asked about the missed approach.
+fn crew_stays(act: &Act) -> bool {
+    *act == Act::Send(Command::Navigator(NavigatorCommand::RemainSuspended))
+}
+
 #[test]
 fn an_approach_is_flown_from_its_loading_to_the_missed_approach() {
     let mut crew = loaded();
@@ -138,6 +143,10 @@ fn an_approach_is_flown_from_its_loading_to_the_missed_approach() {
     assert_eq!(flown(&crew).sequence, Sequence::Suspended);
     assert_eq!(roles(&crew), FixRole::MissedApproachPoint);
     assert!(crew.lettered("SUSP") >= 2, "the word and the lamp");
+    assert!(crew.offers(|act| *act == theirs(PlanCommand::MissedApproach)));
+    crew.tap_on(crew_stays);
+    assert!(!crew.offers(crew_stays));
+    assert_eq!(flown(&crew).sequence, Sequence::Suspended);
     crew.tap(&theirs(PlanCommand::Resume));
     assert_eq!(flown(&crew).sequence, Sequence::Running);
     assert_eq!(roles(&crew), FixRole::Missed);

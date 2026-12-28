@@ -14,8 +14,8 @@ use super::guidance::Habits;
 use super::scale::Scaling;
 use super::steering::Health;
 use super::{
-    Aboard, Advice, FlightPlan, Fms, Here, LastKnown, Navigation, NavigatorView, Steering, Told,
-    Transition, WidestScale,
+    Aboard, Advice, FlightPlan, Fms, Here, LastKnown, Navigation, NavigatorView, Sequence,
+    Steering, Told, Transition, WidestScale,
 };
 
 /// Something the navigator tells its crew.
@@ -173,10 +173,14 @@ impl NavigatorView<'_> {
             transition: Transition::Auto,
             airport: told.airport,
         };
+        let was_there = self.flown.sequence == Sequence::Suspended;
         self.flown.step(fix.as_ref(), told.aboard, habits);
+        let is_there = is_on && self.flown.sequence == Sequence::Suspended;
         let ground_kt = fix.map_or(0.0, |fix| fix.ground_speed_kt);
         *self.advice = Advice {
             parallel_ends_s: self.flown.parallel_ends_s(ground_kt),
+            asks_missed: is_there && (self.advice.asks_missed || !was_there),
+            turn: fix.and_then(|fix| self.flown.turn_ahead(&fix)),
             low_altitude: fix.is_some_and(|fix| self.flown.is_low_before_final(&fix)),
             reckoned: self
                 .flown

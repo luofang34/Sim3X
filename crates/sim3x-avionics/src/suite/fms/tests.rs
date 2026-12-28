@@ -28,6 +28,7 @@ mod sequencing;
 mod sharing;
 pub(in crate::suite) mod steering;
 mod strokes;
+mod turning;
 mod waiting;
 
 fn insert(flier: &mut Flier, ident: &str, course: f64, nm: f64) {
