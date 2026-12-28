@@ -118,6 +118,11 @@ impl Navigation {
         self.flown.as_ref().is_some_and(Flown::is_holding)
     }
 
+    /// The aircraft that holds has begun to turn inbound, and comes back to the fix.
+    pub(in crate::suite) fn is_turning_back(&self) -> bool {
+        self.flown.as_ref().is_some_and(Flown::is_turning_back)
+    }
+
     /// The active leg ends at a place.
     pub(super) fn ends_at_a_place(&self) -> bool {
         self.leg
@@ -180,8 +185,10 @@ impl Navigation {
     pub(super) fn next_index(&self) -> Option<usize> {
         let index = self.active_index()?;
         let active = &self.leg.as_ref()?.to;
-        // The way to a hold can be another than the plan has. The hold itself follows.
-        if !active.is_hold() && self.plan.legs.get(index).is_some_and(PlanLeg::is_hold) {
+        // The way to a hold can be another than the plan has. The hold itself follows, but not
+        // where the crew comes in on the final course.
+        let is_ahead = !active.is_hold() && !self.on_vectors();
+        if is_ahead && self.plan.legs.get(index).is_some_and(PlanLeg::is_hold) {
             return Some(index);
         }
         self.index_behind(index, active.ends_at())
@@ -208,10 +215,11 @@ impl Navigation {
         }
     }
 
-    /// The final segment of the approach is flown, or the leg to its beginning.
+    /// The final segment of the approach is flown, or the way in to its beginning. A course
+    /// reversal at the final approach fix is no part of either until it has turned inbound.
     pub(super) fn on_final(&self) -> bool {
         let index = self.active_index();
-        index.is_some_and(|index| self.plan.is_fixed(index))
+        index.is_some_and(|index| self.plan.is_fixed(index)) && !self.is_before_reversal()
     }
 
     /// The final approach fix is behind and the missed approach point ahead.

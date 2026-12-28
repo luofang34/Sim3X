@@ -21,6 +21,7 @@ mod navigator;
 mod plan;
 mod procedure;
 mod replaced;
+mod reversal;
 mod scale;
 mod sequence;
 mod sharing;

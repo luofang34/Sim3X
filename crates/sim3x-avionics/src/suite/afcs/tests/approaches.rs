@@ -1,5 +1,7 @@
 //! Whole approaches flown by the autopilot along the legs of the external navigator's plan.
 
+mod reversal;
+
 use super::press;
 use crate::command::{Command, RadioCommand, Select, TunerId};
 use crate::demo::{FIELD, FIELD_FT, Flier, LOCALIZER_KHZ, World};

@@ -239,6 +239,13 @@ impl Navigation {
         here: (&GpsFix, Aboard<'_>),
         transition: Transition,
     ) -> bool {
+        let is_running = self.sequence == Sequence::Running;
+        let (fix, aboard) = here;
+        let joined = is_running.then(|| self.leg_joined(fix, &self.pace(fix, aboard)));
+        if let Some(next) = joined.flatten() {
+            self.go_on(next, None, here);
+            return true;
+        }
         let ahead_nm = self.guidance.and_then(|guidance| guidance.ahead_nm);
         // A hold begins at its fix too, and is over only once it has been flown round.
         let goes_round = self.leg.as_ref().is_some_and(|leg| leg.to.is_hold());
@@ -251,7 +258,6 @@ impl Navigation {
             self.sequence = self.sequence.after(SequenceEvent::ReachedMissedApproach);
             return false;
         }
-        let is_running = self.sequence == Sequence::Running;
         let Some(next) = self.next_index().filter(|_| is_running) else {
             return false;
         };

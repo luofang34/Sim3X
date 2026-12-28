@@ -22,7 +22,7 @@ const EASING_NM: f64 = 1.0;
 const APPROACH_NM: f64 = 2.0;
 /// Track and bearing are within this of the final course where the navigator narrows its
 /// scale toward the final approach fix.
-const TOWARD_FINAL_DEG: f64 = 45.0;
+pub(super) const TOWARD_FINAL_DEG: f64 = 45.0;
 /// Full scale down the final course opens at this angle to either side.
 const FINAL_DEG: f64 = 2.0;
 /// Full scale over the threshold, feet.
