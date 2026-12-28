@@ -3,14 +3,66 @@
 use alloc::vec::Vec;
 
 use crate::aircraft::{Aircraft, BandKind, EngineValue, StripPart, c172s, n642sp};
-use crate::demo::Flier;
+use crate::demo::{FIELD_FT, Flier};
+use crate::sensed::{EngineSensors, Sensed};
 use crate::suite::alerts::AlertLevel;
+
+/// Parked at the field with the engine off and the altimeter set to the field, in `aircraft`.
+fn parked(aircraft: Aircraft) -> Flier {
+    let mut flier = Flier::touring_in(aircraft);
+    flier.fault = |sensed| {
+        sensed.on_ground = true;
+        sensed.engine = at_rest(sensed);
+        if let Some(air) = &mut sensed.air {
+            (air.ias_kt, air.pressure_alt_ft, air.vs_fpm) = (0.0, FIELD_FT, 0.0);
+        }
+        if let Some(fix) = &mut sensed.gps {
+            (fix.at, fix.altitude_ft) = (crate::demo::FIELD, Some(FIELD_FT));
+            fix.ground_speed_kt = 0.0;
+        }
+    };
+    // The airports around are looked up every few seconds.
+    flier.fly(6.0);
+    flier
+}
+
+/// What the engine gives before it is started, on the battery.
+fn at_rest(sensed: &Sensed) -> EngineSensors {
+    EngineSensors {
+        rpm: Some(0.0),
+        manifold_inhg: Some(29.8),
+        fuel_flow_gph: Some(0.0),
+        fuel_psi: Some(0.0),
+        oil_psi: Some(0.0),
+        oil_f: Some(70.0),
+        cht_f: [Some(70.0); 4],
+        egt_f: [Some(70.0); 4],
+        volts: Some(24.1),
+        amps: Some(-11.0),
+        ..sensed.engine
+    }
+}
 
 /// The alerts of `flier` with how urgent they are.
 fn alerts(flier: &Flier) -> Vec<(&str, AlertLevel)> {
     let crew = flier.suite.alerts.crew.iter();
     crew.map(|alert| (alert.text.as_str(), alert.level))
         .collect()
+}
+
+#[test]
+fn an_aircraft_names_the_values_that_are_alerted_to_with_the_engine_at_rest() {
+    let mut aircraft = c172s("N12345");
+    assert_eq!(alerts(&parked(aircraft.clone())), []);
+    aircraft.engine.alerted_at_rest = [EngineValue::FuelPressure].into();
+    let flier = parked(aircraft);
+    assert_eq!(alerts(&flier), [("FUEL PRESS", AlertLevel::Warning)]);
+    let flier = parked(n642sp());
+    let expected = [
+        ("OIL PRESS", AlertLevel::Warning),
+        ("AMPS", AlertLevel::Caution),
+    ];
+    assert_eq!(alerts(&flier), expected);
 }
 
 #[test]

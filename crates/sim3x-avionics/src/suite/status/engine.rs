@@ -2,7 +2,7 @@
 
 use alloc::vec::Vec;
 
-use crate::aircraft::{BandKind, EngineLimits, ExhaustProbes, Gauge};
+use crate::aircraft::{BandKind, EngineLimits, EngineValue, ExhaustProbes, Gauge};
 use crate::sensed::EngineSensors;
 use crate::suite::alerts::AlertLevel;
 use crate::suite::engine::RUNNING_RPM;
@@ -44,32 +44,39 @@ pub(super) fn is_silent(engine: &EngineSensors) -> bool {
 }
 
 /// The alerts of the gauges out of their limits. What an engine at rest does not give is no
-/// cause for alarm: oil and fuel pressure, and the alternator's volts and amperes.
+/// cause for alarm, but for the values the aircraft is set up to alert to even then: oil and
+/// fuel pressure, and the alternator's volts and amperes.
 pub(super) fn causes(
     engine: &EngineSensors,
     limits: &EngineLimits,
 ) -> Vec<(&'static str, AlertLevel)> {
     let running = engine.rpm.is_some_and(|rpm| rpm > RUNNING_RPM);
-    let run = |reading: Option<f64>| [reading.filter(|_| running)];
+    let run = |value, reading: Option<f64>| {
+        [reading.filter(|_| running || limits.alerted_at_rest.contains(&value))]
+    };
     let one = |name| [name, name];
     let exhaust = match limits.probes.exhaust() {
         ExhaustProbes::Cylinders(_) => ["LOW EGT", "HIGH EGT"],
         ExhaustProbes::TurbineInlet => ["LOW TIT", "HIGH TIT"],
     };
     let gauges = [
-        judge(&limits.oil_pressure, one("OIL PRESS"), run(engine.oil_psi)),
+        judge(
+            &limits.oil_pressure,
+            one("OIL PRESS"),
+            run(EngineValue::OilPressure, engine.oil_psi),
+        ),
         judge(&limits.oil_temperature, one("OIL TEMP"), [engine.oil_f]),
         judge(
             &limits.fuel_pressure,
             one("FUEL PRESS"),
-            run(engine.fuel_psi),
+            run(EngineValue::FuelPressure, engine.fuel_psi),
         ),
         judge(&limits.rpm, ["LOW RPM", "HIGH RPM"], [engine.rpm]),
         limits.manifold.as_ref().and_then(|gauge| {
             judge(
                 gauge,
                 ["LOW MAN PRESS", "HIGH MAN PRESS"],
-                run(engine.manifold_inhg),
+                run(EngineValue::ManifoldPressure, engine.manifold_inhg),
             )
         }),
         judge(&limits.cht, ["LOW CHT", "HIGH CHT"], engine.cht_f),
@@ -77,14 +84,18 @@ pub(super) fn causes(
         judge(
             &limits.fuel_flow,
             one("FUEL FLOW"),
-            run(engine.fuel_flow_gph),
+            run(EngineValue::FuelFlow, engine.fuel_flow_gph),
         ),
         judge(
             &limits.volts,
             ["LOW VOLTS", "HIGH VOLTS"],
-            run(engine.volts),
+            run(EngineValue::Volts, engine.volts),
         ),
-        judge(&limits.amps, one("AMPS"), run(engine.amps)),
+        judge(
+            &limits.amps,
+            one("AMPS"),
+            run(EngineValue::Amps, engine.amps),
+        ),
         judge(&limits.fuel, one("L FUEL LOW"), [engine.fuel_left_gal]),
         judge(&limits.fuel, one("R FUEL LOW"), [engine.fuel_right_gal]),
     ];
