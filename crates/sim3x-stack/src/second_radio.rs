@@ -1,0 +1,125 @@
+//! The second radio and the display.
+
+use sim3x_avionics::command::TunerId;
+use sim3x_avionics::sensed::failures::Failure;
+use sim3x_avionics::sensed::units::{ComFault, NavFault};
+use sim3x_avionics::sensed::{Broadcasts, Sensed};
+use sim3x_avionics::suite::radios::{RadioView, Radios};
+use sim3x_lines::{ComChannel, ComState, NavChannel, Radio, RadioRequest, Refused, Volume};
+use sim3x_second_radio::{Action, Inputs, Memory, Pair, SecondRadio};
+
+use crate::Told;
+use crate::broken::{Broken, SECOND, silence};
+use crate::heard;
+use crate::stack::Fed;
+
+/// Its numbers for the display, which counts from zero.
+const COM: TunerId = TunerId::Com(1);
+const NAV: TunerId = TunerId::Nav(1);
+
+/// What it is taken to have kept where the display last had it in `radios`.
+pub(crate) fn as_heard(radios: &Radios) -> Result<Memory, Refused> {
+    let ([_, com], [_, nav]) = (&radios.com, &radios.nav);
+    Ok(Memory::new(
+        Pair {
+            active: ComChannel::new(com.active_khz)?,
+            standby: ComChannel::new(com.standby_khz)?,
+        },
+        Pair {
+            active: NavChannel::new(nav.active_khz)?,
+            standby: NavChannel::new(nav.standby_khz)?,
+        },
+        Volume::new(com.volume)?,
+        Volume::new(nav.volume)?,
+    ))
+}
+
+/// Gives it what reaches it, and tells the display's readings what it says.
+pub(crate) fn step(
+    own: &mut Fed<SecondRadio>,
+    told: &Told,
+    broken: Broken,
+    sensed: &mut Sensed,
+    dt_s: f64,
+) {
+    let has_power = own.follow(told.feeds.second_radio, dt_s) && !broken.second_radio_power;
+    let channels = own.unit.memory().com.channels;
+    let [_, is_heard] = sensed.com_receiving;
+    let [_, words] = &sensed.broadcasts;
+    let [_, signal] = &sensed.nav;
+    let inputs = Inputs {
+        is_fed: has_power,
+        has_card: false,
+        com_heard: [
+            is_heard.then_some(channels.active),
+            (!words.standby.is_empty()).then_some(channels.standby),
+        ],
+        nav_active: signal.as_ref().and_then(heard::signal),
+        nav_standby: told.nav_standby.as_ref().and_then(heard::signal),
+        // Whether the navigator tells it of a position is not known.
+        known: None,
+        // It does not find out by itself that nothing leaves its antenna.
+        talk: told.talk.map(|held| held && !broken.transmitter),
+        com_failed: false,
+        nav_failed: broken.receiver,
+    };
+    own.unit.step(&inputs, dt_s);
+    say(&own.unit, sensed);
+}
+
+/// What it says of itself goes into the readings of the display.
+fn say(unit: &SecondRadio, sensed: &mut Sensed) {
+    let Some(state) = unit.state() else {
+        let power = [
+            Failure::Com(SECOND, ComFault::Silent),
+            Failure::Nav(SECOND, NavFault::Silent),
+        ];
+        silence(sensed, power);
+        return;
+    };
+    let [_, receiving] = &mut sensed.com_receiving;
+    *receiving = state.com.receiving;
+    let [_, sending] = &mut sensed.com_transmitting;
+    *sending = state.com.sending;
+    if state.com.sending {
+        let [_, words] = &mut sensed.broadcasts;
+        *words = Broadcasts::default();
+    }
+    let [_, fault] = &mut sensed.units.com;
+    *fault = fault.or(stuck(&state.com));
+}
+
+/// What the display reads of talk keys that are held too long.
+fn stuck(state: &ComState) -> Option<ComFault> {
+    match (state.pilot_key.is_some(), state.copilot_key.is_some()) {
+        (true, true) => Some(ComFault::BothKeysStuck),
+        (true, false) => Some(ComFault::PilotKeyStuck),
+        (false, true) => Some(ComFault::CopilotKeyStuck),
+        (false, false) => None,
+    }
+}
+
+/// Brings `heard` to what it says over its line, as long as `sensed` has that whole.
+pub(crate) fn listen(own: &Fed<SecondRadio>, heard: &mut RadioView<'_>, sensed: &Sensed) {
+    let is_silent = |id| sensed.units.is_silent(id);
+    if !is_silent(COM) && !is_silent(NAV) {
+        tell(&own.unit, heard);
+    }
+}
+
+fn tell(unit: &SecondRadio, heard: &mut RadioView<'_>) {
+    if let Some(state) = unit.state() {
+        heard.hear_radio(Radio::Second, &state);
+    }
+}
+
+/// Has it do `request`, and brings `heard` to what it says of that.
+pub(crate) fn tune(
+    own: &mut Fed<SecondRadio>,
+    heard: &mut RadioView<'_>,
+    request: RadioRequest,
+) -> Result<(), Refused> {
+    own.unit.act(Action::Ask(request))?;
+    tell(&own.unit, heard);
+    Ok(())
+}

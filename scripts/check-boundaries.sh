@@ -33,6 +33,7 @@ check sim3x-lines none
 check sim3x-navigator "sim3x-lines|sim3x-tuning"
 check sim3x-second-radio "sim3x-lines|sim3x-tuning"
 check sim3x-sound "sim3x-avionics|sim3x-lines|avionics-base"
+check sim3x-stack "sim3x-avionics|sim3x-lines|sim3x-second-radio|sim3x-transponder|sim3x-tuning|sim3x-units|avionics-base"
 check sim3x-transponder sim3x-lines
 check sim3x-tuning sim3x-lines
 check sim3x-units sim3x-lines

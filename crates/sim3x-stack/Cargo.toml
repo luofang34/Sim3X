@@ -1,0 +1,20 @@
+[package]
+name = "sim3x-stack"
+description = "The units beside the display put together with it: which of them an aircraft has, their supplies, and what they and the display have of each other, without a simulator, a clock or an operating system"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+sim3x-avionics = { workspace = true }
+sim3x-lines = { workspace = true }
+sim3x-second-radio = { workspace = true }
+sim3x-transponder = { workspace = true }
+sim3x-units = { workspace = true }
+
+[dev-dependencies]
+sim3x-avionics = { workspace = true, features = ["demo"] }

@@ -1,0 +1,165 @@
+//! The units put together.
+
+use sim3x_avionics::navdata::NavDb;
+use sim3x_avionics::refusal::Refusal;
+use sim3x_avionics::sensed::failures::Failures;
+use sim3x_avionics::sensed::power::{LEAST_VOLTS, RIDES_THROUGH_S};
+use sim3x_avionics::sensed::{Navigator, Sensed};
+use sim3x_avionics::suite::beside::{Beside, BuiltIn};
+use sim3x_avionics::suite::fms::{Here, NavigatorView, PlanRequest, Told as Aboard};
+use sim3x_avionics::suite::radios::{RadioView, Radios};
+use sim3x_lines::{Radio, RadioRequest, Refused, SupplyInput};
+use sim3x_second_radio::SecondRadio;
+use sim3x_transponder::Transponder;
+use sim3x_units::{Supply, SupplyLimits};
+
+use crate::broken::Broken;
+use crate::{Fitting, Kept, Told, second_radio, transponder};
+
+/// A unit works on as few volts, and lives through as long a gap, as the display does. That is
+/// assumed: their installation manuals are not at hand.
+const LIMITS: SupplyLimits = SupplyLimits {
+    least_volts: LEAST_VOLTS,
+    rides_through_s: RIDES_THROUGH_S,
+};
+
+/// A unit with its own supply.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Fed<U> {
+    pub(crate) unit: U,
+    supply: Supply,
+}
+
+impl<U> Fed<U> {
+    /// `unit` before anybody has told of its supply.
+    const fn new(unit: U) -> Self {
+        Self {
+            unit,
+            supply: Supply::Unknown,
+        }
+    }
+
+    /// Whether it has power, now that `supply` is told of it `dt_s` after the last time.
+    pub(crate) fn follow(&mut self, supply: SupplyInput, dt_s: f64) -> bool {
+        self.supply.follow(supply, dt_s, &LIMITS);
+        self.supply.is_feeding()
+    }
+}
+
+/// The units that an aircraft has beside its display.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Stack {
+    pub(crate) second_radio: Option<Fed<SecondRadio>>,
+    pub(crate) transponder: Option<Fed<Transponder>>,
+}
+
+impl Stack {
+    /// The units of `fitting` with what they have `kept`. What is not known of that is as the
+    /// display last had it in `radios`.
+    ///
+    /// # Errors
+    ///
+    /// Returns what is wrong with a frequency, a code or a name in `radios` that no unit can
+    /// have.
+    pub fn new(fitting: &Fitting, kept: &Kept, radios: &Radios) -> Result<Self, Refused> {
+        let mut stack = Self::default();
+        if let Some(setup) = fitting.second_radio {
+            let memory = kept.second_radio;
+            let memory = memory.map_or_else(|| second_radio::as_heard(radios), Ok)?;
+            stack.second_radio = Some(Fed::new(SecondRadio::remembered(memory, setup)));
+        }
+        if let Some(setup) = fitting.transponder {
+            let memory = kept.transponder;
+            let memory = memory.map_or_else(|| transponder::as_heard(radios), Ok)?;
+            stack.transponder = Some(Fed::new(Transponder::new(setup, memory)));
+        }
+        Ok(stack)
+    }
+
+    /// What the units keep while they have no power.
+    #[must_use]
+    pub fn kept(&self) -> Kept {
+        Kept {
+            second_radio: self.second_radio().map(SecondRadio::memory),
+            transponder: self.transponder().map(Transponder::memory),
+        }
+    }
+
+    /// The second radio, if the aircraft has one of its own.
+    #[must_use]
+    pub fn second_radio(&self) -> Option<&SecondRadio> {
+        self.second_radio.as_ref().map(|fed| &fed.unit)
+    }
+
+    /// The same for hands that work it.
+    pub fn second_radio_mut(&mut self) -> Option<&mut SecondRadio> {
+        self.second_radio.as_mut().map(|fed| &mut fed.unit)
+    }
+
+    /// The transponder, if the aircraft has one of its own.
+    #[must_use]
+    pub fn transponder(&self) -> Option<&Transponder> {
+        self.transponder.as_ref().map(|fed| &fed.unit)
+    }
+
+    /// The same for hands that work it.
+    pub fn transponder_mut(&mut self) -> Option<&mut Transponder> {
+        self.transponder.as_mut().map(|fed| &mut fed.unit)
+    }
+
+    /// The units go on by `dt_s` with what they are `told` and what was `sensed` for the
+    /// display, from which `failures` have taken away what they take. What the units say of
+    /// themselves then stands in `sensed`.
+    pub fn step(&mut self, told: &Told, failures: &Failures, sensed: &mut Sensed, dt_s: f64) {
+        let broken = Broken::of(failures, sensed.uptime_s);
+        if let Some(radio) = &mut self.second_radio {
+            second_radio::step(radio, told, broken, sensed, dt_s);
+        }
+        if let Some(transponder) = &mut self.transponder {
+            transponder::step(transponder, told, broken, sensed, dt_s);
+        }
+    }
+}
+
+impl Beside for Stack {
+    fn listen(&mut self, heard: &mut RadioView<'_>, sensed: &Sensed, dt_s: f64) {
+        match &self.transponder {
+            Some(own) => transponder::listen(own, heard, sensed),
+            None => BuiltIn.listen(heard, sensed, dt_s),
+        }
+        if let Some(own) = &self.second_radio {
+            second_radio::listen(own, heard, sensed);
+        }
+    }
+
+    fn tune(&mut self, heard: &mut RadioView<'_>, request: RadioRequest) -> Result<(), Refused> {
+        match (request, &mut self.second_radio, &mut self.transponder) {
+            (
+                RadioRequest::Com(Radio::Second, _) | RadioRequest::Nav(Radio::Second, _),
+                Some(own),
+                _,
+            ) => second_radio::tune(own, heard, request),
+            (RadioRequest::Transponder(request), _, Some(own)) => {
+                transponder::tune(own, heard, request)
+            }
+            _ => BuiltIn.tune(heard, request),
+        }
+    }
+
+    fn guide(&mut self, heard: &mut NavigatorView<'_>, sensed: &Navigator, told: Aboard<'_>) {
+        BuiltIn.guide(heard, sensed, told);
+    }
+
+    fn ask(
+        &mut self,
+        heard: &mut NavigatorView<'_>,
+        request: PlanRequest<'_>,
+        here: Here,
+    ) -> Result<(), Refusal> {
+        BuiltIn.ask(heard, request, here)
+    }
+
+    fn look_up(&mut self, heard: &mut NavigatorView<'_>, db: &dyn NavDb) -> bool {
+        BuiltIn.look_up(heard, db)
+    }
+}
