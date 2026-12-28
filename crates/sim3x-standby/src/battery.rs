@@ -1,4 +1,8 @@
 //! Its battery (sec. 1 and 2.1.7).
+//!
+//! The unit lives on it until it is empty or the key is held. The guide knows one more end, a critical
+//! fault of the battery (table 1-2), which is not in the unit. It tells of none for a bus that goes
+//! dead on the ground.
 
 use crate::Limits;
 
