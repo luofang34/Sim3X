@@ -8,6 +8,7 @@ use crate::Fitting;
 #[must_use]
 pub fn n642sp() -> Fitting {
     Fitting {
+        navigator: None,
         second_radio: Some(sim3x_second_radio::Setup {
             hears_display: true,
             ..sim3x_second_radio::Setup::default()

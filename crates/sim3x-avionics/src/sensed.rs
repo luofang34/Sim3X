@@ -22,6 +22,7 @@ pub mod units;
 mod validity;
 mod weather;
 
+pub use accuracy::horizontal_dilution;
 pub use broadcast::{Broadcasts, Bulletin, Saying, Terminal, Word};
 pub use climb::Climb;
 pub use data_link::{DataLink, GroundStation, ReceiverState, Traffic, TrafficService};

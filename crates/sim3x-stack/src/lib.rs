@@ -16,13 +16,18 @@
 //! It reads no clock and is a plain value: a copy goes on as the original does.
 #![no_std]
 
+extern crate alloc;
+
 pub mod aircraft;
 mod broken;
 mod fitting;
 mod heard;
 mod listening;
+mod navigator;
 mod second_radio;
 mod stack;
+mod stations;
+mod stuck;
 mod transponder;
 
 #[cfg(test)]
@@ -30,6 +35,7 @@ extern crate std;
 #[cfg(test)]
 mod tests;
 
-pub use fitting::{Feeds, Fitting, Kept, Told};
+pub use fitting::{Feeds, Fitting, Kept, ToNavigator, Told};
 pub use listening::Listening;
 pub use stack::Stack;
+pub use stations::Stations;

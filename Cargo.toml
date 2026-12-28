@@ -67,6 +67,7 @@ sim3x-flightgear = { path = "adapters/sim3x-flightgear" }
 sim3x-lines = { path = "crates/sim3x-lines" }
 sim3x-msfs = { path = "adapters/sim3x-msfs" }
 sim3x-navdata = { path = "adapters/sim3x-navdata" }
+sim3x-navigator = { path = "crates/sim3x-navigator" }
 sim3x-panel = { path = "adapters/sim3x-panel" }
 sim3x-second-radio = { path = "crates/sim3x-second-radio" }
 sim3x-servos = { path = "adapters/sim3x-servos" }

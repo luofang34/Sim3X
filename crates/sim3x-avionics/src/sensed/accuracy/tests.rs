@@ -44,7 +44,7 @@ fn accuracy_ft(satellites: Vec<Satellite>, augmented: bool) -> f64 {
 #[test]
 fn an_even_sky_has_the_dilution_that_is_worked_out_by_hand() {
     for (around, dilution) in [(4, 1.0), (16, 0.5)] {
-        let is = horizontal_dilution(&even(around)).unwrap();
+        let is = horizontal_dilution(even(around).iter()).unwrap();
         assert!((is - dilution).abs() < 1e-6, "{around}: {is}");
     }
     assert!((accuracy_ft(even(4), true) - CORRECTED_FT).abs() < 1e-4);

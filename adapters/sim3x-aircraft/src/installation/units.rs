@@ -3,11 +3,11 @@
 use sim3x_avionics::command::Command;
 use sim3x_avionics::navdata::NavDb;
 use sim3x_avionics::refusal::Refusal;
-use sim3x_avionics::sensed::Sensed;
 use sim3x_avionics::sensed::units::{RadioUnits, TransponderFault};
+use sim3x_avionics::sensed::{Satellite, Sensed};
 use sim3x_avionics::suite::radios::Operation;
 use sim3x_lines::{Radio, Refused, SupplyInput};
-use sim3x_stack::{Feeds, Fitting, Kept, Stack, Told};
+use sim3x_stack::{Feeds, Fitting, Kept, Stack, ToNavigator, Told};
 
 use super::{Installation, Readings};
 use crate::voice::Tuned;
@@ -72,7 +72,7 @@ impl Installation {
     /// What each radio is on.
     pub(super) fn tuned(&self) -> [Tuned; 2] {
         [
-            (Radio::First, false),
+            (Radio::First, self.stack.navigator().is_some()),
             (Radio::Second, self.stack.second_radio().is_some()),
         ]
         .map(|(radio, says_itself)| Tuned {
@@ -81,16 +81,35 @@ impl Installation {
         })
     }
 
-    /// What of `readings` reaches the units, with the keys to `talk` that lead to each radio.
-    pub(super) fn told(&mut self, readings: &Readings<'_>, talk: [[bool; 2]; 2]) -> Told {
+    /// What of `readings` reaches the units, with the keys to `talk` that lead to each radio, the
+    /// `satellites` that a receiver aboard hears now and what the database has for the navigator.
+    pub(super) fn told(
+        &mut self,
+        readings: &Readings<'_>,
+        talk: [[bool; 2]; 2],
+        satellites: &[Satellite],
+        db: &dyn NavDb,
+    ) -> Told {
         let [_, second] = self.tuned();
-        let [_, talk] = talk;
+        let [course_deg, _] = self.suite.selections.course_deg;
         let (antenna, around) = (&readings.sensors.antenna, readings.sensors.around);
         let monitored = second.listening.nav_standby_khz;
+        let navigator = self.stack.navigator();
+        let (answer, found) = navigator
+            .map(|unit| self.stations.answer(unit, db))
+            .unwrap_or_default();
         Told {
             talk,
             nav_standby: self.receivers.receive_standby(monitored, antenna, around),
             clear_is_down: readings.cockpit.clear_is_held,
+            navigator: ToNavigator {
+                clock_utc_s: Some(around.utc.unix_seconds()),
+                selected_course_deg: Some(course_deg),
+                answer,
+                found,
+                ..ToNavigator::default()
+            }
+            .seeing(satellites),
             ..Told::only(feeds(None))
         }
     }

@@ -27,7 +27,7 @@ use sim3x_avionics::step::Clock;
 use sim3x_avionics::suite::afcs::ServoCommands;
 use sim3x_avionics::suite::engine::EngineCommand;
 use sim3x_avionics::time::Time;
-use sim3x_stack::{Stack, Told};
+use sim3x_stack::{Stack, Stations, Told};
 use sim3x_stations::{Ground, on_the_panel_lux};
 
 use crate::alignment::{ALIGN_S, Alignment};
@@ -76,6 +76,8 @@ pub struct Installation {
     standby: StandbyInstrument,
     /// The units beside the display that the aircraft has.
     stack: Stack,
+    /// What the databases last told the navigator.
+    stations: Stations,
     receivers: Receivers,
     answering: Answering,
     data_link: DataLink,
@@ -102,6 +104,7 @@ impl Installation {
             alignment: Alignment::new(uptime_s),
             standby: StandbyInstrument::default(),
             stack: Stack::default(),
+            stations: Stations::default(),
             receivers: Receivers::default(),
             answering: Answering::default(),
             data_link: DataLink::default(),
@@ -304,7 +307,8 @@ impl Installation {
         let voices = self
             .voice
             .step(&readings.cockpit, (&self.suite, tuned), &outside, dt_s);
-        let told = self.told(&readings, voices.talk);
+        let satellites = satellites::in_view(antenna, world_utc_s, fix.is_some());
+        let told = self.told(&readings, voices.talk, &satellites, db);
         let (attitude, aligning) = self.alignment.step(reference, dt_s);
         let standby = self.stand_by(sensors, db);
         let units = RadioUnits {
@@ -319,7 +323,7 @@ impl Installation {
             aligning,
             standby,
             gps: fix,
-            satellites: satellites::in_view(antenna, world_utc_s, fix.is_some()),
+            satellites,
             engine: engine::sense(sensors.airframe, &readings.electrics),
             cabin: cabin::sense(&self.suite.aircraft, &sensors.around, &antenna),
             lights_controller: self.suite.aircraft.fitted.lights_controller,

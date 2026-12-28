@@ -35,6 +35,7 @@ mod distance;
 mod failing;
 mod localizers;
 mod modes;
+mod navigator;
 mod power;
 mod protection;
 mod radials;

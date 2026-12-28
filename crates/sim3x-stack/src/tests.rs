@@ -1,7 +1,9 @@
 //! The units and the display together, as a host steps them.
 
+mod navigator;
 mod one_truth;
 mod power;
+mod stations;
 mod without;
 
 use sim3x_avionics::Suite;

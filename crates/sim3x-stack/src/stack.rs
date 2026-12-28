@@ -9,12 +9,13 @@ use sim3x_avionics::suite::beside::{Beside, BuiltIn};
 use sim3x_avionics::suite::fms::{Here, NavigatorView, PlanRequest, Told as Aboard};
 use sim3x_avionics::suite::radios::{RadioView, Radios};
 use sim3x_lines::{Radio, RadioRequest, Refused, SupplyInput};
+use sim3x_navigator::Navigator as OwnNavigator;
 use sim3x_second_radio::SecondRadio;
 use sim3x_transponder::Transponder;
 use sim3x_units::{Supply, SupplyLimits};
 
 use crate::broken::Broken;
-use crate::{Fitting, Kept, Told, second_radio, transponder};
+use crate::{Fitting, Kept, Told, navigator, second_radio, transponder};
 
 /// A unit works on as few volts, and lives through as long a gap, as the display does. That is
 /// assumed: their installation manuals are not at hand.
@@ -34,7 +35,7 @@ pub(crate) struct Fed<U> {
 
 impl<U> Fed<U> {
     /// `unit` before anybody has told of its supply.
-    const fn new(unit: U) -> Self {
+    pub(crate) const fn new(unit: U) -> Self {
         Self {
             unit,
             supply: Supply::Unknown,
@@ -52,6 +53,7 @@ impl<U> Fed<U> {
 /// The units that an aircraft has beside its display.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Stack {
+    pub(crate) navigator: Option<navigator::Own>,
     pub(crate) second_radio: Option<Fed<SecondRadio>>,
     pub(crate) transponder: Option<Fed<Transponder>>,
 }
@@ -66,6 +68,11 @@ impl Stack {
     /// have.
     pub fn new(fitting: &Fitting, kept: &Kept, radios: &Radios) -> Result<Self, Refused> {
         let mut stack = Self::default();
+        if let Some(setup) = fitting.navigator {
+            let memory = kept.navigator;
+            let memory = memory.map_or_else(|| navigator::as_heard(radios), Ok)?;
+            stack.navigator = Some(navigator::Own::new(memory, setup));
+        }
         if let Some(setup) = fitting.second_radio {
             let memory = kept.second_radio;
             let memory = memory.map_or_else(|| second_radio::as_heard(radios), Ok)?;
@@ -83,9 +90,21 @@ impl Stack {
     #[must_use]
     pub fn kept(&self) -> Kept {
         Kept {
+            navigator: self.navigator().map(OwnNavigator::memory),
             second_radio: self.second_radio().map(SecondRadio::memory),
             transponder: self.transponder().map(Transponder::memory),
         }
+    }
+
+    /// The navigator, if the aircraft has one of its own.
+    #[must_use]
+    pub fn navigator(&self) -> Option<&OwnNavigator> {
+        self.navigator.as_ref().map(|own| &own.main.unit)
+    }
+
+    /// The same for hands that work it.
+    pub fn navigator_mut(&mut self) -> Option<&mut OwnNavigator> {
+        self.navigator.as_mut().map(|own| &mut own.main.unit)
     }
 
     /// The second radio, if the aircraft has one of its own.
@@ -115,6 +134,10 @@ impl Stack {
     /// themselves then stands in `sensed`.
     pub fn step(&mut self, told: &Told, failures: &Failures, sensed: &mut Sensed, dt_s: f64) {
         let broken = Broken::of(failures, sensed.uptime_s);
+        // The transponder has its position from the navigator.
+        if let Some(navigator) = &mut self.navigator {
+            navigator::step(navigator, told, failures, sensed, dt_s);
+        }
         if let Some(radio) = &mut self.second_radio {
             second_radio::step(radio, told, broken, sensed, dt_s);
         }
@@ -130,22 +153,27 @@ impl Beside for Stack {
             Some(own) => transponder::listen(own, heard, sensed),
             None => BuiltIn.listen(heard, sensed, dt_s),
         }
+        if let Some(own) = &self.navigator {
+            navigator::listen(own, heard, sensed);
+        }
         if let Some(own) = &self.second_radio {
             second_radio::listen(own, heard, sensed);
         }
     }
 
     fn tune(&mut self, heard: &mut RadioView<'_>, request: RadioRequest) -> Result<(), Refused> {
-        match (request, &mut self.second_radio, &mut self.transponder) {
-            (
-                RadioRequest::Com(Radio::Second, _) | RadioRequest::Nav(Radio::Second, _),
-                Some(own),
-                _,
-            ) => second_radio::tune(own, heard, request),
-            (RadioRequest::Transponder(request), _, Some(own)) => {
-                transponder::tune(own, heard, request)
+        match request {
+            RadioRequest::Com(radio, _) | RadioRequest::Nav(radio, _) => {
+                match (radio, &mut self.navigator, &mut self.second_radio) {
+                    (Radio::First, Some(own), _) => navigator::tune(own, heard, request),
+                    (Radio::Second, _, Some(own)) => second_radio::tune(own, heard, request),
+                    _ => BuiltIn.tune(heard, request),
+                }
             }
-            _ => BuiltIn.tune(heard, request),
+            RadioRequest::Transponder(asked) => match &mut self.transponder {
+                Some(own) => transponder::tune(own, heard, asked),
+                None => BuiltIn.tune(heard, request),
+            },
         }
     }
 

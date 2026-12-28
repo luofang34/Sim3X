@@ -1,12 +1,15 @@
 //! What an aircraft has beside its display, and what a host tells of it.
 
-use sim3x_avionics::sensed::NavSignal;
+use sim3x_avionics::sensed::{NavSignal, Satellite};
 use sim3x_lines::SupplyInput;
+use sim3x_navigator::{Answer, Found, SATELLITES};
 
 /// Which units an aircraft has beside the display, and how its installer has set them up. One
 /// that is left out the display has within itself.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Fitting {
+    /// The navigator, which has the first radio.
+    pub navigator: Option<sim3x_navigator::Setup>,
     /// The second radio.
     pub second_radio: Option<sim3x_second_radio::Setup>,
     /// The transponder.
@@ -17,6 +20,8 @@ pub struct Fitting {
 /// is known begins with what the display last heard of it.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Kept {
+    /// The navigator.
+    pub navigator: Option<sim3x_navigator::Memory>,
     /// The second radio.
     pub second_radio: Option<sim3x_second_radio::Memory>,
     /// The transponder.
@@ -26,6 +31,10 @@ pub struct Kept {
 /// The supplies of the units, each behind a breaker of its own.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Feeds {
+    /// That of the navigator.
+    pub navigator: SupplyInput,
+    /// That of the navigator's radio for speech.
+    pub navigator_com: SupplyInput,
     /// That of the second radio.
     pub second_radio: SupplyInput,
     /// That of the transponder.
@@ -36,9 +45,39 @@ impl Feeds {
     /// All of them are the same.
     pub const fn all(supply: SupplyInput) -> Self {
         Self {
+            navigator: supply,
+            navigator_com: supply,
             second_radio: supply,
             transponder: supply,
         }
+    }
+}
+
+/// What reaches the navigator and not the display.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct ToNavigator {
+    /// The satellites that its receiver knows of.
+    pub seen: [Option<Satellite>; SATELLITES],
+    /// The clock of that receiver, which has a battery: seconds since the beginning of 1970.
+    pub clock_utc_s: Option<f64>,
+    /// The course that is selected at the display for its receiver, degrees.
+    pub selected_course_deg: Option<f64>,
+    /// What its databases answer to [`Navigator::query`](sim3x_navigator::Navigator::query).
+    pub answer: Option<Answer>,
+    /// What they find under
+    /// [`Navigator::looks_up`](sim3x_navigator::Navigator::looks_up).
+    pub found: [Option<Found>; 4],
+}
+
+impl ToNavigator {
+    /// It with as many of `satellites` as the unit has places for.
+    #[must_use]
+    pub fn seeing(mut self, satellites: &[Satellite]) -> Self {
+        self.seen = [None; SATELLITES];
+        for (place, satellite) in self.seen.iter_mut().zip(satellites) {
+            *place = Some(*satellite);
+        }
+        self
     }
 }
 
@@ -47,24 +86,27 @@ impl Feeds {
 pub struct Told {
     /// Their supplies.
     pub feeds: Feeds,
-    /// The talk keys of the pilot and the copilot are held, and their audio panel leads them to
-    /// the second radio.
-    pub talk: [bool; 2],
+    /// For each radio, whether the talk keys of the pilot and the copilot are held and their
+    /// audio panel leads them to it.
+    pub talk: [[bool; 2]; 2],
     /// What the second radio hears on the standby for navigation, while
     /// [`Listening::nav_standby_khz`](crate::Listening) asks for that.
     pub nav_standby: Option<NavSignal>,
     /// The key of the transponder that takes figures back is down.
     pub clear_is_down: bool,
+    /// What reaches the navigator alone.
+    pub navigator: ToNavigator,
 }
 
 impl Told {
     /// Nothing but the supplies: nobody talks, and no key is held.
-    pub const fn only(feeds: Feeds) -> Self {
+    pub fn only(feeds: Feeds) -> Self {
         Self {
             feeds,
-            talk: [false; 2],
+            talk: [[false; 2]; 2],
             nav_standby: None,
             clear_is_down: false,
+            navigator: ToNavigator::default(),
         }
     }
 }

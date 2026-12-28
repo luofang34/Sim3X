@@ -169,7 +169,7 @@ fn it_is_the_second_radio_that_sends_and_finds_its_keys_stuck() {
     bench.readings.com_receiving = [false, true];
     bench.step();
     assert!(bench.suite.sensed.com_receiving[1]);
-    bench.told.talk = [true, false];
+    bench.told.talk[1] = [true, false];
     bench.step();
     assert!(bench.suite.sensed.com_transmitting[1]);
     assert!(
@@ -189,7 +189,7 @@ fn a_dead_transmitter_sends_nothing() {
     let mut bench = Bench::new();
     let dead = Failure::Com(2, ComFault::Transmitter);
     bench.failures.fail(dead);
-    bench.told.talk = [true, false];
+    bench.told.talk[1] = [true, false];
     bench.step();
     assert!(!bench.suite.sensed.com_transmitting[1]);
     assert_eq!(bench.suite.sensed.units.com[1], Some(ComFault::Transmitter));

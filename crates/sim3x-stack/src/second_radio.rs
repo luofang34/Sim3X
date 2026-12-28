@@ -5,13 +5,14 @@ use sim3x_avionics::sensed::failures::Failure;
 use sim3x_avionics::sensed::units::{ComFault, NavFault};
 use sim3x_avionics::sensed::{Broadcasts, Sensed, Unit};
 use sim3x_avionics::suite::radios::{RadioView, Radios};
-use sim3x_lines::{ComChannel, ComState, NavChannel, Radio, RadioRequest, Refused, Volume};
+use sim3x_lines::{ComChannel, NavChannel, Radio, RadioRequest, Refused, Volume};
 use sim3x_second_radio::{Action, Inputs, Memory, Pair, SecondRadio};
 
 use crate::Told;
 use crate::broken::{Broken, SECOND, silence};
 use crate::heard;
 use crate::stack::Fed;
+use crate::stuck::stuck;
 
 /// Its numbers for the display, which counts from zero.
 const COM: TunerId = TunerId::Com(1);
@@ -47,6 +48,7 @@ pub(crate) fn step(
     let [_, is_heard] = sensed.com_receiving;
     let [_, words] = &sensed.broadcasts;
     let [_, signal] = &sensed.nav;
+    let [_, talk] = told.talk;
     let inputs = Inputs {
         is_fed: has_power,
         has_card: false,
@@ -59,7 +61,7 @@ pub(crate) fn step(
         // Whether the navigator tells it of a position is not known.
         known: None,
         // It does not find out by itself that nothing leaves its antenna.
-        talk: told.talk.map(|held| held && !broken.transmitter),
+        talk: talk.map(|held| held && !broken.transmitter),
         com_failed: false,
         nav_failed: broken.receiver,
     };
@@ -109,16 +111,6 @@ fn say(unit: &SecondRadio, sensed: &mut Sensed) {
     }
     let [_, fault] = &mut sensed.units.com;
     *fault = fault.or(stuck(&state.com));
-}
-
-/// What the display reads of talk keys that are held too long.
-fn stuck(state: &ComState) -> Option<ComFault> {
-    match (state.pilot_key.is_some(), state.copilot_key.is_some()) {
-        (true, true) => Some(ComFault::BothKeysStuck),
-        (true, false) => Some(ComFault::PilotKeyStuck),
-        (false, true) => Some(ComFault::CopilotKeyStuck),
-        (false, false) => None,
-    }
 }
 
 /// Brings `heard` to what it says over its line, as long as `sensed` has that whole.

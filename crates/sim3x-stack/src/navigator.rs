@@ -1,0 +1,193 @@
+//! The navigator and the display. Its receivers are the first of both kinds.
+//!
+//! Its plan, and the guidance along it, stay with the display: the unit has none yet.
+
+mod failed;
+mod sky;
+
+use sim3x_avionics::command::TunerId;
+use sim3x_avionics::earth::wrap_360;
+use sim3x_avionics::sensed::failures::{Failure, Failures, NavigatorFailure};
+use sim3x_avionics::sensed::units::{ComFault, NavFault};
+use sim3x_avionics::sensed::{Broadcasts, NavigatorLink, Sensed};
+use sim3x_avionics::suite::radios::{RadioView, Radios};
+use sim3x_avionics::suite::settings::{BacklightControl, DisplaySetup};
+use sim3x_lines::{
+    ComChannel, Direction, NavChannel, PressureAltitude, Radio, RadioRequest, Refused, Volume,
+};
+use sim3x_navigator::{Action, Inputs, Memory, Navigator, Pair, Setup};
+
+use crate::Told;
+use crate::broken::silence;
+use crate::heard;
+use crate::stack::Fed;
+use crate::stuck::stuck;
+
+use failed::Failed;
+
+/// The number of its radios in the names of the failures.
+const FIRST: u8 = 1;
+/// Their numbers for the display, which counts from zero.
+const COM: TunerId = TunerId::Com(0);
+const NAV: TunerId = TunerId::Nav(0);
+
+/// The navigator with its two supplies.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Own {
+    pub(crate) main: Fed<Navigator>,
+    /// The supply of its radio for speech.
+    com: Fed<()>,
+}
+
+impl Own {
+    /// The unit with its `memory` before anybody has told of its supplies. It is taken to work
+    /// until then, as the display is, so that it does what it is asked before the first step.
+    pub(crate) fn new(memory: Memory, setup: Setup) -> Self {
+        let mut unit = Navigator::remembered(memory, setup);
+        unit.step(&Inputs::only(true), 0.0);
+        Self {
+            main: Fed::new(unit),
+            com: Fed::new(()),
+        }
+    }
+}
+
+/// What it is taken to have kept where the display last had it in `radios`.
+pub(crate) fn as_heard(radios: &Radios) -> Result<Memory, Refused> {
+    let ([com, _], [nav, _]) = (&radios.com, &radios.nav);
+    Ok(Memory::new(sim3x_navigator::Radios::new(
+        Pair {
+            active: ComChannel::new(com.active_khz)?,
+            standby: ComChannel::new(com.standby_khz)?,
+        },
+        Pair {
+            active: NavChannel::new(nav.active_khz)?,
+            standby: NavChannel::new(nav.standby_khz)?,
+        },
+        Volume::new(com.volume)?,
+        Volume::new(nav.volume)?,
+    )))
+}
+
+/// Gives it what reaches it, and tells the display's readings what it says.
+pub(crate) fn step(
+    own: &mut Own,
+    told: &Told,
+    failures: &Failures,
+    sensed: &mut Sensed,
+    dt_s: f64,
+) {
+    let failed = Failed::of(failures, sensed.uptime_s);
+    let feeds = &told.feeds;
+    let is_fed = own.main.follow(feeds.navigator, dt_s) && !failed.power;
+    let is_com_fed = own.com.follow(feeds.navigator_com, dt_s) && !failed.com_power;
+    let unit = &mut own.main.unit;
+    let [is_heard, _] = sensed.com_receiving;
+    let [words, _] = &sensed.broadcasts;
+    let [signal, _] = &sensed.nav;
+    let [talk, _] = told.talk;
+    let heading = sensed.attitude.and_then(|attitude| attitude.heading_deg);
+    let given = &told.navigator;
+    let inputs = Inputs {
+        is_com_fed,
+        satellites: sky::received(sensed.navigator.fix.as_ref(), given),
+        heading: heading.and_then(direction),
+        pressure_altitude: sensed
+            .air
+            .and_then(|air| PressureAltitude::new(air.pressure_alt_ft).ok()),
+        selected_course: given.selected_course_deg.and_then(direction),
+        // It does not find out by itself that nothing leaves its antenna.
+        talks: talk.contains(&true) && !failed.transmitter,
+        com_heard: [
+            unit.com_tuned().filter(|_| is_heard),
+            unit.com_monitored().filter(|_| !words.standby.is_empty()),
+        ],
+        nav_received: signal.as_ref().and_then(heard::signal),
+        answer: given.answer,
+        found: given.found,
+        cockpit_light: light(sensed),
+        faults: failed.faults,
+        ..Inputs::only(is_fed)
+    };
+    unit.step(&inputs, dt_s);
+    say(unit, sensed);
+}
+
+fn direction(deg: f64) -> Option<Direction> {
+    Direction::new(wrap_360(deg)).ok()
+}
+
+/// The light that suits the picture: the eye that looks at it is the one that looks at the
+/// display.
+fn light(sensed: &Sensed) -> Option<f64> {
+    let follows = DisplaySetup {
+        backlight_control: BacklightControl::PhotoCell,
+        ..DisplaySetup::default()
+    };
+    let lux = sensed.cockpit_lux?;
+    Some(follows.brightness(None, Some(lux)).into())
+}
+
+/// What it says of itself goes into the readings of the display.
+fn say(unit: &Navigator, sensed: &mut Sensed) {
+    let Some(state) = unit.state() else {
+        let power = [
+            Failure::Navigator(NavigatorFailure::Lost),
+            Failure::Com(FIRST, ComFault::Silent),
+            Failure::Nav(FIRST, NavFault::Silent),
+        ];
+        silence(sensed, power);
+        return;
+    };
+    if state.com.fault == Some(sim3x_lines::ComFault::Failed) {
+        silence(sensed, [Failure::Com(FIRST, ComFault::Silent)]);
+    }
+    let [receiving, _] = &mut sensed.com_receiving;
+    *receiving = state.com.receiving;
+    let [sending, _] = &mut sensed.com_transmitting;
+    *sending = state.com.sending;
+    if state.com.sending {
+        let [words, _] = &mut sensed.broadcasts;
+        *words = Broadcasts::default();
+    }
+    let [fault, _] = &mut sensed.units.com;
+    *fault = fault.or(stuck(&state.com));
+    if unit.position().is_none() {
+        silence(sensed, [Failure::Navigator(NavigatorFailure::Position)]);
+    }
+    if unit.is_started() {
+        let has_line = sensed.navigator.link != NavigatorLink::Silent;
+        sensed.navigator.message |= has_line && unit.has_unread_message();
+    } else {
+        // On its start pages the course indicator gets the values of a test and nothing to fly
+        // by. That the plan is missing for as long is assumed.
+        sensed.navigator.link = NavigatorLink::Silent;
+    }
+}
+
+/// Brings `heard` to what it says of each radio, as long as `sensed` has that one's line whole.
+pub(crate) fn listen(own: &Own, heard: &mut RadioView<'_>, sensed: &Sensed) {
+    let Some(state) = own.main.unit.state() else {
+        return;
+    };
+    if !sensed.units.is_silent(COM) {
+        heard.hear_com(Radio::First, &state.com);
+    }
+    if !sensed.units.is_silent(NAV) {
+        heard.hear_nav(Radio::First, &state.nav);
+    }
+}
+
+/// Has it do `request`, and brings `heard` to what it says of that.
+pub(crate) fn tune(
+    own: &mut Own,
+    heard: &mut RadioView<'_>,
+    request: RadioRequest,
+) -> Result<(), Refused> {
+    let unit = &mut own.main.unit;
+    unit.act(Action::Ask(request))?;
+    if let Some(state) = unit.state() {
+        heard.hear_radio(Radio::First, &state);
+    }
+    Ok(())
+}

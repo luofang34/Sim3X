@@ -1,0 +1,46 @@
+//! The words of a database in the room that the navigator has for them.
+
+use alloc::string::String;
+
+use sim3x_navigator::Text;
+
+/// How services are written under a frequency. The short names are assumed: they are those in
+/// common use.
+const SHORT: [(&str, &str); 7] = [
+    ("Tower", "TWR"),
+    ("Ground", "GND"),
+    ("Clearance", "CLR"),
+    ("Approach", "APP"),
+    ("Departure", "DEP"),
+    ("Center", "ARTCC"),
+    ("ATIS", "ATIS"),
+];
+
+/// As much of `text` as there is room for, without the signs that the unit does not have.
+pub(super) fn cut<const N: usize>(text: &str) -> Text<N> {
+    let mut signs = [0; N];
+    let mut count = 0_usize;
+    let known = |sign: &u8| *sign == b' ' || sign.is_ascii_graphic();
+    for (place, sign) in signs.iter_mut().zip(text.trim().bytes().filter(known)) {
+        *place = sign;
+        count = count.saturating_add(1);
+    }
+    let kept = signs
+        .get(..count)
+        .and_then(|kept| str::from_utf8(kept).ok());
+    Text::new(kept.unwrap_or_default().trim_end()).unwrap_or(Text::EMPTY)
+}
+
+/// The kind of a station that offers `service`, before whose name its call sign may stand.
+pub(super) fn kind(service: &str) -> Text<8> {
+    let short = SHORT.iter().find(|(long, _)| service.contains(long));
+    short.map_or_else(
+        || Text::new(service).unwrap_or_else(|_| cut(service.split(' ').next().unwrap_or(service))),
+        |(_, short)| cut(short),
+    )
+}
+
+/// What else is published of a frequency, in one line.
+pub(super) fn notes(notes: &[String]) -> Option<Text<48>> {
+    (!notes.is_empty()).then(|| cut(&notes.join(", ")))
+}

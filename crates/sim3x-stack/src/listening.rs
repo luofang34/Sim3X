@@ -25,7 +25,12 @@ impl Stack {
     pub fn listening(&self, radio: Radio, radios: &Radios) -> Listening {
         let ([com, _], [nav, _]) = (&radios.com, &radios.nav);
         let (com, nav) = match radio {
-            Radio::First => (com, nav),
+            Radio::First => {
+                if let Some(own) = self.navigator_listens() {
+                    return own;
+                }
+                (com, nav)
+            }
             Radio::Second => {
                 if let Some(own) = self.second_radio_listens() {
                     return own;
@@ -40,6 +45,19 @@ impl Stack {
             nav_khz: nav.active_khz,
             nav_standby_khz: None,
         }
+    }
+
+    /// Its radio for speech goes to the emergency frequency when the rest of the unit is dark.
+    fn navigator_listens(&self) -> Option<Listening> {
+        let unit = self.navigator()?;
+        let radios = unit.memory().radios;
+        let com = radios.com.channels;
+        Some(Listening {
+            com_khz: unit.com_tuned().unwrap_or(com.active).khz(),
+            com_standby_khz: com.standby.khz(),
+            nav_khz: radios.nav.channels.active.khz(),
+            nav_standby_khz: None,
+        })
     }
 
     fn second_radio_listens(&self) -> Option<Listening> {
