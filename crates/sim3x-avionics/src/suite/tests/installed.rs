@@ -142,3 +142,39 @@ fn the_bar_begins_as_it_was_installed_and_stays_as_the_pilot_left_it() {
     let again = Suite::remembering(n642sp(), suite.memory());
     assert_eq!(fields(&again), chosen.fields);
 }
+
+/// 190-01115-01, section 31.4.23: more than 100 feet off the elevation of the field.
+#[test]
+fn on_the_ground_the_crew_is_reminded_of_an_altimeter_that_is_not_set() {
+    const REMINDER: (&str, AlertLevel) = ("SET BARO", AlertLevel::Advisory);
+    let mut flier = parked(n642sp());
+    let reminded = |flier: &Flier| alerts(flier).contains(&REMINDER);
+    assert!(!reminded(&flier), "it is set to the field");
+    let field = flier.suite.selections.baro_inhg;
+    // An inch of mercury is about a thousand feet.
+    for (off_inhg, expected) in [(0.09, false), (0.12, true), (-0.12, true), (0.0, false)] {
+        flier.suite.selections.set_baro(field + off_inhg);
+        flier.fly(0.1);
+        assert_eq!(reminded(&flier), expected, "{off_inhg}");
+    }
+    flier.suite.selections.set_baro(field + 0.5);
+    flier.fly(0.1);
+    assert!(reminded(&flier));
+    flier.fault = |sensed| sensed.on_ground = false;
+    flier.fly(0.1);
+    assert!(!reminded(&flier), "in the air");
+}
+
+#[test]
+fn an_aircraft_without_the_reminder_and_a_height_nobody_knows_are_not_told_of() {
+    let unset = |mut flier: Flier| {
+        flier.suite.selections.set_baro(31.0);
+        flier.fly(0.1);
+        alerts(&flier).iter().any(|(text, _)| *text == "SET BARO")
+    };
+    assert!(unset(parked(n642sp())));
+    assert!(!unset(parked(c172s("N12345"))));
+    let mut lost = parked(n642sp());
+    lost.suite.nearest_airport = None;
+    assert!(!unset(lost));
+}
