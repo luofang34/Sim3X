@@ -3,9 +3,13 @@
 use alloc::vec::Vec;
 
 use crate::aircraft::{Aircraft, BandKind, EngineValue, StripPart, c172s, n642sp};
+use crate::command::{Command, Setting};
 use crate::demo::{FIELD_FT, Flier};
 use crate::sensed::{EngineSensors, Sensed};
+use crate::suite::Suite;
 use crate::suite::alerts::AlertLevel;
+use crate::suite::memory::Memory;
+use crate::suite::settings::{DataBarSetup, DataField, FlightField};
 
 /// Parked at the field with the engine off and the altimeter set to the field, in `aircraft`.
 fn parked(aircraft: Aircraft) -> Flier {
@@ -118,4 +122,23 @@ fn n642sp_differs_from_its_type_in_its_setup_alone() {
     assert!(!tail.strip.0.contains(&StripPart::Bar(EngineValue::FuelPressure)));
     assert_eq!((type_.speeds, type_.autopilot), (tail.speeds, tail.autopilot));
     assert_eq!((type_.mass, type_.checklists), (tail.mass, tail.checklists));
+}
+
+#[test]
+fn the_bar_begins_as_it_was_installed_and_stays_as_the_pilot_left_it() {
+    let fields = |suite: &Suite| suite.settings.data_bar.fields.clone();
+    let installed = n642sp().data_bar;
+    assert_ne!(installed, DataBarSetup::default());
+    let mut suite = Suite::new(n642sp());
+    assert_eq!(suite.settings.data_bar, installed);
+    let new = Suite::remembering(n642sp(), Memory::default());
+    assert_eq!(new.settings.data_bar, installed, "a memory with nothing in it");
+    let chosen = DataBarSetup {
+        fields: [DataField::Flight(FlightField::Load)].into(),
+        ..installed
+    };
+    let set = Command::Set(Setting::DataBar(chosen.clone()));
+    suite.command(set, &crate::navdata::EmptyNavDb).unwrap();
+    let again = Suite::remembering(n642sp(), suite.memory());
+    assert_eq!(fields(&again), chosen.fields);
 }
