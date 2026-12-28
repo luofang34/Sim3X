@@ -1,5 +1,7 @@
 //! The units in which the unit shows its values (NSY-037).
 
+use serde::{Deserialize, Serialize};
+
 use crate::choices::choices;
 use crate::fuel::FuelUnit;
 
@@ -78,7 +80,7 @@ choices!(
 
 /// Every unit that can be chosen. Which hold before anybody has chosen is assumed: those of
 /// the figures.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Units {
     /// Heights and vertical speeds.
     pub altitude: AltitudeUnit,

@@ -5,10 +5,13 @@ mod tests;
 
 use core::fmt;
 
+use serde::{Deserialize, Serialize};
+
 use crate::Refused;
 
 /// A channel for speech, 118.000 to 136.990 MHz.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(try_from = "u32", into = "u32")]
 pub struct ComChannel(u32);
 
 impl ComChannel {
@@ -43,7 +46,8 @@ impl fmt::Display for ComChannel {
 }
 
 /// A channel for navigation, 108.00 to 117.95 MHz.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(try_from = "u32", into = "u32")]
 pub struct NavChannel(u32);
 
 impl NavChannel {

@@ -4,6 +4,8 @@
 #[cfg(test)]
 mod tests;
 
+use serde::{Deserialize, Serialize};
+
 use crate::{
     ComChannel, Direction, Miles, NavChannel, Offset, Seconds, SlopeOffset, StationIdent, Volume,
 };
@@ -45,7 +47,7 @@ pub struct ComState {
 }
 
 /// How far apart the channels of a communication radio are.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ComSpacing {
     /// 25 kHz: the wide channels alone.
     Wide,

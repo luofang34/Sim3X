@@ -1,12 +1,14 @@
 //! What the unit keeps while it has no power.
 
+use serde::{Deserialize, Serialize};
+
 use crate::database::{DATABASES, Databases};
 use crate::fuel::Fuel;
 use crate::radios::Radios;
 use crate::settings::Settings;
 
 /// All that is kept.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Memory {
     /// The radios.
     pub radios: Radios,

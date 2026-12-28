@@ -14,11 +14,13 @@
 //!   finite, is refused where somebody tries to make it. Only the volts of a supply are taken
 //!   as they come, since the supply judges them.
 //!
-//! These are the values inside one program. Their form is not fixed, neither for a file nor
-//! for a wire.
+//! These are the values inside one program, and their form for a wire is not fixed. What a unit
+//! keeps without power can be written into a file as well, and is refused as it is read if it
+//! cannot exist.
 #![no_std]
 
 mod channel;
+mod file;
 mod id;
 mod letters;
 mod position;
@@ -34,6 +36,7 @@ mod transponder;
 mod tests;
 
 pub use channel::{ComChannel, NavChannel};
+pub use file::read_text;
 pub use id::UnitId;
 pub use letters::{FlightId, StationIdent};
 pub use position::{PositionKind, PositionReport};

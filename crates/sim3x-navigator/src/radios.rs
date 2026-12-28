@@ -1,5 +1,6 @@
 //! What is kept of the radios.
 
+use serde::{Deserialize, Serialize};
 use sim3x_lines::{ComChannel, NavChannel, Volume};
 
 use sim3x_tuning::Pair;
@@ -15,7 +16,7 @@ pub const RECENT: usize = 20;
 pub const OWN: usize = 15;
 
 /// A frequency that the crew has named.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OwnFrequency {
     /// Its name.
     pub name: Text<NAME_PLACES>,
@@ -24,7 +25,7 @@ pub struct OwnFrequency {
 }
 
 /// The lists of a radio.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Lists {
     /// Those that were tuned lately, the last one first.
     pub recent: [Option<Frequency>; RECENT],
@@ -57,7 +58,7 @@ impl Lists {
 }
 
 /// What is kept of one radio (NPW-030, NPW-031).
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Kept<T> {
     /// Its channels.
     pub channels: Pair<T>,
@@ -78,7 +79,7 @@ impl<T> Kept<T> {
 }
 
 /// What is kept of both radios.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Radios {
     /// The radio for speech.
     pub com: Kept<ComChannel>,

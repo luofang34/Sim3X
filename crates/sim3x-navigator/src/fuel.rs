@@ -1,5 +1,6 @@
 //! The fuel as the crew enters it.
 
+use serde::{Deserialize, Serialize};
 use sim3x_lines::Refused;
 
 /// Litres in a US gallon.
@@ -32,7 +33,7 @@ impl FuelDensity {
 }
 
 /// The unit in which fuel is shown and entered (NSY-038).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 pub enum FuelUnit {
     /// US gallons.
     #[default]
@@ -123,7 +124,7 @@ impl FuelField {
 
 /// The values, litres, and litres in an hour for the flow. That they stay over power off is
 /// assumed.
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
 pub struct Fuel {
     on_board: Option<f64>,
     flow: Option<f64>,

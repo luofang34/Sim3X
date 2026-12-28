@@ -59,3 +59,23 @@ fn one_unit_is_there_without_the_other() {
         assert_eq!(units.transponder.is_some(), fitting.transponder.is_some());
     }
 }
+
+/// The memory of a unit goes with the unit, and waits for the aircraft that has it.
+#[test]
+fn an_aircraft_without_a_unit_leaves_its_memory_alone() {
+    let mut fitted = Bench::fitted(&n642sp());
+    fitted.ask(RadioCommand::Code(0o4271)).unwrap();
+    let kept = fitted.stack.kept();
+    let without = Bench::fitted(&Fitting::default()).stack.kept();
+    assert_eq!(without, Kept::default());
+    assert_eq!(without.or(kept), kept);
+    let transponder = Fitting {
+        second_radio: None,
+        ..n642sp()
+    };
+    let other = Bench::fitted(&transponder).stack.kept();
+    let together = other.or(kept);
+    assert_eq!(together.transponder, other.transponder);
+    assert_ne!(other.transponder, kept.transponder);
+    assert_eq!(together.second_radio, kept.second_radio);
+}

@@ -1,10 +1,12 @@
 //! How the radio for speech is set up by its crew.
 
+use serde::{Deserialize, Serialize};
 use sim3x_lines::{ComChannel, ComSpacing, Volume};
 use sim3x_tuning::Pair;
 
 /// A share of a whole, from 0 to 100 percent.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(from = "u8")]
 pub struct Percent(u8);
 
 impl Percent {
@@ -35,11 +37,18 @@ impl Percent {
     }
 }
 
+impl From<u8> for Percent {
+    fn from(percent: u8) -> Self {
+        Self::new(percent)
+    }
+}
+
 /// How far the own voice may be moved either way, percent of the whole range (RCM-032).
 const MOST_OFFSET: i32 = 25;
 
 /// How much louder the own voice is than what it goes by, from -25 to 25 percent.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, Serialize, Deserialize)]
+#[serde(from = "i32")]
 pub struct SidetoneOffset(i8);
 
 impl SidetoneOffset {
@@ -55,8 +64,14 @@ impl SidetoneOffset {
     }
 }
 
+impl From<i32> for SidetoneOffset {
+    fn from(percent: i32) -> Self {
+        Self::new(percent)
+    }
+}
+
 /// Which channels the knob goes through.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum Spacing {
     /// Those that are 25 kHz wide, up to 136.975 MHz (RCM-001, RCM-003).
     #[default]
@@ -92,7 +107,7 @@ impl Spacing {
 const WIDE_KHZ: u32 = 25;
 
 /// What the loudness of the own voice goes by.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum SidetoneBase {
     /// The level the installer has set. That this one holds until it is changed is assumed.
     #[default]
@@ -113,7 +128,7 @@ impl SidetoneBase {
 
 /// The settings of the radio for speech. That all but the offset of the own voice are kept
 /// without power is assumed (RME-002, RME-011, RME-014).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ComSettings {
     /// The channels it is tuned to.
     pub spacing: Spacing,

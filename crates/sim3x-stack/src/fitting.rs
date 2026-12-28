@@ -1,5 +1,6 @@
 //! What an aircraft has beside its display, and what a host tells of it.
 
+use serde::{Deserialize, Serialize};
 use sim3x_avionics::sensed::{NavSignal, Satellite, Standby};
 use sim3x_lines::SupplyInput;
 use sim3x_navigator::{Answer, Found, SATELLITES};
@@ -20,7 +21,7 @@ pub struct Fitting {
 
 /// What the units keep while they have no power, as far as it is known. A unit of which nothing
 /// is known begins with what the display last heard of it.
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
 pub struct Kept {
     /// The navigator.
     pub navigator: Option<sim3x_navigator::Memory>,
@@ -30,6 +31,20 @@ pub struct Kept {
     pub transponder: Option<sim3x_transponder::Memory>,
     /// The standby display.
     pub standby: Option<sim3x_standby::Memory>,
+}
+
+impl Kept {
+    /// It with what was known `earlier` of the units that it knows nothing of: one that an
+    /// aircraft does not have forgets nothing meanwhile.
+    #[must_use]
+    pub fn or(self, earlier: Self) -> Self {
+        Self {
+            navigator: self.navigator.or(earlier.navigator),
+            second_radio: self.second_radio.or(earlier.second_radio),
+            transponder: self.transponder.or(earlier.transponder),
+            standby: self.standby.or(earlier.standby),
+        }
+    }
 }
 
 /// The supplies of the units, each behind a breaker of its own.

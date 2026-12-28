@@ -1,5 +1,7 @@
 //! The databases, in the unit and on the card.
 
+use serde::{Deserialize, Serialize};
+
 use crate::day::Day;
 use crate::text::Text;
 
@@ -11,7 +13,7 @@ const TOO_OLD_DAYS: u32 = 180;
 pub type Databases = [Option<Database>; DATABASES];
 
 /// What a database is about.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum DatabaseKind {
     /// Airports, waypoints, airways and procedures.
     Navigation,
@@ -44,7 +46,7 @@ impl DatabaseKind {
 }
 
 /// A database.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Database {
     /// What it is about.
     pub kind: DatabaseKind,

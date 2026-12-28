@@ -1,6 +1,7 @@
 //! Short names, kept in place.
 
-use sim3x_lines::Refused;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use sim3x_lines::{Refused, read_text};
 
 /// Up to `N` visible ASCII signs, with blanks between them. The places behind the last are
 /// zero, so that equal names are equal values.
@@ -64,5 +65,18 @@ impl<const N: usize> Text<N> {
     /// Whether it has none.
     pub const fn is_empty(&self) -> bool {
         self.count == 0
+    }
+}
+
+/// In a file it stands as a text, and is refused there as anywhere.
+impl<const N: usize> Serialize for Text<N> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
+    }
+}
+
+impl<'de, const N: usize> Deserialize<'de> for Text<N> {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        read_text(deserializer, Self::new)
     }
 }

@@ -1,0 +1,158 @@
+//! What the units keep from flight to flight, and from one run of the program to the next.
+
+use std::path::Path;
+
+use serde_json::{Value, json};
+use sim3x_second_radio::VorInfo;
+use sim3x_stack::Kept;
+
+use super::*;
+
+const NAMES: [&str; 4] = ["navigator", "second_radio", "transponder", "standby"];
+
+/// Sets of every unit something that the display hears of it and something that it alone knows,
+/// and runs the battery of the standby display down a little.
+fn set(bench: &mut Bench) {
+    dial(bench, "4271");
+    press(bench, "transponder.vfr");
+    dial(bench, "0363");
+    radio(bench, RadioCommand::Swap(TunerId::Com(0)));
+    turn(bench, "second_radio.tuning_large", 2);
+    turn(bench, "second_radio.volume", -10);
+    press(bench, "second_radio.menu");
+    turn(bench, "second_radio.tuning_small", 1);
+    press(bench, "second_radio.tuning_push");
+    turn(bench, "navigator.tuning_large", 3);
+    turn(bench, "navigator.volume", -5);
+    turn(bench, "standby_display.setting", 5);
+    for (stand, seconds) in [(0, 10.0), (1, 3.0)] {
+        assert!(bench.work("elec.avionics", ControlWork::ToDetent(stand)));
+        fly(bench, seconds);
+    }
+}
+
+/// A flight in `folder` that has come to its end, and what its units kept.
+fn flown(folder: &Path) -> Kept {
+    let mut bench = n642sp(in_folder(folder));
+    fly(&mut bench, 0.2);
+    set(&mut bench);
+    let kept = units(&bench).kept();
+    bench.close();
+    kept
+}
+
+/// The units as the next run of the program finds them, with the file in `folder` as `change`
+/// leaves it.
+fn next_run(folder: &Path, change: impl FnOnce(&mut Value)) -> Kept {
+    let file = folder.join("units.json");
+    let mut text = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    change(&mut text);
+    std::fs::write(&file, text.to_string()).unwrap();
+    units(&n642sp(in_folder(folder))).kept()
+}
+
+#[test]
+fn the_units_keep_what_they_were_set_to_when_the_flight_begins_again() {
+    let mut bench = n642sp(in_folder(tempfile::tempdir().unwrap().path()));
+    fly(&mut bench, 0.2);
+    set(&mut bench);
+    let kept = units(&bench).kept();
+    bench.restart().unwrap();
+    assert_eq!(units(&bench).kept(), kept);
+    fly(&mut bench, 0.2);
+    assert_eq!(shown(&bench), tuned(&bench));
+}
+
+#[test]
+fn the_next_run_of_the_program_finds_every_unit_as_it_was_left() {
+    let folder = tempfile::tempdir().unwrap();
+    let new = units(&n642sp(Options::default())).kept();
+    let kept = flown(folder.path());
+    let recent = |kept: &Kept| kept.navigator.unwrap().radios.com.lists.recent[0];
+    assert_eq!((recent(&new), recent(&kept).is_some()), (None, true));
+    let [begun, set] = [&new, &kept].map(|kept| kept.second_radio.unwrap());
+    assert_ne!(set.com.channels, begun.com.channels);
+    assert_ne!(set.com.volume, begun.com.volume);
+    assert_eq!(set.vor_info, VorInfo::To, "by its menu");
+    let transponder = kept.transponder.unwrap();
+    let codes = [transponder.code, transponder.before_visual];
+    assert_eq!(codes.map(|code| code.get()), [0o0363, 0o4271]);
+    let standby = kept.standby.unwrap();
+    assert!(standby.charge < 1.0, "it ran on its battery");
+    assert_ne!(standby.setting, new.standby.unwrap().setting);
+
+    let mut again = n642sp(in_folder(folder.path()));
+    assert_eq!(units(&again).kept(), kept);
+    fly(&mut again, 0.2);
+    assert_eq!(shown(&again), tuned(&again));
+    assert_eq!(suite(&again).radios.transponder.code, 0o0363);
+}
+
+#[test]
+fn a_damaged_entry_costs_that_unit_its_memory_and_nothing_else() {
+    let whole = tempfile::tempdir().unwrap();
+    let kept = serde_json::to_value(flown(whole.path())).unwrap();
+    for name in NAMES {
+        let left = [json!({ "shape": "of another software" }), Value::Null].map(|entry| {
+            let folder = tempfile::tempdir().unwrap();
+            for file in ["memory.json", "units.json"] {
+                std::fs::copy(whole.path().join(file), folder.path().join(file)).unwrap();
+            }
+            let is_damaged = !entry.is_null();
+            let left = next_run(folder.path(), |text| text[name] = entry);
+            let aside = folder.path().join("units.unusable.json");
+            assert_eq!(aside.exists(), is_damaged, "{name}");
+            serde_json::to_value(left).unwrap()
+        });
+        assert_eq!(left[0], left[1], "{name} begins as one nobody knows of");
+        for other in NAMES {
+            let is_kept = left[0][other] == kept[other];
+            assert_eq!(is_kept, other != name, "{other} without {name}");
+        }
+    }
+}
+
+/// Nobody switches off when the program is stopped from outside.
+#[test]
+fn what_the_units_keep_is_written_while_they_have_power() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut bench = n642sp(in_folder(folder.path()));
+    radio(&mut bench, RadioCommand::Code(0o4271));
+    bench.attend();
+    let kept = units(&bench).kept();
+    assert_eq!(kept.transponder.unwrap().code.get(), 0o4271);
+    assert_eq!(next_run(folder.path(), |_| ()), kept);
+}
+
+/// A flight that begins with what was kept, taken back to its beginning, goes the same way.
+#[test]
+fn a_flight_with_what_was_kept_does_the_same_again() {
+    let folder = tempfile::tempdir().unwrap();
+    let kept = flown(folder.path());
+    let mut bench = n642sp(in_folder(folder.path()));
+    let mut fly_on = || {
+        assert_eq!(units(&bench).kept(), kept);
+        press(&mut bench, "second_radio.transfer");
+        turn(&mut bench, "standby_display.setting", -2);
+        turn(&mut bench, "navigator.tuning_small", 1);
+        fly(&mut bench, 2.0);
+        // What is written meanwhile is not what the flight goes back to.
+        bench.attend();
+        let after = (*units(&bench), suite(&bench).clone());
+        bench.rewind_fully().unwrap();
+        after
+    };
+    let first = fly_on();
+    assert_ne!(first.0.kept(), kept);
+    assert!(fly_on() == first);
+}
+
+#[test]
+fn a_flight_that_is_to_repeat_writes_nothing_of_the_units() {
+    let mut bench = n642sp(Options::default());
+    let begun = units(&bench).kept();
+    set(&mut bench);
+    bench.attend();
+    bench.restart().unwrap();
+    assert_eq!(units(&bench).kept(), begun);
+}

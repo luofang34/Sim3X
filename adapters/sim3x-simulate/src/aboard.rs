@@ -14,7 +14,7 @@ use sim3x_avionics::sensed::Yoke;
 use sim3x_avionics::suite::memory::Memory;
 use sim3x_navdata::{Parts, Sim3xNavDb};
 #[cfg(not(target_arch = "wasm32"))]
-use sim3x_panel::Storage;
+use sim3x_panel::{MemoryFile, Storage};
 use sim3x_stack::Kept;
 #[cfg(not(target_arch = "wasm32"))]
 use tracing::{info, warn};
@@ -40,14 +40,16 @@ pub(crate) struct Aboard {
     directories: RefCell<Vec<PathBuf>>,
     /// What the last unit knew when its power went.
     memory: RefCell<Option<Box<Memory>>>,
-    /// What the units beside it knew then. The disk has nothing of that: in the next run of the
-    /// program they begin with what the display remembers of them.
+    /// What the units beside it knew then.
     kept: Cell<Kept>,
     /// The disk has been looked at for a memory and a card.
     #[cfg(not(target_arch = "wasm32"))]
     opened: Cell<bool>,
     #[cfg(not(target_arch = "wasm32"))]
     storage: RefCell<Option<Storage>>,
+    /// The memory of the units beside the display, on the same disk.
+    #[cfg(not(target_arch = "wasm32"))]
+    units: RefCell<Option<MemoryFile<Kept>>>,
 }
 
 impl Aboard {
@@ -190,13 +192,26 @@ impl Aboard {
         if self.options.keeps == Keeps::Nothing {
             return;
         }
+        let kept = kept.or(self.kept.get());
         self.kept.set(kept);
         let memory = suite.memory();
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(units) = self.units.borrow_mut().as_mut() {
+            units.keep_blocking(kept);
+        }
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(storage) = self.storage.borrow_mut().as_mut() {
             storage.keep_blocking(memory.clone());
         }
         *self.memory.borrow_mut() = Some(Box::new(memory));
+    }
+
+    /// Writes down now and then what the units beside the display have `kept`.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn keep_units_blocking(&self, kept: impl FnOnce() -> Kept) {
+        if let Some(units) = self.units.borrow_mut().as_mut() {
+            units.step_blocking(|| kept().or(self.kept.get()));
+        }
     }
 
     /// Looks at the disk for a memory and a card, once.
@@ -216,6 +231,9 @@ impl Aboard {
                 info!(folder = %folder.display(), "the panel keeps its memory and its card");
                 *self.memory.borrow_mut() = storage.memory_blocking().map(Box::new);
                 *self.storage.borrow_mut() = Some(storage);
+                let mut units = MemoryFile::in_folder(folder, "units");
+                self.kept.set(units.read_blocking().unwrap_or_default());
+                *self.units.borrow_mut() = Some(units);
             }
             Err(error) => warn!(%error, "the panel forgets when the program ends, and has no card"),
         }

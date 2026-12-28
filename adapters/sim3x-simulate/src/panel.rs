@@ -103,6 +103,7 @@ impl DeckPanel {
         let asked = self
             .aboard
             .with_storage(|storage| storage.step_blocking(deck.suite()));
+        self.aboard.keep_units_blocking(|| deck.units().kept());
         if let Some(command) = asked.flatten() {
             // A card that is refused is told of on the panel.
             deck.ask(command);

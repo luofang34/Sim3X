@@ -10,5 +10,6 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+serde = { version = "1", default-features = false, features = ["derive"] }
 avionics-base = { workspace = true }
 sim3x-units = { workspace = true }

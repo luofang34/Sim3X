@@ -1,6 +1,8 @@
 //! The units beside the display in flights of the simulator: their knobs and keys, and their
 //! screens in the drawn cockpit.
 
+mod kept;
+
 use std::rc::Rc;
 
 use sim_core::ControlWork;
@@ -134,27 +136,6 @@ fn the_units_do_the_same_again_after_the_flight_went_back() {
     bench.rewind(3.6).unwrap();
     assert_eq!(*units(&bench), begun);
     assert_eq!(flown(&mut bench), first);
-}
-
-#[test]
-fn the_units_keep_what_they_were_set_to_when_the_flight_begins_again() {
-    let folder = tempfile::tempdir().unwrap();
-    let mut bench = n642sp(in_folder(folder.path()));
-    fly(&mut bench, 0.2);
-    dial(&mut bench, "4271");
-    turn(&mut bench, "second_radio.tuning_large", 2);
-    turn(&mut bench, "second_radio.volume", -10);
-    let kept = units(&bench).kept();
-    bench.restart().unwrap();
-    assert_eq!(units(&bench).kept(), kept);
-    fly(&mut bench, 0.2);
-    assert_eq!(shown(&bench), tuned(&bench));
-    bench.close();
-    // The next run has what the display wrote down of them.
-    let again = n642sp(in_folder(folder.path()));
-    assert_eq!(tuned(&again), shown(&again));
-    let transponder = units(&again).transponder().unwrap().memory();
-    assert_eq!(transponder.code.get(), 0o4271);
 }
 
 /// The screens of the cockpit as they are drawn.

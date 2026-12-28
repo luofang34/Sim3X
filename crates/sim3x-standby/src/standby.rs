@@ -2,6 +2,7 @@
 
 use avionics_base::laws::altitude;
 use avionics_base::readings::{AltimeterSetting, Feet, PressureUnit};
+use serde::{Deserialize, Serialize};
 use sim3x_units::Key;
 
 use crate::alignment::Alignment;
@@ -14,7 +15,7 @@ use crate::{BatteryShown, Inputs, Setup};
 const STANDARD: u16 = 2_992;
 
 /// What it keeps while it is off.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Memory {
     /// What its altimeter is set to.
     pub setting: AltimeterSetting,

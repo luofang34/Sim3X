@@ -7020,6 +7020,9 @@ dependencies = [
 [[package]]
 name = "sim3x-lines"
 version = "0.1.0"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "sim3x-msfs"
@@ -7090,6 +7093,7 @@ dependencies = [
 name = "sim3x-navigator"
 version = "0.1.0"
 dependencies = [
+ "serde",
  "sim3x-lines",
  "sim3x-tuning",
 ]
@@ -7127,6 +7131,7 @@ dependencies = [
 name = "sim3x-second-radio"
 version = "0.1.0"
 dependencies = [
+ "serde",
  "sim3x-lines",
  "sim3x-tuning",
 ]
@@ -7147,6 +7152,7 @@ dependencies = [
  "cockpit-link",
  "indicate-instrument-scene",
  "pollster 0.4.0",
+ "serde_json",
  "sim-avionics-bay",
  "sim-core",
  "sim-geo",
@@ -7201,6 +7207,7 @@ dependencies = [
 name = "sim3x-stack"
 version = "0.1.0"
 dependencies = [
+ "serde",
  "sim3x-avionics",
  "sim3x-lines",
  "sim3x-navigator",
@@ -7215,6 +7222,7 @@ name = "sim3x-standby"
 version = "0.1.0"
 dependencies = [
  "avionics-base",
+ "serde",
  "sim3x-units",
 ]
 
@@ -7229,6 +7237,7 @@ dependencies = [
 name = "sim3x-transponder"
 version = "0.1.0"
 dependencies = [
+ "serde",
  "sim3x-avionics",
  "sim3x-lines",
 ]
@@ -7237,6 +7246,7 @@ dependencies = [
 name = "sim3x-tuning"
 version = "0.1.0"
 dependencies = [
+ "serde",
  "sim3x-lines",
 ]
 
