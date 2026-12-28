@@ -27,7 +27,7 @@ mod tools;
 mod user_points;
 mod vnav;
 
-pub(crate) use databases::draw as databases;
+pub(crate) use databases::{ABOUT_ALL, ABOUT_GROUND, draw as databases};
 pub(crate) use find::{row as find_row, unknown as find_unknown};
 pub(crate) use menus::{has_menu, procedures_airport};
 pub(crate) use options::chooser;
@@ -42,6 +42,7 @@ pub(crate) use user_points::{deleting, editing, is_stored, mark_here, new_user_p
 use sim_glass::{ButtonLook, GlassError, PageCaps, Rect, Theme, Ui, pt};
 
 use sim3x_avionics::Suite;
+use sim3x_avionics::aircraft::StartupExtent;
 
 use super::View;
 use super::act::{Act, Choices, HazardWindow, ListId, PlanWindow, PointWindow, Popup, Setup, Tool};
@@ -94,10 +95,11 @@ pub(crate) fn area(suite: &Suite) -> Rect {
 }
 
 /// Where `popup` stands. The graph and the stations of weight and balance lie side by side
-/// over the whole of the flight instruments, and before the display is in use there is nothing
-/// a window has to stand beside.
+/// over the whole of the flight instruments. Where the start-up page has the whole screen there
+/// is nothing yet that a window has to stand beside.
 fn place(view: &View<'_>, popup: &Popup) -> Rect {
-    if view.state.starting {
+    let alone = view.suite.aircraft.startup == StartupExtent::Whole;
+    if view.state.starting && alone {
         return SCREEN;
     }
     let half = area(view.suite);

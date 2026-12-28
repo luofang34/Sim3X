@@ -174,7 +174,7 @@ impl State {
         if std::mem::take(&mut self.passing) && self.starting {
             self.begin(&suite.settings.display);
         }
-        self.follow_updates(&suite.updates);
+        self.follow_start(suite);
         // A waypoint the pilot chose stays until the display would choose it too.
         let chosen = Self::chosen(suite).map(|point| (&point.ident, point.kind));
         let looked_up = self.looked_up.as_ref();
@@ -315,7 +315,6 @@ impl State {
 
     /// Goes from the start-up page to what the pilot has chosen to begin with.
     pub(crate) fn begin(&mut self, setup: &DisplaySetup) {
-        self.starting = false;
         self.put(Screen {
             split: setup.starts_split,
             page: first_page(setup.startup_page),
@@ -341,6 +340,7 @@ impl State {
         }
         self.page = screen.page;
         self.split = screen.split;
+        self.starting = false;
         self.picking = None;
         self.draft = None;
         self.popups.clear();
