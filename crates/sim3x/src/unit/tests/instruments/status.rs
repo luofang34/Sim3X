@@ -23,10 +23,15 @@ enum Part {
     Vertical,
 }
 
-fn place(crew: &Crew, part: Part) -> Rect {
+/// Where the box and what stands beside it are.
+fn band() -> Rect {
     let area = layout().area;
-    let band = Rect::new(area.x, area.y, area.w, 40.0);
-    let mut lines = crew.painted_in(band, Theme::WHITE);
+    Rect::new(area.x, area.y, area.w, 40.0)
+}
+
+/// Where the lines between the parts stand, from left to right.
+fn dividers(crew: &Crew) -> Vec<f32> {
+    let mut lines = crew.painted_in(band(), Theme::WHITE);
     lines.retain(|mark| {
         let [from, to] = mark.at.as_slice() else {
             return false;
@@ -35,6 +40,12 @@ fn place(crew: &Crew, part: Part) -> Rect {
     });
     let mut lines: Vec<_> = lines.iter().map(|line| line.at[0].x).collect();
     lines.sort_by(f32::total_cmp);
+    lines
+}
+
+fn place(crew: &Crew, part: Part) -> Rect {
+    let band = band();
+    let lines = dividers(crew);
     let [first, second] = lines.as_slice() else {
         panic!("the box has {} lines", lines.len());
     };
@@ -113,6 +124,22 @@ fn the_box_says_what_becomes_of_the_autopilot() {
     assert_eq!(looks(&mut crew, "AP"), [(Theme::YELLOW, None)]);
     let arms = crew.painted_in(place(&crew, Part::Autopilot), Theme::RED);
     assert_eq!(arms.len(), 2, "both arms of the cross: {arms:?}");
+}
+
+/// There is nothing to divide while neither works (190-02472-00, the figures of the instruments
+/// beside a page).
+#[test]
+fn the_box_is_empty_until_the_director_or_the_autopilot_works() {
+    let mut crew = full();
+    assert_eq!(dividers(&crew), []);
+    press(&mut crew, AfcsKey::Director);
+    assert_eq!(dividers(&crew).len(), 2);
+    press(&mut crew, AfcsKey::Director);
+    assert_eq!(dividers(&crew), []);
+    // The autopilot that cannot fly is crossed in its part.
+    crew.flier.servos.available = false;
+    crew.pass(0.2);
+    assert_eq!(dividers(&crew).len(), 2);
 }
 
 #[test]
