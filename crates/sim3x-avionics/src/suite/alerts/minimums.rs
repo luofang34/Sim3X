@@ -4,8 +4,6 @@ use serde::{Deserialize, Serialize};
 
 use super::{Alerts, Sound};
 
-/// They are near from this far above them on the way down, feet.
-const NEAR_FT: f64 = 100.0;
 /// They are left again this far above them on the way up, feet.
 const LEFT_FT: f64 = 50.0;
 /// They are called anew after the aircraft has been this far above them, feet.
@@ -14,11 +12,9 @@ const AWAY_FT: f64 = 150.0;
 /// Where the aircraft is about the minimums, which sets the colour of their bug.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum MinimumsStage {
-    /// Well above them, on the way up, or below them without having descended to them.
+    /// Above them, or below them without having descended to them.
     #[default]
     Away,
-    /// Close above them.
-    Near,
     /// Descended to them, and not yet left again.
     Reached,
 }
@@ -40,7 +36,6 @@ impl Alerts {
         &mut self,
         altitude_ft: Option<f64>,
         minimums_ft: Option<f64>,
-        descending: bool,
         sounds: bool,
     ) {
         if self.descent.to_ft != minimums_ft {
@@ -61,9 +56,7 @@ impl Alerts {
             _ if above >= AWAY_FT => MinimumsStage::Away,
             MinimumsStage::Reached if above < LEFT_FT => MinimumsStage::Reached,
             _ if descended => MinimumsStage::Reached,
-            _ if above <= 0.0 => MinimumsStage::Away,
-            MinimumsStage::Away if !descending || above > NEAR_FT => MinimumsStage::Away,
-            _ => MinimumsStage::Near,
+            _ => MinimumsStage::Away,
         };
         self.descent.from_above = above > 0.0;
         match self.minimums {

@@ -168,7 +168,6 @@ pub(super) fn bug_mark(c: &mut Canvas<'_>) {
 pub(super) const fn minimums_colour(suite: &Suite) -> Rgba8 {
     match suite.alerts.minimums {
         MinimumsStage::Away => Theme::CYAN,
-        MinimumsStage::Near => Theme::WHITE,
         MinimumsStage::Reached => Theme::YELLOW,
     }
 }

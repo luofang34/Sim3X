@@ -8,7 +8,7 @@ use crate::suite::selections::Selections;
 use alloc::string::ToString;
 
 #[test]
-fn minimums_are_near_then_reached_and_called_anew_after_a_climb() {
+fn minimums_are_reached_and_called_anew_after_a_climb() {
     let mut flier = Flier::at(270.0, 5.0, 90.0);
     flier.send(Command::Select(Select::Minimums(Some(2_000.0))));
     let stage = |flier: &mut Flier, altitude: f64, vs_fpm: f64| {
@@ -22,13 +22,13 @@ fn minimums_are_near_then_reached_and_called_anew_after_a_climb() {
     };
     let flown = [
         (2_200.0, -500.0, MinimumsStage::Away, 0),
-        (2_090.0, -500.0, MinimumsStage::Near, 0),
+        (2_090.0, -500.0, MinimumsStage::Away, 0),
         (1_995.0, -500.0, MinimumsStage::Reached, 1),
         (2_040.0, 500.0, MinimumsStage::Reached, 1),
-        (2_060.0, 500.0, MinimumsStage::Near, 1),
+        (2_060.0, 500.0, MinimumsStage::Away, 1),
         // Down again without having climbed away: seen, and not called.
         (1_990.0, -500.0, MinimumsStage::Reached, 1),
-        (2_060.0, 500.0, MinimumsStage::Near, 1),
+        (2_060.0, 500.0, MinimumsStage::Away, 1),
         (2_160.0, 500.0, MinimumsStage::Away, 1),
         (2_090.0, 500.0, MinimumsStage::Away, 1),
         (1_990.0, -500.0, MinimumsStage::Reached, 2),
