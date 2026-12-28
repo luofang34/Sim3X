@@ -137,6 +137,25 @@ fn a_unit_whose_own_power_has_failed_is_dark_and_not_heard() {
     assert_eq!(sensed(&flown).units.transponder, silent);
 }
 
+/// The bar has no box for the second radio while it still starts.
+#[test]
+fn the_display_knows_of_the_second_radio_once_that_has_started() {
+    let mut flown = fitted();
+    flown.electrics.avionics_bus = Some(Volts(0.0));
+    flown.fly(1.0);
+    flown.electrics.avionics_bus = Some(Volts(LIVE_V));
+    let radio = |flown: &Flown| flown.deck.stack().second_radio().unwrap().is_working();
+    let mut was_unheard = false;
+    flown.watch(8.0, |flown| {
+        let units = &sensed(flown).units;
+        let id = TunerId::Com(1);
+        assert_eq!(units.is_unheard(id), !radio(flown));
+        assert!(!units.is_unheard(TunerId::Com(0)));
+        was_unheard |= units.is_unheard(id);
+    });
+    assert!(was_unheard && radio(&flown));
+}
+
 /// Everything goes dark with the bus, and each comes back with what it keeps.
 #[test]
 fn a_dead_bus_takes_the_units_with_the_display_and_gives_both_back_as_they_were() {

@@ -69,6 +69,21 @@ impl Bench {
         }
     }
 
+    /// The bus that feeds the display and the units is dead for so many seconds, and then live.
+    fn go_dark(&mut self, seconds: f64) {
+        self.told.feeds = Feeds::all(DEAD);
+        for _ in 0..(seconds / STEP_S).round() as usize {
+            let mut sensed = Sensed {
+                display_unpowered: true,
+                ..Sensed::default()
+            };
+            self.stack
+                .step(&self.told, &self.failures, &mut sensed, STEP_S);
+        }
+        self.told.feeds = Feeds::all(LIVE);
+        self.suite = self.suite.restarted();
+    }
+
     /// The crew asks for `command` at the display.
     fn ask(&mut self, command: RadioCommand) -> Result<(), Refusal> {
         let (command, world) = (Command::Radio(command), World::default());

@@ -28,6 +28,8 @@ const LIMITS: SupplyLimits = SupplyLimits {
 pub(crate) struct Fed<U> {
     pub(crate) unit: U,
     supply: Supply,
+    /// The display has heard of it since that came on.
+    pub(crate) is_known: bool,
 }
 
 impl<U> Fed<U> {
@@ -36,6 +38,7 @@ impl<U> Fed<U> {
         Self {
             unit,
             supply: Supply::Unknown,
+            is_known: false,
         }
     }
 

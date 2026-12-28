@@ -15,6 +15,7 @@ pub(crate) use status::{Hints, STATUS_H, status};
 use sim_glass::{ButtonLook, LayerId, PageCaps, Rect, Theme, Ui, pt};
 
 use sim3x_avionics::Suite;
+use sim3x_avionics::command::TunerId;
 use sim3x_avionics::suite::settings::{DataField, FlightField, Side};
 
 use super::act::{Act, FieldPlace, Popup};
@@ -89,8 +90,7 @@ pub(crate) fn draw(ui: &mut Ui<'_, '_, Act>, suite: &Suite, area: Rect, look: Ba
     };
     // The wide radio boxes leave room for one navigation receiver and two fields.
     // Two failed receivers must both remain visible alongside the emergency button.
-    let compact =
-        setup.most_fields != 2 || setup.timer.is_some() || suite.sensed.units.nav[1].is_some();
+    let compact = setup.most_fields != 2 || setup.timer.is_some() || room::has_to_tell(suite, 1);
     let [radio_w, xpdr_w, mode_w] = if compact {
         [218.0, 178.0, 62.0]
     } else {
@@ -104,6 +104,9 @@ pub(crate) fn draw(ui: &mut Ui<'_, '_, Act>, suite: &Suite, area: Rect, look: Ba
     let first = if single { setup.com_side } else { Side::Left };
     let radios = (0..suite.aircraft.com_radios).zip([first, Side::Right]);
     for (index, side) in radios {
+        if suite.sensed.units.is_unheard(TunerId::Com(index)) {
+            continue;
+        }
         let place = room.take(side, radio_w);
         radio::com(ui, suite, index, place.inset(INSET), look);
     }

@@ -3,7 +3,7 @@
 use sim3x_avionics::command::TunerId;
 use sim3x_avionics::sensed::failures::Failure;
 use sim3x_avionics::sensed::units::{ComFault, NavFault};
-use sim3x_avionics::sensed::{Broadcasts, Sensed};
+use sim3x_avionics::sensed::{Broadcasts, Sensed, Unit};
 use sim3x_avionics::suite::radios::{RadioView, Radios};
 use sim3x_lines::{ComChannel, ComState, NavChannel, Radio, RadioRequest, Refused, Volume};
 use sim3x_second_radio::{Action, Inputs, Memory, Pair, SecondRadio};
@@ -64,7 +64,29 @@ pub(crate) fn step(
         nav_failed: broken.receiver,
     };
     own.unit.step(&inputs, dt_s);
-    say(&own.unit, sensed);
+    let is_heard = own.unit.state().is_some() && is_whole(sensed);
+    own.is_known = is_heard || (own.is_known && !sensed.display_unpowered);
+    if own.is_known {
+        say(&own.unit, sensed);
+    } else {
+        stay_unknown(sensed);
+    }
+}
+
+/// Whether the display hears on its line whatever is said there, by what is `sensed`.
+fn is_whole(sensed: &Sensed) -> bool {
+    !sensed.units.is_silent(COM) && !sensed.units.is_silent(NAV)
+}
+
+/// The display learns that there is such a radio when it speaks, and not from a setting: until
+/// then it has nothing to cross out and nobody to tell of a fault.
+fn stay_unknown(sensed: &mut Sensed) {
+    let [_, com] = &mut sensed.units.com;
+    *com = Some(ComFault::Unheard);
+    let [_, nav] = &mut sensed.units.nav;
+    *nav = Some(NavFault::Unheard);
+    let unit = Unit::NavCom(SECOND);
+    sensed.faults.retain(|fault| fault.unit != unit);
 }
 
 /// What it says of itself goes into the readings of the display.
@@ -101,8 +123,7 @@ fn stuck(state: &ComState) -> Option<ComFault> {
 
 /// Brings `heard` to what it says over its line, as long as `sensed` has that whole.
 pub(crate) fn listen(own: &Fed<SecondRadio>, heard: &mut RadioView<'_>, sensed: &Sensed) {
-    let is_silent = |id| sensed.units.is_silent(id);
-    if !is_silent(COM) && !is_silent(NAV) {
+    if is_whole(sensed) {
         tell(&own.unit, heard);
     }
 }

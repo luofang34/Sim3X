@@ -53,6 +53,7 @@ impl Installation {
     pub(super) fn starve(&mut self, feeds: Feeds, dt_s: f64) {
         let mut sensed = Sensed {
             uptime_s: self.uptime_s,
+            display_unpowered: true,
             ..Sensed::default()
         };
         let told = Told::only(feeds);

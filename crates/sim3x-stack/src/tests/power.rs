@@ -45,6 +45,53 @@ fn a_unit_starts_when_its_power_is_back_with_what_it_kept() {
     assert_eq!(bench.shown(), before);
 }
 
+/// The display cannot cross out what it does not know of, so nothing stands there until the radio
+/// has started and spoken.
+#[test]
+fn a_second_radio_is_unknown_to_the_display_until_it_speaks() {
+    let mut bench = Bench::new();
+    bench.go_dark(1.0);
+    bench.wait(1.0);
+    let units = |bench: &Bench| {
+        let units = &bench.suite.sensed.units;
+        (units.com, units.nav)
+    };
+    assert_eq!(units(&bench).0, [None, Some(ComFault::Unheard)]);
+    assert_eq!(units(&bench).1[1], Some(NavFault::Unheard));
+    assert_eq!(bench.suite.sensed.nav[1], None);
+    assert!(bench.suite.sensed.faults.is_empty(), "nor is it told of");
+    let command = RadioCommand::Swap(COM2);
+    assert_eq!(bench.ask(command), Err(Refusal::UnitSilent));
+    bench.wait(STARTED_S);
+    assert_eq!(units(&bench), ([None; 2], [None; 2]));
+    // Once the display knows of it, its silence is told.
+    bench.told.feeds.second_radio = DEAD;
+    bench.wait(1.0);
+    assert_eq!(units(&bench).0[1], Some(ComFault::Silent));
+    // And one that fails before the display comes on is unknown to it again.
+    bench.go_dark(1.0);
+    bench.told.feeds.second_radio = DEAD;
+    bench.wait(STARTED_S + 1.0);
+    assert_eq!(units(&bench).0[1], Some(ComFault::Unheard));
+    assert_eq!(units(&bench).0[0], None);
+}
+
+/// A radio behind a line that is broken has spoken to nobody.
+#[test]
+fn a_second_radio_whose_line_is_broken_stays_unknown() {
+    let mut bench = Bench::new();
+    bench.go_dark(1.0);
+    bench.failures.fail(Failure::RadioLine(2));
+    bench.wait(STARTED_S + 1.0);
+    assert!(bench.stack.second_radio().unwrap().is_working());
+    let sensed = &bench.suite.sensed;
+    assert_eq!(sensed.units.com[1], Some(ComFault::Unheard));
+    assert!(sensed.faults.is_empty(), "{:?}", sensed.faults);
+    bench.failures.repair_all();
+    bench.step();
+    assert_eq!(bench.suite.sensed.units.com[1], None);
+}
+
 #[test]
 fn a_transponder_without_power_takes_what_it_receives_away_too() {
     for by_failure in [false, true] {

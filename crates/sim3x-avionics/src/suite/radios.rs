@@ -72,10 +72,10 @@ impl Radios {
     pub(super) fn step(&mut self, sensed: &mut Sensed, dt_s: f64, beside: &mut dyn Beside) {
         let units = sensed.units;
         for (receiving, fault) in sensed.com_receiving.iter_mut().zip(units.com) {
-            *receiving &= fault != Some(ComFault::Silent);
+            *receiving &= !fault.is_some_and(ComFault::is_silence);
         }
         for (words, fault) in sensed.broadcasts.iter_mut().zip(units.com) {
-            if fault == Some(ComFault::Silent) {
+            if fault.is_some_and(ComFault::is_silence) {
                 *words = Broadcasts::default();
             }
         }
@@ -84,7 +84,7 @@ impl Radios {
         }
         for (signal, fault) in sensed.nav.iter_mut().zip(units.nav) {
             match fault {
-                Some(NavFault::Failed | NavFault::Silent) => *signal = None,
+                Some(NavFault::Failed | NavFault::Silent | NavFault::Unheard) => *signal = None,
                 Some(NavFault::GlideslopeFailed) => {
                     if let Some(NavGuidance::Localizer { up_deg, .. }) =
                         signal.as_mut().map(|signal| &mut signal.guidance)

@@ -2,8 +2,9 @@
 
 use crate::Fitting;
 
-/// N642SP has a second radio and a transponder with keys and screens of their own. That the radio
-/// has a line to the display, as the transponder has, is assumed; the rest is as the units come.
+/// N642SP has a second radio and a transponder with keys and screens of their own. The radio has a
+/// line to the display, on whose bar it stands. The bar has no box for it right after power comes,
+/// while the radio still starts. Otherwise the units are set up as they come.
 #[must_use]
 pub fn n642sp() -> Fitting {
     Fitting {

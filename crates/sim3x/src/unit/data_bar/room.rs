@@ -3,6 +3,7 @@
 use sim_glass::{PageCaps, Theme, Ui};
 
 use sim3x_avionics::Suite;
+use sim3x_avionics::command::TunerId;
 use sim3x_avionics::suite::settings::{
     BAR_FIELDS, DataField, FlightField, FuelField, PlaceField, PlanField,
 };
@@ -105,6 +106,17 @@ pub(super) struct Shares {
 /// The boxes that may stand on the bar together, the most of them first.
 const BOXES: [[bool; 2]; 4] = [[true, true], [true, false], [false, true], [false, false]];
 
+/// Whether there is a navigation receiver at the index that the display knows of.
+fn stands(suite: &Suite, index: u8) -> bool {
+    index < suite.aircraft.nav_receivers && !suite.sensed.units.is_unheard(TunerId::Nav(index))
+}
+
+/// Whether that receiver has something to tell the crew.
+pub(super) fn has_to_tell(suite: &Suite, index: u8) -> bool {
+    let fault = suite.sensed.units.nav.get(usize::from(index));
+    stands(suite, index) && fault.is_some_and(Option::is_some)
+}
+
 /// Shares `free` pixels. As many fields as were set up come first, then the receivers; the
 /// audio panel gets smaller before a receiver goes, since its window has all of it. A
 /// receiver with something to tell the crew has its box whatever was set up, because the
@@ -118,15 +130,13 @@ pub(super) fn shared(ui: &mut Ui<'_, '_, Act>, suite: &Suite, free: f32, radio_w
     } else {
         Format::Normal
     };
-    let fitted = |index: u8| index < suite.aircraft.nav_receivers;
-    let [first, second] = suite.sensed.units.nav.map(|fault| fault.is_some());
-    let told = [first && fitted(0), second && fitted(1)];
+    let told = [0, 1].map(|index| has_to_tell(suite, index));
     let mut fields = asked(ui, suite);
     loop {
         let left = free - fields.iter().map(|asked| asked.wide).sum::<f32>();
         let mut may_stand = BOXES.into_iter().filter(|boxes| {
             let allowed = |index: u8, there: bool, told: bool| {
-                if there { fitted(index) } else { !told }
+                if there { stands(suite, index) } else { !told }
             };
             let ([one, other], [one_told, other_told]) = (*boxes, told);
             allowed(0, one, one_told) && allowed(1, other, other_told)

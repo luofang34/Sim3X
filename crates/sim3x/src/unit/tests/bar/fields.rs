@@ -4,7 +4,7 @@ use sim_glass::{Rect, Theme};
 
 use sim3x_avionics::aircraft::c172s;
 use sim3x_avionics::command::{Command, RadioCommand, TunerId};
-use sim3x_avionics::sensed::units::NavFault;
+use sim3x_avionics::sensed::units::{ComFault, NavFault};
 use sim3x_avionics::suite::settings::{DataField, FlightField};
 
 use super::super::crew::Crew;
@@ -83,6 +83,31 @@ fn a_receiver_with_something_to_tell_has_its_box_whatever_was_set_up() {
             assert_eq!(shown_fields(&crew), fields, "{what}");
         }
     }
+}
+
+/// A radio that has said nothing since the display came on has no box, crossed out or not, and the
+/// fields have its room. One that is silent later is crossed out in its place.
+#[test]
+fn a_radio_that_was_never_heard_has_no_box() {
+    let mut crew = Crew::aboard();
+    set_bar(&mut crew, |bar| bar.most_fields = 8);
+    let (before, fields) = (order(&crew), shown_fields(&crew));
+    assert!(before.contains(&"COM 2"));
+    let units = |crew: &mut Crew, com: Option<ComFault>, nav: Option<NavFault>| {
+        let units = &mut crew.flier.suite.sensed.units;
+        (units.com[1], units.nav[1]) = (com, nav);
+        crew.look();
+    };
+    units(&mut crew, Some(ComFault::Unheard), Some(NavFault::Unheard));
+    for name in ["COM 2", "NAV 2"] {
+        assert!(!order(&crew).contains(&name));
+        assert_eq!(crew.lettered(name), 0);
+    }
+    assert!(shown_fields(&crew) > fields);
+    units(&mut crew, Some(ComFault::Silent), Some(NavFault::Silent));
+    assert_eq!(["COM 2", "NAV 2"].map(|name| crew.lettered(name)), [1; 2]);
+    units(&mut crew, None, None);
+    assert_eq!((order(&crew), shown_fields(&crew)), (before, fields));
 }
 
 #[test]
