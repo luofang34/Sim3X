@@ -28,6 +28,9 @@ pub struct PlanLeg {
     point: Option<NavPoint>,
     /// Where it came from.
     pub origin: PointOrigin,
+    /// When the crew expects to be cleared on from the hold it has made here, seconds since 1970
+    /// in universal time.
+    cleared_s: Option<f64>,
 }
 
 /// Course and length of a leg as it lies in a plan, whoever flies it.
@@ -47,7 +50,23 @@ impl PlanLeg {
             leg: Leg::track(fix_of(&point)),
             point: Some(point),
             origin: PointOrigin::Pilot,
+            cleared_s: None,
         }
+    }
+
+    /// Round the hold `leg` that the crew has made at `point`.
+    pub(super) const fn held(leg: Leg, point: NavPoint, cleared_s: Option<f64>) -> Self {
+        Self {
+            leg,
+            point: Some(point),
+            origin: PointOrigin::Pilot,
+            cleared_s,
+        }
+    }
+
+    /// When the crew expects to be cleared on from it.
+    pub(super) const fn cleared_s(&self) -> Option<f64> {
+        self.cleared_s
     }
 
     /// The same, put there by `origin`.
@@ -73,6 +92,7 @@ impl PlanLeg {
             leg,
             point,
             origin: PointOrigin::Procedure(kind),
+            cleared_s: None,
         }
     }
 
@@ -133,6 +153,12 @@ impl PlanLeg {
         is_line && *self.leg.end() == End::Fix && self.point.is_some()
     }
 
+    /// Its fix is an airport.
+    pub(super) fn is_airport(&self) -> bool {
+        let point = self.point.as_ref();
+        point.is_some_and(|point| point.kind == PointKind::Airport)
+    }
+
     /// The identifier of its fix, empty without one.
     #[must_use]
     pub fn ident(&self) -> &str {
@@ -149,6 +175,15 @@ impl PlanLeg {
     #[must_use]
     pub const fn role(&self) -> FixRole {
         self.leg.role
+    }
+
+    pub(super) const fn serve_as(&mut self, role: FixRole) {
+        self.leg.role = role;
+    }
+
+    /// Its end is flown over, or the turn onto the next leg may begin before it.
+    pub(super) const fn fly_over(&mut self, over: bool) {
+        self.leg.overfly = over;
     }
 
     /// It is flown round its fix.
@@ -193,7 +228,8 @@ impl PlanLeg {
     /// It can be navigated by.
     pub(super) fn is_sound(&self) -> bool {
         let of_fix = self.point.as_ref().map(fix_of);
-        self.leg.is_sound() && of_fix.as_ref() == self.leg.fix()
+        let is_known = self.cleared_s.is_none_or(f64::is_finite);
+        self.leg.is_sound() && is_known && of_fix.as_ref() == self.leg.fix()
     }
 
     /// Course and length behind the place `from`, where the leg before `ended` or, if it
@@ -229,7 +265,7 @@ fn along(centre: LatLon, turn: Side, [from, to]: [LatLon; 2]) -> (f64, f64) {
     (tangent_deg, centre.distance_nm(to) * round_deg.to_radians())
 }
 
-fn fix_of(point: &NavPoint) -> Fix {
+pub(super) fn fix_of(point: &NavPoint) -> Fix {
     Fix {
         ident: point.ident,
         at: point.at,

@@ -24,6 +24,8 @@ pub enum Unit {
     PitchServo,
     /// The servo of the pitch trim.
     TrimServo,
+    /// The panel with the keys of the autopilot, which also gives its voices.
+    AfcsController,
     /// The transponder.
     Transponder,
     /// The audio panel.
@@ -44,6 +46,7 @@ impl Unit {
             Self::RollServo => "Roll servo",
             Self::PitchServo => "Pitch servo",
             Self::TrimServo => "Trim servo",
+            Self::AfcsController => "AFCS Controller",
             Self::Transponder => "XPDR",
             Self::AudioPanel => "Audio panel",
             Self::NavCom(number) => return format!("COM{number}"),
@@ -101,9 +104,20 @@ pub enum FaultKind {
     Clutch,
     /// What the trim system is given makes no sense.
     TrimInput,
+    /// One of its keys has read as pressed for half a minute.
+    KeyStuck,
 }
 
 impl Sensed {
+    /// Whether the controller of the autopilot has its voices.
+    #[must_use]
+    pub fn autopilot_speaks(&self) -> bool {
+        !self.faults.contains(&Fault {
+            unit: Unit::AfcsController,
+            kind: FaultKind::AudioDatabaseMissing,
+        })
+    }
+
     /// Whether the audio panel does what it is set to.
     #[must_use]
     pub fn audio_panel_works(&self) -> bool {
@@ -143,6 +157,11 @@ impl Fault {
             }
             FaultKind::FieldModelInvalid => "AHRS magnetic field model invalid".to_owned(),
             FaultKind::FieldModelOutOfDate => "AHRS IGRF data out of date".to_owned(),
+            // 02291-02r11#tab-messages writes those of the controller so.
+            FaultKind::AudioDatabaseMissing if self.unit == Unit::AfcsController => {
+                format!("{unit} Audio Database Missing")
+            }
+            FaultKind::KeyStuck => format!("{unit} Key Stuck"),
             FaultKind::AudioDatabaseMissing => format!("{unit} audio database missing"),
             FaultKind::AudioDatabaseIncompatible => format!("{unit} audio database incompatible"),
             FaultKind::DatabaseError => "Database Error".to_owned(),

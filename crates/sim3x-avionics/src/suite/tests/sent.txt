@@ -79,6 +79,8 @@ Plan Edit Invert: 03 00 06
 Plan Edit Name None: 03 00 07 00
 Plan Edit Fuel None: 03 00 08 00
 Plan Edit Speed None: 03 00 09 00
+Plan Edit Hold CrewHold: 03 00 0a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+Plan Edit AlongTrack: 03 00 0b 00 00
 Plan Clear: 03 01
 Plan Replace FlightPlan: 03 02 00 00 00 00 00
 Plan ActivateLeg: 03 03 00
@@ -124,6 +126,10 @@ Plan Receive FlightPlan: 03 15 00 00 00 00 00
 Plan Answer Ignore: 03 16 00
 Plan Answer Store: 03 16 01
 Plan Answer Activate: 03 16 02
+Plan SkipHold: 03 17
+Plan DirectToHold NavPoint: 03 18 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+Plan Parallel None: 03 19 00
+Plan Parallel Some ParallelTrack: 03 19 01 00 00 00 00 00 00 00 00 00
 Navigator Plan Edit Insert NavPoint: 04 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
 Navigator Plan Clear: 04 00 01
 Navigator Plan Replace FlightPlan: 04 00 02 00 00 00 00 00
@@ -147,11 +153,15 @@ Navigator Plan Crossfill: 04 00 13 00
 Navigator Plan Send: 04 00 14
 Navigator Plan Receive FlightPlan: 04 00 15 00 00 00 00 00
 Navigator Plan Answer Ignore: 04 00 16 00
+Navigator Plan SkipHold: 04 00 17
+Navigator Plan DirectToHold NavPoint: 04 00 18 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+Navigator Plan Parallel None: 04 00 19 00
 Navigator ReadMessages: 04 01
 Navigator Scale Auto: 04 02 00
 Navigator Scale Enroute: 04 02 01
 Navigator Scale Terminal: 04 02 02
 Navigator Scale Approach: 04 02 03
+Navigator RemainSuspended: 04 03
 Vnav Set None: 05 00 00
 Vnav Set Some VnavProfile: 05 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
 Vnav Capture: 05 01

@@ -8,7 +8,7 @@ use sim3x_avionics::sensed::Sensed;
 use sim3x_avionics::suite::engine::EngineCommand;
 
 use super::super::crew::Crew;
-use super::super::instruments::STRIP;
+use super::super::instruments::{STRIP, layout};
 use super::super::lettering::covered;
 use super::super::painted::{Mark, Shape};
 use super::aboard;
@@ -167,5 +167,20 @@ fn the_figures_stand_apart() {
             let gap = pair[1].x - pair[0].right();
             assert!(gap > 3.0 || below > 3.0, "{heads} {exhausts:?} {gap}");
         }
+    }
+}
+
+/// Not even where the simulator tells of an angle.
+#[test]
+fn without_a_probe_there_is_no_gauge_of_the_angle_of_attack() {
+    for fitted in [true, false] {
+        let mut crew = aboard(|aircraft| aircraft.fitted.incidence_probe = fitted);
+        crew.hold(Key::Back);
+        crew.flier.fault = |sensed| sensed.air.as_mut().unwrap().aoa = Some(0.95);
+        crew.pass(1.0);
+        let at = pt(layout().centre.x - 81.0, layout().centre.y - 25.0);
+        let gauge = Rect::centred(at, 38.0, 97.0);
+        let shows = |colour| !crew.painted_in(gauge, colour).is_empty();
+        assert_eq!([Theme::GREEN, Theme::YELLOW].map(shows), [fitted; 2]);
     }
 }

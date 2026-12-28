@@ -126,8 +126,9 @@ fn vectors_chosen_in_the_approach_window_are_flown() {
     assert_eq!(fms.leg.as_ref().unwrap().to.ident(), "FINAL");
 }
 
+/// Navigator's guide, table "Loading and Activating an Approach".
 #[test]
-fn an_approach_stands_in_the_place_of_its_airport_and_gives_it_back() {
+fn an_approach_stands_behind_its_airport_and_leaves_it_there() {
     let mut crew = Crew::aboard();
     crew.at_navigator();
     approach(&mut crew);
@@ -147,7 +148,7 @@ fn an_approach_stands_in_the_place_of_its_airport_and_gives_it_back() {
         let idents: Vec<_> = points.iter().map(|p| p.ident().to_owned()).collect();
         idents.join(" ")
     };
-    assert_eq!(idents(&crew), "VPBRG INTER FINAL RW09 MISSD");
+    assert_eq!(idents(&crew), "VPBRG KTST INTER FINAL RW09 MISSD");
     // The procedures offered next are still those of the field.
     assert_eq!(crew.top(), Some(&Popup::Plan(PlanWindow::Navigator)));
     crew.key(Key::Menu);

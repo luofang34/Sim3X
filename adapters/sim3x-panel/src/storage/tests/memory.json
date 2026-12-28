@@ -300,7 +300,8 @@
               "towered": false,
               "symbol": "Waypoint"
             },
-            "origin": "Pilot"
+            "origin": "Pilot",
+            "cleared_s": null
           }
         ],
         "procedures": [],
@@ -347,7 +348,8 @@
               "towered": false,
               "symbol": "Waypoint"
             },
-            "origin": "Pilot"
+            "origin": "Pilot",
+            "cleared_s": null
           }
         ],
         "procedures": [],

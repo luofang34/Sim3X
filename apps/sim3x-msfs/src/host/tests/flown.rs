@@ -119,6 +119,11 @@ fn the_disconnect_on_the_yoke_works_without_a_panel() {
     together.fly(2.0);
     assert_eq!(together.msfs.set, set, "nothing moves them any more");
     assert!(!together.host.suite().sensed.servos.disconnect_held);
+    assert!(together.host.suite().afcs.disconnect.is_some());
+    // The key silences the alert first, and engages when it is pushed once more.
+    together.press(Command::Afcs(AfcsKey::Autopilot));
+    let silent = together.until(2, |suite| suite.afcs.disconnect.is_none());
+    assert!(!silent.afcs.engaged);
     together.press(Command::Afcs(AfcsKey::Autopilot));
     together.until(5, |suite| suite.afcs.engaged);
 }

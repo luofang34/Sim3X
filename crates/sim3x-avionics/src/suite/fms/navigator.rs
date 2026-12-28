@@ -3,6 +3,7 @@
 use alloc::boxed::Box;
 use alloc::vec::Vec;
 
+use avionics_plan::ServiceMessage::{Downgraded, Ended};
 use serde::{Deserialize, Serialize};
 
 use crate::earth::LatLon;
@@ -14,8 +15,8 @@ use super::guidance::Habits;
 use super::scale::Scaling;
 use super::steering::Health;
 use super::{
-    Aboard, FlightPlan, Fms, Here, Navigation, NavigatorView, Steering, Told, Transition,
-    WidestScale,
+    Aboard, Advice, FlightPlan, Fms, Here, LastKnown, Navigation, NavigatorView, Sequence,
+    Steering, Told, Transition, WidestScale,
 };
 
 /// Something the navigator tells its crew.
@@ -25,10 +26,16 @@ pub enum NavigatorMessage {
     PlanReceived,
     /// It has no position.
     NoPosition,
-    /// The approach has lost its glidepath.
+    /// Of the approach only its lateral guidance is left.
     Downgraded,
     /// It gives no vertical path.
     NoDescent(VnavLimit),
+    /// The crew expected to be cleared on from a hold by now.
+    HoldExpired,
+    /// The course beside the plan ends soon.
+    ParallelEnds,
+    /// The approach cannot be flown any further.
+    ApproachEnded,
 }
 
 impl NavigatorMessage {
@@ -38,7 +45,10 @@ impl NavigatorMessage {
         match self {
             Self::PlanReceived => "Flight Plan Received",
             Self::NoPosition => "GPS position lost",
-            Self::Downgraded => "Approach downgraded: no glidepath",
+            Self::Downgraded => "Approach downgraded: use LNAV minimums",
+            Self::ApproachEnded => "Abort approach: GPS approach not available",
+            Self::ParallelEnds => "Parallel offset terminating",
+            Self::HoldExpired => "Holding EFC time has expired.",
             Self::NoDescent(VnavLimit::Leg) => {
                 "VNAV Unavailable. Upcoming flight plan leg not supported."
             }
@@ -48,6 +58,8 @@ impl NavigatorMessage {
             Self::NoDescent(VnavLimit::TrackAngle) => {
                 "VNAV Unavailable. Excessive track angle error."
             }
+            // The words are assumed.
+            Self::NoDescent(VnavLimit::Parallel) => "VNAV Unavailable. Parallel track active.",
             Self::NoDescent(VnavLimit::Altitude) => "VNAV Unavailable. Barometric altitude lost.",
         }
     }
@@ -70,13 +82,18 @@ pub struct NavigatorUnit {
     pub messages: Vec<NavigatorMessage>,
     /// It has a message that its crew has not read.
     pub unread: bool,
+    /// What it shows its crew beside that.
+    pub advice: Advice,
     /// The display works with its position, having none of its own.
     pub lends_position: bool,
     /// The widest full scale its crew lets it use.
     pub widest: WidestScale,
     /// What keeps it from giving a vertical path.
     pub(in crate::suite) no_descent: Option<VnavLimit>,
+    /// The nearest airport.
+    pub(in crate::suite) airport: Option<LatLon>,
     pub(super) at: Option<LatLon>,
+    pub(super) last_known: Option<LastKnown>,
 }
 
 impl NavigatorUnit {
@@ -90,10 +107,13 @@ impl NavigatorUnit {
             received: None,
             messages: Vec::new(),
             unread: false,
+            advice: Advice::default(),
             lends_position: false,
             widest,
             no_descent: None,
+            airport: None,
             at: None,
+            last_known: None,
         }
     }
 
@@ -125,6 +145,9 @@ impl NavigatorUnit {
         let told = Told {
             aboard,
             no_descent: self.no_descent,
+            utc_s: sensed.utc_s,
+            uptime_s: sensed.uptime_s,
+            airport: self.airport,
         };
         beside.guide(&mut self.view(), heard, told);
         self.link = heard.link;
@@ -145,27 +168,49 @@ impl NavigatorView<'_> {
         *self.at = fix.map(|fix| fix.at);
         if !is_on {
             *self.received = None;
+            *self.last_known = None;
         } else if !self.was_on {
             self.flown.resume(*self.at);
         }
         let habits = Habits {
             scaling: Scaling::Even(*self.widest),
             transition: Transition::Auto,
+            airport: told.airport,
         };
+        let was_there = self.flown.sequence == Sequence::Suspended;
         self.flown.step(fix.as_ref(), told.aboard, habits);
-        self.tell(is_on, told.no_descent, heard.message);
+        let is_there = is_on && self.flown.sequence == Sequence::Suspended;
+        let ground_kt = fix.map_or(0.0, |fix| fix.ground_speed_kt);
+        *self.advice = Advice {
+            parallel_ends_s: self.flown.parallel_ends_s(ground_kt),
+            asks_missed: is_there && (self.advice.asks_missed || !was_there),
+            turn: fix.and_then(|fix| self.flown.turn_ahead(&fix)),
+            low_altitude: fix.is_some_and(|fix| self.flown.is_low_before_final(&fix)),
+            reckoned: self
+                .flown
+                .reckon(self.last_known, (fix, told.uptime_s), habits),
+        };
+        self.tell(is_on, told, heard.message);
     }
 
-    fn tell(&mut self, is_on: bool, no_descent: Option<VnavLimit>, elsewhere: bool) {
+    fn tell(&mut self, is_on: bool, told: Told<'_>, elsewhere: bool) {
+        let is_due = self.flown.is_clearance_due(told.utc_s);
+        let is_told = |message| self.flown.told_of_service() == Some(message);
         let holds = [
             (NavigatorMessage::PlanReceived, self.received.is_some()),
             (NavigatorMessage::NoPosition, self.at.is_none()),
-            (NavigatorMessage::Downgraded, self.flown.glidepath_lost()),
+            (NavigatorMessage::Downgraded, is_told(Downgraded)),
+            (NavigatorMessage::ApproachEnded, is_told(Ended)),
+            (NavigatorMessage::HoldExpired, is_due),
+            (
+                NavigatorMessage::ParallelEnds,
+                self.advice.parallel_ends_s.is_some(),
+            ),
         ];
         let told: Vec<_> = holds
             .into_iter()
             .filter_map(|(message, holds)| holds.then_some(message))
-            .chain(no_descent.map(NavigatorMessage::NoDescent))
+            .chain(told.no_descent.map(NavigatorMessage::NoDescent))
             .filter(|_| is_on)
             .collect();
         let new = told.iter().any(|message| !self.messages.contains(message));

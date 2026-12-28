@@ -163,6 +163,7 @@ fn complete() -> Aircraft {
     aircraft.fitted = Fitted {
         co_detector: Some(CoDetector::default()),
         lights_controller: true,
+        incidence_probe: true,
         ..Fitted::default()
     };
     aircraft
@@ -182,7 +183,7 @@ fn healthy() -> Flier {
 
 /// What each failure shows that was not there, in the words of the guide where it has any.
 #[rustfmt::skip]
-const SHOWS: [(&str, &[&str]); 116] = [
+const SHOWS: [(&str, &[&str]); 119] = [
     ("adahrs", &["'ADAHRS1 hardware fault'", "ADC FAIL", "ADC REVERT", "AHRS FAIL", "AHRS REVERT", "ALT NO COMP", "ATT NO COMP", "HDG NO COMP", "IAS NO COMP", "XPDR"]),
     ("attitude", &["'ADAHRS1 hardware fault'", "AHRS FAIL", "AHRS REVERT", "ATT NO COMP", "HDG NO COMP"]),
     ("attitude-aligning", &["AHRS REVERT", "ATT NO COMP", "HDG NO COMP", "aligning"]),
@@ -222,7 +223,7 @@ const SHOWS: [(&str, &[&str]); 116] = [
     ("traffic-standby", &["no traffic", "receiver Standby", "traffic None"]),
     ("traffic-unavailable", &["no traffic", "receiver Unavailable", "traffic None"]),
     ("ground-stations", &["traffic AirToAir"]),
-    ("engine-box", &["'EIS hardware fault'", "EIS FAIL", "no engine"]),
+    ("engine-box", &["'EIS hardware fault'", "EIS FAIL", "FUEL QTY L", "FUEL QTY R", "no engine"]),
     ("probe-rpm", &["no rpm"]),
     ("probe-manifold", &["no manifold"]),
     ("probe-fuel-flow", &["no fuel flow"]),
@@ -237,8 +238,8 @@ const SHOWS: [(&str, &[&str]); 116] = [
     ("probe-egt2", &["no exhaust 2"]),
     ("probe-egt3", &["no exhaust 3"]),
     ("probe-egt4", &["no exhaust 4"]),
-    ("probe-fuel-left", &["no left tank"]),
-    ("probe-fuel-right", &["no right tank"]),
+    ("probe-fuel-left", &["FUEL QTY L", "no left tank"]),
+    ("probe-fuel-right", &["FUEL QTY R", "no right tank"]),
     ("probe-volts", &["no volts"]),
     ("probe-amps", &["no amps"]),
     ("probe-flaps", &["no flaps"]),
@@ -256,6 +257,9 @@ const SHOWS: [(&str, &[&str]); 116] = [
     ("trim-servo-supply", &["'Trim servo power supply fault'"]),
     ("trim-servo-clutch", &["'Servo Clutch Fault'"]),
     ("trim-input", &["'Servo Trim Input Fault'"]),
+    ("autopilot-power", &["no autopilot"]),
+    ("autopilot-key", &["'AFCS Controller Key Stuck'"]),
+    ("autopilot-voices", &["'AFCS Controller Audio Database Missing'"]),
     ("disconnect-shorted", &["disconnect held"]),
     ("disconnect-dead", &[]),
     ("co-detector", &["CO FAIL"]),

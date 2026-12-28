@@ -16,14 +16,15 @@ impl Suite {
             .crew
             .iter()
             .any(|alert| alert.level == AlertLevel::Warning && !alert.acknowledged);
+        let speaks = self.sensed.autopilot_speaks();
         let causes = [
-            (self.afcs.limit.is_some(), Sound::Airspeed),
+            (speaks && self.afcs.limit.is_some(), Sound::Airspeed),
             (warned, Sound::Warning),
             (self.hazards.tells_of_traffic(), Sound::Traffic),
             (self.hazards.lacks_traffic(), Sound::TrafficLost),
             (self.alerts.altitude.is_told(), Sound::Altitude),
             (self.afcs.yaw_disconnect.is_some(), Sound::YawDamper),
-            (self.afcs.engaged, Sound::EngagingAutopilot),
+            (speaks && self.afcs.engaged, Sound::EngagingAutopilot),
             (unseen, Sound::Chime),
         ];
         let causes = causes.into_iter().filter(|(holds, _)| *holds);

@@ -61,6 +61,8 @@ impl DirectorRefusal {
             Self::SourceNotGps => "VNAV needs GPS as the source",
             Self::CourseHeld => "No VNAV while OBS holds a course",
             Self::PastFinalFix => "No VNAV past the final approach fix",
+            Self::DeadReckoning => "No VNAV in dead reckoning",
+            Self::ParallelTrack => "No VNAV on a parallel track",
             Self::TooSteep => "Attitude too steep for autopilot",
         }
     }
@@ -73,6 +75,8 @@ impl PlanRefusal {
         match self {
             Self::HasApproach => "Remove the approach first",
             Self::PartOfApproach => "The approach cannot be changed",
+            Self::NoHoldAhead => "No hold ahead on the approach",
+            Self::NoParallel => "Parallel track not supported on this leg",
             Self::PlanFull => "Route Waypoint Memory Full",
             Self::NavigatorOnly => "Select FPL Source External for procedures",
             Self::NavigatorLost => "External GPS navigator not available",

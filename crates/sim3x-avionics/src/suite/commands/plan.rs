@@ -77,19 +77,29 @@ impl Suite {
     /// navigator than it was told to.
     pub(in crate::suite) fn go_on_along(&mut self, fms: Fms, beside: &mut dyn Beside) {
         let switched = fms.source != self.fms.source && self.nav.source == NavSource::Gps;
-        let on_approach = self.fms.approach_active() && !self.fms.on_missed();
+        let on_approach = self.is_on_approach();
         self.fms = fms;
         self.check_descent();
-        // The missed approach is flown by satellite, whatever led down the approach (navigator's
-        // guide, "Automatic CDI Source Selection & Missed Approaches").
-        if on_approach && self.fms.on_missed() {
-            self.show(NavSource::Gps, None, beside);
-        }
+        self.show_missed(on_approach, beside);
         if switched {
             self.navigate(beside);
             let mut afcs = self.afcs.clone();
             afcs.source_chosen(NavSource::Gps, &self.situation());
             self.afcs = afcs;
+        }
+    }
+
+    /// An approach is flown, and not its missed approach.
+    pub(in crate::suite) fn is_on_approach(&self) -> bool {
+        self.fms.approach_active() && !self.fms.on_missed()
+    }
+
+    /// Where the missed approach has begun behind an approach that was flown, it is flown by
+    /// satellite, whatever led down there (navigator's guide, "Automatic CDI Source Selection &
+    /// Missed Approaches").
+    pub(in crate::suite) fn show_missed(&mut self, on_approach: bool, beside: &mut dyn Beside) {
+        if on_approach && self.fms.on_missed() {
+            self.show(NavSource::Gps, None, beside);
         }
     }
 }

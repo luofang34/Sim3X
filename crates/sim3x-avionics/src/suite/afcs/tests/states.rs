@@ -44,7 +44,7 @@ const KEYS: [AfcsKey; 19] = [
 
 /// What tells two states apart; times and references do not. The search meets most states
 /// thousands of times, so this is no text.
-type Key = [u8; 11];
+type Key = [u8; 12];
 
 fn key_of(afcs: &Afcs) -> Key {
     let lateral = |mode: Option<Lateral>| mode.map_or(0, |mode| mode as u8 + 1);
@@ -66,6 +66,7 @@ fn key_of(afcs: &Afcs) -> Key {
         alert,
         afcs.began_at_ft.is_some().into(),
         afcs.switch_answered.into(),
+        lateral(afcs.approach_course),
     ]
 }
 

@@ -248,3 +248,13 @@ fn the_file_is_written_as_it_was_before() {
     assert_eq!(written, before.trim_end());
     assert_eq!(serde_json::from_str::<Memory>(before).unwrap(), memory);
 }
+
+/// A leg without the time at which the crew is cleared on is one without a clearance.
+#[test]
+fn a_file_without_the_time_of_a_clearance_is_read() {
+    let now = include_str!("memory.json");
+    let older = now.replace(",\n            \"cleared_s\": null", "");
+    assert_ne!(older, now);
+    let read = |text| serde_json::from_str::<Memory>(text).unwrap();
+    assert_eq!(read(&older), read(now));
+}

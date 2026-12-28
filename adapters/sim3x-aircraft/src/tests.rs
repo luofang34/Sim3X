@@ -3,6 +3,7 @@
 //! would see it; they are not the tuning's.
 
 use avionics_simulate::Electrics;
+use glam::DQuat;
 use sim_atmosphere::GeoidStandardAtmosphere;
 use sim_avionics_bay::{AirData, Attitude, SatelliteFix, SatelliteReceiver, StandbyReadings};
 use sim_core::{
@@ -39,6 +40,7 @@ mod power;
 mod protection;
 mod radials;
 mod receiver;
+mod reference;
 mod sensing;
 mod shown;
 mod silence;
@@ -93,6 +95,8 @@ struct Broken {
     receiver_silent: bool,
     /// The satellite receiver has no fix.
     no_fix: bool,
+    /// How much less pitch the reference of the displays reads than that of the servos, degrees.
+    reads_less_deg: f64,
 }
 
 /// What the units measure at one step.
@@ -286,8 +290,9 @@ impl Flown {
         let estimate = avionics.estimate;
         Measured {
             attitude: estimate.map(|state| {
+                let less = DQuat::from_rotation_y(-broken.reads_less_deg.to_radians());
                 let attitude = Attitude {
-                    body_to_level: crate::standby::to_level(&state, VARIATION_DEG),
+                    body_to_level: crate::standby::to_level(&state, VARIATION_DEG) * less,
                     rates_body_rad_s: state.angular_rate_body,
                     specific_force_m_s2: force,
                 };

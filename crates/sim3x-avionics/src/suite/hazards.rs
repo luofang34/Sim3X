@@ -18,6 +18,9 @@ pub use traffic::{Threat, TrafficTrack};
 
 use serde::{Deserialize, Serialize};
 
+use avionics_base::readings::Feet;
+use avionics_systems::landing::Landing;
+
 use crate::earth::LatLon;
 use crate::navdata::{NavDb, NavPoint};
 use crate::sensed::{GpsFix, Traffic, TrafficService};
@@ -45,7 +48,7 @@ const REPEAT_S: f64 = 7.0;
 const CALL_FT: f64 = 500.0;
 /// The aircraft must have been this high since the last call, feet.
 const CALL_ARM_FT: f64 = 675.0;
-/// It is not coming down to the destination farther from it than this, nautical miles.
+/// It is not coming down to land farther from the place than this, nautical miles.
 const CALL_NM: f64 = 5.0;
 
 /// What a terrain alert is about.
@@ -165,20 +168,28 @@ pub(super) struct Surroundings<'a> {
     pub(super) service: TrafficService,
     /// The waypoints the pilot stored, some of them airports.
     pub(super) user_points: &'a [NavPoint],
-    /// The airport it is flying to.
-    pub(super) destination: Option<&'a NavPoint>,
+    /// Where it comes down to land.
+    pub(super) landing: Option<Landing>,
     /// The terrain and obstacles aboard cannot be read right: nothing may be judged from them.
     pub(super) terrain_failed: bool,
 }
 
-/// The airport the aircraft is flying to: the one it flies direct to, else the last of the
-/// plan.
-pub(super) fn destination(fms: &Fms) -> Option<&NavPoint> {
-    let direct = fms.leg.iter().filter(|leg| leg.kind == LegKind::DirectTo);
-    direct
-        .filter_map(|leg| leg.to.point())
-        .chain(fms.plan.points().rev())
-        .find(|point| point.is_airport())
+/// Where the aircraft comes down to land: the runway of the approach in the plan, else the
+/// airport it is flying to. That is the one it flies direct to, away from the plan and from its
+/// approach, else the last of the plan.
+pub(super) fn landing(fms: &Fms, db: &dyn NavDb) -> Option<Landing> {
+    let direct = fms.leg.as_ref().filter(|leg| leg.kind == LegKind::DirectTo);
+    let approach = fms.approach().filter(|_| direct.is_none());
+    let runway = approach.and_then(|loaded| loaded.runway_end(db));
+    let direct = direct.and_then(|leg| leg.to.point());
+    let mut airports = direct.into_iter().chain(fms.plan.points().rev());
+    let airport = airports.find(|point| point.is_airport());
+    let airport = airport.or_else(|| fms.plan.destination());
+    let destination = airport.map(|airport| Landing {
+        at: airport.at,
+        elevation: airport.elevation_ft.map(Feet),
+    });
+    Landing::called_above(runway, destination)
 }
 
 impl Hazards {
@@ -304,22 +315,26 @@ impl Hazards {
         }
     }
 
-    /// The call at five hundred feet above the airport the aircraft is flying to.
+    /// The call at five hundred feet above the place the aircraft comes down to.
     fn call_five_hundred(
         &mut self,
         around: &Surroundings<'_>,
         db: &dyn NavDb,
         alerts: &mut Alerts,
     ) {
-        let near = |airport: &&NavPoint| {
+        let near = |landing: &Landing| {
             around
                 .fix
-                .is_some_and(|fix| fix.at.distance_nm(airport.at) <= CALL_NM)
+                .is_some_and(|fix| fix.at.distance_nm(landing.at) <= CALL_NM)
+        };
+        let elevation = |landing: Landing| {
+            let charted = landing.elevation.map(|Feet(feet)| feet);
+            charted.or_else(|| db.terrain_ft(landing.at))
         };
         let above = around
-            .destination
+            .landing
             .filter(near)
-            .and_then(|airport| airport.elevation_ft.or_else(|| db.terrain_ft(airport.at)))
+            .and_then(elevation)
             .zip(around.altitude_ft)
             .map(|(elevation, altitude)| altitude - elevation);
         let Some(above) = above else { return };

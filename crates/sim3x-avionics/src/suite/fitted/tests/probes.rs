@@ -7,8 +7,9 @@ use crate::aircraft::{EngineProbes, ExhaustProbes};
 use crate::command::Command;
 use crate::demo::Flier;
 use crate::refusal::Refusal;
-use crate::sensed::Sensed;
-use crate::sensed::failures::Failure;
+use crate::sensed::failures::{AirDataFailure, Failure};
+use crate::sensed::{AirData, Sensed};
+use crate::suite::alerts::AlertLevel;
 use crate::suite::engine::EngineCommand;
 
 use super::{told, under_way};
@@ -90,4 +91,28 @@ fn the_last_to_peak_is_the_last_that_is_measured() {
     assert_eq!(found(&flier), (Some(1), Some(0)));
     let mut without = measured(4, ExhaustProbes::Cylinders(0));
     assert_eq!(without.ask(lean), Err(Refusal::NotInstalled));
+}
+
+/// A simulator may tell of one all the same.
+#[test]
+fn an_angle_of_attack_is_known_only_to_a_probe() {
+    for fitted in [true, false] {
+        let mut flier = under_way(|aircraft| aircraft.fitted.incidence_probe = fitted);
+        let sensed = &flier.suite.sensed;
+        let of = |air: Option<AirData>| air.and_then(|air| air.aoa).is_some();
+        let standby = sensed.standby.and_then(|standby| standby.air);
+        assert_eq!([of(sensed.air), of(standby)], [fitted; 2]);
+        let cells = flier.suite.log_row().cells;
+        let logged = cells
+            .iter()
+            .any(|cell| cell.name.contains("Angle of attack"));
+        assert_eq!(logged, fitted);
+        let failure = Failure::AirData(AirDataFailure::AngleOfAttack);
+        assert_eq!(failure.is_aboard(&flier.suite.aircraft), fitted);
+        assert_eq!(told(&flier, "AOA"), []);
+        flier.failures.fail(failure);
+        flier.fly(0.1);
+        let failed = [("AOA FAIL".into(), AlertLevel::Caution)];
+        assert_eq!(told(&flier, "AOA"), &failed[..usize::from(fitted)]);
+    }
 }

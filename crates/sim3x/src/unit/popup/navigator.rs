@@ -15,10 +15,11 @@ use sim3x_avionics::suite::nav::NavSource;
 
 use super::super::View;
 use super::super::act::{Act, ListId, PlanWindow, Popup};
+use super::super::fields::to_magnetic;
 use super::super::forms::{self, Row, Tile};
 use super::super::page::{Listed, plan_list};
 use super::super::planning::Worked;
-use super::super::style::bold;
+use super::super::style::{bold, compass};
 use super::menus::procedures_airport;
 
 /// Height of the band a message stands on.
@@ -36,8 +37,11 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
     }
     let (told, rest) = screen.split_top(28.0);
     annunciations(ui, told, view.suite);
+    let rest = turn(ui, rest, view.suite);
+    let rest = question(ui, rest, unit);
     let rest = messages(ui, rest, unit);
     let rest = offered(ui, rest, view.suite);
+    let rest = hold_to_skip(ui, rest, &unit.flown);
     let body = super::footer(ui, rest, keys(view, &unit.flown));
     if let Some(listed) = Listed::of(Worked::Navigator, view.suite) {
         plan_list(ui, view, (ListId::Popup, body), &listed, Vec::new());
@@ -66,7 +70,11 @@ fn annunciations(ui: &mut Ui<'_, '_, Act>, area: Rect, suite: &Suite) {
     let flown = &unit.flown;
     let y = area.centre().y;
     let style = bold(PageCaps::ROW, Theme::MAGENTA);
-    let phase = flown.guidance.map_or("", |_| flown.unit_phase_name());
+    let phase = match flown.guidance {
+        Some(_) => flown.unit_phase_name(),
+        None if unit.advice.reckoned.is_some() => "DR",
+        None => "",
+    };
     let scale = match unit.widest {
         WidestScale::Auto => String::new(),
         set => format!("   {}", scale_name(set)),
@@ -78,6 +86,10 @@ fn annunciations(ui: &mut Ui<'_, '_, Act>, area: Rect, suite: &Suite) {
     };
     let runs = [given, (style, phase), (style, scale.as_str())];
     ui.canvas.runs(pt(area.x + 8.0, y), Align::Left, &runs);
+    if unit.advice.low_altitude {
+        let low = bold(PageCaps::ROW, Theme::YELLOW);
+        ui.canvas.text(area.centre(), low, "LOW ALT");
+    }
     let halted = if flown.is_suspended() {
         "SUSP"
     } else if flown.obs_deg().is_some() {
@@ -88,6 +100,42 @@ fn annunciations(ui: &mut Ui<'_, '_, Act>, area: Rect, suite: &Suite) {
     let right = pt(area.right() - 8.0, y);
     ui.canvas
         .text(right, bold(PageCaps::ROW, Theme::YELLOW).right(), halted);
+}
+
+/// The seconds that are left until the next turn. The words are assumed.
+fn turn(ui: &mut Ui<'_, '_, Act>, area: Rect, suite: &Suite) -> Rect {
+    let Some(turn) = suite.fms.navigator.advice.turn else {
+        return area;
+    };
+    let (band, rest) = area.split_top(MESSAGE_H);
+    let onto = turn.course_deg.map_or_else(String::new, |deg| {
+        format!("to {}° ", compass(to_magnetic(suite, deg)))
+    });
+    let words = format!("Turn {onto}in {} s", turn.in_s);
+    let style = bold(PageCaps::ROW, Theme::WHITE);
+    ui.canvas.text(band.centre(), style, &words);
+    rest
+}
+
+/// What the unit asks at the missed approach point.
+fn question(ui: &mut Ui<'_, '_, Act>, area: Rect, unit: &NavigatorUnit) -> Rect {
+    if !unit.advice.asks_missed {
+        return area;
+    }
+    let (band, rest) = area.split_top(MESSAGE_H);
+    let half = band.w / 2.0;
+    let stay = Command::Navigator(NavigatorCommand::RemainSuspended);
+    let fly = Worked::Navigator.command(PlanCommand::MissedApproach);
+    let answers = [
+        ("Remain Suspended", stay),
+        ("Activate GPS Missed Approach", fly),
+    ];
+    let look = ButtonLook::default().sized(PageCaps::LABEL);
+    for (place, (words, command)) in answers.into_iter().enumerate() {
+        let button = Rect::new(band.x + half * place as f32, band.y, half, band.h);
+        ui.button(button.inset(2.0), words, look, Act::Send(command));
+    }
+    rest
 }
 
 /// What the unit tells its crew, yellow until it is read. Touching it reads it.
@@ -108,10 +156,19 @@ fn messages(ui: &mut Ui<'_, '_, Act>, area: Rect, unit: &NavigatorUnit) -> Rect 
         } else {
             read()
         };
-        ui.button(band.inset(2.0), message.text(), look, act);
+        ui.button(band.inset(2.0), &words(unit, *message), look, act);
         rest = below;
     }
     rest
+}
+
+/// A message, with the seconds that are left where it counts them.
+fn words(unit: &NavigatorUnit, message: NavigatorMessage) -> String {
+    let left_s = unit.advice.parallel_ends_s;
+    match left_s.filter(|_| message == NavigatorMessage::ParallelEnds) {
+        Some(left_s) => format!("{} in {left_s:.0} seconds.", message.text()),
+        None => message.text().to_owned(),
+    }
 }
 
 /// The airport that has come within reach of a glide that goes to none. Touching it has the
@@ -124,6 +181,19 @@ fn offered(ui: &mut Ui<'_, '_, Act>, area: Rect, suite: &Suite) -> Rect {
     let look = ButtonLook::default().sized(PageCaps::ROW);
     let act = Act::Send(Command::EmergencyGlide(GlideCommand::FlyOffered));
     let name = format!("Glide To {}", airport.ident);
+    ui.button(band.inset(2.0), &name, look.coloured(Theme::CYAN), act);
+    rest
+}
+
+/// The hold on the way in to the approach being flown. Touching it leaves it out.
+fn hold_to_skip(ui: &mut Ui<'_, '_, Act>, area: Rect, flown: &Navigation) -> Rect {
+    let Some(hold) = flown.hold_ahead() else {
+        return area;
+    };
+    let (band, rest) = area.split_top(MESSAGE_H);
+    let look = ButtonLook::default().sized(PageCaps::ROW);
+    let act = Act::Send(Worked::Navigator.command(PlanCommand::SkipHold));
+    let name = format!("Skip Hold {}", hold.ident());
     ui.button(band.inset(2.0), &name, look.coloured(Theme::CYAN), act);
     rest
 }

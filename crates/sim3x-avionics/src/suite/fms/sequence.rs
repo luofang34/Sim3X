@@ -15,6 +15,8 @@ pub enum Sequence {
     Stopped,
     /// It waits at the missed approach point for the pilot to fly on.
     Suspended,
+    /// The final course was chosen from beyond its fix: it waits until that is ahead.
+    Beyond,
 }
 
 /// Something that starts or stops the sequence.
@@ -32,6 +34,10 @@ pub(super) enum SequenceEvent {
     Resume,
     /// Another leg is flown, by the pilot's choice or because its turn has come.
     NewLeg,
+    /// The final course is chosen, and its fix lies behind.
+    BegunBeyond,
+    /// The aircraft is before that fix again, and near the course.
+    CameBefore,
 }
 
 impl Sequence {
@@ -45,13 +51,30 @@ impl Sequence {
             (Self::Running | Self::Stopped, SequenceEvent::ReachedMissedApproach) => {
                 Self::Suspended
             }
-            (Self::Stopped, SequenceEvent::Resume) => Self::Running,
+            (Self::Stopped, SequenceEvent::Resume)
+            | (Self::Beyond, SequenceEvent::Resume | SequenceEvent::CameBefore) => Self::Running,
+            (Self::Running, SequenceEvent::BegunBeyond) => Self::Beyond,
+            (Self::Beyond, SequenceEvent::Suspend) => Self::Stopped,
             // What is not held cannot be let go, what waits already goes on waiting, and from
             // the missed approach point only another leg leads on.
-            (Self::Running | Self::Stopped | Self::Suspended, SequenceEvent::Release)
+            (
+                Self::Running | Self::Stopped | Self::Suspended | Self::Beyond,
+                SequenceEvent::Release,
+            )
             | (Self::Running | Self::Held(_) | Self::Suspended, SequenceEvent::Resume)
             | (Self::Stopped | Self::Held(_) | Self::Suspended, SequenceEvent::Suspend)
-            | (Self::Held(_) | Self::Suspended, SequenceEvent::ReachedMissedApproach) => self,
+            | (
+                Self::Held(_) | Self::Suspended | Self::Beyond,
+                SequenceEvent::ReachedMissedApproach,
+            )
+            | (
+                Self::Stopped | Self::Held(_) | Self::Suspended | Self::Beyond,
+                SequenceEvent::BegunBeyond,
+            )
+            | (
+                Self::Running | Self::Stopped | Self::Held(_) | Self::Suspended,
+                SequenceEvent::CameBefore,
+            ) => self,
         }
     }
 }

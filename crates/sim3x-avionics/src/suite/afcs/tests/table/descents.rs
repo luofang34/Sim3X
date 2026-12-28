@@ -33,6 +33,26 @@ fn own_descent(to_ft: f64) -> Flier {
     flier
 }
 
+/// The same before that of the navigator's plan, on whose course it is flown.
+fn descent_of_the_navigator(to_ft: f64) -> Flier {
+    let mut flier = descent(1_500.0);
+    descend_to(&mut flier, "BRAVO", to_ft);
+    // The first key takes off the descent that is armed.
+    press(&mut flier, &[AfcsKey::VerticalNav]);
+    flier.fly(0.2);
+    flier
+}
+
+fn reckon(flier: &mut Flier) {
+    flier.fault = |sensed| sensed.navigator.dead_reckoning = true;
+    flier.fly(0.1);
+}
+
+fn fly_beside_the_plan(flier: &mut Flier) {
+    flier.fault = |sensed| sensed.navigator.parallel_track = true;
+    flier.fly(0.1);
+}
+
 fn hold_course(flier: &mut Flier) {
     flier.send(Command::Plan(PlanCommand::Obs(Some(101.0))));
     flier.fly(0.1);
@@ -61,7 +81,7 @@ fn cancel(flier: &mut Flier) {
     flier.fly(0.1);
 }
 
-const NOTE: [Line; 5] = [
+const NOTE: [Line; 7] = [
     Line {
         name: "the source is not GPS",
         from: own_descent,
@@ -92,6 +112,18 @@ const NOTE: [Line; 5] = [
         happens: pass_the_final_fix,
         refuses: Refusal::Director(DirectorRefusal::PastFinalFix),
     },
+    Line {
+        name: "the navigator reckons its position",
+        from: descent_of_the_navigator,
+        happens: reckon,
+        refuses: Refusal::Director(DirectorRefusal::DeadReckoning),
+    },
+    Line {
+        name: "a parallel track is flown",
+        from: descent_of_the_navigator,
+        happens: fly_beside_the_plan,
+        refuses: Refusal::Director(DirectorRefusal::ParallelTrack),
+    },
 ];
 
 fn descent_armed(flier: &Flier) -> bool {
@@ -111,6 +143,17 @@ fn no_descent_is_armed_against_the_note() {
         (line.happens)(&mut flier);
         assert_eq!(flier.ask(KEY), Err(line.refuses), "{}", line.name);
         assert!(!descent_armed(&flier), "{}", line.name);
+    }
+}
+
+/// Where the display flies by its own plan, how the navigator finds its way is nothing to it.
+#[test]
+fn a_descent_of_the_display_does_not_ask_how_the_navigator_flies() {
+    for happens in [reckon, fly_beside_the_plan] {
+        let mut flier = own_descent(3_000.0);
+        happens(&mut flier);
+        assert_eq!(flier.ask(KEY), Ok(()));
+        assert!(descent_armed(&flier));
     }
 }
 

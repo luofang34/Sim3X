@@ -11,7 +11,11 @@ use crate::refusal::{PlanRefusal, Refusal};
 
 use super::approach::{FinalPath, runway_end};
 use super::command::Here;
-use super::{ActiveLeg, FlightPlan, LegKind, LoadedProcedure, Navigation, PlanLeg, PointOrigin};
+use super::plan::Loading;
+use super::sequence::SequenceEvent;
+use super::{
+    ActiveLeg, FlightPlan, LegKind, LoadedProcedure, Navigation, PlanLeg, PlanSource, Sequence,
+};
 
 /// Distance before the final approach fix the final course is drawn and flown from.
 const EXTENSION_NM: f64 = 30.0;
@@ -20,12 +24,11 @@ const EXTENSION_NM: f64 = 30.0;
 pub(super) type Chosen = (String, String, Option<String>);
 
 impl FlightPlan {
-    /// Loads a procedure where one of its kind belongs, or of an approach the `final_only`.
-    /// Returns its kind.
+    /// Loads a procedure where one of its kind belongs, `how` a unit does. Returns its kind.
     pub(super) fn load_chosen(
         &mut self,
         (airport, key, transition): Chosen,
-        final_only: bool,
+        how: Loading,
         db: &dyn NavDb,
     ) -> Result<ProcedureKind, Refusal> {
         let heads = db.procedures(&airport);
@@ -34,13 +37,17 @@ impl FlightPlan {
             .find(|head| head.key == key)
             .ok_or(Refusal::NoSuchProcedure)?;
         let mut legs = db.procedure(&airport, &key, transition.as_deref());
-        if final_only {
+        if how.final_only {
             legs = final_course(&legs).to_vec();
         }
         if legs.is_empty() {
             return Err(Refusal::ProcedureNotFlyable);
         }
-        self.load(LoadedProcedure::of(&airport, head, transition, db), legs);
+        self.load(
+            LoadedProcedure::of(&airport, head, transition, db),
+            legs,
+            how,
+        );
         self.checked()?;
         Ok(head.kind)
     }
@@ -60,11 +67,14 @@ impl Navigation {
         db: &dyn NavDb,
     ) -> Result<(), Refusal> {
         self.takes_procedures()?;
-        let final_only = self.final_course_only;
-        let vectors = chosen.2.is_none() && !final_only;
+        let vectors = chosen.2.is_none() && !self.final_course_only;
         let mut kind = ProcedureKind::Approach;
+        let how = Loading {
+            keeps_missed: self.leave_missed(&chosen, here, db)?,
+            ..self.loading()
+        };
         self.change(here, db, |plan| {
-            kind = plan.load_chosen(chosen, final_only, db)?;
+            kind = plan.load_chosen(chosen, how, db)?;
             Ok(())
         })?;
         if kind != ProcedureKind::Approach {
@@ -72,7 +82,7 @@ impl Navigation {
         }
         if activate {
             return if vectors {
-                self.vectors_to_final()
+                self.vectors_to_final(here)
             } else {
                 self.activate_approach(here)
             };
@@ -86,6 +96,39 @@ impl Navigation {
             return self.activate_approach(here);
         }
         Ok(())
+    }
+
+    /// How this unit loads a procedure.
+    pub(super) fn loading(&self) -> Loading {
+        Loading {
+            final_only: self.final_course_only,
+            over_destination: self.source == PlanSource::Navigator,
+            keeps_missed: false,
+        }
+    }
+
+    /// Before the approach that is `chosen` only the missed approach stays that is flown
+    /// (navigator's guide, "Selecting an Approach"). The rest of its approach goes in a step of
+    /// its own: the new one can have the same missed approach, and the leg that is flown would
+    /// be found again in that. Returns whether one stays.
+    fn leave_missed(
+        &mut self,
+        (airport, key, _): &Chosen,
+        here: Here,
+        db: &dyn NavDb,
+    ) -> Result<bool, Refusal> {
+        let heads = db.procedures(airport);
+        let mut chosen = heads.iter().filter(|head| head.key == *key);
+        let is_approach = chosen.any(|head| head.kind == ProcedureKind::Approach);
+        let flown = self.active_index();
+        let Some(flown) = flown.filter(|_| is_approach && self.on_missed()) else {
+            return Ok(false);
+        };
+        self.change(here, db, |plan| {
+            plan.leave_missed(flown);
+            Ok(())
+        })?;
+        Ok(true)
     }
 
     /// The final path of the approach in the plan as it is published, whatever the pilot has
@@ -108,16 +151,14 @@ impl Navigation {
     /// Direct to the first fix, which also ends vectors to the final course.
     pub(super) fn activate_approach(&mut self, here: Here) -> Result<(), Refusal> {
         self.takes_procedures()?;
-        let origin = PointOrigin::Procedure(ProcedureKind::Approach);
-        let first = self
-            .first_with(|leg| leg.origin == origin)
-            .ok_or(Refusal::NoApproach)?;
+        let first = self.plan.begin_of_approach().ok_or(Refusal::NoApproach)?;
         let at = here.at.ok_or(Refusal::NoPosition)?;
         self.fly_direct_to_leg(first, at).ok_or(Refusal::NoApproach)
     }
 
-    /// The final course is flown to the final approach fix from far out.
-    pub(super) fn vectors_to_final(&mut self) -> Result<(), Refusal> {
+    /// The final course is flown to the final approach fix from far out. While that fix lies
+    /// behind, the plan waits (navigator's guide, "Points to Remember for All Procedures").
+    pub(super) fn vectors_to_final(&mut self, here: Here) -> Result<(), Refusal> {
         self.takes_procedures()?;
         let index = self
             .first_with(|leg| leg.role() == FixRole::Final)
@@ -137,16 +178,29 @@ impl Navigation {
             from_ident: String::new(),
             to,
         });
+        let is_beyond = |at: LatLon| at.about(fix, inbound).along_nm > 0.0;
+        if here.at.is_some_and(is_beyond) {
+            self.change_sequence(SequenceEvent::BegunBeyond);
+        }
         Ok(())
     }
 
-    /// Flies the missed approach of the approach in the plan.
-    pub(super) fn fly_missed(&mut self, here: Option<LatLon>) -> Result<(), Refusal> {
+    /// Flies the missed approach of the approach that is flown: from its point at once, and
+    /// before that along the approach to there first (navigator's guide, "Flying the Missed
+    /// Approach").
+    pub(super) fn fly_missed(&mut self, here: Here) -> Result<(), Refusal> {
         self.takes_procedures()?;
-        let index = self
-            .first_with(|leg| leg.role().is_missed())
-            .ok_or(Refusal::NoMissedApproach)?;
-        self.fly_leg(index, here);
+        if self.goes_missed || !self.has_missed_ahead() {
+            return Err(Refusal::NoMissedApproach);
+        }
+        let is_there = self.waits_at_end() && self.sequence == Sequence::Suspended;
+        if let Some(next) = self.next_index().filter(|_| is_there) {
+            self.fly_leg(next, here.at);
+            return Ok(());
+        }
+        self.release_course(here);
+        self.change_sequence(SequenceEvent::Resume);
+        self.goes_missed = self.has_missed_ahead();
         Ok(())
     }
 }

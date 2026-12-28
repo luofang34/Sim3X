@@ -24,7 +24,7 @@ type Line = (DirectorRefusal, fn(&Situation<'_>) -> bool);
 /// Three more lines of the note are asked for where they matter: a descent needs a waypoint
 /// with an altitude ahead ([`is_ahead`]), it is not armed on the path of an approach, and it
 /// waits for a selected altitude below the aircraft.
-const BARRED: [Line; 4] = [
+const BARRED: [Line; 6] = [
     (DirectorRefusal::OnGround, |now| now.sensed.on_ground),
     (DirectorRefusal::SourceNotGps, |now| {
         now.nav.cdi.kind != SourceKind::Gps
@@ -35,7 +35,18 @@ const BARRED: [Line; 4] = [
     (DirectorRefusal::PastFinalFix, |now| {
         now.fms.past_final_fix()
     }),
+    (DirectorRefusal::DeadReckoning, |now| {
+        leads(now) && now.sensed.navigator.dead_reckoning
+    }),
+    (DirectorRefusal::ParallelTrack, |now| {
+        leads(now) && now.sensed.navigator.parallel_track
+    }),
 ];
+
+/// The plan that is flown is that of the external navigator.
+fn leads(now: &Situation<'_>) -> bool {
+    now.fms.source == PlanSource::Navigator
+}
 
 fn barred(situation: &Situation<'_>) -> Option<DirectorRefusal> {
     let mut lines = BARRED.iter();
@@ -54,7 +65,7 @@ pub(super) fn is_ahead(situation: &Situation<'_>) -> bool {
 /// The lateral mode the descent is flown with, where it needs one: that of the external
 /// navigator's plan follows its course, one of the display's own plan goes with any.
 pub(super) fn course(situation: &Situation<'_>) -> Option<Lateral> {
-    (situation.fms.source == PlanSource::Navigator).then_some(Lateral::Gps)
+    leads(situation).then_some(Lateral::Gps)
 }
 
 impl Afcs {

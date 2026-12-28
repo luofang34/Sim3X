@@ -140,12 +140,15 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
     if afcs.disconnect.is_some() || afcs.yaw_disconnect.is_some() {
         ui.hit(left, Act::Send(Command::Afcs(AfcsKey::Acknowledge)));
     }
-    if afcs.status() == AutopilotStatus::NoAutopilot {
+    let is_crossed = afcs.status() == AutopilotStatus::NoAutopilot;
+    if is_crossed {
         crossed(ui, left.centre());
     }
-    for x in [middle.x, right.x] {
-        let (top, bottom) = (pt(x, bar.y + 5.0), pt(x, bar.bottom() - 5.0));
-        ui.canvas.line(top, bottom, 1.5, Theme::WHITE);
+    if is_crossed || told.iter().any(|pieces| !pieces.is_empty()) {
+        for x in [middle.x, right.x] {
+            let (top, bottom) = (pt(x, bar.y + 5.0), pt(x, bar.bottom() - 5.0));
+            ui.canvas.line(top, bottom, 1.5, Theme::WHITE);
+        }
     }
     for (part, pieces) in parts.into_iter().zip(&told) {
         fit(ui, part, pieces);
