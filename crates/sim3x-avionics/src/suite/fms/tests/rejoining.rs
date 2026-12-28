@@ -107,8 +107,8 @@ fn a_plan_that_is_shorter_than_the_old_place_goes_on() {
     let short = procedure(ProcedureKind::Approach, "SHORT", &["NEARR"]);
     flier.world.procedures = vec![short];
     load(&mut flier, "R09");
-    activate(&mut flier, 6);
-    assert_eq!(flown(&flier), Some((6, "MISSD")));
+    activate(&mut flier, 5);
+    assert_eq!(flown(&flier), Some((5, "RW09")));
     load(&mut flier, "SHORT");
     assert_eq!(idents(&flier), ["ALPHA", "BRAVO", "CHARL", "NEARR"]);
     assert_eq!(flown(&flier), Some((3, "NEARR")));

@@ -75,6 +75,19 @@ fn the_autopilot_of_the_panel_flies_the_aircraft() {
     assert!(off.abs() < 3.0, "{off} degrees off the selected heading");
 }
 
+/// The simulator's flight controller, which drives the servos, has a unit of its own to tell the
+/// level by.
+#[test]
+fn the_autopilot_holds_the_altitude_it_was_given() {
+    let mut bench = n642sp(Options::default());
+    fly(&mut bench, 2.0);
+    engage_heading(&mut bench, 0.0);
+    fly(&mut bench, 90.0);
+    let suite = suite(&bench);
+    let off_ft = suite.flight.altitude_ft.unwrap() - suite.afcs.reference.altitude_ft;
+    assert!(off_ft.abs() < 6.0, "{off_ft} ft off the altitude");
+}
+
 /// A frame of the window may take longer than the pilot over the switch.
 #[test]
 fn a_tap_on_the_trim_switch_between_two_steps_takes_the_autopilot_off() {

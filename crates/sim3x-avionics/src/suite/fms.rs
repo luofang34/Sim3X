@@ -4,6 +4,8 @@ use alloc::boxed::Box;
 use alloc::string::String;
 use alloc::vec::Vec;
 
+mod advice;
+mod along_track;
 mod apart;
 mod approach;
 mod card;
@@ -13,26 +15,34 @@ mod edit;
 mod file;
 mod flying;
 mod guidance;
+mod holds;
 mod leg;
 mod lines;
 mod memory;
 mod navigation;
 mod navigator;
+mod parallel;
 mod plan;
 mod procedure;
+mod reckoning;
 mod replaced;
+mod reversal;
 mod scale;
 mod sequence;
+mod service;
 mod sharing;
 mod steering;
 mod stored;
 mod strokes;
 #[cfg(test)]
 pub(in crate::suite) mod tests;
+mod turn;
 mod user;
 
+pub use advice::Advice;
 pub use apart::{NavigatorView, PlanChange, PlanRequest, Told};
 pub use approach::{CourseWidth, FinalDescent, FinalPath, GlidepathSignal};
+pub use avionics_plan::{ServiceLevel, ServiceMessage};
 pub use card::{Card, CardCommand, CardFile, CardJob, CardOutcome};
 pub use command::{
     Answer, Here, NavigatorCommand, PlanCommand, PlanEdit, StoredCommand, UserCommand,
@@ -40,18 +50,22 @@ pub use command::{
 pub use file::FileFault;
 pub use flying::Aboard;
 pub use guidance::{CdiScale, FlightPhase, GpsGuidance, HeadingToFly, Transition};
+pub use holds::CrewHold;
 pub use leg::{LegFigures, PlanLeg, PointOrigin};
 pub use lines::{LegLine, OnLine};
 pub use memory::{KeptPlan, PlanMemory};
 pub use navigation::Navigation;
 pub use navigator::{NavigatorMessage, NavigatorUnit};
+pub use parallel::ParallelTrack;
 pub use plan::{FlightPlan, LoadedProcedure};
+pub use reckoning::{LastKnown, Reckoned};
 pub use replaced::Replaced;
 pub use scale::WidestScale;
 pub use sequence::Sequence;
 pub use steering::{Health, Steering};
 pub use stored::MAX_STORED;
 pub use strokes::{Mark, Phase, Stroke};
+pub use turn::TurnAhead;
 pub use user::MAX_USER;
 
 use core::ops::Deref;
@@ -195,6 +209,7 @@ impl Fms {
         let habits = Habits {
             scaling: Scaling::Steps(self.scale),
             transition: self.transition,
+            airport: None,
         };
         self.own.step(sensed.gps.as_ref(), aboard, habits);
         // A scale set by hand gives way to the automatic one once the two agree.

@@ -35,6 +35,7 @@ use crate::alignment::Alignment;
 use crate::data_link::{self, DataLink};
 use crate::failing::taken_in;
 use crate::radio::Receivers;
+use crate::reference::ServoReference;
 use crate::standby::StandbyInstrument;
 use crate::transponder::Answering;
 use crate::voice::{Cockpit, Outside, VoiceRadios};
@@ -86,6 +87,7 @@ pub struct Installation {
     voice: VoiceRadios,
     power: Power,
     has_started: bool,
+    servo_reference: ServoReference,
     uptime_s: f64,
     /// How long the standby instrument has been on, seconds.
     standby_on_s: f64,
@@ -113,6 +115,7 @@ impl Installation {
             voice: VoiceRadios::default(),
             power: Power::default(),
             has_started: false,
+            servo_reference: ServoReference::default(),
             uptime_s,
             standby_on_s: uptime_s,
             now: Time::START,
@@ -154,10 +157,14 @@ impl Installation {
         if let Some(inhg) = self.suite.baro_sync.asked() {
             self.set_standby_baro(inhg);
         }
-        if supply == Supply::Dips {
-            return supplied::nothing();
-        }
-        self.suite.afcs.servo_commands()
+        let mut asked = if supply == Supply::Dips {
+            supplied::nothing()
+        } else {
+            self.suite.afcs.servo_commands()
+        };
+        let shown = self.suite.sensed.attitude;
+        asked.follow = self.servo_reference.asks(asked.follow, shown, dt_s);
+        asked
     }
 
     /// What comes through to the servos of the buttons the `hands` hold on the yoke.

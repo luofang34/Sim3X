@@ -6,6 +6,7 @@ use sim_core::ControlWork;
 use sim_render::HeadlessGpu;
 use sim3x::face::SCREEN;
 use sim3x_avionics::command::Select;
+use sim3x_avionics::suite::DisplayPower;
 use simulate_app::{
     AvionicsPanel, CockpitScreen, Finger, FingerPhase, PanelFrame, ScreenPicture, ScreenPlace,
     ScreenTouch, Unit,
@@ -21,6 +22,8 @@ const GLASS: [u32; 2] = [1_280, 768];
 enum From {
     /// Their seat, where they can read the screen.
     Seat,
+    /// Their seat, from which they glance at something else.
+    Aside,
     /// Outside, where they see it and cannot read it.
     Outside,
     /// An aircraft without the screen.
@@ -51,6 +54,7 @@ impl Cockpit {
             name: name.to_owned(),
             size_px,
             in_view: from == From::Seat,
+            in_view_ahead: matches!(from, From::Seat | From::Aside),
         });
         let has = |place: &ScreenPlace| from != From::Elsewhere || place.name == "standby";
         let screens = screens.into_iter().filter(has).collect();
@@ -131,6 +135,18 @@ fn where_the_screen_cannot_be_read_the_panel_is_in_the_window() {
     cockpit.draw(From::Elsewhere);
     assert!(cockpit.is_in_window(), "an aircraft without the screen");
     assert!(cockpit.picture().is_none());
+}
+
+/// It would cover the very radios that the pilot looks at.
+#[test]
+fn a_glance_aside_does_not_bring_the_panel_into_the_window() {
+    let mut cockpit = Cockpit::new();
+    cockpit.draw(From::Aside);
+    assert!(!cockpit.is_in_window());
+    assert!(cockpit.picture().is_some(), "the screen stays lit");
+    cockpit.panel.next_size();
+    cockpit.draw(From::Aside);
+    assert!(cockpit.is_in_window(), "called, it comes all the same");
 }
 
 /// The key for the size goes from the cockpit to the lower part of the window, to all of it and
@@ -247,4 +263,31 @@ fn a_knob_built_into_the_cockpit_reaches_the_avionics() {
     fly(&mut bench, 0.2);
     let turned = heading(&bench) - before;
     assert!((turned - 5.0).abs() < 0.01, "turned by {turned}");
+}
+
+/// The switch in the cockpit is on the bus that the panel lives on.
+#[test]
+fn the_avionics_switch_takes_the_panel_its_power_and_gives_it_back() {
+    const SWITCH: &str = "elec.avionics";
+    let mut cockpit = Cockpit::new();
+    fly(&mut cockpit.bench, 5.0);
+    let on_for_s = sensed(&cockpit.bench).uptime_s;
+    assert!(cockpit.bench.work(SWITCH, ControlWork::ToDetent(0)));
+    fly(&mut cockpit.bench, 1.0);
+    assert_eq!(suite(&cockpit.bench).status.display, DisplayPower::Off);
+    let lit = cockpit.picture().unwrap().1;
+    cockpit.draw(From::Seat);
+    let dark = cockpit.picture().unwrap().1;
+    assert_ne!(dark, lit, "the screen shows that it is off");
+    // Time stands still for it, whatever a finger does.
+    let still = suite(&cockpit.bench).clone();
+    cockpit.tap([640.0, 384.0]);
+    fly(&mut cockpit.bench, 2.0);
+    assert_eq!(*suite(&cockpit.bench), still);
+    assert!(cockpit.bench.work(SWITCH, ControlWork::ToDetent(1)));
+    fly(&mut cockpit.bench, 0.5);
+    assert!(suite(&cockpit.bench).status.display.is_on());
+    assert!(sensed(&cockpit.bench).uptime_s < on_for_s, "it starts anew");
+    cockpit.draw(From::Seat);
+    assert_ne!(cockpit.picture().unwrap().1, dark);
 }

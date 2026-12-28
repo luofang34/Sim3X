@@ -12,7 +12,10 @@ impl Suite {
         let steered = self.fms.source;
         let attitude = self.sensed.attitude;
         let aboard = Aboard::of(&self.flight, &self.aircraft.autopilot, attitude);
+        let on_approach = self.is_on_approach();
+        self.fms.navigator.airport = self.nearest_airport.as_ref().map(|airport| airport.at);
         self.fms.step(&self.sensed, aboard, beside);
+        self.show_missed(on_approach, beside);
         if self.fms.source != steered {
             self.check_descent();
         }

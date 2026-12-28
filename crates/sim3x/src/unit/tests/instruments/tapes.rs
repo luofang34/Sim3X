@@ -8,7 +8,7 @@ use sim3x_avionics::demo::Flier;
 use sim3x_avionics::navdata::NavDb;
 use sim3x_avionics::sensed::NavGuidance;
 use sim3x_avionics::suite::afcs::AfcsKey;
-use sim3x_avionics::suite::fms::PlanCommand;
+use sim3x_avionics::suite::fms::{NavigatorCommand, PlanCommand};
 use sim3x_avionics::suite::vnav::VnavProfile;
 
 use super::super::album::instruments::approaching;
@@ -78,8 +78,10 @@ fn set_to_current_fills_in_what_enter_then_takes() {
     assert_eq!(crew.top(), None);
 }
 
+/// Cyan until they are reached, however near (190-02472-00, the figure of "Barometric Minimum
+/// Alert").
 #[test]
-fn the_minimums_change_colour_as_they_near_and_rearm_above() {
+fn the_minimums_are_yellow_from_when_they_are_reached_until_they_are_left() {
     let mut crew = full();
     assert_eq!(crew.words("____").len(), 1, "none is set yet");
     crew.flier
@@ -106,12 +108,10 @@ fn the_minimums_change_colour_as_they_near_and_rearm_above() {
         of_the_box
     };
     assert_eq!(colour_at(2_700.0), Theme::CYAN);
-    assert_eq!(colour_at(2_590.0), Theme::WHITE);
+    assert_eq!(colour_at(2_590.0), Theme::CYAN);
     assert_eq!(colour_at(2_495.0), Theme::YELLOW);
     assert_eq!(colour_at(2_545.0), Theme::YELLOW);
-    assert_eq!(colour_at(2_555.0), Theme::WHITE);
-    assert_eq!(colour_at(2_645.0), Theme::WHITE);
-    assert_eq!(colour_at(2_655.0), Theme::CYAN);
+    assert_eq!(colour_at(2_555.0), Theme::CYAN);
 }
 
 #[test]
@@ -146,16 +146,37 @@ fn a_localizer_without_its_glide_slope_says_so() {
     assert!(crew.reads("NO", Theme::YELLOW) && crew.reads("GS", Theme::YELLOW));
 }
 
+fn without_corrections(sensed: &mut sim3x_avionics::sensed::Sensed) {
+    if let Some(fix) = &mut sensed.gps {
+        fix.augmented = false;
+    }
+}
+
+/// The navigator ends the approach there: its guide, "Flying the LPV Approach".
 #[test]
 fn a_glidepath_no_longer_good_enough_says_so_past_the_final_fix() {
     let mut crew = approaching("R09", 5.0, 0.0, 1_500.0);
     assert!(crew.reads("LPV", Theme::MAGENTA) && !crew.reads("GP", Theme::YELLOW));
-    crew.flier.fault = |sensed| {
-        if let Some(fix) = &mut sensed.gps {
-            fix.augmented = false;
-        }
-    };
+    crew.flier.fault = without_corrections;
     crew.pass(0.5);
+    assert!(crew.reads("NO", Theme::YELLOW) && crew.reads("GP", Theme::YELLOW));
+    assert!(!crew.flier.suite.nav.cdi.is_guided());
+    crew.flier
+        .send(Command::Navigator(NavigatorCommand::ReadMessages));
+    crew.pass(0.5);
+    assert!(crew.reads("TERM", Theme::MAGENTA));
+}
+
+/// Lost before the fix, the lateral guidance goes on behind it: the display's guide,
+/// "Glidepath - GPS Source".
+#[test]
+fn an_approach_downgraded_before_the_final_fix_goes_on_without_its_glidepath() {
+    let mut crew = approaching("R09", 7.0, 0.0, 1_900.0);
+    assert!(crew.reads("LPV", Theme::MAGENTA));
+    crew.flier.fault = without_corrections;
+    crew.pass(0.5);
+    assert!(crew.reads("LNAV", Theme::MAGENTA) && !crew.reads("GP", Theme::YELLOW));
+    crew.pass(30.0);
     assert!(crew.reads("NO", Theme::YELLOW) && crew.reads("GP", Theme::YELLOW));
     assert!(crew.reads("LNAV", Theme::MAGENTA));
 }

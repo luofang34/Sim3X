@@ -31,8 +31,17 @@ fn fingers_and_the_wheel_work_the_panel_where_it_is_shown() {
     fly(&mut bench, 0.5);
     let above = [640.0, 60.0];
     assert!(!bench.turn([640.0, 700.0], 1.0), "it is not drawn yet");
+    // On its screen in the cockpit the wheel is for the knobs beside it.
+    bench.look(0.0, -20.0);
     bench.draw_blocking(2).unwrap();
     assert_eq!(panel(&mut bench).panel().unwrap().failure(), None);
+    let on_glass = bench.seen_at("main_display", [640.0, 400.0]).unwrap();
+    assert_eq!(tap(&mut bench, Finger::MOUSE, above), [false; 2]);
+    assert_eq!(tap(&mut bench, Finger::MOUSE, on_glass), [true; 2]);
+    assert!(!bench.turn(on_glass, 1.0));
+    // Called into the window, it has them both.
+    bench.next_panel_size();
+    bench.draw_blocking(1).unwrap();
     let on_screen = panel(&mut bench)
         .panel()
         .unwrap()

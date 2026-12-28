@@ -54,36 +54,51 @@ fn navigator(flier: &mut Flier, command: PlanCommand) {
     flier.send(Command::Navigator(NavigatorCommand::Plan(command)));
 }
 
+fn is_missed(flier: &Flier) -> bool {
+    flown_to(flier).1 == FixRole::Missed
+}
+
+/// Flies on until the plan has come to the missed approach.
+fn until_missed(flier: &mut Flier) {
+    let before = flown_to(flier);
+    assert!(!is_missed(flier), "{before:?}");
+    assert!(flier.fly_until(600.0, is_missed), "{:?}", flown_to(flier));
+}
+
+/// The plan leads down the final course to the missed approach point first, whatever the needle
+/// shows, and from there on by satellite.
 #[test]
 fn going_around_from_an_approach_flies_its_missed_approach_by_satellite() {
     for from in [by_satellites, with_a_station_shown, by_radio] {
         let mut flier = from();
+        let (before, source) = (flown_to(&flier), flier.suite.nav.source);
         press(&mut flier, &[AfcsKey::TakeoffGoAround]);
-        assert_eq!(flown_to(&flier).1, FixRole::Missed);
-        assert_eq!(flier.suite.nav.source, NavSource::Gps);
-        assert_eq!(flier.suite.nav.cdi.kind, SourceKind::Gps);
+        assert_eq!(flown_to(&flier), before);
         flier.fly(0.1);
         assert_eq!(status_box(&flier), "AP | GA | GA [ALTS]");
+        assert_eq!(flier.suite.nav.source, source);
+        // Pressed again it is still the same missed approach.
+        press(&mut flier, &[AfcsKey::TakeoffGoAround]);
+        until_missed(&mut flier);
+        assert!(!flier.suite.fms.is_suspended());
+        assert_eq!(flier.suite.nav.source, NavSource::Gps);
+        assert_eq!(flier.suite.nav.cdi.kind, SourceKind::Gps);
         // Again on the way out it does not begin anew.
-        flier.fly_until(900.0, |f| flown_to(f).1 != FixRole::Missed);
+        flier.fly_until(900.0, |f| !is_missed(f));
         let before = flown_to(&flier);
         press(&mut flier, &[AfcsKey::TakeoffGoAround]);
         assert_eq!(flown_to(&flier), before);
     }
 }
 
-/// The navigator's own ways to begin it: before the missed approach point, and from there,
-/// where its plan waits for the crew.
+/// The navigator's own ways to begin it from the missed approach point, where its plan waits
+/// for the crew.
 #[test]
 fn the_missed_approach_of_the_navigator_is_flown_by_satellite_as_well() {
-    for (from, command) in [
-        (by_radio as fn() -> Flier, PlanCommand::MissedApproach),
-        (at_missed_point, PlanCommand::MissedApproach),
-        (at_missed_point, PlanCommand::Resume),
-    ] {
-        let mut flier = from();
+    for command in [PlanCommand::MissedApproach, PlanCommand::Resume] {
+        let mut flier = at_missed_point();
         navigator(&mut flier, command.clone());
-        assert_eq!(flown_to(&flier).1, FixRole::Missed, "{command:?}");
+        assert!(is_missed(&flier), "{command:?}");
         assert_eq!(flier.suite.nav.source, NavSource::Gps, "{command:?}");
         // What followed the localizer ends as it does with any other change of the source.
         assert_eq!(status_box(&flier), "AP | LOC! ROL | GS! PIT [ALTS]");
@@ -93,11 +108,57 @@ fn the_missed_approach_of_the_navigator_is_flown_by_satellite_as_well() {
     }
 }
 
+/// Chosen before its point, the approach goes on as before: down the glide slope. At the point
+/// the missed approach begins without another word.
+#[test]
+fn a_missed_approach_chosen_early_at_the_navigator_begins_at_its_point() {
+    let mut flier = by_radio();
+    let before = (flown_to(&flier), status_box(&flier));
+    navigator(&mut flier, PlanCommand::MissedApproach);
+    flier.fly(0.1);
+    assert_eq!((flown_to(&flier), status_box(&flier)), before);
+    assert_eq!(flier.suite.nav.source, NavSource::Vloc(0));
+    let runway = FIELD.moved(270.0, 0.5);
+    until_missed(&mut flier);
+    assert!(flier.at.about(runway, 90.0).along_nm.abs() < 0.1);
+    assert_eq!(flier.suite.nav.source, NavSource::Gps);
+    assert_eq!(status_box(&flier), "AP | LOC! ROL | GS! PIT [ALTS]");
+}
+
+/// A plan that was stopped or held on a course goes on again. What the crew chooses instead of
+/// the missed approach ends the wish for it.
+#[test]
+fn a_missed_approach_that_is_chosen_starts_the_plan_again() {
+    let wishes = [
+        None,
+        Some(PlanCommand::Suspend),
+        Some(PlanCommand::Obs(Some(101.0))),
+    ];
+    for wish in wishes {
+        let mut flier = by_radio();
+        if let Some(wish) = wish {
+            navigator(&mut flier, wish);
+        }
+        navigator(&mut flier, PlanCommand::MissedApproach);
+        let fms = &flier.suite.fms;
+        assert!(fms.goes_missed() && !fms.is_suspended() && fms.obs_deg().is_none());
+        until_missed(&mut flier);
+    }
+    for other in [PlanCommand::ActivateApproach, PlanCommand::VectorsToFinal] {
+        let mut flier = by_radio();
+        navigator(&mut flier, PlanCommand::MissedApproach);
+        navigator(&mut flier, other);
+        assert!(!flier.suite.fms.goes_missed());
+    }
+}
+
 /// The localizer is still tuned, and received for a while. Only another approach brings it.
 #[test]
 fn the_needle_stays_on_the_satellite_course_until_the_next_approach() {
     let mut flier = by_radio();
-    press(&mut flier, &[AfcsKey::TakeoffGoAround, AfcsKey::Nav]);
+    press(&mut flier, &[AfcsKey::TakeoffGoAround]);
+    until_missed(&mut flier);
+    press(&mut flier, &[AfcsKey::Nav]);
     let mut received_s = 0;
     for _ in 0..60 {
         flier.fly(1.0);
@@ -120,6 +181,7 @@ fn the_needle_stays_on_the_satellite_course_until_the_next_approach() {
 fn a_source_chosen_on_the_missed_approach_is_kept() {
     let mut flier = by_radio();
     press(&mut flier, &[AfcsKey::TakeoffGoAround]);
+    until_missed(&mut flier);
     choose(&mut flier, NavSource::Vloc(0));
     press(&mut flier, &[AfcsKey::TakeoffGoAround]);
     navigator(&mut flier, PlanCommand::MissedApproach);
@@ -176,9 +238,10 @@ fn going_around_flies_the_missed_approach_only_with_a_source_that_is_received() 
         let before = flown_to(&flier);
         press(&mut flier, &[AfcsKey::TakeoffGoAround]);
         assert_eq!(flier.suite.afcs.lateral, Lateral::GoAround, "{what}");
-        let after = flown_to(&flier);
-        assert_eq!(after.1 == FixRole::Missed, missed, "{what}: {after:?}");
-        assert_eq!(after == before, !missed, "{what}: {after:?}");
+        assert_eq!(flown_to(&flier), before, "{what}");
+        let is_over = |f: &Flier| is_missed(f) || f.suite.fms.is_suspended();
+        assert!(flier.fly_until(600.0, is_over), "{what}");
+        assert_eq!(is_missed(&flier), missed, "{what}");
     }
 }
 
@@ -193,11 +256,7 @@ fn a_navigator_that_refuses_the_missed_approach_does_not_keep_the_director_from_
         let done = flier.suite.command_with(key, &flier.world, &mut units);
         assert_eq!((done, &units.asks[..]), (Ok(()), &["change"][..]));
         assert_eq!(flier.suite.afcs.vertical, Vertical::GoAround);
-        let (role, source) = (flown_to(&flier).1, flier.suite.nav.source);
-        if refuses.is_none() {
-            assert_eq!((role, source), (FixRole::Missed, NavSource::Gps));
-        } else {
-            assert_eq!((role, source), (before.1, NavSource::Vloc(0)));
-        }
+        assert_eq!(flown_to(&flier), before);
+        assert_eq!(flier.suite.fms.goes_missed(), refuses.is_none());
     }
 }

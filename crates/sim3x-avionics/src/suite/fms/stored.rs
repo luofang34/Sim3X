@@ -7,6 +7,7 @@ use crate::refusal::{PlanRefusal, Refusal};
 use crate::suite::beside::Beside;
 
 use super::command::{Here, PlanEdit, StoredCommand};
+use super::plan::Loading;
 use super::{FlightPlan, Fms, PlanSource};
 
 /// Plans the memory holds.
@@ -37,6 +38,9 @@ impl Fms {
                 if let PlanEdit::Name(name) = &edit {
                     self.free_for(name.as_deref(), Some(index))?;
                 }
+                if matches!(edit, PlanEdit::Hold(..) | PlanEdit::AlongTrack(..)) {
+                    return Err(PlanRefusal::NavigatorOnly.into());
+                }
                 self.remember_entered(&edit);
                 let plan = self.stored.get_mut(index).ok_or(Refusal::NoSuchPlan)?;
                 plan.edit(edit, db)?;
@@ -47,9 +51,9 @@ impl Fms {
                 key,
                 transition,
             } => {
-                let final_only = self.own.final_course_only;
+                let how = self.own.loading();
                 let plan = self.stored.get_mut(index).ok_or(Refusal::NoSuchPlan)?;
-                plan.load_chosen((airport, key, transition), final_only, db)?;
+                plan.load_chosen((airport, key, transition), how, db)?;
             }
             StoredCommand::Copy(index) => {
                 let copy = self.stored.get(index).cloned();
@@ -85,9 +89,14 @@ impl Fms {
 }
 
 impl FlightPlan {
-    /// Takes its procedures out of the present database again, or the `final_only` of its
-    /// approach, and leaves out those it no longer has. Returns whether any was left out.
-    pub(in crate::suite) fn look_up_again(&mut self, final_only: bool, db: &dyn NavDb) -> bool {
+    /// Takes its procedures out of the present database again, `how` a unit loads them, and
+    /// leaves out those it no longer has. A missed approach before its approach stays. Returns
+    /// whether any was left out.
+    pub(super) fn look_up_again(&mut self, how: Loading, db: &dyn NavDb) -> bool {
+        let how = Loading {
+            keeps_missed: true,
+            ..how
+        };
         let loaded: Vec<_> = self
             .procedures
             .iter()
@@ -100,7 +109,7 @@ impl FlightPlan {
             .collect();
         let mut lost = false;
         for (kind, chosen) in loaded {
-            if self.load_chosen(chosen, final_only, db).is_err() {
+            if self.load_chosen(chosen, how, db).is_err() {
                 self.remove_procedure(kind);
                 lost = true;
             }

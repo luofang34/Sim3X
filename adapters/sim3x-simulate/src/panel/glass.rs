@@ -3,7 +3,7 @@
 //!
 //! An aircraft whose model has the display built in shows it there. The panel is then laid over
 //! the window only while the crew cannot read that screen, as from outside, or when they ask
-//! for it.
+//! for it. A glance aside does not bring it, since it would cover what the pilot looks at.
 
 use sim3x_panel::{GlassSize, Panel};
 use simulate_app::{CockpitScreen, PanelFrame, ScreenPicture};
@@ -13,7 +13,7 @@ use crate::controls::MAIN_DISPLAY;
 /// Where the panel is seen.
 #[derive(Default)]
 pub(super) struct Glass {
-    /// The crew can read the screen in the cockpit.
+    /// The crew can read the screen in the cockpit, at the latest when they look ahead again.
     is_read: bool,
     /// The crew asked for the panel in the window all the same.
     is_called: bool,
@@ -55,7 +55,7 @@ impl Glass {
     pub(super) fn look(&mut self, frame: &PanelFrame<'_>, panel: &mut Panel) {
         let places = frame.cockpit_screens();
         let place = places.iter().find(|place| place.name == MAIN_DISPLAY);
-        self.is_read = place.is_some_and(|place| place.in_view);
+        self.is_read = place.is_some_and(|place| place.in_view || place.in_view_ahead);
         let hidden = self.is_in_window() && panel.size() == GlassSize::Whole;
         let place = place.filter(|_| !hidden);
         self.is_seen = place.is_some();

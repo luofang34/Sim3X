@@ -58,6 +58,7 @@ fn the_autopilot_flies_on_without_the_trim_servo_and_can_be_engaged_again() {
     assert!(matches!(told, Some(Disconnect::Manual(_))), "{told:?}");
     flier.servos.trim_switch = false;
     flier.fly(0.1);
+    press(&mut flier, AfcsKey::Acknowledge);
     press(&mut flier, AfcsKey::Autopilot);
     flier.fly(0.1);
     assert!(flies(&flier));

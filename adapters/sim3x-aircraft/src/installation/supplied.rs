@@ -5,7 +5,9 @@ use sim3x_avionics::sensed::Sensed;
 use sim3x_avionics::suite::afcs::ServoCommands;
 use tracing::info;
 
-use super::{Alignment, Answering, DataLink, Installation, Receivers, VoiceRadios, measured};
+use super::{
+    Alignment, Answering, DataLink, Installation, Receivers, ServoReference, VoiceRadios, measured,
+};
 
 /// What servos and a trim motor without power are asked for.
 pub(super) fn nothing() -> ServoCommands {
@@ -51,6 +53,7 @@ impl Installation {
         self.answering = Answering::default();
         self.data_link = DataLink::default();
         self.voice = VoiceRadios::default();
+        self.servo_reference = ServoReference::default();
         self.uptime_s = 0.0;
         self.has_started = true;
     }

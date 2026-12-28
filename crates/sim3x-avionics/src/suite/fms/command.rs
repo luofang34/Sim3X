@@ -1,17 +1,17 @@
 //! What the pilot can do to the flight plan, to the plans in memory and to waypoints.
 
+mod carried_out;
+
 use alloc::boxed::Box;
 use alloc::string::String;
 use serde::{Deserialize, Serialize};
 
 use crate::earth::LatLon;
-use crate::navdata::{AltitudeLimit, NavDb, NavPoint, ProcedureKind};
-use crate::refusal::{PlanRefusal, Refusal};
-use crate::suite::beside::Beside;
+use crate::navdata::{AltitudeLimit, NavPoint, ProcedureKind};
 
 use super::{
-    ActiveLeg, CardCommand, CdiScale, FlightPlan, Fms, LegKind, Navigation, PlanChange, PlanLeg,
-    PlanRequest, PlanSource, Transition, WidestScale,
+    CardCommand, CdiScale, CrewHold, FlightPlan, ParallelTrack, PlanLeg, PlanSource, Transition,
+    WidestScale,
 };
 
 /// A change to a plan, the active one or one in memory.
@@ -44,6 +44,11 @@ pub enum PlanEdit {
     Fuel(Option<f64>),
     /// Sets the speed it is worked out with, knots.
     Speed(Option<f64>),
+    /// Lets the aircraft hold at a point.
+    Hold(usize, CrewHold),
+    /// Puts a point so many nautical miles behind another on the way along the plan, or before it
+    /// where that is negative.
+    AlongTrack(usize, i16),
 }
 
 /// Something the pilot does to the plans in memory.
@@ -145,6 +150,12 @@ pub enum PlanCommand {
     Receive(Box<FlightPlan>),
     /// Answers for the plan that came in.
     Answer(Answer),
+    /// Leaves out the hold that lies ahead on the way in to the approach being flown.
+    SkipHold,
+    /// Flies direct to a point, on a magnetic course when one is given, and holds there.
+    DirectToHold(Box<NavPoint>, Option<f64>, CrewHold),
+    /// Flies beside the plan, or along it again.
+    Parallel(Option<ParallelTrack>),
 }
 
 /// What the pilot does with a plan that has come in.
@@ -167,6 +178,8 @@ pub enum NavigatorCommand {
     ReadMessages,
     /// Sets the widest full scale of the needle.
     Scale(WidestScale),
+    /// Flies on along the final course when it asks about the missed approach.
+    RemainSuspended,
 }
 
 impl PlanEdit {
@@ -176,6 +189,7 @@ impl PlanEdit {
             Self::Fuel(Some(value)) | Self::Speed(Some(value)) => {
                 value.is_finite() && (1.0..1_000.0).contains(value)
             }
+            Self::Hold(_, how) => how.is_sound(),
             _ => true,
         }
     }
@@ -191,9 +205,12 @@ impl PlanCommand {
             | Self::Replace(_)
             | Self::ActivateLeg(_)
             | Self::DirectTo(..)
+            | Self::DirectToHold(..)
+            | Self::Parallel(_)
             | Self::CancelDirect
             | Self::Load { .. }
             | Self::ActivateApproach
+            | Self::SkipHold
             | Self::VectorsToFinal
             | Self::MissedApproach
             | Self::Obs(_)
@@ -222,6 +239,10 @@ impl PlanCommand {
             Self::User(UserCommand::Store(point) | UserCommand::Change(_, point))
             | Self::DirectTo(point, None) => point.at.is_on_earth(),
             Self::DirectTo(point, Some(course)) => point.at.is_on_earth() && course.is_finite(),
+            Self::DirectToHold(point, course, how) => {
+                point.at.is_on_earth() && course.is_none_or(f64::is_finite) && how.is_sound()
+            }
+            Self::Parallel(Some(track)) => track.is_sound(),
             Self::Obs(Some(course)) => course.is_finite(),
             Self::Replace(plan) | Self::Receive(plan) => plan.legs.iter().all(PlanLeg::is_sound),
             _ => true,
@@ -236,233 +257,4 @@ pub struct Here {
     pub at: Option<LatLon>,
     /// How far magnetic north is east of true north there, degrees.
     pub variation_deg: f64,
-}
-
-impl Navigation {
-    /// Does `change` to the plan it flies, or tells why it cannot be done and leaves it as it
-    /// was.
-    pub(super) fn work(
-        &mut self,
-        change: PlanChange,
-        here: Here,
-        db: &dyn NavDb,
-    ) -> Result<(), Refusal> {
-        match change {
-            PlanChange::Edit(edit) => return self.change(here, db, |plan| plan.edit(edit, db)),
-            PlanChange::Clear => *self = self.emptied(),
-            PlanChange::Replace(plan) => {
-                return self.change(here, db, |old| {
-                    *old = *plan;
-                    old.checked()
-                });
-            }
-            PlanChange::ActivateLeg(index) => {
-                let legs = &self.plan.legs;
-                legs.get(index).ok_or(Refusal::NoSuchWaypoint)?;
-                self.fly_leg(index, here.at);
-            }
-            PlanChange::DirectTo(point, course) => return self.direct_to(*point, course, here),
-            PlanChange::CancelDirect => self.cancel_direct(here),
-            PlanChange::Load {
-                airport,
-                key,
-                transition,
-                activate,
-            } => return self.load((airport, key, transition), activate, here, db),
-            PlanChange::ActivateApproach => return self.activate_approach(here),
-            PlanChange::VectorsToFinal => return self.vectors_to_final(),
-            PlanChange::MissedApproach => return self.fly_missed(here.at),
-            PlanChange::Obs(Some(course)) => return self.hold_course(course),
-            PlanChange::Obs(None) => self.release_course(here),
-            PlanChange::Suspend => return self.suspend(),
-            PlanChange::Resume => return self.fly_on(here),
-        }
-        Ok(())
-    }
-}
-
-impl Fms {
-    /// A waypoint entered into a plan is among the recent ones.
-    pub(super) fn remember_entered(&mut self, edit: &PlanEdit) {
-        if let PlanEdit::Insert(_, point) = edit {
-            self.remember(point);
-        }
-    }
-
-    /// Does `command` to the plan that steers, or tells why it cannot be done. The caller
-    /// keeps the plan that was when it cannot.
-    pub(in crate::suite) fn command(
-        &mut self,
-        command: PlanCommand,
-        here: Here,
-        db: &dyn NavDb,
-        beside: &mut dyn Beside,
-    ) -> Result<(), Refusal> {
-        self.command_unit(self.steering.source(), command, here, db, beside)
-    }
-
-    /// Does what the crew does at the external navigator's own controls.
-    pub(in crate::suite) fn command_navigator(
-        &mut self,
-        command: NavigatorCommand,
-        variation_deg: f64,
-        db: &dyn NavDb,
-        beside: &mut dyn Beside,
-    ) -> Result<(), Refusal> {
-        if !self.navigator.is_on() {
-            return Err(PlanRefusal::NavigatorOff.into());
-        }
-        let here = self.navigator.here(variation_deg);
-        let request = match command {
-            NavigatorCommand::Plan(command) => {
-                return self.command_unit(PlanSource::Navigator, command, here, db, beside);
-            }
-            NavigatorCommand::ReadMessages => PlanRequest::ReadMessages,
-            NavigatorCommand::Scale(widest) => PlanRequest::Scale(widest),
-        };
-        self.navigator.ask(request, here, beside)
-    }
-
-    fn command_unit(
-        &mut self,
-        unit: PlanSource,
-        command: PlanCommand,
-        here: Here,
-        db: &dyn NavDb,
-        beside: &mut dyn Beside,
-    ) -> Result<(), Refusal> {
-        if !command.is_sound() {
-            return Err(Refusal::ValueOutOfRange);
-        }
-        let was = self.unit(unit).clone();
-        self.work(unit, command, here, db, beside)?;
-        self.remember_direct(unit, was.leg.as_ref());
-        // Only what the pilot does to the plan the display flies by itself is shared.
-        if unit == PlanSource::Internal && self.steering.source() == unit {
-            self.changed_from(&was, here, beside);
-        }
-        Ok(())
-    }
-
-    /// Holds a magnetic course through the active point, where one is held already.
-    pub(in crate::suite) fn turn_held_course(
-        &mut self,
-        turned: impl FnOnce(f64) -> f64,
-        here: Here,
-        db: &dyn NavDb,
-        beside: &mut dyn Beside,
-    ) -> Result<(), Refusal> {
-        let held = self.obs_deg().ok_or(Refusal::NoReference)?;
-        let unit = self.steering.source();
-        self.change_unit(unit, PlanChange::Obs(Some(turned(held))), here, db, beside)?;
-        if unit == PlanSource::Internal {
-            self.leg_changed();
-        }
-        Ok(())
-    }
-
-    /// Flies the missed approach of the approach in the plan that steers.
-    pub(in crate::suite) fn fly_missed(
-        &mut self,
-        here: Here,
-        db: &dyn NavDb,
-        beside: &mut dyn Beside,
-    ) -> Result<(), Refusal> {
-        let unit = self.steering.source();
-        self.change_unit(unit, PlanChange::MissedApproach, here, db, beside)
-    }
-
-    /// Has one of the two navigators do `change`.
-    fn change_unit(
-        &mut self,
-        unit: PlanSource,
-        change: PlanChange,
-        here: Here,
-        db: &dyn NavDb,
-        beside: &mut dyn Beside,
-    ) -> Result<(), Refusal> {
-        match unit {
-            PlanSource::Navigator => {
-                let request = PlanRequest::Change(&change, db);
-                self.navigator.ask(request, here, beside)
-            }
-            PlanSource::Internal => self.own.work(change, here, db),
-        }
-    }
-
-    /// A point newly flown to by itself is among the recent ones.
-    pub(super) fn remember_direct(&mut self, unit: PlanSource, before: Option<&ActiveLeg>) {
-        let leg = self.unit(unit).leg.as_ref();
-        let direct =
-            leg.filter(|leg| Some(*leg) != before && !matches!(leg.kind, LegKind::Plan(_)));
-        if let Some(point) = direct.and_then(|leg| leg.to.point().cloned()) {
-            self.remember(&point);
-        }
-    }
-
-    fn work(
-        &mut self,
-        unit: PlanSource,
-        command: PlanCommand,
-        here: Here,
-        db: &dyn NavDb,
-        beside: &mut dyn Beside,
-    ) -> Result<(), Refusal> {
-        if let PlanCommand::Edit(edit) = &command {
-            self.remember_entered(edit);
-        }
-        let change = match command {
-            PlanCommand::Edit(edit) => PlanChange::Edit(edit),
-            PlanCommand::Clear => PlanChange::Clear,
-            PlanCommand::Replace(plan) => PlanChange::Replace(plan),
-            PlanCommand::ActivateLeg(index) => PlanChange::ActivateLeg(index),
-            PlanCommand::DirectTo(point, course) => PlanChange::DirectTo(point, course),
-            PlanCommand::CancelDirect => PlanChange::CancelDirect,
-            PlanCommand::Load {
-                airport,
-                key,
-                transition,
-                activate,
-            } => PlanChange::Load {
-                airport,
-                key,
-                transition,
-                activate,
-            },
-            PlanCommand::ActivateApproach => PlanChange::ActivateApproach,
-            PlanCommand::VectorsToFinal => PlanChange::VectorsToFinal,
-            PlanCommand::MissedApproach => PlanChange::MissedApproach,
-            PlanCommand::Obs(course) => PlanChange::Obs(course),
-            PlanCommand::Suspend => PlanChange::Suspend,
-            PlanCommand::Resume => PlanChange::Resume,
-            PlanCommand::Stored(stored) => {
-                return self.stored_command(unit, stored, here, db, beside);
-            }
-            PlanCommand::User(user) => return self.user_command(user, here, beside),
-            PlanCommand::Card(card) => return self.card_command(card, db),
-            PlanCommand::Source(source) => return self.choose(source, here, beside),
-            PlanCommand::Scale(scale) => {
-                if unit == PlanSource::Navigator {
-                    return Err(PlanRefusal::NavigatorScale.into());
-                }
-                self.scale = scale;
-                return Ok(());
-            }
-            PlanCommand::SetTransition(transition) => {
-                self.transition = transition;
-                return Ok(());
-            }
-            PlanCommand::Crossfill(on) => {
-                self.crossfill = on;
-                if self.steering.source() == PlanSource::Internal {
-                    self.catch_up(here, beside);
-                }
-                return Ok(());
-            }
-            PlanCommand::Send => return self.send(here, beside),
-            PlanCommand::Receive(plan) => return self.receive(plan, here, beside),
-            PlanCommand::Answer(answer) => return self.answer(unit, answer, here, db, beside),
-        };
-        self.change_unit(unit, change, here, db, beside)
-    }
 }

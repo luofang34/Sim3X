@@ -115,6 +115,7 @@ impl Beside for StandIn {
             PlanRequest::GiveBack(..) => "give back",
             PlanRequest::ReadMessages => "read messages",
             PlanRequest::Scale(_) => "scale",
+            PlanRequest::RemainSuspended => "remain suspended",
         });
         self.navigator_refuses
             .map_or_else(|| BuiltIn.ask(heard, request, here), Err)

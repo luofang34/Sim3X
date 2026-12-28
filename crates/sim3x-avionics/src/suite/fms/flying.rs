@@ -94,7 +94,10 @@ impl Navigation {
 
     /// The leg that is flown after the active one.
     pub(in crate::suite) fn next_leg(&self) -> Option<PlanLeg> {
-        self.leg_at(self.next_index()?)
+        match self.next_index() {
+            Some(index) => self.leg_at(index),
+            None => self.holds_there.clone(),
+        }
     }
 
     /// The active leg is over at the missed approach point, where the plan waits.
@@ -143,8 +146,10 @@ impl Navigation {
     /// The active leg, and the one the line leads into behind it.
     fn legs(&self) -> Option<(Leg, Option<Leg>)> {
         let leg = self.leg.as_ref()?.to.leg().clone();
-        let goes_on = !self.waits_at_end() && self.sequence != Sequence::Stopped;
-        let next = self.next_leg().filter(|_| goes_on);
+        let ends = self.waits_at_end() && !self.goes_missed;
+        let stands = matches!(self.sequence, Sequence::Stopped | Sequence::Beyond);
+        let goes_on = !ends && !stands;
+        let next = self.next_leg().filter(|_| goes_on && !self.ends_beside());
         Some((leg, next.map(|next| next.leg().clone())))
     }
 
@@ -196,7 +201,7 @@ impl Navigation {
     }
 
     /// Takes up the active leg by `begin`, if it is not flown yet.
-    fn take_up(&mut self, begin: &Begin, pace: &Pace) {
+    pub(super) fn take_up(&mut self, begin: &Begin, pace: &Pace) {
         if self.flown.is_none() {
             self.flown = self.taken_up(begin, pace);
         }
@@ -220,7 +225,9 @@ impl Navigation {
         begin: Option<Begin>,
         (fix, aboard): (&GpsFix, Aboard<'_>),
     ) {
+        let goes_missed = self.goes_missed;
         self.fly_leg(index, Some(fix.at));
+        self.goes_missed = goes_missed && self.has_missed_ahead();
         if let Some(begin) = begin {
             self.take_up(&begin, &self.pace(fix, aboard));
         }

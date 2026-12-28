@@ -364,16 +364,25 @@ dependencies = [
 [[package]]
 name = "avionics-base"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/avionics-core?rev=3a42d2cbf6422ddfb285c898157e2fd0b6577379#3a42d2cbf6422ddfb285c898157e2fd0b6577379"
+source = "git+https://github.com/luofang34/avionics-core?rev=2ba18870cf639f46d78132a343832a4b2a88993d#2ba18870cf639f46d78132a343832a4b2a88993d"
 dependencies = [
  "libm",
  "serde",
 ]
 
 [[package]]
+name = "avionics-plan"
+version = "0.1.0"
+source = "git+https://github.com/luofang34/avionics-core?rev=2ba18870cf639f46d78132a343832a4b2a88993d#2ba18870cf639f46d78132a343832a4b2a88993d"
+dependencies = [
+ "avionics-base",
+ "serde",
+]
+
+[[package]]
 name = "avionics-simulate"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/avionics-core?rev=3a42d2cbf6422ddfb285c898157e2fd0b6577379#3a42d2cbf6422ddfb285c898157e2fd0b6577379"
+source = "git+https://github.com/luofang34/avionics-core?rev=2ba18870cf639f46d78132a343832a4b2a88993d#2ba18870cf639f46d78132a343832a4b2a88993d"
 dependencies = [
  "avionics-base",
  "avionics-variation",
@@ -389,9 +398,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "avionics-systems"
+version = "0.1.0"
+source = "git+https://github.com/luofang34/avionics-core?rev=2ba18870cf639f46d78132a343832a4b2a88993d#2ba18870cf639f46d78132a343832a4b2a88993d"
+dependencies = [
+ "avionics-base",
+ "serde",
+]
+
+[[package]]
 name = "avionics-variation"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/avionics-core?rev=3a42d2cbf6422ddfb285c898157e2fd0b6577379#3a42d2cbf6422ddfb285c898157e2fd0b6577379"
+source = "git+https://github.com/luofang34/avionics-core?rev=2ba18870cf639f46d78132a343832a4b2a88993d#2ba18870cf639f46d78132a343832a4b2a88993d"
 dependencies = [
  "avionics-base",
  "world-core",
@@ -748,7 +766,7 @@ dependencies = [
 [[package]]
 name = "cockpit-link"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/avionics-core?rev=3a42d2cbf6422ddfb285c898157e2fd0b6577379#3a42d2cbf6422ddfb285c898157e2fd0b6577379"
+source = "git+https://github.com/luofang34/avionics-core?rev=2ba18870cf639f46d78132a343832a4b2a88993d#2ba18870cf639f46d78132a343832a4b2a88993d"
 dependencies = [
  "avionics-base",
 ]
@@ -6213,7 +6231,7 @@ dependencies = [
 [[package]]
 name = "sim-glass"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/avionics-core?rev=3a42d2cbf6422ddfb285c898157e2fd0b6577379#3a42d2cbf6422ddfb285c898157e2fd0b6577379"
+source = "git+https://github.com/luofang34/avionics-core?rev=2ba18870cf639f46d78132a343832a4b2a88993d#2ba18870cf639f46d78132a343832a4b2a88993d"
 dependencies = [
  "indicate-instrument-glyphs",
  "indicate-instrument-scene",
@@ -6240,7 +6258,7 @@ dependencies = [
 [[package]]
 name = "sim-glass-link"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/avionics-core?rev=3a42d2cbf6422ddfb285c898157e2fd0b6577379#3a42d2cbf6422ddfb285c898157e2fd0b6577379"
+source = "git+https://github.com/luofang34/avionics-core?rev=2ba18870cf639f46d78132a343832a4b2a88993d#2ba18870cf639f46d78132a343832a4b2a88993d"
 dependencies = [
  "postcard",
  "serde",
@@ -6251,7 +6269,7 @@ dependencies = [
 [[package]]
 name = "sim-glass-maps"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/avionics-core?rev=3a42d2cbf6422ddfb285c898157e2fd0b6577379#3a42d2cbf6422ddfb285c898157e2fd0b6577379"
+source = "git+https://github.com/luofang34/avionics-core?rev=2ba18870cf639f46d78132a343832a4b2a88993d#2ba18870cf639f46d78132a343832a4b2a88993d"
 dependencies = [
  "async-trait",
  "glam 0.33.12",
@@ -6284,7 +6302,7 @@ dependencies = [
 [[package]]
 name = "sim-glass-view"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/avionics-core?rev=3a42d2cbf6422ddfb285c898157e2fd0b6577379#3a42d2cbf6422ddfb285c898157e2fd0b6577379"
+source = "git+https://github.com/luofang34/avionics-core?rev=2ba18870cf639f46d78132a343832a4b2a88993d#2ba18870cf639f46d78132a343832a4b2a88993d"
 dependencies = [
  "sim-glass",
  "sim-indicate",
@@ -6826,6 +6844,8 @@ name = "sim3x-avionics"
 version = "0.1.0"
 dependencies = [
  "avionics-base",
+ "avionics-plan",
+ "avionics-systems",
  "libm",
  "postcard",
  "serde",

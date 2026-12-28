@@ -52,6 +52,7 @@ impl FlightPlan {
     pub fn edit(&mut self, edit: PlanEdit, db: &dyn NavDb) -> Result<(), Refusal> {
         match edit {
             PlanEdit::Insert(index, point) => {
+                let index = self.behind_hold(index);
                 self.keep_approach_whole(index)?;
                 self.insert(index, vec![PlanLeg::to(*point)]);
             }
@@ -70,10 +71,10 @@ impl FlightPlan {
                 if leg.origin == PointOrigin::Procedure(ProcedureKind::Approach) {
                     return Err(PlanRefusal::PartOfApproach.into());
                 }
-                let leg = self.legs.remove(from);
-                let to = to.min(self.legs.len());
-                self.keep_approach_whole(to)?;
-                self.legs.insert(to, leg);
+                if leg.is_crew_hold() {
+                    return Err(Refusal::NoSuchWaypoint);
+                }
+                self.move_waypoint(from, to)?;
             }
             PlanEdit::Limit(index, limit) => {
                 let leg = self.legs.get_mut(index);
@@ -87,12 +88,16 @@ impl FlightPlan {
             PlanEdit::Name(name) => self.name = name.filter(|name| !name.trim().is_empty()),
             PlanEdit::Fuel(gph) => self.fuel_gph = gph,
             PlanEdit::Speed(kt) => self.speed_kt = kt,
+            PlanEdit::Hold(index, how) => self.hold_at(index, how, db)?,
+            // That of a plan in memory has no waypoints of the navigator.
+            PlanEdit::AlongTrack(..) => return Err(PlanRefusal::NavigatorOnly.into()),
         }
+        self.drop_loose_holds();
         self.checked()
     }
 
     /// Refuses a point between two of the approach.
-    fn keep_approach_whole(&self, index: usize) -> Result<(), Refusal> {
+    pub(super) fn keep_approach_whole(&self, index: usize) -> Result<(), Refusal> {
         let ours = |at: usize| {
             let origin = self.legs.get(at).map(|leg| &leg.origin);
             origin == Some(&PointOrigin::Procedure(ProcedureKind::Approach))
@@ -186,8 +191,9 @@ impl FlightPlan {
             .skip(1)
             .map(|point| PlanLeg::to(point).put_by(PointOrigin::Airway(route.to_owned())))
             .collect();
-        self.keep_approach_whole(index + 1)?;
-        self.insert(index + 1, legs);
+        let behind = self.behind_hold(index + 1);
+        self.keep_approach_whole(behind)?;
+        self.insert(behind, legs);
         Ok(())
     }
 }
@@ -207,6 +213,19 @@ impl Navigation {
         Ok(())
     }
 
+    /// Turns the active plan round. The point that is flown to stays the goal, and from there
+    /// the flight goes back. Basis: assumed.
+    pub(super) fn turn_round(&mut self, here: Here, db: &dyn NavDb) -> Result<(), Refusal> {
+        // In the new order what lay ahead lies behind, also where a point stands in it twice.
+        let was_flying = self.active_index();
+        let mut old = self.plan.legs.clone();
+        let was_flying = was_flying.and_then(|was| old.len().checked_sub(was + 1));
+        old.reverse();
+        self.plan.edit(PlanEdit::Invert, db)?;
+        self.settle(&old, was_flying, here, db);
+        Ok(())
+    }
+
     /// After an edit: finds the active leg again, and the final path of the approach.
     pub(super) fn settle(
         &mut self,
@@ -215,7 +234,9 @@ impl Navigation {
         here: Here,
         db: &dyn NavDb,
     ) {
+        let goes_missed = self.goes_missed;
         self.rejoin(old, was_flying, here);
+        self.goes_missed = goes_missed && self.has_missed_ahead();
         self.final_path = self.final_path_from(db);
     }
 
@@ -239,7 +260,7 @@ impl Navigation {
 
     /// The active leg is the plan's leg `index` after an edit. Its line stays, whatever stands
     /// before it now.
-    fn follow_edit(&mut self, index: usize) {
+    pub(super) fn follow_edit(&mut self, index: usize) {
         let Some(leg) = &self.leg else {
             return;
         };
@@ -249,15 +270,21 @@ impl Navigation {
             LegKind::Vectors(_) => LegKind::Vectors(index),
             LegKind::DirectTo => return,
         };
+        let leg = ActiveLeg {
+            kind,
+            ..leg.clone()
+        };
+        self.leg = Some(leg.clone());
+        if self.parallel.is_some() && !self.is_beside(index) {
+            // From here on there is no course beside the plan.
+            self.fly_leg(index, None);
+            return;
+        }
         let to = match kind {
             LegKind::Plan(_) => self.leg_at(index),
             _ => self.plan.legs.get(index).and_then(PlanLeg::straight),
         };
-        let leg = to.map(|to| ActiveLeg {
-            kind,
-            to,
-            ..leg.clone()
-        });
+        let leg = to.map(|to| ActiveLeg { to, ..leg });
         if let Some(leg) = leg {
             self.go_on_along(leg);
         }

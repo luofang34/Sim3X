@@ -26,6 +26,8 @@ pub enum VnavLimit {
     TrackAngle,
     /// Its altitude is not known.
     Altitude,
+    /// It flies beside the plan (navigator's guide, "Parallel Track").
+    Parallel,
 }
 
 /// The waypoint a descent is meant for.
@@ -60,6 +62,9 @@ impl Aim<'_> {
         let guidance = fms.guidance?;
         if altitude_ft.is_none() {
             return Some(VnavLimit::Altitude);
+        }
+        if fms.parallel().is_some() {
+            return Some(VnavLimit::Parallel);
         }
         let ways = ahead.iter().take(last + 1);
         let is_unflown = |leg: usize| self.unflown.contains(&leg);

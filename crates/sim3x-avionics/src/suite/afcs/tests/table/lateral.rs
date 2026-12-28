@@ -1,6 +1,7 @@
 //! Courses captured, followed and lost, and what a change of the source does.
 
 use super::*;
+use crate::refusal::DirectorRefusal;
 
 fn nav(flier: &mut Flier) {
     press(flier, &[AfcsKey::Autopilot, AfcsKey::Nav]);
@@ -388,4 +389,67 @@ fn an_armed_course_goes_with_its_source() {
             "AP | ROL | PIT [ALTS]",
         ),
     ]);
+}
+
+/// The key that has chosen the course of an approach takes it off again (190-02472-00, "AFCS
+/// Controls" and "Flight Director Activation"). One chosen by the other key stays.
+#[test]
+fn the_approach_key_takes_off_the_course_it_has_chosen() {
+    const APR: AfcsKey = AfcsKey::Approach;
+    check(&[
+        row(
+            "on a station",
+            296,
+            on_radial,
+            |f| {
+                press(f, &[AfcsKey::Autopilot, APR]);
+                f.fly(1.0);
+                press(f, &[APR]);
+            },
+            "AP | ROL | PIT [ALTS]",
+        ),
+        row(
+            "on a satellite course",
+            296,
+            on_course,
+            |f| {
+                press(f, &[AfcsKey::Autopilot, APR]);
+                f.fly(1.0);
+                press(f, &[APR]);
+            },
+            "AP | ROL | PIT [ALTS]",
+        ),
+        row(
+            "while it is armed",
+            296,
+            beside_course,
+            |f| {
+                press(f, &[AfcsKey::Autopilot, AfcsKey::Heading, APR]);
+                f.fly(1.0);
+                press(f, &[APR]);
+            },
+            "AP | HDG | PIT [ALTS]",
+        ),
+        row(
+            "and a third time",
+            296,
+            on_radial,
+            |f| press(f, &[AfcsKey::Autopilot, APR, APR, APR]),
+            "AP | VOR | PIT [ALTS]",
+        ),
+        row(
+            "chosen anew by the other key",
+            301,
+            on_radial,
+            |f| {
+                press(f, &[AfcsKey::Autopilot, APR, AfcsKey::Nav, AfcsKey::Nav]);
+                f.ask(Command::Afcs(APR)).ok();
+            },
+            "AP | VOR | PIT [ALTS]",
+        ),
+    ]);
+    let mut flier = on_radial();
+    press(&mut flier, &[AfcsKey::Autopilot, AfcsKey::Nav]);
+    let refused = Err(DirectorRefusal::NoPath.into());
+    assert_eq!(flier.ask(Command::Afcs(APR)), refused);
 }

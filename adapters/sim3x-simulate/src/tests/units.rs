@@ -196,6 +196,7 @@ impl Cockpit {
             name: (*name).to_owned(),
             size_px: *size_px,
             in_view: true,
+            in_view_ahead: true,
         });
         let frame = PanelFrame::new(&self.gpu.device, &self.gpu.queue, [1_280, 800])
             .with_cockpit_screens(places.collect());

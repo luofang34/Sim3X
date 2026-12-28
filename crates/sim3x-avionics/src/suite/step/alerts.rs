@@ -8,15 +8,10 @@ impl Suite {
     pub(in crate::suite) fn watch_heights(&mut self, dt_s: f64) {
         let sounds = self.settings.sound;
         let altitude = self.flight.altitude_ft;
-        let vs_fpm = self.sensed.air.map_or(0.0, |air| air.vs_fpm);
         self.alerts
             .watch_altitude(altitude, self.selections.altitude_ft, sounds.altitude, dt_s);
-        self.alerts.watch_minimums(
-            altitude,
-            self.selections.minimums_ft,
-            vs_fpm < 0.0,
-            sounds.minimums,
-        );
+        self.alerts
+            .watch_minimums(altitude, self.selections.minimums_ft, sounds.minimums);
     }
 
     /// What the crew is told as the flight goes on. The tanks count `burnt_gal` in the step.

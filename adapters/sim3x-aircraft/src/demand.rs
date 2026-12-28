@@ -45,6 +45,8 @@ pub fn servos_told(tell: ServoReport, yoke: Yoke) -> Servos {
     let ready = |servo: Option<ServoState>| servo.is_some_and(|servo| servo.ready && !servo.failed);
     Servos {
         available: ready(tell.roll) && ready(tell.pitch),
+        // Why servos are not ready the simulator does not say.
+        unpowered: false,
         disconnect_held: yoke.disconnect,
         pitch_effort: tell.pitch.and_then(|servo| servo.effort).unwrap_or(0.0),
         trim_switch: yoke.trim != 0,

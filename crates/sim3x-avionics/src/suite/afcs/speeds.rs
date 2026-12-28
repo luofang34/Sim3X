@@ -3,9 +3,9 @@
 use super::laws::AirState;
 use super::{Afcs, Situation, SpeedLimit};
 
-/// How far past the speed it holds the aircraft is quicker or slower than that, knots: half
-/// way to the next whole one. Holding it would let go of it otherwise.
-const PAST_KT: f64 = 0.5;
+/// How far past the speed it holds the aircraft is quicker or slower than that, knots. A speed
+/// that is held swings by up to 0.6 of them. Were this less, holding it would let go of it.
+const PAST_KT: f64 = 1.0;
 
 impl Afcs {
     /// The aircraft is too fast, whoever flies it: at the greatest speed the autopilot flies

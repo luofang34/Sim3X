@@ -4,7 +4,7 @@ use sim_core::{AirframeArticulation, EngineReadout};
 use sim_geo::LocalFrame;
 use sim3x_avionics::aircraft::CoDetector;
 use sim3x_avionics::command::{AudioSwitch, RadioCommand};
-use sim3x_avionics::sensed::failures::{Failure, StandbyFailure};
+use sim3x_avionics::sensed::failures::{AirDataFailure, Failure, StandbyFailure};
 
 use super::*;
 use crate::satellites;
@@ -44,6 +44,31 @@ fn the_displays_show_the_flight_the_aeroplane_makes() {
 }
 
 #[test]
+fn a_probe_that_feels_no_air_has_not_failed() {
+    let mut flown = Flown::at(FIELD, 70.0);
+    let incidence = |flown: &Flown| flown.deck.suite.sensed.air.unwrap().aoa;
+    let failed = |flown: &Flown| {
+        let mut crew = flown.deck.suite.alerts.crew.iter();
+        crew.any(|alert| alert.text == "AOA FAIL")
+    };
+    assert!(incidence(&flown) > Some(0.1) && !failed(&flown));
+    // As slow as in the first seconds of a takeoff run.
+    flown.broken.pitot_m_s = CRUISE_M_S - 8.0;
+    flown.fly(1.0);
+    let ias_kt = flown.deck.suite.sensed.air.unwrap().ias_kt;
+    assert!((5.0..25.0).contains(&ias_kt), "{ias_kt} kt");
+    assert_eq!(incidence(&flown), Some(0.0));
+    assert!(!failed(&flown));
+    let probe = Failure::AirData(AirDataFailure::AngleOfAttack);
+    flown.deck.failures.fail(probe);
+    flown.fly(1.0);
+    assert!(
+        failed(&flown),
+        "it has failed now, however slow the aircraft is"
+    );
+}
+
+#[test]
 fn the_attitude_reference_aligns_itself_within_the_first_minute() {
     let mut flown = Flown::at(FIELD, 0.0);
     flown.deck = Installation::new(Suite::new(c172s("N12345")), 0.0);
@@ -52,8 +77,12 @@ fn the_attitude_reference_aligns_itself_within_the_first_minute() {
     let done = suite.sensed.aligning.unwrap();
     assert!((0.1..0.4).contains(&done), "{done}");
     assert!(suite.sensed.attitude.is_none() && suite.sensed.air.is_some());
-    let failed = |suite: &Suite| suite.alerts.crew.iter().any(|a| a.text == "AHRS FAIL");
-    assert!(!failed(suite), "it has not failed");
+    // The probe in the air stream does not wait for it.
+    let failed = |suite: &Suite| {
+        let mut crew = suite.alerts.crew.iter();
+        crew.any(|alert| ["AHRS FAIL", "AOA FAIL"].contains(&alert.text.as_str()))
+    };
+    assert!(!failed(suite), "neither has failed");
     flown.fly(55.0);
     let suite = &flown.deck.suite;
     assert_eq!(suite.sensed.aligning, None);

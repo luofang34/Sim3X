@@ -136,6 +136,10 @@ pub enum DirectorRefusal {
     /// The final fix is behind and the end of the approach still ahead. What leads down there is
     /// the approach itself, not a descent of the plan.
     PastFinalFix,
+    /// A descent is not flown while the navigator has no position but reckons it.
+    DeadReckoning,
+    /// A descent is not flown along a track beside that of the plan.
+    ParallelTrack,
     /// The autopilot does not take the controls from so steep an attitude.
     TooSteep,
 }
@@ -172,6 +176,10 @@ pub enum PlanRefusal {
     HasApproach,
     /// The points of an approach stay together.
     PartOfApproach,
+    /// No hold that could be left out lies ahead on the approach.
+    NoHoldAhead,
+    /// No course beside the plan can be flown from this leg.
+    NoParallel,
     /// The plan has as many waypoints as one can have.
     PlanFull,
     /// The display's own receiver flies no departures, arrivals or approaches.

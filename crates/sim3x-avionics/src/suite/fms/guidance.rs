@@ -26,6 +26,8 @@ pub enum FlightPhase {
     Terminal,
     /// On an approach leg.
     Approach,
+    /// Far from any airport.
+    Oceanic,
 }
 
 impl FlightPhase {
@@ -33,7 +35,7 @@ impl FlightPhase {
     #[must_use]
     pub const fn full_scale_nm(self) -> f64 {
         match self {
-            Self::Enroute => 5.0,
+            Self::Enroute | Self::Oceanic => 5.0,
             Self::Terminal => 1.25,
             Self::Approach => 0.25,
         }
@@ -118,6 +120,8 @@ struct About {
 pub(super) struct Habits {
     pub(super) scaling: Scaling,
     pub(super) transition: Transition,
+    /// The nearest airport, for one that tells the oceans from the land.
+    pub(super) airport: Option<LatLon>,
 }
 
 impl Navigation {
@@ -126,12 +130,12 @@ impl Navigation {
         let Some(fix) = fix else {
             self.guidance = None;
             self.glidepath = None;
-            self.downgraded = false;
+            self.follow_service(None);
             return;
         };
         // One leg can be shorter than the turn onto it, so several may pass in a step.
         for _ in 0..self.plan.legs.len().max(1) {
-            let phase = self.phase(fix, habits.scaling);
+            let phase = self.phase(fix, habits);
             // Far off the line its end has not been flown over, only drawn level with.
             let near_nm = (habits.scaling.step(phase).full_scale_nm() * 2.0).max(1.0);
             let is_held = self.obs_deg().is_some();
@@ -142,8 +146,7 @@ impl Navigation {
                 break;
             }
         }
-        let is_vouched_for = fix.augmented && !fix.integrity_lost && fix.altitude_ft.is_some();
-        self.downgraded = self.has_glidepath() && !is_vouched_for;
+        self.follow_service(Some(fix));
         self.glidepath = self.vertical(fix);
     }
 
@@ -231,6 +234,20 @@ impl Navigation {
         Some(about_course(leg.place()?, course_deg, here))
     }
 
+    /// The needle is off its stop, and the end of the active leg ahead or not, as in `to`.
+    fn is_on_course(&self, to: bool) -> bool {
+        self.guidance.is_some_and(|guidance| {
+            let is_near = |nm: f64| nm.abs() <= guidance.full_scale_nm;
+            guidance.to == to && guidance.across_nm.is_some_and(is_near)
+        })
+    }
+
+    /// The missed approach point lies behind on the final course, however far: also where the
+    /// crew chose its leg from there.
+    fn is_beyond_the_point(&self) -> bool {
+        self.waits_at_end() && self.is_on_course(false)
+    }
+
     /// Starts the next leg when it is time to: when the active one is `over`, or before its
     /// end. Says whether it did.
     fn sequence(
@@ -239,24 +256,44 @@ impl Navigation {
         here: (&GpsFix, Aboard<'_>),
         transition: Transition,
     ) -> bool {
+        if self.sequence == Sequence::Beyond && self.is_on_course(true) {
+            self.change_sequence(SequenceEvent::CameBefore);
+        }
+        let is_running = self.sequence == Sequence::Running;
+        let (fix, aboard) = here;
+        let joined = is_running.then(|| self.leg_joined(fix, &self.pace(fix, aboard)));
+        if let Some(next) = joined.flatten() {
+            self.go_on(next, None, here);
+            return true;
+        }
         let ahead_nm = self.guidance.and_then(|guidance| guidance.ahead_nm);
         // A hold begins at its fix too, and is over only once it has been flown round.
         let goes_round = self.leg.as_ref().is_some_and(|leg| leg.to.is_hold());
         let left_nm = ahead_nm.filter(|_| self.ends_at_a_place() && !goes_round);
         let lead_nm = self.lead_nm(transition, here);
-        if over.is_none() && left_nm.is_none_or(|left_nm| left_nm > lead_nm) {
+        let is_short = left_nm.is_none_or(|left_nm| left_nm > lead_nm);
+        if over.is_none() && is_short && !self.is_beyond_the_point() {
             return false;
         }
-        if self.waits_at_end() {
+        if self.waits_at_end() && !self.goes_missed {
             self.sequence = self.sequence.after(SequenceEvent::ReachedMissedApproach);
             return false;
         }
-        let is_running = self.sequence == Sequence::Running;
-        let Some(next) = self.next_index().filter(|_| is_running) else {
+        if is_running && self.hold_there(over, here) {
+            return true;
+        }
+        let is_end = self.ends_beside();
+        let last = self.active_index().filter(|_| is_end);
+        let Some(next) = self.next_index().or(last).filter(|_| is_running) else {
             return false;
         };
-        // Straight lines meet at the point itself, whatever way the aircraft comes to it.
-        self.go_on(next, over.filter(|_| self.flies_procedures), here);
+        // Straight lines meet at the point itself, whatever way the aircraft comes to it, and
+        // from beside the plan its course is met again.
+        let over = over.filter(|_| self.flies_procedures && !is_end);
+        if is_end {
+            self.parallel = None;
+        }
+        self.go_on(next, over, here);
         true
     }
 
@@ -313,7 +350,7 @@ impl Navigation {
     #[must_use]
     pub fn phase_name(&self) -> &'static str {
         match (self.guidance.map(|g| g.phase), self.approach_guidance()) {
-            (Some(FlightPhase::Approach), Some(_)) if self.downgraded => "LNAV",
+            (Some(FlightPhase::Approach), Some(_)) if !self.is_as_published() => "LNAV",
             (Some(FlightPhase::Approach), Some(guidance)) => match guidance {
                 ApproachGuidance::Lpv => "LPV",
                 ApproachGuidance::Lp => "LP",
@@ -326,6 +363,7 @@ impl Navigation {
             (Some(FlightPhase::Approach), None) => "APR",
             (Some(FlightPhase::Terminal), _) => "TERM",
             (Some(FlightPhase::Enroute), _) => "ENR",
+            (Some(FlightPhase::Oceanic), _) => "OCN",
             (None, _) => "",
         }
     }

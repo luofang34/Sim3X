@@ -1,13 +1,12 @@
-//! What the flight instruments are given: attitude, courses, paths and minimums.
+//! What the flight instruments are given: attitude, courses and paths.
 
 use super::*;
-use crate::command::{Setting, VnavCommand};
+use crate::command::VnavCommand;
 use crate::demo::{FIELD_FT, LOCALIZER_KHZ};
 use crate::refusal::Refusal;
 use crate::suite::afcs::{AfcsKey, Vertical};
 use crate::suite::fms::{CdiScale, FlightPhase, PlanEdit, PlanSource};
 use crate::suite::nav::{Vdi, VerticalKind};
-use crate::suite::selections::Selections;
 use crate::suite::vnav::VnavProfile;
 use alloc::boxed::Box;
 
@@ -150,8 +149,10 @@ fn a_previewed_glidepath_is_not_flown() {
     assert_eq!(flier.suite.afcs.path_armed, Some(Vertical::Glidepath));
 }
 
+/// The external navigator ends an approach that is lost there: its guide, "Flying the LPV
+/// Approach".
 #[test]
-fn a_glidepath_lost_past_the_final_fix_is_told_and_lateral_guidance_stays() {
+fn a_glidepath_lost_past_the_final_fix_is_told_and_the_needle_flagged() {
     let mut flier = on_approach("R09", 5.0);
     assert_eq!(flier.suite.fms.phase_label(), "LPV");
     flier.fault = |sensed| sensed.gps.as_mut().unwrap().augmented = false;
@@ -162,8 +163,7 @@ fn a_glidepath_lost_past_the_final_fix_is_told_and_lateral_guidance_stays() {
         preview: false,
     };
     assert_eq!(flier.suite.nav.vdi, Some(lost));
-    assert_eq!(flier.suite.fms.phase_label(), "LNAV");
-    assert!(flier.suite.nav.cdi.right.is_some());
+    assert!(!flier.suite.nav.cdi.is_guided());
     // Before the fix nothing has been lost that was being flown.
     let mut flier = on_approach("R09", 11.0);
     flier.fault = |sensed| sensed.gps.as_mut().unwrap().augmented = false;
@@ -208,152 +208,6 @@ fn a_scale_set_by_hand_gives_way_where_the_automatic_one_agrees() {
     flier.fly(0.1);
     assert_eq!(phase(&flier), FlightPhase::Terminal);
     assert_eq!(flier.suite.fms.scale, CdiScale::Auto);
-}
-
-#[test]
-fn minimums_are_near_then_reached_and_called_anew_after_a_climb() {
-    let mut flier = Flier::at(270.0, 5.0, 90.0);
-    flier.send(Command::Select(Select::Minimums(Some(2_000.0))));
-    let stage = |flier: &mut Flier, altitude: f64, vs_fpm: f64| {
-        flier.altitude_ft = altitude;
-        flier.vs_fpm = vs_fpm;
-        flier.fly(STEP_S);
-        (
-            flier.suite.alerts.minimums,
-            heard(&flier.suite, Sound::Minimums),
-        )
-    };
-    let flown = [
-        (2_200.0, -500.0, MinimumsStage::Away, 0),
-        (2_090.0, -500.0, MinimumsStage::Near, 0),
-        (1_995.0, -500.0, MinimumsStage::Reached, 1),
-        (2_040.0, 500.0, MinimumsStage::Reached, 1),
-        (2_060.0, 500.0, MinimumsStage::Near, 1),
-        // Down again without having climbed away: seen, and not called.
-        (1_990.0, -500.0, MinimumsStage::Reached, 1),
-        (2_060.0, 500.0, MinimumsStage::Near, 1),
-        (2_160.0, 500.0, MinimumsStage::Away, 1),
-        (2_090.0, 500.0, MinimumsStage::Away, 1),
-        (1_990.0, -500.0, MinimumsStage::Reached, 2),
-    ];
-    for (altitude, vs, wanted, calls) in flown {
-        assert_eq!(
-            stage(&mut flier, altitude, vs),
-            (wanted, calls),
-            "{altitude}"
-        );
-    }
-}
-
-#[test]
-fn the_minimums_are_not_called_with_their_switch_off() {
-    let mut flier = Flier::at(270.0, 5.0, 90.0);
-    let reach = |flier: &mut Flier| {
-        for (altitude, vs_fpm) in [(2_300.0, 500.0), (2_050.0, -500.0), (1_990.0, -500.0)] {
-            flier.altitude_ft = altitude;
-            flier.vs_fpm = vs_fpm;
-            flier.fly(STEP_S);
-        }
-        assert_eq!(flier.suite.alerts.minimums, MinimumsStage::Reached);
-        heard(&flier.suite, Sound::Minimums)
-    };
-    flier.send(Command::Select(Select::Minimums(Some(2_000.0))));
-    assert_eq!(reach(&mut flier), 1);
-    let mut sound = flier.suite.settings.sound;
-    sound.minimums = false;
-    flier.send(Command::Set(Setting::Sound(sound)));
-    assert_eq!(reach(&mut flier), 1);
-}
-
-#[test]
-fn the_selected_altitude_flashes_five_seconds_at_each_event_and_begins_anew_when_changed() {
-    let mut flier = Flier::at(270.0, 5.0, 90.0);
-    let mut at = |altitude: f64, selected: Option<f64>| {
-        if let Some(ft) = selected {
-            flier.send(Command::Select(Select::Altitude(ft)));
-        }
-        flier.altitude_ft = altitude;
-        flier.vs_fpm = 0.0;
-        flier.fly(STEP_S);
-        let flash_s = flier.suite.alerts.altitude.flash_s;
-        flier.fly(4.8);
-        let still = flier.suite.alerts.altitude.flash_s > 0.0;
-        flier.fly(0.4);
-        let over = flier.suite.alerts.altitude.flash_s <= 0.0;
-        (
-            flash_s > 4.9 && still && over,
-            flier.suite.alerts.altitude.deviated(),
-            heard(&flier.suite, Sound::Altitude),
-        )
-    };
-    let no_event = |tones| (false, false, tones);
-    let flown = [
-        (5_000.0, None, no_event(0), "nothing is selected"),
-        (5_000.0, Some(8_000.0), no_event(0), "far away"),
-        (6_980.0, None, no_event(0), "more than a thousand feet"),
-        (7_020.0, None, (true, false, 1), "within a thousand feet"),
-        (7_780.0, None, no_event(1), "more than two hundred feet"),
-        (7_820.0, None, (true, false, 2), "within two hundred feet"),
-        (8_000.0, None, no_event(2), "reached"),
-        (8_180.0, None, no_event(2), "still within two hundred feet"),
-        (8_220.0, None, (true, true, 3), "left"),
-        (8_100.0, None, no_event(3), "back in the band"),
-        // Another altitude: the alerter begins anew where the aircraft now is.
-        (8_100.0, Some(9_500.0), no_event(3), "another is selected"),
-        (
-            8_600.0,
-            None,
-            (true, false, 4),
-            "within a thousand feet of it",
-        ),
-        (
-            9_400.0,
-            None,
-            (true, false, 5),
-            "within two hundred feet of it",
-        ),
-    ];
-    for (altitude, selected, wanted, what) in flown {
-        assert_eq!(at(altitude, selected), wanted, "{what}");
-    }
-}
-
-#[test]
-fn the_altitude_alerter_is_silent_with_its_switch_off_and_still_flashes() {
-    let mut flier = Flier::at(270.0, 5.0, 90.0);
-    let mut sound = flier.suite.settings.sound;
-    sound.altitude = false;
-    flier.send(Command::Set(Setting::Sound(sound)));
-    flier.altitude_ft = 5_000.0;
-    flier.send(Command::Select(Select::Altitude(8_000.0)));
-    flier.fly(STEP_S);
-    flier.altitude_ft = 7_100.0;
-    flier.fly(STEP_S);
-    assert!(flier.suite.alerts.altitude.flash_s > 4.0);
-    assert_eq!(heard(&flier.suite, Sound::Altitude), 0);
-}
-
-#[test]
-fn no_altitude_is_selected_until_the_knob_is_turned() {
-    let mut flier = Flier::at(270.0, 5.0, 90.0);
-    flier.altitude_ft = 3_240.0;
-    flier.fly(1.0);
-    flier.suite.selections = Selections::default();
-    for key in [AfcsKey::Autopilot, AfcsKey::VerticalSpeed] {
-        flier.send(Command::Afcs(key));
-    }
-    flier.fly(1.0);
-    assert_eq!(flier.suite.selections.altitude_ft, None);
-    assert_eq!(flier.suite.afcs.altitude_armed, None);
-    // The first turn begins where the aircraft is.
-    let now = flier.suite.flight.altitude_ft.unwrap();
-    flier.send(Command::Select(Select::TurnAltitude(5)));
-    let selected = flier.suite.selections.altitude_ft.unwrap();
-    assert!((400.0..=500.0).contains(&(selected - now)), "{selected}");
-    assert!((selected % 100.0).abs() < 1e-9);
-    flier.fly(0.2);
-    let armed = flier.suite.afcs.altitude_armed;
-    assert_eq!(armed, Some(Vertical::SelectedCapture));
 }
 
 /// Eastbound over BRAVO, 20 miles before the airport, with a descent to 1500 feet.

@@ -106,7 +106,7 @@ const KEYS: &[Row] = &[
     row(
         AfcsKey::Autopilot,
         299,
-        |m, f| m.alert != Alert::None && (no_air(m, f) || powerless(m, f)),
+        |m, _| m.alert != Alert::None,
         Does::Changes(|m, _| m.alert = Alert::None),
     ),
     row(AfcsKey::Autopilot, 300, no_air, NO_DATA),
@@ -290,6 +290,19 @@ const KEYS: &[Row] = &[
     ),
     row(
         AfcsKey::Approach,
+        296,
+        |m, f| !approach_given(f) && m.approach_course.is_some(),
+        Does::Changes(|m, _| {
+            if m.lateral_armed == m.approach_course {
+                m.lateral_armed = None;
+            } else {
+                m.lateral = Roll;
+            }
+            m.approach_course = None;
+        }),
+    ),
+    row(
+        AfcsKey::Approach,
         326,
         |m, f| !approach_given(f) && m.on_a_course(),
         refuses(DirectorRefusal::NoPath),
@@ -334,7 +347,10 @@ const KEYS: &[Row] = &[
         AfcsKey::Approach,
         326,
         |_, f| !approach_given(f),
-        Does::Changes(navigates),
+        Does::Changes(|m, f| {
+            navigates(m, f);
+            m.approach_course = Some(course_given(f));
+        }),
     ),
     row(AfcsKey::Approach, 316, always, Does::Changes(approaches)),
     // The vertical modes.
@@ -393,6 +409,7 @@ const KEYS: &[Row] = &[
 /// The course of the source, active within a dot and armed further off (p. 321).
 fn navigates(modes: &mut Modes, facts: Facts) {
     modes.director = true;
+    modes.approach_course = None;
     let course = course_given(facts);
     if facts.has(Near) {
         (modes.lateral, modes.lateral_armed) = (course, None);
@@ -405,6 +422,7 @@ fn navigates(modes: &mut Modes, facts: Facts) {
 /// localizer has a glide slope (p. 328).
 fn approaches(modes: &mut Modes, facts: Facts) {
     modes.director = true;
+    modes.approach_course = None;
     let (course, path) = if facts.has(GlidepathAhead) {
         (Gps, Glidepath)
     } else {

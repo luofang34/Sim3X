@@ -184,6 +184,35 @@ fn a_pilot_who_forgets_the_throttle_keeps_the_speed_and_loses_the_altitude() {
     assert!(flown.height_ft() < start_ft - 200.0);
 }
 
+/// Held by going down, the speed swings a little about what it is held at. That does not end the
+/// limit: the altitude would be wanted back without the power for it, and the slowest speed come
+/// to again, only faster.
+#[test]
+fn the_slowest_speed_is_come_to_once_and_left_with_power() {
+    let mut flown = Flown::at(FIELD, 0.0);
+    flown.engage_level();
+    let held_ft = flown.deck.suite.afcs.reference.altitude_ft;
+    let [least_kt, _] = flown.deck.suite.aircraft.autopilot.speed_kt;
+    flown.hands.throttle = 0.2;
+    let (mut slowest, mut times, mut was) = (f64::MAX, 0, None);
+    flown.watch(240.0, |flown| {
+        slowest = slowest.min(flown.deck.suite.sensed.air.unwrap().ias_kt);
+        let limit = flown.deck.suite.afcs.limit;
+        times += u32::from(limit.is_some() && was.is_none());
+        was = limit;
+    });
+    assert_eq!((times, was), (1, Some(SpeedLimit::Minimum)));
+    assert!(slowest > least_kt - 4.0, "slowed to {slowest} kt");
+    flown.hands.throttle = 1.0;
+    flown.fly(60.0);
+    let suite = &flown.deck.suite;
+    assert_eq!(suite.afcs.limit, None);
+    assert!(suite.sensed.air.unwrap().vs_fpm > 200.0);
+    flown.fly(240.0);
+    let off_ft = flown.deck.suite.flight.altitude_ft.unwrap() - held_ft;
+    assert!(off_ft.abs() < 20.0, "{off_ft} ft off the altitude");
+}
+
 #[test]
 fn the_trim_motor_takes_the_load_off_the_elevator_servo() {
     let mut flown = Flown::at(FIELD, 0.0);

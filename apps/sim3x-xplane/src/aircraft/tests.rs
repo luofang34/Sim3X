@@ -314,10 +314,15 @@ fn the_disconnect_on_the_yoke_works_without_a_panel() {
         assert!(!flight.deck.has_controls(), "{clock_s} {gaps_s:?}");
         flight.xplane.set(BUTTONS, 0.0);
         flight.fly(1.0);
-        assert!(!flight.deck.suite().afcs.engaged, "{clock_s} {gaps_s:?}");
-        flight.press(&[Command::Afcs(AfcsKey::Autopilot)]);
-        flight.fly(1.0);
-        assert!(flight.deck.has_controls(), "{clock_s} {gaps_s:?}");
+        let afcs = &flight.deck.suite().afcs;
+        assert!(!afcs.engaged && afcs.disconnect.is_some());
+        // The key silences the alert first, and engages when it is pushed once more.
+        for engages in [false, true] {
+            flight.press(&[Command::Afcs(AfcsKey::Autopilot)]);
+            flight.fly(1.0);
+            assert!(flight.deck.suite().afcs.disconnect.is_none());
+            assert_eq!(flight.deck.has_controls(), engages, "{clock_s} {gaps_s:?}");
+        }
     }
 }
 
