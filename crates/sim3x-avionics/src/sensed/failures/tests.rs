@@ -182,7 +182,7 @@ fn healthy() -> Flier {
 
 /// What each failure shows that was not there, in the words of the guide where it has any.
 #[rustfmt::skip]
-const SHOWS: [(&str, &[&str]); 117] = [
+const SHOWS: [(&str, &[&str]); 119] = [
     ("adahrs", &["'ADAHRS1 hardware fault'", "ADC FAIL", "ADC REVERT", "AHRS FAIL", "AHRS REVERT", "ALT NO COMP", "ATT NO COMP", "HDG NO COMP", "IAS NO COMP", "XPDR"]),
     ("attitude", &["'ADAHRS1 hardware fault'", "AHRS FAIL", "AHRS REVERT", "ATT NO COMP", "HDG NO COMP"]),
     ("attitude-aligning", &["AHRS REVERT", "ATT NO COMP", "HDG NO COMP", "aligning"]),
@@ -257,6 +257,8 @@ const SHOWS: [(&str, &[&str]); 117] = [
     ("trim-servo-clutch", &["'Servo Clutch Fault'"]),
     ("trim-input", &["'Servo Trim Input Fault'"]),
     ("autopilot-power", &["no autopilot"]),
+    ("autopilot-key", &["'AFCS Controller Key Stuck'"]),
+    ("autopilot-voices", &["'AFCS Controller Audio Database Missing'"]),
     ("disconnect-shorted", &["disconnect held"]),
     ("disconnect-dead", &[]),
     ("co-detector", &["CO FAIL"]),

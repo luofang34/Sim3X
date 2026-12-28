@@ -60,7 +60,7 @@ pub enum Failure {
     PitchTrim,
     /// A servo of the autopilot works on, and reports what is wrong with it.
     ServoFault(Servo, ServoFault),
-    /// The supply of the autopilot, and what its trim system is given.
+    /// The supply of the autopilot, its controller, and what its trim system is given.
     Autopilot(AutopilotFailure),
     /// The switch on the yoke that disconnects the autopilot.
     DisconnectSwitch(DisconnectFailure),
@@ -257,6 +257,10 @@ pub enum AutopilotFailure {
     Power,
     /// What the trim system is given makes no sense.
     TrimInput,
+    /// A key of its controller is stuck.
+    KeyStuck,
+    /// The controller has no voices.
+    VoicesMissing,
 }
 
 /// What is wrong in the cabin.

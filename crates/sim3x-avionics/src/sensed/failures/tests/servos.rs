@@ -3,6 +3,7 @@
 use super::*;
 use crate::refusal::Refusal;
 use crate::sensed::Yoke;
+use crate::suite::alerts::Sound;
 
 const PRESSED: Yoke = Yoke {
     disconnect: true,
@@ -100,6 +101,29 @@ fn without_power_the_alert_is_silenced_on_the_display_alone() {
     assert!(!alerts(&flier), "the annunciation");
     switch(&mut flier, "autopilot-power", false);
     assert!(engage(&mut flier));
+}
+
+/// 02291-02r11#tab-messages: the voices come from the controller, and the tones do not. The one
+/// that says that it engages is that of the protection.
+#[test]
+fn a_controller_without_its_voices_engages_in_silence() {
+    let voice = Sound::EngagingAutopilot;
+    for missing in [false, true] {
+        let mut flier = healthy();
+        switch(&mut flier, "autopilot-voices", missing);
+        flier.hands = Some([55.0, 3.0]);
+        assert!(flier.fly_until(30.0, |flier| flier.suite.afcs.engaged));
+        let given = |flier: &Flier, sound: Sound| {
+            let mut sounds = flier.suite.alerts.sounds.iter();
+            sounds.any(|(_, given)| *given == sound)
+        };
+        assert_eq!(given(&flier, voice), !missing);
+        assert_eq!(flier.suite.standing().any(|sound| sound == voice), !missing);
+        flier.hands = None;
+        flier.send(Command::Afcs(AfcsKey::Disconnect));
+        flier.fly(0.2);
+        assert!(given(&flier, Sound::Disconnect));
+    }
 }
 
 /// That the autopilot's own key and the trim switch still disconnect is assumed: they do not

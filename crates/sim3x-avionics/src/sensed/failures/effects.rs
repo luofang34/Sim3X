@@ -159,6 +159,14 @@ impl AutopilotFailure {
         match self {
             Self::Power => (sensed.servos.available, sensed.servos.unpowered) = (false, true),
             Self::TrimInput => report(sensed, Unit::TrimServo, FaultKind::TrimInput),
+            Self::KeyStuck => report(sensed, Unit::AfcsController, FaultKind::KeyStuck),
+            Self::VoicesMissing => {
+                report(
+                    sensed,
+                    Unit::AfcsController,
+                    FaultKind::AudioDatabaseMissing,
+                );
+            }
         }
     }
 }

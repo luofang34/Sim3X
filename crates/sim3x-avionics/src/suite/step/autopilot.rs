@@ -34,7 +34,7 @@ impl Suite {
         let mut selections = self.selections;
         afcs.step(&self.situation(), &mut selections, dt_s);
         self.selections = selections;
-        if afcs.engaged && !self.afcs.engaged {
+        if afcs.engaged && !self.afcs.engaged && self.sensed.autopilot_speaks() {
             self.alerts.play(Sound::EngagingAutopilot);
         }
         self.go_on_with(afcs);
@@ -52,7 +52,8 @@ impl Suite {
         if afcs.yaw_disconnect.is_some() && self.afcs.yaw_disconnect.is_none() {
             self.alerts.play(Sound::YawDamper);
         }
-        if afcs.limit.is_some() && afcs.limit != self.afcs.limit {
+        let nears_limit = afcs.limit.is_some() && afcs.limit != self.afcs.limit;
+        if nears_limit && self.sensed.autopilot_speaks() {
             self.alerts.play(Sound::Airspeed);
         }
         self.afcs = afcs;

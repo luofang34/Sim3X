@@ -2,6 +2,7 @@
 
 use crate::command::{Command, Select};
 use crate::demo::Flier;
+use crate::sensed::failures::{AutopilotFailure, Failure};
 use crate::suite::afcs::{AfcsKey, SpeedLimit, Vertical};
 use crate::suite::alerts::Sound;
 
@@ -34,6 +35,17 @@ fn diving() -> Flier {
     press(&mut flier, AfcsKey::Wheel(-20));
     flier.thrust += 1.6;
     flier
+}
+
+/// Its voice belongs to the controller (190-02291-02, "Messages and Annunciations").
+#[test]
+fn a_limit_is_not_called_by_a_controller_without_voices() {
+    let mut flier = slowing();
+    let missing = Failure::Autopilot(AutopilotFailure::VoicesMissing);
+    flier.failures.fail(missing);
+    assert!(flier.fly_until(120.0, |f| is_at(f, SpeedLimit::Minimum)));
+    assert!(!heard(&flier, Sound::Airspeed));
+    assert!(flier.suite.standing().all(|sound| sound != Sound::Airspeed));
 }
 
 /// The altitude is held down to the slowest speed. From there the nose is lowered until the
