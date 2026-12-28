@@ -4,10 +4,11 @@ use sim_glass::{
     Canvas, CanvasBuffers, FaceId, Faces, GlassError, Keep, Rect, Rgba8, SceneSlot, Sheet, Text,
     UnitFrame,
 };
+use sim3x_navigator::{Navigator, Screen as NavigatorScreen};
 use sim3x_second_radio::{SecondRadio, StartPicture, View};
 use sim3x_transponder::{Screen, Transponder};
 
-use crate::{second_radio, transponder};
+use crate::{navigator, second_radio, transponder};
 
 /// The painter of the units' screens, with the memory it draws in.
 #[derive(Debug, Clone)]
@@ -51,6 +52,34 @@ impl UnitFaces {
     ) -> Result<Option<UnitFrame>, GlassError> {
         let screen = transponder.screen();
         screen.map(|it| self.transponder(&it)).transpose()
+    }
+
+    /// What stands on the screen of `navigator` now, as light as the unit makes it: nothing while
+    /// it is dark. Where nobody tells the unit how light the cockpit is, it has its full light.
+    ///
+    /// # Errors
+    ///
+    /// Returns why the picture could not be drawn in full; then there is none.
+    pub fn of_navigator(&mut self, navigator: &Navigator) -> Result<Option<UnitFrame>, GlassError> {
+        let Some(screen) = navigator.screen() else {
+            return Ok(None);
+        };
+        let mut frame = self.navigator(&screen)?;
+        if let Some(light) = navigator.light() {
+            frame.brightness = light as f32;
+        }
+        Ok(Some(frame))
+    }
+
+    /// The screen of the navigator.
+    ///
+    /// # Errors
+    ///
+    /// Returns why the picture could not be drawn in full; then there is none.
+    pub fn navigator(&mut self, screen: &NavigatorScreen) -> Result<UnitFrame, GlassError> {
+        self.frame(navigator::SCREEN, navigator::PLACE, |canvas| {
+            navigator::draw(canvas, screen);
+        })
     }
 
     /// The screen of the second radio while it works.

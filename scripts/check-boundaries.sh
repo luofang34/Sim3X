@@ -36,7 +36,7 @@ check sim3x-sound "sim3x-avionics|sim3x-lines|avionics-base"
 check sim3x-stack "sim3x-avionics|sim3x-lines|sim3x-navigator|sim3x-second-radio|sim3x-transponder|sim3x-tuning|sim3x-units|avionics-base"
 check sim3x-transponder sim3x-lines
 check sim3x-tuning sim3x-lines
-check sim3x-unit-faces "sim3x-lines|sim3x-second-radio|sim3x-transponder|sim3x-tuning|sim-glass|$scenes"
+check sim3x-unit-faces "sim3x-lines|sim3x-navigator|sim3x-second-radio|sim3x-transponder|sim3x-tuning|sim-glass|$scenes"
 check sim3x-units sim3x-lines
 check sim3x "sim3x-avionics|sim3x-lines|avionics-base|sim-glass|$scenes"
 check sim-air-link none

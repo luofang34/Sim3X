@@ -1,0 +1,112 @@
+//! Every page of the navigator, found with a finger alone.
+
+use std::collections::VecDeque;
+
+use sim3x_navigator::{Action, Key, PageView, Right, Screen, Touch};
+
+use super::bench::Bench;
+use crate::NAVIGATOR;
+use crate::navigator::touched;
+
+/// How close together the finger tries the screen, pixels. The smallest key is larger.
+const PITCH: usize = 6;
+
+/// What a finger finds on the screen that `bench` shows, each once and with a place of it.
+pub(super) fn touches(bench: &Bench) -> Vec<(Touch, [f32; 2])> {
+    let screen = bench.unit.screen().unwrap();
+    let [wide, high] = NAVIGATOR.map(|size| size as usize);
+    let mut found: Vec<(Touch, [f32; 2])> = Vec::new();
+    for y in (0..high).step_by(PITCH) {
+        for x in (0..wide).step_by(PITCH) {
+            let at = [x as f32, y as f32];
+            if let Some(touch) = touched(&screen, at)
+                && !found.iter().any(|(known, _)| *known == touch)
+            {
+                found.push((touch, at));
+            }
+        }
+    }
+    found
+}
+
+/// What tells one page from another. A page whose keys depend on what was done on it counts for
+/// each of them.
+fn kind(screen: &Screen) -> String {
+    let Screen::Page(view) = screen else {
+        return "start".to_owned();
+    };
+    let written = format!("{:?}", view.page);
+    // What stands behind the name of the page and what it is for changes from day to day.
+    let head = [
+        " lines",
+        " entry",
+        " rows",
+        " full",
+        " on_board",
+        " solution",
+    ]
+    .iter()
+    .filter_map(|word| written.find(word))
+    .min()
+    .unwrap_or(written.len());
+    let more = match view.page {
+        PageView::Dial(page) => format!(
+            "{}{}{}",
+            if page.has_transfer { "standby" } else { "own" },
+            if page.asks { " asks" } else { "" },
+            if page.monitor.is_some() { " com" } else { "" },
+        ),
+        PageView::Station(_) => return "station".to_owned(),
+        PageView::Details(_) => return "details".to_owned(),
+        PageView::Own(page) => {
+            return if page.is_stored {
+                "own_edited"
+            } else {
+                "own_new"
+            }
+            .to_owned();
+        }
+        PageView::OwnName(page) => return format!("name_{}", page.keys.name.len()),
+        PageView::Home(_) | PageView::System(_) => match view.right {
+            Right::Scroll(ways) if ways.up => "down".to_owned(),
+            _ => String::new(),
+        },
+        _ => String::new(),
+    };
+    let name = written.split_at(head).0.replace("View", "") + " " + &more;
+    let words = name.split(|sign: char| !sign.is_alphanumeric());
+    let words: Vec<&str> = words.filter(|word| !word.is_empty()).skip(1).collect();
+    words.join("_").to_lowercase()
+}
+
+/// Each page once, with a unit that shows it.
+pub(super) fn pages() -> Vec<(String, Bench)> {
+    let mut found: Vec<(String, Bench)> = Vec::new();
+    let mut waiting =
+        VecDeque::from([Bench::starting(), Bench::new(), nav_side(), Bench::asking()]);
+    while let Some(bench) = waiting.pop_front() {
+        let kind = kind(&bench.unit.screen().unwrap());
+        if found.iter().any(|(known, _)| *known == kind) {
+            continue;
+        }
+        for (touch, _) in touches(&bench) {
+            let mut next = bench;
+            if next.unit.act(Action::Touch(touch)).is_ok() {
+                next.wait(0.25);
+                waiting.push_back(next);
+            }
+        }
+        found.push((kind, bench));
+    }
+    found
+}
+
+/// A unit whose windows show the receiver for navigation, on the page of its keypad.
+fn nav_side() -> Bench {
+    let mut bench = Bench::new();
+    bench.act(Action::Down(Key::SmallKnob));
+    bench.act(Action::Up(Key::SmallKnob));
+    bench.act(Action::Touch(Touch::StandbyWindow));
+    bench.wait(0.25);
+    bench
+}

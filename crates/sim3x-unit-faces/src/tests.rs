@@ -2,6 +2,7 @@
 
 mod album;
 mod ink;
+mod navigator;
 mod second_radio;
 mod transponder;
 

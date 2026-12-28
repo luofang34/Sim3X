@@ -196,6 +196,8 @@ impl HomeView {
 /// The list of messages.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MessagesView {
+    /// What they call the unit.
+    pub name: &'static str,
     /// The messages in view.
     pub lines: [Option<Message>; MESSAGES_IN_VIEW],
 }
@@ -250,6 +252,7 @@ impl Navigator {
                 let first = scroll.first(messages.count(), MESSAGES_IN_VIEW);
                 let mut shown = messages.from(first);
                 PageView::Messages(MessagesView {
+                    name: self.setup.product.short_name,
                     lines: core::array::from_fn(|_| shown.next()),
                 })
             }
