@@ -4,10 +4,10 @@ use crate::sensed::units::{ComFault, NavFault, TransponderFault};
 use crate::suite::alerts::AlertLevel::{self, Advisory, Caution, Warning};
 
 use super::{
-    AirDataFailure as Air, AttitudeFailure as Att, CabinFailure, DataLinkFailure as Link,
-    DisconnectFailure, DisplayFailure as Disp, Failure, HeadingFailure as Hdg, Listed,
-    NavigatorFailure as Navigator, NetworkFailure as Net, Probe, SatelliteFailure as Sat, Servo,
-    ServoFault, StandbyFailure as Stby,
+    AirDataFailure as Air, AttitudeFailure as Att, AutopilotFailure, CabinFailure,
+    DataLinkFailure as Link, DisconnectFailure, DisplayFailure as Disp, Failure,
+    HeadingFailure as Hdg, Listed, NavigatorFailure as Navigator, NetworkFailure as Net, Probe,
+    SatelliteFailure as Sat, Servo, ServoFault, StandbyFailure as Stby,
 };
 
 const fn row(
@@ -28,7 +28,7 @@ const fn row(
 
 /// Every failure once.
 #[rustfmt::skip]
-pub(super) const ALL: [Listed; 116] = [
+pub(super) const ALL: [Listed; 119] = [
     row(Failure::Adahrs, "adahrs", "Air data and attitude unit", Caution, "attitude, heading, airspeed, altitude and vertical speed"),
     row(Failure::Attitude(Att::Lost), "attitude", "Attitude reference", Caution, "attitude and heading"),
     row(Failure::Attitude(Att::Aligning), "attitude-aligning", "Attitude reference finds its level in flight", Caution, "attitude and heading, until it has found it"),
@@ -83,8 +83,8 @@ pub(super) const ALL: [Listed; 116] = [
     row(Failure::Probe(Probe::Exhaust(2)), "probe-egt2", "Exhaust temperature of cylinder 2", Advisory, "that temperature"),
     row(Failure::Probe(Probe::Exhaust(3)), "probe-egt3", "Exhaust temperature of cylinder 3", Advisory, "that temperature"),
     row(Failure::Probe(Probe::Exhaust(4)), "probe-egt4", "Exhaust temperature of cylinder 4", Advisory, "that temperature"),
-    row(Failure::Probe(Probe::FuelLeft), "probe-fuel-left", "Fuel quantity, left tank", Advisory, "the fuel in that tank"),
-    row(Failure::Probe(Probe::FuelRight), "probe-fuel-right", "Fuel quantity, right tank", Advisory, "the fuel in that tank"),
+    row(Failure::Probe(Probe::FuelLeft), "probe-fuel-left", "Fuel quantity, left tank", Warning, "the fuel in that tank"),
+    row(Failure::Probe(Probe::FuelRight), "probe-fuel-right", "Fuel quantity, right tank", Warning, "the fuel in that tank"),
     row(Failure::Probe(Probe::Volts), "probe-volts", "Voltmeter", Advisory, "bus voltage and its warning"),
     row(Failure::Probe(Probe::Amps), "probe-amps", "Ammeter", Advisory, "battery current"),
     row(Failure::Probe(Probe::Flaps), "probe-flaps", "Flap position", Advisory, "flap position"),
@@ -101,7 +101,10 @@ pub(super) const ALL: [Listed; 116] = [
     row(Failure::ServoFault(Servo::Trim, ServoFault::Temperature), "trim-servo-hot", "Trim servo: too hot or too cold", Caution, "nothing yet"),
     row(Failure::ServoFault(Servo::Trim, ServoFault::Supply), "trim-servo-supply", "Trim servo: supply out of limits", Caution, "nothing yet"),
     row(Failure::ServoFault(Servo::Trim, ServoFault::Clutch), "trim-servo-clutch", "Trim servo: clutch stuck", Caution, "nothing yet"),
-    row(Failure::TrimInput, "trim-input", "Inputs of the pitch trim", Caution, "nothing yet"),
+    row(Failure::Autopilot(AutopilotFailure::TrimInput), "trim-input", "Inputs of the pitch trim", Caution, "nothing yet"),
+    row(Failure::Autopilot(AutopilotFailure::Power), "autopilot-power", "Autopilot: no power", Warning, "the autopilot, and every way to silence its alert but a touch on its annunciation"),
+    row(Failure::Autopilot(AutopilotFailure::KeyStuck), "autopilot-key", "Key of the autopilot's controller stuck", Caution, "nothing yet"),
+    row(Failure::Autopilot(AutopilotFailure::VoicesMissing), "autopilot-voices", "Voices of the autopilot's controller", Caution, "what the autopilot says; its tones stay"),
     row(Failure::DisconnectSwitch(DisconnectFailure::Shorted), "disconnect-shorted", "Autopilot disconnect switch shorted", Warning, "the autopilot"),
     row(Failure::DisconnectSwitch(DisconnectFailure::Dead), "disconnect-dead", "Autopilot disconnect switch dead", Caution, "that switch"),
     row(Failure::Cabin(CabinFailure::Detector), "co-detector", "Carbon monoxide detector", Caution, "carbon monoxide and cabin altitude, where a detector is fitted"),

@@ -87,6 +87,9 @@ impl Suite {
         core::mem::swap(&mut suite.sensed, &mut self.sensed);
         core::mem::swap(&mut suite.radios, &mut self.radios);
         core::mem::swap(&mut suite.afcs, &mut self.afcs);
+        // The servos flew on. Whether they protect the envelope is the display's to say, which
+        // always starts with it.
+        suite.afcs.protection.enabled = true;
         core::mem::swap(&mut suite.fms.navigator, &mut self.fms.navigator);
         // The external navigator leads the glide, and has put the plan of the crew aside.
         core::mem::swap(&mut suite.emergency_glide, &mut self.emergency_glide);

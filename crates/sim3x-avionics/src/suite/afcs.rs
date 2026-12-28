@@ -153,6 +153,9 @@ pub struct Afcs {
     /// The change of the source to the localizer has been answered: the crew may have given
     /// the localizer up since.
     switch_answered: bool,
+    /// The course that the approach key has chosen where the approach has no path, while it is
+    /// flown or armed. The same key takes it off again.
+    approach_course: Option<Lateral>,
     /// The altitude the vertical mode began at, while it may still be the one the crew wants
     /// to leave.
     began_at_ft: Option<f64>,
@@ -266,6 +269,7 @@ impl Afcs {
         self.keep_to_courses(situation, &state);
         self.capture_path(situation, &state);
         self.capture_altitude(situation, &state);
+        self.forget_approach_left();
         self.commands = Some(self.fly(situation, &state, selections, dt_s));
     }
 

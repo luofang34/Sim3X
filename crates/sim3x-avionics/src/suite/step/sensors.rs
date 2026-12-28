@@ -10,6 +10,13 @@ impl Suite {
         self.sensed.discard_invalid();
         receiver::without_height(&mut self.sensed);
         self.aircraft.engine.keep_fitted(&mut self.sensed.engine);
+        if !self.aircraft.fitted.incidence_probe {
+            let standby = self.sensed.standby.as_mut();
+            let standby = standby.and_then(|standby| standby.air.as_mut());
+            for air in self.sensed.air.iter_mut().chain(standby) {
+                air.aoa = None;
+            }
+        }
         if !self.aircraft.navigators.external {
             // The transponder then has a receiver of its own, which finds what this one does.
             self.sensed.navigator = Navigator {

@@ -60,10 +60,14 @@ fn a_dip_drops_the_autopilot_and_nothing_else() {
     assert!((suite.sensed.uptime_s - uptime_s - 1.4).abs() < 0.01);
     assert_eq!(suite.selections.baro_inhg, 30.12);
     assert!(!suite.afcs.engaged, "the crew has to engage it again");
-    assert_eq!(bench.controls(), [true, false]);
-    bench.command(Command::Afcs(AfcsKey::Autopilot));
-    bench.fly(1.0);
-    assert_eq!(bench.controls(), [true, false, true]);
+    assert!(suite.afcs.disconnect.is_some(), "and is told of it");
+    // The key silences the alert first, and engages when it is pushed once more.
+    for controls in [&[true, false][..], &[true, false, true]] {
+        bench.command(Command::Afcs(AfcsKey::Autopilot));
+        bench.fly(1.0);
+        assert!(bench.host.suite().afcs.disconnect.is_none());
+        assert_eq!(bench.controls(), controls);
+    }
 }
 
 #[test]

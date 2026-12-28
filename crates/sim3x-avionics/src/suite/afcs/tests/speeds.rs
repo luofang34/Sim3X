@@ -2,6 +2,7 @@
 
 use crate::command::{Command, Select};
 use crate::demo::Flier;
+use crate::sensed::failures::{AutopilotFailure, Failure};
 use crate::suite::afcs::{AfcsKey, SpeedLimit, Vertical};
 use crate::suite::alerts::Sound;
 
@@ -36,6 +37,17 @@ fn diving() -> Flier {
     flier
 }
 
+/// Its voice belongs to the controller (190-02291-02, "Messages and Annunciations").
+#[test]
+fn a_limit_is_not_called_by_a_controller_without_voices() {
+    let mut flier = slowing();
+    let missing = Failure::Autopilot(AutopilotFailure::VoicesMissing);
+    flier.failures.fail(missing);
+    assert!(flier.fly_until(120.0, |f| is_at(f, SpeedLimit::Minimum)));
+    assert!(!heard(&flier, Sound::Airspeed));
+    assert!(flier.suite.standing().all(|sound| sound != Sound::Airspeed));
+}
+
 /// The altitude is held down to the slowest speed. From there the nose is lowered until the
 /// aircraft is quicker again than it needs to be, and only then is the altitude regained.
 #[test]
@@ -68,6 +80,22 @@ fn a_slow_autopilot_lowers_the_nose_until_it_is_quick_again() {
     assert_eq!(flier.suite.afcs.vertical, Vertical::Altitude);
     flier.fly(5.0);
     assert!(flier.vs_fpm > 0.0, "{}", flier.vs_fpm);
+}
+
+/// Down it goes without power too (190-02291-02, "Underspeed Protection": it ends as soon as the
+/// speed is exceeded that the nose is lowered for).
+#[test]
+fn a_descent_ends_the_limit_of_the_slowest_speed_without_power() {
+    let mut flier = slowing();
+    assert!(flier.fly_until(120.0, |f| is_at(f, SpeedLimit::Minimum)));
+    flier.fly(60.0);
+    assert!(is_at(&flier, SpeedLimit::Minimum));
+    flier.send(Command::Select(Select::Altitude(0.0)));
+    press(&mut flier, AfcsKey::VerticalSpeed);
+    press(&mut flier, AfcsKey::Wheel(-10));
+    assert!(flier.fly_until(60.0, |f| f.suite.afcs.limit.is_none()));
+    let [quick_again, _] = flier.suite.aircraft.autopilot.recovered_speed_kt;
+    assert!(ias_kt(&flier) < quick_again + 1.5, "{}", ias_kt(&flier));
 }
 
 #[test]

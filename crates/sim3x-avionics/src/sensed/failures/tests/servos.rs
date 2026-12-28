@@ -3,6 +3,7 @@
 use super::*;
 use crate::refusal::Refusal;
 use crate::sensed::Yoke;
+use crate::suite::alerts::Sound;
 
 const PRESSED: Yoke = Yoke {
     disconnect: true,
@@ -30,7 +31,10 @@ fn a_servo_that_reports_a_fault_goes_on_flying() {
             assert!(flies_on(failure, false), "{servo}: {trouble}");
         }
     }
-    assert!(flies_on(Failure::TrimInput, false));
+    assert!(flies_on(
+        Failure::Autopilot(AutopilotFailure::TrimInput),
+        false
+    ));
 }
 
 /// The message about a clutch names no servo.
@@ -75,6 +79,53 @@ fn a_shorted_disconnect_switch_keeps_the_autopilot_off() {
     assert!(engage(&mut flier));
 }
 
+/// 190-02472-00, "AFCS Aural Alert": with the breaker out neither the switch on the yoke nor the
+/// autopilot's key is heard, and the annunciation on the display is what is left.
+#[test]
+fn without_power_the_alert_is_silenced_on_the_display_alone() {
+    let mut flier = healthy();
+    assert!(engage(&mut flier));
+    switch(&mut flier, "autopilot-power", true);
+    assert!(!flier.suite.afcs.engaged);
+    let alerts = |flier: &Flier| flier.suite.afcs.disconnect.is_some();
+    assert!(alerts(&flier));
+    flier.send(Command::Afcs(AfcsKey::Disconnect));
+    flier.fly(0.2);
+    assert!(alerts(&flier), "the switch on the yoke");
+    let refused = flier.ask(Command::Afcs(AfcsKey::Autopilot));
+    assert_eq!(refused, Err(Refusal::ServosUnavailable));
+    flier.fly(0.2);
+    assert!(alerts(&flier), "the autopilot's key");
+    flier.send(Command::Afcs(AfcsKey::Acknowledge));
+    flier.fly(0.2);
+    assert!(!alerts(&flier), "the annunciation");
+    switch(&mut flier, "autopilot-power", false);
+    assert!(engage(&mut flier));
+}
+
+/// 02291-02r11#tab-messages: the voices come from the controller, and the tones do not. The one
+/// that says that it engages is that of the protection.
+#[test]
+fn a_controller_without_its_voices_engages_in_silence() {
+    let voice = Sound::EngagingAutopilot;
+    for missing in [false, true] {
+        let mut flier = healthy();
+        switch(&mut flier, "autopilot-voices", missing);
+        flier.hands = Some([55.0, 3.0]);
+        assert!(flier.fly_until(30.0, |flier| flier.suite.afcs.engaged));
+        let given = |flier: &Flier, sound: Sound| {
+            let mut sounds = flier.suite.alerts.sounds.iter();
+            sounds.any(|(_, given)| *given == sound)
+        };
+        assert_eq!(given(&flier, voice), !missing);
+        assert_eq!(flier.suite.standing().any(|sound| sound == voice), !missing);
+        flier.hands = None;
+        flier.send(Command::Afcs(AfcsKey::Disconnect));
+        flier.fly(0.2);
+        assert!(given(&flier, Sound::Disconnect));
+    }
+}
+
 /// That the autopilot's own key and the trim switch still disconnect is assumed: they do not
 /// go through this switch.
 #[test]
@@ -92,6 +143,7 @@ fn a_dead_disconnect_switch_leaves_the_other_ways_to_disconnect() {
     flier.send(Command::Afcs(AfcsKey::Autopilot));
     flier.fly(0.2);
     assert!(!flier.suite.afcs.engaged, "the key");
+    flier.send(Command::Afcs(AfcsKey::Acknowledge));
     assert!(engage(&mut flier));
     flier.servos.trim_switch = true;
     flier.fly(0.2);

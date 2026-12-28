@@ -78,8 +78,10 @@ fn set_to_current_fills_in_what_enter_then_takes() {
     assert_eq!(crew.top(), None);
 }
 
+/// Cyan until they are reached, however near (190-02472-00, the figure of "Barometric Minimum
+/// Alert").
 #[test]
-fn the_minimums_change_colour_as_they_near_and_rearm_above() {
+fn the_minimums_are_yellow_from_when_they_are_reached_until_they_are_left() {
     let mut crew = full();
     assert_eq!(crew.words("____").len(), 1, "none is set yet");
     crew.flier
@@ -106,12 +108,10 @@ fn the_minimums_change_colour_as_they_near_and_rearm_above() {
         of_the_box
     };
     assert_eq!(colour_at(2_700.0), Theme::CYAN);
-    assert_eq!(colour_at(2_590.0), Theme::WHITE);
+    assert_eq!(colour_at(2_590.0), Theme::CYAN);
     assert_eq!(colour_at(2_495.0), Theme::YELLOW);
     assert_eq!(colour_at(2_545.0), Theme::YELLOW);
-    assert_eq!(colour_at(2_555.0), Theme::WHITE);
-    assert_eq!(colour_at(2_645.0), Theme::WHITE);
-    assert_eq!(colour_at(2_655.0), Theme::CYAN);
+    assert_eq!(colour_at(2_555.0), Theme::CYAN);
 }
 
 #[test]

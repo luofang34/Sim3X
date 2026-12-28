@@ -19,6 +19,7 @@ mod failing;
 mod installation;
 mod measured;
 mod radio;
+mod reference;
 mod satellites;
 mod standby;
 #[cfg(test)]
