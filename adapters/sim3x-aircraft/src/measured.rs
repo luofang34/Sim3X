@@ -124,15 +124,19 @@ pub(crate) fn air(said: &Said, now: Time, stall_kt: f64) -> Option<AirData> {
         pressure_alt_ft,
         vs_fpm,
         oat_c: air.outside_temperature.valid().map(Quantity::value),
-        aoa: load_factor(said, now).and_then(|normal_g| lift_used(normal_g, ias_kt, stall_kt)),
+        aoa: load_factor(said, now).map(|normal_g| lift_used(normal_g, ias_kt, stall_kt)),
     })
 }
 
-/// How much of the lift the wing can give at `ias_kt` it is giving, one at the stall.
-/// Too slow for the probe to feel the air there is no reading.
-fn lift_used(normal_g: f64, ias_kt: f64, stall_kt: f64) -> Option<f64> {
+/// How much of the lift the wing can give at `ias_kt` it is giving, one at the stall. Too slow
+/// for the probe to feel the air it reads nothing, which is a reading: only a probe that has
+/// failed has none.
+fn lift_used(normal_g: f64, ias_kt: f64, stall_kt: f64) -> f64 {
     const LEAST_KT: f64 = 25.0;
-    (ias_kt >= LEAST_KT).then(|| (normal_g * (stall_kt / ias_kt).powi(2)).clamp(0.0, 1.2))
+    if ias_kt < LEAST_KT {
+        return 0.0;
+    }
+    (normal_g * (stall_kt / ias_kt).powi(2)).clamp(0.0, 1.2)
 }
 
 /// The fix of the satellite receiver, where the magnetic variation is what `variation_deg`
