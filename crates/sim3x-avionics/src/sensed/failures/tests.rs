@@ -163,6 +163,7 @@ fn complete() -> Aircraft {
     aircraft.fitted = Fitted {
         co_detector: Some(CoDetector::default()),
         lights_controller: true,
+        incidence_probe: true,
         ..Fitted::default()
     };
     aircraft

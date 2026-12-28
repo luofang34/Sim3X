@@ -70,8 +70,6 @@ pub struct Status {
     /// came on. One that never does is not there, or says nothing, and is no source. One whose
     /// tube is blocked later still is.
     has_standby_airspeed: bool,
-    /// A probe for the angle of attack is fitted: it has been heard since the power came on.
-    has_incidence: bool,
     /// The sensors of the left and of the right tank have been heard since the power came on.
     has_fuel: [bool; 2],
 }
@@ -101,7 +99,6 @@ impl Status {
         self.depend(sensed);
         self.disturbed.step(sensed, dt_s);
         self.has_standby |= sensed.standby.is_some();
-        self.has_incidence |= sensed.air.is_some_and(|air| air.aoa.is_some());
         for (has, reading) in self.has_fuel.iter_mut().zip(tanks(&sensed.engine)) {
             *has |= reading.is_some();
         }
@@ -212,10 +209,6 @@ impl Status {
         }
         if engine::is_silent(&sensed.engine) {
             causes.push(("EIS FAIL", Caution));
-        }
-        // The standby measures no angle of attack: it goes with the air data of the primary.
-        if self.has_incidence && sensed.air.and_then(|air| air.aoa).is_none() {
-            causes.push(("AOA FAIL", Caution));
         }
         if !protected {
             causes.push(("ESP OFF", Advisory));

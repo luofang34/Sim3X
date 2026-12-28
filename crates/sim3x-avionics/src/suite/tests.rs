@@ -67,7 +67,7 @@ fn nothing_is_shown_without_sensors() {
     assert_eq!(suite.flight.altitude_ft, None);
     assert_eq!(suite.status.air, Reversion::Failed);
     let texts: Vec<_> = suite.alerts.crew.iter().map(|a| a.text.as_str()).collect();
-    assert_eq!(texts, ["AHRS FAIL", "ADC FAIL", "EIS FAIL"]);
+    assert_eq!(texts, ["AHRS FAIL", "ADC FAIL", "EIS FAIL", "AOA FAIL"]);
 }
 
 #[test]
@@ -75,6 +75,7 @@ fn the_standby_stands_in_and_is_compared() {
     let mut suite = Suite::new(c172s("N12345"));
     let air = |ias_kt| AirData {
         ias_kt,
+        aoa: Some(0.3),
         ..AirData::default()
     };
     // The magnetometer and air data keep the attitude without satellites.

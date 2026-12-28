@@ -139,7 +139,9 @@ impl Suite {
         row.number("True airspeed", "kt", 1, flight.tas_kt);
         row.number("Vertical speed", "fpm", 0, air.map(|a| a.vs_fpm));
         row.number("Outside air temp", "deg C", 1, air.and_then(|a| a.oat_c));
-        row.number("Angle of attack", "of stall", 2, air.and_then(|a| a.aoa));
+        if self.aircraft.fitted.incidence_probe {
+            row.number("Angle of attack", "of stall", 2, air.and_then(|a| a.aoa));
+        }
         row.number("Pitch", "deg", 1, attitude.map(|a| a.pitch_deg));
         row.number("Roll", "deg", 1, attitude.map(|a| a.roll_deg));
         let heading = attitude.and_then(|a| a.heading_deg);

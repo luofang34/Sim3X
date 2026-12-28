@@ -84,6 +84,9 @@ impl Suite {
         let fitted = &self.aircraft.fitted;
         let co_silent = fitted.co_detector.is_some() && self.sensed.cabin.is_none();
         let lights_silent = fitted.lights_controller && !self.sensed.lights_controller;
+        // The standby measures no angle of attack: it goes with the air data of the primary.
+        let angle = self.sensed.air.and_then(|air| air.aoa);
+        let probe_silent = fitted.incidence_probe && angle.is_none();
         let gear_down = fitted.retractable_gear && self.sensed.gear_down;
         let baro_unset = fitted.baro_reminder && self.altimeter_is_unset();
         let causes = [
@@ -91,6 +94,7 @@ impl Suite {
             ("CO LEVEL", Caution, self.co_is_high()),
             ("CO FAIL", Caution, co_silent),
             ("ECS FAIL", Caution, lights_silent),
+            ("AOA FAIL", Caution, probe_silent),
             ("GEAR DOWN", Safe, gear_down),
             ("SET BARO", Advisory, baro_unset),
         ];

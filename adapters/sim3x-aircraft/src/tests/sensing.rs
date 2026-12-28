@@ -77,8 +77,12 @@ fn the_attitude_reference_aligns_itself_within_the_first_minute() {
     let done = suite.sensed.aligning.unwrap();
     assert!((0.1..0.4).contains(&done), "{done}");
     assert!(suite.sensed.attitude.is_none() && suite.sensed.air.is_some());
-    let failed = |suite: &Suite| suite.alerts.crew.iter().any(|a| a.text == "AHRS FAIL");
-    assert!(!failed(suite), "it has not failed");
+    // The probe in the air stream does not wait for it.
+    let failed = |suite: &Suite| {
+        let mut crew = suite.alerts.crew.iter();
+        crew.any(|alert| ["AHRS FAIL", "AOA FAIL"].contains(&alert.text.as_str()))
+    };
+    assert!(!failed(suite), "neither has failed");
     flown.fly(55.0);
     let suite = &flown.deck.suite;
     assert_eq!(suite.sensed.aligning, None);

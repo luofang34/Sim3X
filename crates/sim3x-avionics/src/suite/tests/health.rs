@@ -117,16 +117,22 @@ fn a_silent_engine_interface_and_lost_probes_are_told() {
 }
 
 #[test]
-fn an_aircraft_without_an_incidence_probe_has_none_to_fail() {
-    let mut suite = Suite::new(c172s("N12345"));
+fn an_incidence_probe_that_was_never_heard_has_failed_where_one_is_fitted() {
     let sensed = Sensed {
         air: Some(AirData::default()),
         attitude: Some(Attitude::default()),
         gps: Some(GpsFix::default()),
         ..Sensed::default()
     };
-    suite.step(sensed, STEP_S, &EmptyNavDb);
-    assert_eq!(alerts(&suite), [("EIS FAIL", AlertLevel::Caution)]);
+    let silent = ("EIS FAIL", AlertLevel::Caution);
+    let failed = ("AOA FAIL", AlertLevel::Caution);
+    for (fitted, told) in [(true, vec![silent, failed]), (false, vec![silent])] {
+        let mut aircraft = c172s("N12345");
+        aircraft.fitted.incidence_probe = fitted;
+        let mut suite = Suite::new(aircraft);
+        suite.step(sensed.clone(), STEP_S, &EmptyNavDb);
+        assert_eq!(alerts(&suite), told);
+    }
 }
 
 #[test]
