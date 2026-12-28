@@ -4,6 +4,7 @@ mod album;
 mod ink;
 mod navigator;
 mod second_radio;
+mod standby;
 mod transponder;
 
 use sim_glass::{Faces, UnitFrame};

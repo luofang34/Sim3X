@@ -6,9 +6,10 @@ use sim_glass::{
 };
 use sim3x_navigator::{Navigator, Screen as NavigatorScreen};
 use sim3x_second_radio::{SecondRadio, StartPicture, View};
+use sim3x_standby::{StandbyDisplay, View as StandbyView};
 use sim3x_transponder::{Screen, Transponder};
 
-use crate::{navigator, second_radio, transponder};
+use crate::{navigator, second_radio, standby, transponder};
 
 /// The painter of the units' screens, with the memory it draws in.
 #[derive(Debug, Clone)]
@@ -64,11 +65,33 @@ impl UnitFaces {
         let Some(screen) = navigator.screen() else {
             return Ok(None);
         };
-        let mut frame = self.navigator(&screen)?;
-        if let Some(light) = navigator.light() {
-            frame.brightness = light as f32;
-        }
-        Ok(Some(frame))
+        let frame = self.navigator(&screen)?;
+        Ok(Some(lit(frame, navigator.light())))
+    }
+
+    /// What stands on the screen of `unit` now, as light as the unit makes it: nothing while it is
+    /// dark. Where nobody tells the unit how light the cockpit is, it has its full light.
+    ///
+    /// # Errors
+    ///
+    /// Returns why the picture could not be drawn in full; then there is none.
+    pub fn of_standby(&mut self, unit: &StandbyDisplay) -> Result<Option<UnitFrame>, GlassError> {
+        let Some(view) = unit.view() else {
+            return Ok(None);
+        };
+        let frame = self.standby(&view)?;
+        Ok(Some(lit(frame, unit.light())))
+    }
+
+    /// The screen of the standby display.
+    ///
+    /// # Errors
+    ///
+    /// Returns why the picture could not be drawn in full; then there is none.
+    pub fn standby(&mut self, view: &StandbyView) -> Result<UnitFrame, GlassError> {
+        self.frame(standby::SCREEN, whole(standby::SCREEN), |canvas| {
+            standby::draw(canvas, view);
+        })
     }
 
     /// The screen of the navigator.
@@ -136,6 +159,14 @@ impl UnitFaces {
             brightness: 1.0,
             sheets: [sheet, Sheet::default()],
         })
+    }
+}
+
+/// `frame` with the light that a unit gives it, if it says any.
+fn lit(frame: UnitFrame, light: Option<f64>) -> UnitFrame {
+    UnitFrame {
+        brightness: light.map_or(frame.brightness, |light| light as f32),
+        ..frame
     }
 }
 

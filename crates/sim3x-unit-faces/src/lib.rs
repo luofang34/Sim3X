@@ -5,8 +5,8 @@
 //! holds nothing of a unit: the same values are the same picture, and a unit that says nothing has
 //! none.
 //!
-//! The screens are as large as aircraft have them: [`SECOND_RADIO`], [`TRANSPONDER`] and
-//! [`NAVIGATOR`]. Where a unit lays its screen out in units of its own, the picture has them in the
+//! The screens are as large as aircraft have them: [`SECOND_RADIO`], [`TRANSPONDER`],
+//! [`NAVIGATOR`] and [`STANDBY`]. Where a unit lays its screen out in units of its own, the picture has them in the
 //! middle of the screen at one pixel each.
 //!
 //! The screen of the navigator is touched: [`NavigatorFingers`] tells what fingers do there, by the
@@ -18,6 +18,7 @@
 mod faces;
 mod navigator;
 mod second_radio;
+mod standby;
 #[cfg(test)]
 mod tests;
 mod transponder;
@@ -25,4 +26,5 @@ mod transponder;
 pub use faces::UnitFaces;
 pub use navigator::{NavigatorFingers, SCREEN as NAVIGATOR};
 pub use second_radio::SCREEN as SECOND_RADIO;
+pub use standby::SCREEN as STANDBY;
 pub use transponder::SCREEN as TRANSPONDER;
