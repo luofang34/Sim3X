@@ -12,11 +12,12 @@ use sim3x_avionics::suite::settings::{Inset, PressureUnit, Side, WindView};
 use super::super::album::instruments::cautions;
 use super::super::crew::Crew;
 use super::super::ink::{Fill, Ink};
+use super::super::instruments::STRIP;
 use super::{Lettered, Painted, painted, shared};
 use crate::unit::act::{Act, Page, PlanWindow, Popup};
 use crate::unit::painter::SCREEN;
 use crate::unit::pfd::HPA_PER_INHG;
-use crate::unit::{Key, data_bar, eis};
+use crate::unit::{Key, data_bar};
 
 /// The room a letter of the flight face keeps free at each side, of its height.
 const BEARING: f32 = 0.076;
@@ -73,8 +74,8 @@ fn pane(view: View) -> Rect {
     let (_, rest) = SCREEN.split_top(data_bar::HEIGHT);
     let (middle, _) = rest.split_bottom(data_bar::STATUS_H);
     let pane = match view.side {
-        Side::Left => middle.split_left(eis::WIDTH).1,
-        Side::Right => middle.split_left(middle.w - eis::WIDTH).0,
+        Side::Left => middle.split_left(STRIP).1,
+        Side::Right => middle.split_left(middle.w - STRIP).0,
     };
     if view.whole {
         pane

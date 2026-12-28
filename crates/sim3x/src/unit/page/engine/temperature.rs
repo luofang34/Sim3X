@@ -8,15 +8,14 @@ use sim3x_avionics::suite::engine::LeanAssist;
 use super::super::super::View;
 use super::super::super::act::Act;
 use super::super::super::eis::{
-    BAND, LINE, PEAK, band_colour, column as rising, delta, deviation, judged, upright,
+    BAND, LINE, PEAK, PEAKED, band_colour, column as rising, delta, deviation, judged, upright,
 };
 use super::super::super::style::bold;
 use super::super::chart_frame::dotted;
 use super::apart;
 
-/// A column at its edges and along its middle, before its cylinder has peaked and after.
+/// A column at its edges and along its middle, before its cylinder has peaked.
 const COLUMN: [Rgba8; 2] = [Rgba8::rgb(16, 120, 60), Rgba8::rgb(38, 170, 52)];
-const PEAKED: [Rgba8; 2] = [Rgba8::rgb(0, 160, 155), PEAK];
 /// The letters of a peak, and what a reading is not taken from.
 pub(super) const FAINT: Rgba8 = Rgba8::rgb(158, 164, 170);
 
@@ -104,7 +103,7 @@ fn cylinders(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
     if lean.is_some() {
         let style = label.coloured(PEAK);
         c.text(pt(area.x - 5.0, foot), style.left(), "LEAN");
-        let name = delta(c, pt(right.x - 36.0, foot), 10.5);
+        let name = delta(c, pt(right.x - 36.0, foot), 10.5, PEAK);
         c.text(pt(name, foot), style.left(), "EGT");
     } else {
         c.text(right, label.right(), "EGT");

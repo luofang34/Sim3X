@@ -1,5 +1,6 @@
 //! The engine strip, its page, the fuel computer and the crew alerts.
 
+mod described;
 mod leaning;
 mod pointers;
 mod ranges;

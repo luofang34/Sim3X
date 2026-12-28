@@ -104,7 +104,8 @@ fn place(view: &View<'_>, popup: &Popup) -> Rect {
     if view.state.split || *popup != Popup::Tool(Tool::WeightBalance) {
         return half;
     }
-    Rect::new(eis::WIDTH, half.y, SCREEN.w - eis::WIDTH, half.h)
+    let strip = eis::width(&view.suite.aircraft);
+    Rect::new(strip, half.y, SCREEN.w - strip, half.h)
 }
 
 /// The place of the window or of the page `popup` on the screen. A window stands in the middle

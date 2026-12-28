@@ -87,13 +87,16 @@ fn others(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
     let flaps = sensors.flaps_deg.map(|deg| format!("{deg:.0}°"));
     let used = engine.fuel_used();
     let used = used.map_or_else(|| "___".to_owned(), |gal| format!("{gal:.1}"));
+    // The power is worked out from the pressure the engine breathes.
+    let breathes = view.suite.aircraft.engine.manifold.is_some();
     let cells = [
-        ("Power", Some(power), "%"),
-        ("Fuel Used", Some(used), "gal"),
-        ("Flaps", flaps, ""),
-        ("Pitch Trim", sensors.pitch_trim.map(trim), ""),
+        (breathes, "Power", Some(power), "%"),
+        (true, "Fuel Used", Some(used), "gal"),
+        (true, "Flaps", flaps, ""),
+        (true, "Pitch Trim", sensors.pitch_trim.map(trim), ""),
     ];
-    for (index, (name, value, unit)) in cells.iter().enumerate() {
+    let cells = cells.iter().filter(|(known, ..)| *known);
+    for (index, (_, name, value, unit)) in cells.enumerate() {
         let cell = area.cell([2, 2], [index % 2, index / 2], 4.0).inset(6.0);
         line(ui.canvas, cell, name, value.as_deref().unwrap_or(""), unit);
         if value.is_none() {

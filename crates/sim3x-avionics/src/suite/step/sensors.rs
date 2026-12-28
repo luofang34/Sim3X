@@ -9,8 +9,7 @@ impl Suite {
         self.sensed = sensed;
         self.sensed.discard_invalid();
         receiver::without_height(&mut self.sensed);
-        let probes = self.aircraft.engine.probes;
-        probes.keep_fitted(&mut self.sensed.engine);
+        self.aircraft.engine.keep_fitted(&mut self.sensed.engine);
         if !self.aircraft.navigators.external {
             // The transponder then has a receiver of its own, which finds what this one does.
             self.sensed.navigator = Navigator {

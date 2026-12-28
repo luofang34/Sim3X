@@ -28,7 +28,7 @@ const GAUGES: [(&str, Pointer, Of, Set); 10] = [
     (
         "MAN IN",
         Pointer::Needle(79.5),
-        |crew| &crew.flier.suite.aircraft.engine.manifold,
+        |crew| crew.flier.suite.aircraft.engine.manifold.as_ref().unwrap(),
         |engine, value| engine.manifold_inhg = Some(value),
     ),
     (

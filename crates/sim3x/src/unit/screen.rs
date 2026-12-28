@@ -28,10 +28,11 @@ pub(super) struct Panes {
 pub(super) fn panes(suite: &Suite, split: bool) -> Panes {
     let (_, rest) = SCREEN.split_top(data_bar::HEIGHT);
     let (middle, _) = rest.split_bottom(data_bar::STATUS_H);
+    let strip = eis::width(&suite.aircraft);
     let (engine, rest) = if suite.settings.display.engine_side == Side::Left {
-        middle.split_left(eis::WIDTH)
+        middle.split_left(strip)
     } else {
-        let (rest, engine) = middle.split_left(middle.w - eis::WIDTH);
+        let (rest, engine) = middle.split_left(middle.w - strip);
         (engine, rest)
     };
     if !split {

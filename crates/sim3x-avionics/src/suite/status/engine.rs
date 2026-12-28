@@ -65,11 +65,13 @@ pub(super) fn causes(
             run(engine.fuel_psi),
         ),
         judge(&limits.rpm, ["LOW RPM", "HIGH RPM"], [engine.rpm]),
-        judge(
-            &limits.manifold,
-            ["LOW MAN PRESS", "HIGH MAN PRESS"],
-            run(engine.manifold_inhg),
-        ),
+        limits.manifold.as_ref().and_then(|gauge| {
+            judge(
+                gauge,
+                ["LOW MAN PRESS", "HIGH MAN PRESS"],
+                run(engine.manifold_inhg),
+            )
+        }),
         judge(&limits.cht, ["LOW CHT", "HIGH CHT"], engine.cht_f),
         judge(&limits.egt, exhaust, engine.egt_f),
         judge(
