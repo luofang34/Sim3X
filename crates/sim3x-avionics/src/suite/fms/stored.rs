@@ -38,7 +38,7 @@ impl Fms {
                 if let PlanEdit::Name(name) = &edit {
                     self.free_for(name.as_deref(), Some(index))?;
                 }
-                if matches!(edit, PlanEdit::Hold(..)) {
+                if matches!(edit, PlanEdit::Hold(..) | PlanEdit::AlongTrack(..)) {
                     return Err(PlanRefusal::NavigatorOnly.into());
                 }
                 self.remember_entered(&edit);

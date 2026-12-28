@@ -18,8 +18,13 @@ impl Navigation {
     ) -> Result<(), Refusal> {
         match change {
             PlanChange::Edit(PlanEdit::Invert) => return self.turn_round(here, db),
-            PlanChange::Edit(PlanEdit::Hold(..)) if !self.flies_procedures => {
+            PlanChange::Edit(PlanEdit::Hold(..) | PlanEdit::AlongTrack(..))
+                if !self.flies_procedures =>
+            {
                 return Err(PlanRefusal::NavigatorOnly.into());
+            }
+            PlanChange::Edit(PlanEdit::AlongTrack(index, nm)) => {
+                return self.add_along((index, nm), here, db);
             }
             PlanChange::Edit(edit) => return self.change(here, db, |plan| plan.edit(edit, db)),
             PlanChange::Clear => *self = self.emptied(),

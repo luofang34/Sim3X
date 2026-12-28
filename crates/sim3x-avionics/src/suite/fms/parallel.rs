@@ -44,7 +44,7 @@ impl ParallelTrack {
 impl FlightPlan {
     /// Where the leg `index` begins and ends, if it is a straight one of its own from waypoint to
     /// waypoint and not of an approach.
-    fn line_of(&self, index: usize) -> Option<[LatLon; 2]> {
+    pub(super) fn line_of(&self, index: usize) -> Option<[LatLon; 2]> {
         let leg = self.legs.get(index)?;
         let is_line = *leg.leg().path() == Path::Track && *leg.leg().end() == End::Fix;
         let is_approach = leg.origin == PointOrigin::Procedure(ProcedureKind::Approach);

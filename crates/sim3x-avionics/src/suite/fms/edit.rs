@@ -89,6 +89,8 @@ impl FlightPlan {
             PlanEdit::Fuel(gph) => self.fuel_gph = gph,
             PlanEdit::Speed(kt) => self.speed_kt = kt,
             PlanEdit::Hold(index, how) => self.hold_at(index, how, db)?,
+            // That of a plan in memory has no waypoints of the navigator.
+            PlanEdit::AlongTrack(..) => return Err(PlanRefusal::NavigatorOnly.into()),
         }
         self.drop_loose_holds();
         self.checked()

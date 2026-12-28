@@ -80,6 +80,7 @@ Plan Edit Name None: 03 00 07 00
 Plan Edit Fuel None: 03 00 08 00
 Plan Edit Speed None: 03 00 09 00
 Plan Edit Hold CrewHold: 03 00 0a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+Plan Edit AlongTrack: 03 00 0b 00 00
 Plan Clear: 03 01
 Plan Replace FlightPlan: 03 02 00 00 00 00 00
 Plan ActivateLeg: 03 03 00

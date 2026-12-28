@@ -46,6 +46,9 @@ pub enum PlanEdit {
     Speed(Option<f64>),
     /// Lets the aircraft hold at a point.
     Hold(usize, CrewHold),
+    /// Puts a point so many nautical miles behind another on the way along the plan, or before it
+    /// where that is negative.
+    AlongTrack(usize, i16),
 }
 
 /// Something the pilot does to the plans in memory.
