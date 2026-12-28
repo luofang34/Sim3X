@@ -1,0 +1,123 @@
+//! What becomes of the deck when the bus of its aeroplane goes dead, and when it is back.
+
+use avionics_base::readings::{Amperes, Volts};
+use sim3x_avionics::command::{RadioCommand, TunerId};
+use sim3x_avionics::sensed::failures::Failure;
+use sim3x_avionics::suite::selections::STANDARD_INHG;
+use sim3x_avionics::suite::{DisplayPower, Reversion};
+
+use super::*;
+
+const LIVE_V: f64 = 28.0;
+
+impl Flown {
+    fn bus(&mut self, volts: f64) {
+        self.electrics.avionics_bus = Some(Volts(volts));
+    }
+
+    /// Whether anybody follows a servo.
+    fn is_flown(&self) -> bool {
+        self.asked.follow.is_some()
+    }
+}
+
+/// Level with the autopilot on, on a live bus.
+fn engaged() -> Flown {
+    let mut flown = Flown::at(FIELD, 0.0);
+    flown.bus(LIVE_V);
+    flown.engage_level();
+    flown.fly(1.0);
+    assert!(flown.is_flown());
+    flown
+}
+
+#[test]
+fn a_dead_bus_takes_the_displays_and_the_servos_away() {
+    let mut flown = engaged();
+    flown.bus(0.0);
+    flown.step();
+    assert!(!flown.is_flown(), "the servos store nothing");
+    assert!(flown.deck.suite.status.display.is_on(), "at once");
+    flown.fly(1.0);
+    let suite = &flown.deck.suite;
+    assert_eq!(suite.status.display, DisplayPower::Off);
+    assert!(!suite.afcs.engaged);
+    assert!(!flown.is_flown());
+    let tune = Command::Afcs(AfcsKey::Autopilot);
+    assert!(!flown.deck.lets_through(&tune));
+    // Time stands still for avionics without power.
+    let dark = flown.deck.suite.clone();
+    flown.fly(5.0);
+    assert_eq!(flown.deck.suite, dark);
+}
+
+#[test]
+fn the_avionics_start_again_with_what_they_keep() {
+    let mut flown = engaged();
+    let tuned = RadioCommand::Active(TunerId::Com(0), 124_350);
+    flown.send(Command::Radio(tuned));
+    flown.send(Command::Select(Select::Baro(30.12)));
+    flown.fly(1.0);
+    flown.bus(0.0);
+    flown.fly(3.0);
+    flown.bus(LIVE_V);
+    flown.step();
+    assert!(flown.deck.has_started());
+    let suite = &flown.deck.suite;
+    assert!(suite.status.display.is_on());
+    assert!(suite.sensed.uptime_s < 0.1);
+    assert!(suite.sensed.aligning.is_some(), "it is found anew");
+    assert_eq!(
+        suite.status.attitude,
+        Reversion::Standby,
+        "it has a battery"
+    );
+    assert!(!suite.afcs.engaged, "the crew engages it again");
+    assert_eq!(suite.radios.com[0].active_khz, 124_350);
+    assert_eq!(suite.selections.baro_inhg, STANDARD_INHG, "set anew");
+    flown.step();
+    assert!(!flown.deck.has_started());
+    flown.fly(60.0);
+    assert_eq!(flown.deck.suite.status.attitude, Reversion::Primary);
+    flown.press(AfcsKey::Autopilot);
+    flown.step();
+    assert!(flown.is_flown());
+}
+
+#[test]
+fn a_bus_that_changes_its_source_starts_nothing_again() {
+    let mut flown = engaged();
+    let on_for_s = flown.deck.suite.sensed.uptime_s;
+    flown.bus(0.0);
+    flown.fly(0.3);
+    flown.bus(LIVE_V);
+    flown.fly(0.5);
+    let suite = &flown.deck.suite;
+    assert!(suite.status.display.is_on());
+    assert!(suite.sensed.uptime_s > on_for_s);
+    assert_eq!(suite.status.attitude, Reversion::Primary);
+}
+
+#[test]
+fn what_has_failed_stays_so_when_the_power_is_back() {
+    let mut flown = engaged();
+    let on_for_s = flown.deck.suite.sensed.uptime_s;
+    flown.deck.failures.fail_at(Failure::Terrain, on_for_s);
+    flown.fly(1.0);
+    assert!(flown.deck.suite.sensed.terrain_failed);
+    flown.bus(0.0);
+    flown.fly(1.0);
+    flown.bus(LIVE_V);
+    flown.fly(1.0);
+    assert!(flown.deck.suite.sensed.terrain_failed);
+}
+
+#[test]
+fn the_meters_show_what_the_aeroplane_tells() {
+    let mut flown = engaged();
+    flown.electrics.main_bus = Some(Volts(24.6));
+    flown.electrics.into_battery = Some(Amperes(-18.0));
+    flown.step();
+    let engine = &flown.deck.suite.sensed.engine;
+    assert_eq!([engine.volts, engine.amps], [Some(24.6), Some(-18.0)]);
+}

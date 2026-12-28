@@ -192,7 +192,10 @@ impl Unit {
                 self.scroll(self.wheel_place(at), f64::from(rows));
             }
             Heard::Said(Said::Control(control, worked)) => {
-                let at = self.easel.pixel_of(place_of(control));
+                let Some(on_face) = place_of(control) else {
+                    return;
+                };
+                let at = self.easel.pixel_of(on_face);
                 let id = CONTROLS + control as u32;
                 match worked {
                     Worked::Pressed => self.finger(id, TouchPhase::Down, at, when),
@@ -230,11 +233,8 @@ impl Unit {
     /// knob for the map and the lists, since a finger there has no wheel.
     fn wheel_place(&self, at: [f64; 2]) -> [f64; 2] {
         let corners = glass().map(|corner| self.easel.pixel_of(corner));
-        if is_between(corners, at) {
-            self.easel.pixel_of(place_of(Control::RightInner))
-        } else {
-            at
-        }
+        let knob = place_of(Control::RightInner).filter(|_| is_between(corners, at));
+        knob.map_or(at, |on_face| self.easel.pixel_of(on_face))
     }
 
     fn scroll(&mut self, at: [f64; 2], rows: f64) {

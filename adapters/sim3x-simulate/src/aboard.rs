@@ -219,7 +219,7 @@ impl Aboard {
 }
 
 /// What is held `later` or was `earlier`. Of the two ways of the trim switch the later counts.
-const fn both(later: Yoke, earlier: Yoke) -> Yoke {
+pub(crate) const fn both(later: Yoke, earlier: Yoke) -> Yoke {
     Yoke {
         disconnect: later.disconnect || earlier.disconnect,
         trim: if later.trim == 0 {

@@ -4,6 +4,7 @@
 //! failed to be drawn is ever left standing as it last was.
 
 use sim_glass::{Canvas, GlassError, LayerId, Lost, Rect, Theme, UnitFrame};
+use sim3x_avionics::Suite;
 
 use super::DisplayUnit;
 use super::painter::{Painter, SCREEN};
@@ -29,6 +30,18 @@ impl DisplayUnit {
         let mut p = Painter::new(&mut self.buffers, None);
         p.scene(|ui| cross(ui.canvas, SCREEN))?;
         Ok(p.frame)
+    }
+
+    /// Whether the last picture has all that one flies by: the attitude, the airspeed and the
+    /// altitude, as `suite` knows them. A host can hide instruments of its own then.
+    #[must_use]
+    pub fn is_flown_by(&self, suite: &Suite) -> bool {
+        let is_drawn = !self.blind && self.refused.is_none() && !self.state.starting;
+        let sensed = &suite.sensed;
+        is_drawn
+            && suite.status.display.is_on()
+            && sensed.attitude.is_some()
+            && sensed.air.is_some()
     }
 
     /// Why a part of the last picture is crossed out.

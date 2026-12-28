@@ -96,10 +96,6 @@ impl Placement {
         self.size
     }
 
-    pub(super) const fn scale(&self) -> f32 {
-        self.scale
-    }
-
     pub(super) fn face_px(&self) -> [u32; 2] {
         FACE_PX.map(|px| self.scaled(px as f32))
     }

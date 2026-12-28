@@ -17,6 +17,7 @@ mod data_link;
 pub mod failures;
 mod faults;
 mod navigator;
+pub mod power;
 pub mod units;
 mod validity;
 mod weather;

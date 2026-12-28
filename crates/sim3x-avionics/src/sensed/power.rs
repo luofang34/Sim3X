@@ -1,4 +1,4 @@
-//! Whether the aircraft has power for the avionics.
+//! Whether the aircraft has power for the avionics, for whoever installs them in one.
 
 #[cfg(test)]
 mod tests;
@@ -14,7 +14,7 @@ const RIDES_THROUGH_S: f64 = 0.5;
 
 /// What the bus gives in one moment.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Supply {
+pub enum Supply {
     /// Enough for everything.
     Works,
     /// Too little for the servos. The avionics still live.
@@ -27,7 +27,7 @@ pub(super) enum Supply {
 
 /// The power of the avionics.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
-pub(super) enum Power {
+pub enum Power {
     /// Nobody has told of it yet.
     #[default]
     Unknown,
@@ -41,13 +41,14 @@ pub(super) enum Power {
 
 impl Power {
     /// Whether the avionics live.
-    pub(super) const fn is_on(self) -> bool {
+    #[must_use]
+    pub const fn is_on(self) -> bool {
         !matches!(self, Self::Off)
     }
 
     /// Follows the bus, which has these `volts` now, `dt_s` after the last time. An aircraft
     /// that tells of none is taken to have power.
-    pub(super) fn follow(&mut self, volts: Option<f64>, dt_s: f64) -> Supply {
+    pub fn follow(&mut self, volts: Option<f64>, dt_s: f64) -> Supply {
         let enough = volts.is_none_or(|volts| volts >= LEAST_VOLTS);
         let (next, supply) = match *self {
             Self::Off if enough => (Self::On, Supply::Returns),

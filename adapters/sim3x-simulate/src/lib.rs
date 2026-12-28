@@ -13,6 +13,7 @@
 //! [`Equipment`]: simulate_app::Equipment
 
 mod aboard;
+mod controls;
 mod flight_deck;
 mod maker;
 mod options;

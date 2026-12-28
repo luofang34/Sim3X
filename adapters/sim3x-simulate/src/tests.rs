@@ -2,6 +2,7 @@
 
 mod by_hand;
 mod charts;
+mod cockpit;
 mod dated;
 mod disk;
 mod elsewhere;

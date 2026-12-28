@@ -1,29 +1,27 @@
-//! The panel and the hands on it.
+//! The panel, in a window or built into a cockpit.
 
 mod ground_log;
+mod hands;
 #[cfg(test)]
 mod tests;
 
 use std::time::Duration;
 
-use sim_glass::{Faces, Point, SHEETS, SceneSlot, Sheet, TouchPhase, UnitFrame};
+use sim_glass::{Faces, SHEETS, SceneSlot, Sheet, UnitFrame};
 use sim_glass_maps::GlassMaps;
 use sim_glass_view::UnitView;
 use sim_render::OverlayQuad;
 use sim3x::DisplayUnit;
-use sim3x::face::{FACE_PX, Face, Worked};
+use sim3x::face::{FACE_PX, Face};
 use sim3x::unit::{HostTerrain, SCREEN_PX};
 use sim3x_avionics::Suite;
 use sim3x_avionics::aircraft::GlideControl;
-use sim3x_avionics::command::Command;
 use sim3x_avionics::navdata::NavDb;
 use sim3x_avionics::sensed::Yoke;
-use sim3x_avionics::suite::afcs::{Afcs, AfcsKey};
-use sim3x_avionics::suite::emergency_glide::GlideCommand;
+use sim3x_avionics::suite::afcs::Afcs;
 use tracing::error;
 use web_time::Instant;
 
-use crate::crew::CrewAction;
 use crate::error::{PanelError, reasons};
 use crate::placement::{GlassSize, Placement};
 use ground_log::GroundLog;
@@ -50,6 +48,11 @@ pub struct Panel {
     maps_failure: Option<String>,
     ground: GroundLog,
     placement: Placement,
+    /// The width and height of its screen in the cockpit it is built into, pixels, while that is
+    /// seen.
+    in_cockpit: Option<[u32; 2]>,
+    /// It is seen in the window.
+    in_window: bool,
     yoke: Yoke,
     clock: Instant,
 }
@@ -74,6 +77,8 @@ impl Panel {
             maps_failure: None,
             ground: GroundLog::default(),
             placement: Placement::default(),
+            in_cockpit: None,
+            in_window: true,
             yoke: Yoke::default(),
             clock: Instant::now(),
         })
@@ -119,6 +124,13 @@ impl Panel {
         (self.screen_view.screen(), self.screen_view.size())
     }
 
+    /// Whether the screen as it was last drawn has all that one flies by: the attitude, the
+    /// airspeed and the altitude.
+    #[must_use]
+    pub fn is_flown_by(&self, suite: &Suite) -> bool {
+        self.display.is_flown_by(suite)
+    }
+
     /// Whether it waits to be told what draws its maps.
     #[must_use]
     pub const fn wants_maps(&self) -> bool {
@@ -144,6 +156,20 @@ impl Panel {
         self.placement = self.placement.on(window_px, margins);
     }
 
+    /// Says where the panel is seen from now on: in the window, and with a screen of so many
+    /// pixels in the cockpit it is built into. There the bezel and the mode controller are the
+    /// cockpit's own. The screen is drawn once for both, as large as the cockpit has it.
+    pub const fn seen(&mut self, in_window: bool, in_cockpit: Option<[u32; 2]>) {
+        self.in_window = in_window;
+        self.in_cockpit = in_cockpit;
+    }
+
+    /// The width and height of the picture of the screen, pixels.
+    fn screen_px(&self) -> [u32; 2] {
+        self.in_cockpit
+            .unwrap_or_else(|| self.placement.screen_px())
+    }
+
     fn now(&self) -> Duration {
         self.clock.elapsed()
     }
@@ -161,7 +187,11 @@ impl Panel {
         let glide = suite.aircraft.navigators.emergency_glide;
         self.face.set_glide_switch(glide == GlideControl::Switch);
         self.face.set_controller(suite.aircraft.has_own_autopilot());
-        let drawn = screen.and(refused).and(self.draw_face(gpu, &suite.afcs));
+        let face = match self.in_window {
+            true => self.draw_face(gpu, &suite.afcs),
+            false => Ok(()),
+        };
+        let drawn = screen.and(refused).and(face);
         let failure = drawn.err().map(|error| reasons(&error));
         let failure = failure.or_else(|| self.maps_failure.clone());
         if let Some(error) = failure.as_ref().filter(|_| failure != self.failure) {
@@ -202,7 +232,7 @@ impl Panel {
 
     /// Brings the pictures of the maps `frame` asks for up to date.
     fn draw_maps(&mut self, now: Duration, frame: &UnitFrame) {
-        let scale = f64::from(self.placement.scale());
+        let scale = f64::from(self.screen_px()[0]) / f64::from(SCREEN_PX[0]);
         let Some(maps) = &mut self.maps else {
             self.maps_failure = None;
             return;
@@ -250,8 +280,7 @@ impl Panel {
 
     /// Has the screen show `frame`, with the pictures its maps have.
     fn show(&mut self, (device, queue): Gpu<'_>, frame: &UnitFrame) -> Result<(), PanelError> {
-        self.screen_view
-            .resize(device, self.placement.screen_px())?;
+        self.screen_view.resize(device, self.screen_px())?;
         let pictures = self.maps.as_ref().map(GlassMaps::pictures);
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("glass panel"),
@@ -298,109 +327,6 @@ impl Panel {
             false,
         );
         [face, screen]
-    }
-
-    /// Whether a finger is the panel's: it goes down on it, or did.
-    #[must_use]
-    pub fn takes(&self, id: u32, phase: TouchPhase, at_px: [f64; 2]) -> bool {
-        if phase == TouchPhase::Down {
-            return self.covers(at_px);
-        }
-        self.face.holds(id)
-    }
-
-    /// Whether a pixel of the window is on the panel.
-    #[must_use]
-    pub fn covers(&self, at_px: [f64; 2]) -> bool {
-        let Point { x, y } = self.placement.on_face(at_px);
-        let [width, height] = FACE_PX.map(|px| px as f32);
-        (0.0..width).contains(&x) && (0.0..height).contains(&y)
-    }
-
-    /// Takes a finger, or the mouse with its button down, at a pixel of the window.
-    pub fn finger(
-        &mut self,
-        id: u32,
-        phase: TouchPhase,
-        at_px: [f64; 2],
-        shown: Shown<'_>,
-    ) -> Vec<CrewAction> {
-        let at = self.placement.on_face(at_px);
-        let now = self.now();
-        let worked = self.face.finger(id, phase, at, now);
-        self.work(worked, now, shown)
-    }
-
-    /// Takes a [finger](Self::finger) of which it is known `when` it did what it did, however
-    /// late this is called. A key that was held long enough until then counts as held.
-    pub fn finger_when(
-        &mut self,
-        id: u32,
-        (phase, when): (TouchPhase, Instant),
-        at_px: [f64; 2],
-        shown: Shown<'_>,
-    ) -> Vec<CrewAction> {
-        let now = when.saturating_duration_since(self.clock);
-        let mut asked = self.held_until(now, shown);
-        let at = self.placement.on_face(at_px);
-        let worked = self.face.finger(id, phase, at, now);
-        asked.extend(self.work(worked, now, shown));
-        asked
-    }
-
-    /// Turns the knob or the wheel under a pixel of the window by `rows` of the mouse
-    /// wheel, away from the hand positive.
-    pub fn scroll(&mut self, at_px: [f64; 2], rows: f64, shown: Shown<'_>) -> Vec<CrewAction> {
-        self.wheel_owed += rows;
-        let whole = self.wheel_owed.trunc();
-        self.wheel_owed -= whole;
-        if whole == 0.0 {
-            return Vec::new();
-        }
-        let worked = self
-            .face
-            .scroll(self.placement.on_face(at_px), whole as i32);
-        self.work(worked, self.now(), shown)
-    }
-
-    /// What a key asks for that has just been held long enough to count as held.
-    pub fn held(&mut self, shown: Shown<'_>) -> Vec<CrewAction> {
-        self.held_until(self.now(), shown)
-    }
-
-    fn held_until(&mut self, now: Duration, shown: Shown<'_>) -> Vec<CrewAction> {
-        let worked = self.face.held(now);
-        let mut asked = self.work(worked, now, shown);
-        let on_screen = self.display.held(now);
-        asked.extend(on_screen.map(CrewAction::Command));
-        asked
-    }
-
-    fn work(
-        &mut self,
-        worked: Option<Worked>,
-        now: Duration,
-        (suite, database): Shown<'_>,
-    ) -> Vec<CrewAction> {
-        let commands = match worked {
-            None => return Vec::new(),
-            Some(Worked::Autopilot(key)) => vec![Command::Afcs(key)],
-            Some(Worked::Select(select)) => vec![Command::Select(select)],
-            Some(Worked::Glide) => vec![Command::EmergencyGlide(GlideCommand::Switch)],
-            Some(Worked::Restart) => vec![Command::RestartDisplay],
-            Some(Worked::Disconnect(held)) => {
-                let off = held.then_some(CrewAction::Command(Command::Afcs(AfcsKey::Disconnect)));
-                self.yoke.disconnect = held;
-                let hold = CrewAction::Hold(self.yoke);
-                return off.into_iter().chain([hold]).collect();
-            }
-            Some(Worked::Trim(trim)) => {
-                self.yoke.trim = trim;
-                return vec![CrewAction::Hold(self.yoke)];
-            }
-            Some(Worked::Display(input)) => self.display.handle(&input, suite, database, now),
-        };
-        commands.into_iter().map(CrewAction::Command).collect()
     }
 
     /// How large the panel is shown.

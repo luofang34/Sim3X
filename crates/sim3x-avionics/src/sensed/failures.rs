@@ -460,6 +460,16 @@ impl Failures {
         on.map(|(failure, _)| *failure)
     }
 
+    /// Goes by the time of avionics that start again after `uptime_s` seconds. What has failed
+    /// by then stays so, and what is still to fail does so at the moment it was to.
+    pub fn start_again(&mut self, uptime_s: f64) {
+        for (_, from_s) in &mut self.on {
+            *from_s = from_s
+                .map(|from_s| from_s - uptime_s)
+                .filter(|from_s| *from_s > 0.0);
+        }
+    }
+
     /// Whether `failure` is switched on, now or for later.
     #[must_use]
     pub fn is_on(&self, failure: Failure) -> bool {

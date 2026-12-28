@@ -2,14 +2,14 @@
 
 use std::rc::Rc;
 
-use sim_avionics_bay::{AvionicsMaker, InstalledAvionics, PowerOn, Tail};
+use sim_avionics_bay::{AvionicsMaker, InstalledAvionics, PanelControl, PowerOn, Tail};
 use sim3x_avionics::aircraft::{Aircraft, c172s, n642sp};
 use simulate_app::Equipment;
 
 use crate::aboard::Aboard;
 use crate::flight_deck::FlightDeck;
 use crate::panel::DeckPanel;
-use crate::{FAULT_OPTION, Options};
+use crate::{FAULT_OPTION, Options, controls};
 
 /// An aeroplane with the flight deck.
 struct Equipped {
@@ -55,6 +55,11 @@ impl AvionicsMaker for Maker {
 
     fn fits(&self, tail: &Tail<'_>) -> bool {
         set_up_in(tail).is_some()
+    }
+
+    /// An aircraft has them built in or it has not: its model knows.
+    fn controls(&self, _tail: &Tail<'_>) -> Vec<PanelControl> {
+        controls::named()
     }
 
     fn switch_on(&self, tail: &Tail<'_>, power: PowerOn) -> Box<dyn InstalledAvionics> {

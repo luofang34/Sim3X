@@ -398,6 +398,19 @@ fn a_failure_is_switched_on_once() {
     assert!(!failures.is_on(Failure::Terrain));
 }
 
+/// The time of the avionics begins anew with their power, and the moments that were set do not.
+#[test]
+fn a_failure_keeps_its_moment_when_the_avionics_start_again() {
+    let mut failures = Failures::default();
+    failures.fail_at(Failure::Terrain, 50.0);
+    failures.fail_at(Failure::PitchTrim, 130.0);
+    failures.start_again(100.0);
+    let failed = |uptime_s| failures.failed(uptime_s).collect::<Vec<_>>();
+    assert_eq!(failed(0.0), [Failure::Terrain], "it had failed");
+    assert_eq!(failed(29.0), [Failure::Terrain]);
+    assert_eq!(failed(30.0), [Failure::Terrain, Failure::PitchTrim]);
+}
+
 #[test]
 fn an_instructor_switches_by_name_and_sees_what_is_on() {
     let mut failures = Failures::default();

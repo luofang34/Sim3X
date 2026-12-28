@@ -1,8 +1,10 @@
 //! The avionics and the units wired to them.
 
+mod supplied;
+
 use std::time::Duration;
 
-use avionics_simulate::{Sensors, instant};
+use avionics_simulate::{Electrics, Sensors, instant};
 use sim_atmosphere::AtmosphereField;
 use sim_core::AirframeArticulation;
 use sim_geo::{Geodetic, egm96_undulation_m};
@@ -14,6 +16,7 @@ use sim3x_avionics::command::Command;
 use sim3x_avionics::earth::{FEET_PER_METRE, LatLon};
 use sim3x_avionics::navdata::NavDb;
 use sim3x_avionics::sensed::failures::Failures;
+use sim3x_avionics::sensed::power::{Power, Supply};
 use sim3x_avionics::sensed::units::{RadioUnits, TransponderFault};
 use sim3x_avionics::sensed::{
     Ages, AirData, Attitude, Fault, FaultKind, GpsFix, Navigator, Sensed, Servos, Standby, Traffic,
@@ -55,6 +58,8 @@ pub struct Readings<'a> {
     pub servos: Servos,
     /// What the crew works beside the displays, and who is on the air.
     pub cockpit: Cockpit,
+    /// What the aircraft gives the avionics to live on.
+    pub electrics: Electrics,
 }
 
 /// The flight deck in its aircraft.
@@ -73,8 +78,12 @@ pub struct Installation {
     data_link: DataLink,
     ground: Ground,
     voice: VoiceRadios,
+    power: Power,
+    has_started: bool,
     servo_reference: ServoReference,
     uptime_s: f64,
+    /// How long the standby instrument has been on, seconds.
+    standby_on_s: f64,
     /// The instant of the last step.
     now: Time,
     clock: Clock,
@@ -95,8 +104,11 @@ impl Installation {
             data_link: DataLink::default(),
             ground: Ground::default(),
             voice: VoiceRadios::default(),
+            power: Power::default(),
+            has_started: false,
             servo_reference: ServoReference::default(),
             uptime_s,
+            standby_on_s: uptime_s,
             now: Time::START,
             clock: Clock::new(),
         }
@@ -104,18 +116,36 @@ impl Installation {
 
     /// Steps the avionics by `dt_s` on `readings`, and gives what the servos are to do.
     pub fn step(&mut self, readings: Readings<'_>, db: &dyn NavDb, dt_s: f64) -> ServoCommands {
+        self.standby_on_s += dt_s;
+        self.has_started = false;
+        // All units are taken to be on this one bus: which breaker feeds which is not known.
+        let volts = readings.electrics.avionics_bus.map(|volts| volts.0);
+        let supply = self.power.follow(volts, dt_s);
+        match supply {
+            Supply::Fails => {
+                self.darken(is_on_ground(&readings.sensors), db);
+                return supplied::nothing();
+            }
+            Supply::Returns => self.start_again(),
+            Supply::Works | Supply::Dips => {}
+        }
         self.uptime_s += dt_s;
         // Airports read out their weather on the radio, whatever has failed of the data link.
         let field = readings.ground_weather;
         let readings = taken_in(&self.failures, self.uptime_s, readings);
         let mut sensed = self.sense(readings, field, db, dt_s);
         self.failures.apply(&mut sensed);
+        sensed.servos.available &= supply != Supply::Dips;
         self.fuelled(&sensed, db);
         self.go_on(sensed, db, dt_s);
         if let Some(inhg) = self.suite.baro_sync.asked() {
             self.standby.set_baro(inhg);
         }
-        let mut asked = self.suite.afcs.servo_commands();
+        let mut asked = if supply == Supply::Dips {
+            supplied::nothing()
+        } else {
+            self.suite.afcs.servo_commands()
+        };
         let shown = self.suite.sensed.attitude;
         asked.follow = self.servo_reference.asks(asked.follow, shown, dt_s);
         asked
@@ -130,7 +160,7 @@ impl Installation {
     /// Whether a `command` of the crew reaches the avionics.
     #[must_use]
     pub fn lets_through(&self, command: &Command) -> bool {
-        self.failures.lets_through(command, self.uptime_s)
+        self.power.is_on() && self.failures.lets_through(command, self.uptime_s)
     }
 
     /// Steps the avionics on what is `sensed`. The simulator steps this deck as often as the
@@ -245,7 +275,7 @@ impl Installation {
         sensors: &sim_avionics_bay::Readings<'_>,
         db: &dyn NavDb,
     ) -> Option<Standby> {
-        let level = self.uptime_s >= ALIGN_S;
+        let level = self.standby_on_s >= ALIGN_S;
         let given = sensors.standby.first().and_then(Option::as_ref)?;
         self.standby.step(given, level, db)
     }
@@ -266,7 +296,7 @@ impl Installation {
             utc_s,
             ages,
         } = self.primary(sensors, db);
-        let on_ground = sensors.airframe.gear_wow.iter().any(|on| *on);
+        let on_ground = is_on_ground(sensors);
         let antenna = sensors.antenna.position;
         let place = LatLon::new(antenna.lat_rad.to_degrees(), antenna.lon_rad.to_degrees());
         let height = (place, above_the_sea_ft(&antenna));
@@ -301,7 +331,7 @@ impl Installation {
             standby,
             gps: fix,
             satellites: satellites::in_view(antenna, world_utc_s, fix.is_some()),
-            engine: engine::sense(sensors.airframe),
+            engine: engine::sense(sensors.airframe, &readings.electrics),
             cabin: cabin::sense(&self.suite.aircraft, &sensors.around, &antenna),
             lights_controller: self.suite.aircraft.fitted.lights_controller,
             gear_down: sensors.airframe.gear_pos_norm >= GEAR_LOCKED,
@@ -330,6 +360,11 @@ impl Installation {
             ages,
         }
     }
+}
+
+/// Whether a wheel of the aircraft bears weight.
+fn is_on_ground(sensors: &sim_avionics_bay::Readings<'_>) -> bool {
+    sensors.airframe.gear_wow.iter().any(|on| *on)
 }
 
 /// What the primary units give.

@@ -3,30 +3,39 @@
 
 #[cfg(not(target_arch = "wasm32"))]
 mod elsewhere;
-mod fitting;
+mod glass;
 mod maps;
 
 use std::any::Any;
 use std::rc::Rc;
 
+use avionics_screens::Fitting;
 use sim_avionics_bay::InstalledAvionics;
 use sim_glass::TouchPhase;
 use sim_render::OverlayQuad;
-use sim3x_panel::{CrewAction, GlassSize, Panel, Shown, standard_margin_px};
+use sim3x_panel::{CrewAction, GlassSize, Panel, PanelError, Shown, standard_margin_px};
 use sim3x_speaker::Speaker;
-use simulate_app::{AvionicsPanel, Finger, FingerPhase, PanelFrame, Unit};
-use tracing::info;
+use simulate_app::{
+    AvionicsPanel, CockpitScreen, Finger, FingerPhase, PanelFrame, ScreenTouch, Unit,
+};
+use tracing::{error, info};
 
 use crate::aboard::Aboard;
+use crate::controls::MAIN_DISPLAY;
 use crate::flight_deck::FlightDeck;
-use fitting::Fitting;
+use glass::Glass;
 #[cfg(test)]
 pub(crate) use {elsewhere::files, maps::charts};
+
+/// Avionics that have been on this long were switched on well before the flight begins: the
+/// crew has passed the start-up page.
+const STARTED_LONG_AGO_S: f64 = 300.0;
 
 /// The panel in the simulator's window.
 pub(crate) struct DeckPanel {
     aboard: Rc<Aboard>,
-    fitting: Fitting,
+    fitting: Fitting<Panel, PanelError>,
+    glass: Glass,
     speaker: Speaker,
     #[cfg(not(target_arch = "wasm32"))]
     elsewhere: elsewhere::Elsewhere,
@@ -39,13 +48,14 @@ impl DeckPanel {
             elsewhere: elsewhere::Elsewhere::new(aboard.options.link),
             aboard,
             fitting: Fitting::default(),
+            glass: Glass::default(),
             speaker: Speaker::new(),
         }
     }
 
     /// The panel, once it is built.
     pub(crate) fn panel(&self) -> Option<&Panel> {
-        self.fitting.panel()
+        self.fitting.ready()
     }
 
     /// Where other devices reach it now.
@@ -60,7 +70,7 @@ impl DeckPanel {
         deck: &mut FlightDeck,
         hand: impl FnOnce(&mut Panel, Shown<'_>) -> Vec<CrewAction>,
     ) {
-        if let Some(panel) = self.fitting.panel_mut() {
+        if let Some(panel) = self.fitting.ready_mut() {
             for action in hand(panel, (deck.suite(), deck.database())) {
                 deck.work(action);
             }
@@ -91,10 +101,19 @@ impl DeckPanel {
             .with_storage(|storage| storage.step_blocking(deck.suite()));
         if let Some(command) = asked.flatten() {
             // A card that is refused is told of on the panel.
-            deck.command(command).ok();
+            deck.ask(command);
         }
         self.elsewhere.step(deck, || self.aboard.directories());
     }
+}
+
+/// The panel of avionics that have been on for `uptime_s` seconds.
+async fn switch_on(device: wgpu::Device, uptime_s: f64) -> Result<Panel, PanelError> {
+    let mut panel = Panel::new(&device).await?;
+    if uptime_s > STARTED_LONG_AGO_S {
+        panel.pass_startup();
+    }
+    Ok(panel)
 }
 
 /// The avionics behind a trait of the simulator, which gives a panel those of its own maker
@@ -110,7 +129,8 @@ impl AvionicsPanel for DeckPanel {
         let deck = unit.and_then(|unit| own(unit.avionics));
         let (Some(number), Some(deck)) = (number, deck) else {
             self.speaker.rest();
-            self.fitting = Fitting::None;
+            self.fitting = Fitting::default();
+            self.glass = Glass::default();
             #[cfg(not(target_arch = "wasm32"))]
             self.elsewhere.leave();
             // The hands that held the yoke's buttons hold them no longer.
@@ -118,7 +138,14 @@ impl AvionicsPanel for DeckPanel {
             return;
         };
         self.sound(number, deck);
+        // The simulator follows no finger on what it does not show.
+        if self.glass.has_left_window() {
+            self.work(deck, Panel::fingers_off);
+        }
         self.work(deck, Panel::held);
+        for (handle, how) in deck.take_hands() {
+            self.work(deck, |panel, shown| panel.move_handle(handle, how, shown));
+        }
         #[cfg(not(target_arch = "wasm32"))]
         self.around_the_window(deck);
     }
@@ -129,8 +156,11 @@ impl AvionicsPanel for DeckPanel {
             return;
         };
         let suite = deck.suite();
-        self.fitting.ask(frame.device, suite.sensed.uptime_s);
-        let Some(panel) = self.fitting.panel_mut() else {
+        let (device, uptime_s) = (frame.device.clone(), suite.sensed.uptime_s);
+        if let Err(error) = self.fitting.ask(|| switch_on(device, uptime_s)) {
+            error!(%error, "the panel cannot be drawn");
+        }
+        let Some(panel) = self.fitting.ready_mut() else {
             return;
         };
         if panel.wants_maps() {
@@ -138,34 +168,53 @@ impl AvionicsPanel for DeckPanel {
         }
         let window = frame.window_px;
         panel.stand_in(window, frame.margins_px(standard_margin_px(window)));
+        self.glass.look(frame, panel);
         let gpu = (frame.device, frame.queue);
         panel.draw(gpu, (suite, deck.database()));
+        self.glass.drawn(panel.is_flown_by(suite), deck.steps());
         #[cfg(not(target_arch = "wasm32"))]
         self.aboard
             .with_storage(|storage| storage.picture_blocking(panel, gpu));
     }
 
     fn quads(&self) -> Vec<OverlayQuad<'_>> {
-        self.panel()
-            .map(Panel::quads)
-            .into_iter()
-            .flatten()
-            .collect()
+        let panel = self.panel().filter(|_| self.glass.is_in_window());
+        panel.map(Panel::quads).into_iter().flatten().collect()
+    }
+
+    fn cockpit_screens(&self) -> Vec<CockpitScreen<'_>> {
+        let screen = self.panel().and_then(|panel| self.glass.screen(panel));
+        screen.into_iter().collect()
+    }
+
+    fn credits(&self) -> Vec<&str> {
+        let panel = self.panel().filter(|_| self.glass.is_lit());
+        panel.map(Panel::attribution).unwrap_or_default()
     }
 
     fn touch(&mut self, avionics: &mut dyn InstalledAvionics, finger: Finger) -> bool {
-        let phase = match finger.phase {
-            FingerPhase::Down => TouchPhase::Down,
-            FingerPhase::Move => TouchPhase::Move,
-            FingerPhase::Up => TouchPhase::Up,
-            FingerPhase::Cancel => TouchPhase::Cancel,
-        };
-        let (id, at_px) = (finger_id(finger.id), finger.at_px);
-        let taken = self
-            .panel()
-            .is_some_and(|panel| panel.takes(id, phase, at_px));
+        let (id, phase, at_px) = (finger_id(finger.id), phase(finger.phase), finger.at_px);
+        let taken = self.glass.is_in_window()
+            && self
+                .panel()
+                .is_some_and(|panel| panel.takes(id, phase, at_px));
         if let Some(deck) = own(avionics).filter(|_| taken) {
             self.work(deck, |panel, shown| panel.finger(id, phase, at_px, shown));
+        }
+        taken
+    }
+
+    fn touch_screen(
+        &mut self,
+        avionics: &mut dyn InstalledAvionics,
+        touch: ScreenTouch<'_>,
+    ) -> bool {
+        let taken = self.glass.is_lit() && touch.screen == MAIN_DISPLAY;
+        if let Some(deck) = own(avionics).filter(|_| taken) {
+            let (id, phase) = (finger_id(touch.id), phase(touch.phase));
+            self.work(deck, |panel, shown| {
+                panel.finger_on_screen(id, phase, touch.at_px, shown)
+            });
         }
         taken
     }
@@ -176,7 +225,8 @@ impl AvionicsPanel for DeckPanel {
         at_px: [f64; 2],
         notches: f64,
     ) -> bool {
-        let there = self.panel().is_some_and(|panel| panel.covers(at_px));
+        let there =
+            self.glass.is_in_window() && self.panel().is_some_and(|panel| panel.covers(at_px));
         if let Some(deck) = own(avionics).filter(|_| there) {
             self.work(deck, |panel, shown| panel.scroll(at_px, notches, shown));
         }
@@ -184,19 +234,20 @@ impl AvionicsPanel for DeckPanel {
     }
 
     fn next_size(&mut self) {
-        if let Some(panel) = self.fitting.panel_mut() {
-            let size = panel.next_size();
-            info!(?size, "resized the panel");
+        if let Some(panel) = self.fitting.ready_mut() {
+            self.glass.next_size(panel);
+            let (size, in_window) = (panel.size(), self.glass.is_in_window());
+            info!(?size, in_window, "resized the panel");
         }
     }
 
     fn fills_window(&self) -> bool {
-        self.panel()
-            .is_some_and(|panel| panel.size() == GlassSize::Whole)
+        let is_whole = |panel: &Panel| panel.size() == GlassSize::Whole;
+        self.glass.is_in_window() && self.panel().is_some_and(is_whole)
     }
 
     fn drop_maps(&mut self) {
-        if let Some(panel) = self.fitting.panel_mut() {
+        if let Some(panel) = self.fitting.ready_mut() {
             panel.drop_maps();
         }
     }
@@ -204,6 +255,15 @@ impl AvionicsPanel for DeckPanel {
     #[cfg(not(target_arch = "wasm32"))]
     fn shown_elsewhere(&self) -> bool {
         self.elsewhere.has_stations()
+    }
+}
+
+const fn phase(of: FingerPhase) -> TouchPhase {
+    match of {
+        FingerPhase::Down => TouchPhase::Down,
+        FingerPhase::Move => TouchPhase::Move,
+        FingerPhase::Up => TouchPhase::Up,
+        FingerPhase::Cancel => TouchPhase::Cancel,
     }
 }
 

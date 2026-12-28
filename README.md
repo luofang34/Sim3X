@@ -61,6 +61,11 @@ It takes every option of Simulate, and these:
 | `SIMULATE_NAVDATA_DIR` | folders separated by `:` | Searched first for navigation data (`*.bin`) and charts (`*.pmtiles`), before `~/Library/Application Support/Simulate/navdata` and the cycle in force under `~/Flightbag`; of the files of one cycle of one authority the last correction that is not damaged is taken |
 | `--fault` | `NAME[@SECONDS]` | Something aboard that fails, at once or so many seconds after the deck comes on in a flight; may be given again for more. `--fault` alone lists the names |
 
+The display stands on its own screen in N642SP's cockpit, and fingers, keys and knobs work it there. `F6` lays the
+whole panel over the lower part of the window, then over all of it, then takes it away again. From outside it lies over
+the window by itself. `Shift` + `6` throws the master switch of the aircraft and `Shift` + `8` that of the avionics,
+without which the panel is dark: a flight that begins cold on a ramp begins so.
+
 `Delete`, or the key that Simulate has for push to talk under Controls, sends on the radio that was chosen for as long
 as it is held, and `TX` stands beside that radio. A key held for more than 35 seconds counts as stuck, and the radio
 stops sending. Nobody in the simulator hears it.

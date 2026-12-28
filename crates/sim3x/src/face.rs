@@ -6,6 +6,7 @@
 //! the controller.
 
 mod draw;
+mod handle;
 pub(crate) mod layout;
 #[cfg(test)]
 mod tests;
@@ -22,6 +23,7 @@ use sim3x_avionics::command::Select;
 use sim3x_avionics::suite::afcs::{Afcs, AfcsKey};
 
 use draw::Look;
+pub use handle::{Handle, Move};
 pub use layout::{FACE_PX, SCREEN};
 use layout::{Grip, Selector, knob_centre, selector_centre};
 
