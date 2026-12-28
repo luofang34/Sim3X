@@ -16,9 +16,10 @@ use super::super::album::SHOTS;
 use super::super::album::instruments::{cautions, much_fails, silent, warnings};
 use super::super::crew::Crew;
 use super::super::painted::{Mark, Shape};
+use super::STRIP;
 use crate::unit::painter::SCREEN;
 use crate::unit::pfd::Layout;
-use crate::unit::{Key, data_bar, eis};
+use crate::unit::{Key, data_bar};
 
 /// The flight instruments on the whole screen, or on their half of it, with the engine strip
 /// on `side`.
@@ -26,8 +27,8 @@ fn pane(whole: bool, side: Side) -> Layout {
     let (_, rest) = SCREEN.split_top(data_bar::HEIGHT);
     let (middle, _) = rest.split_bottom(data_bar::STATUS_H);
     let pane = match side {
-        Side::Left => middle.split_left(eis::WIDTH).1,
-        Side::Right => middle.split_left(middle.w - eis::WIDTH).0,
+        Side::Left => middle.split_left(STRIP).1,
+        Side::Right => middle.split_left(middle.w - STRIP).0,
     };
     let half = pane.split_left(pane.w / 2.0).0;
     Layout::new(if whole { pane } else { half })

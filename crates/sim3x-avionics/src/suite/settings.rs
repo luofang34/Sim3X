@@ -58,6 +58,7 @@ impl PressureUnit {
     }
 }
 
+use crate::aircraft::Aircraft;
 use crate::navdata::AirportCriteria;
 
 /// Units.
@@ -336,6 +337,16 @@ pub struct Settings {
     pub track: TrackSetup,
     /// The nearest airports.
     pub nearest: NearestSetup,
+}
+
+impl Settings {
+    /// Those of a new display in `aircraft`, which whoever installed it has set up a part of.
+    pub(super) fn first_in(aircraft: &Aircraft) -> Self {
+        Self {
+            data_bar: aircraft.data_bar.clone(),
+            ..Self::default()
+        }
+    }
 }
 
 /// Which airports are offered as the nearest, and how they are named.

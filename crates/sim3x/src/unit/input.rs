@@ -291,6 +291,10 @@ impl DisplayUnit {
             return;
         }
         let windowed = !self.state.popups.is_empty();
+        if self.state.starting && !windowed {
+            // The start-up page has nothing to turn to.
+            return;
+        }
         // Clockwise looks closer, at a chart as at a map.
         let reversed = suite.settings.display.zoom_reversed;
         let steps = if reversed { -detents } else { detents };
@@ -403,7 +407,7 @@ impl DisplayUnit {
         }
     }
 
-    fn back(&mut self, suite: &Suite, out: &mut Vec<Command>) {
+    pub(super) fn back(&mut self, suite: &Suite, out: &mut Vec<Command>) {
         // The alert of a disconnection comes before anything else the key does.
         if suite.afcs.disconnect.is_some() || suite.afcs.yaw_disconnect.is_some() {
             out.push(Command::Afcs(AfcsKey::Acknowledge));

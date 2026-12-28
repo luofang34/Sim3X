@@ -3,6 +3,7 @@ mod dark;
 mod engine;
 mod health;
 mod heights;
+mod installed;
 mod instruments;
 mod load;
 mod messages;

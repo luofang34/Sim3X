@@ -1,7 +1,9 @@
 //! The page that updates the databases: when it comes up by itself, and how it is left.
 
 use sim3x_avionics::Suite;
+use sim3x_avionics::aircraft::StartupExtent;
 use sim3x_avionics::command::Command;
+use sim3x_avionics::suite::alerts::AlertLevel;
 use sim3x_avionics::suite::updates::{DatabaseCommand, Updates};
 
 use super::act::{Act, Popup, Tool};
@@ -14,7 +16,16 @@ const PAGE: Popup = Popup::Tool(Tool::UpdateDatabases);
 impl State {
     /// As power comes on the page is up when the card has databases, until the crew is through
     /// with it. When something was installed the display starts again with the avionics.
-    pub(super) fn follow_updates(&mut self, updates: &Updates) {
+    pub(super) fn follow_start(&mut self, suite: &Suite) {
+        self.follow_updates(&suite.updates);
+        // Beside the instruments the knob of the page rests on the button that leaves it.
+        let beside = suite.aircraft.startup == StartupExtent::Half;
+        if self.starting && beside && self.popups.is_empty() {
+            self.focus.get_or_insert(0);
+        }
+    }
+
+    fn follow_updates(&mut self, updates: &Updates) {
         if updates.restart {
             self.start_again();
         } else if self.starting {
@@ -47,18 +58,32 @@ impl DisplayUnit {
     }
 
     /// Takes `key` if the page is up before the display is in use. Only BACK does something
-    /// there: it closes the question, and then the page.
+    /// there: it closes the question, and then the page. Over a start-up page beside the
+    /// instruments BACK answers a warning and closes a window before it leaves that page.
     pub(super) fn key_at_power_on(
         &mut self,
         key: Key,
         suite: &Suite,
         out: &mut Vec<Command>,
     ) -> bool {
-        let up = self.state.starting && self.state.popups.contains(&PAGE);
-        if up && key == Key::Back {
-            self.leave_window(suite, out);
+        if !self.state.starting {
+            return false;
         }
-        up
+        let back = key == Key::Back;
+        if self.state.popups.contains(&PAGE) {
+            if back {
+                self.leave_window(suite, out);
+            }
+            return true;
+        }
+        let beside = suite.aircraft.startup == StartupExtent::Half;
+        let mut alerts = suite.alerts.crew.iter();
+        let warned = alerts.any(|it| it.level == AlertLevel::Warning && !it.acknowledged);
+        let first = back && beside && (warned || !self.state.popups.is_empty());
+        if first {
+            self.back(suite, out);
+        }
+        first
     }
 
     /// Closes the window on top.
