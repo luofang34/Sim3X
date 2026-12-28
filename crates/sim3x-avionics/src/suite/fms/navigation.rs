@@ -88,7 +88,7 @@ impl Navigation {
     pub const fn obs_deg(&self) -> Option<f64> {
         match self.sequence {
             Sequence::Held(course) => Some(course),
-            Sequence::Running | Sequence::Stopped | Sequence::Suspended => None,
+            Sequence::Running | Sequence::Stopped | Sequence::Suspended | Sequence::Beyond => None,
         }
     }
 
@@ -97,7 +97,7 @@ impl Navigation {
     #[must_use]
     pub fn is_suspended(&self) -> bool {
         match self.sequence {
-            Sequence::Stopped | Sequence::Suspended => true,
+            Sequence::Stopped | Sequence::Suspended | Sequence::Beyond => true,
             Sequence::Held(_) => false,
             Sequence::Running => self.waits_on_leg(),
         }

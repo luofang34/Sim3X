@@ -126,7 +126,8 @@ impl Navigation {
             return Ok(());
         }
         let is_holding = self.is_holding();
-        if self.sequence == Sequence::Stopped && !is_holding {
+        let is_stopped = matches!(self.sequence, Sequence::Stopped | Sequence::Beyond);
+        if is_stopped && !is_holding {
             self.change_sequence(SequenceEvent::Resume);
             return Ok(());
         }

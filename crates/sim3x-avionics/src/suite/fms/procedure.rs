@@ -5,7 +5,7 @@
 
 use alloc::string::String;
 
-use crate::earth::wrap_360;
+use crate::earth::{LatLon, wrap_360};
 use crate::navdata::{FixRole, NavDb, ProcedureKind, final_course};
 use crate::refusal::{PlanRefusal, Refusal};
 
@@ -75,7 +75,7 @@ impl Navigation {
         }
         if activate {
             return if vectors {
-                self.vectors_to_final()
+                self.vectors_to_final(here)
             } else {
                 self.activate_approach(here)
             };
@@ -119,8 +119,9 @@ impl Navigation {
         self.fly_direct_to_leg(first, at).ok_or(Refusal::NoApproach)
     }
 
-    /// The final course is flown to the final approach fix from far out.
-    pub(super) fn vectors_to_final(&mut self) -> Result<(), Refusal> {
+    /// The final course is flown to the final approach fix from far out. While that fix lies
+    /// behind, the plan waits (navigator's guide, "Points to Remember for All Procedures").
+    pub(super) fn vectors_to_final(&mut self, here: Here) -> Result<(), Refusal> {
         self.takes_procedures()?;
         let index = self
             .first_with(|leg| leg.role() == FixRole::Final)
@@ -140,6 +141,10 @@ impl Navigation {
             from_ident: String::new(),
             to,
         });
+        let is_beyond = |at: LatLon| at.about(fix, inbound).along_nm > 0.0;
+        if here.at.is_some_and(is_beyond) {
+            self.change_sequence(SequenceEvent::BegunBeyond);
+        }
         Ok(())
     }
 

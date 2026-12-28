@@ -7,9 +7,9 @@ use crate::aircraft::OwnProcedures;
 use crate::demo::{Flier, point};
 use crate::navdata::{FixRole, PointKind};
 use crate::refusal::Refusal;
-use crate::suite::fms::Sequence::{Held, Running, Stopped, Suspended};
+use crate::suite::fms::Sequence::{Beyond, Held, Running, Stopped, Suspended};
 use crate::suite::fms::sequence::SequenceEvent::{
-    Hold, NewLeg, ReachedMissedApproach, Release, Resume, Suspend,
+    BegunBeyond, CameBefore, Hold, NewLeg, ReachedMissedApproach, Release, Resume, Suspend,
 };
 use crate::suite::fms::{FlightPhase, PlanCommand, PlanEdit, PlanSource, Transition};
 use alloc::borrow::ToOwned;
@@ -65,6 +65,22 @@ fn every_event_in_every_state() {
         (Suspended, NewLeg, Running),
         (Suspended, Suspend, Suspended),
         (Suspended, Resume, Suspended),
+        (Beyond, Hold(90.0), Held(90.0)),
+        (Beyond, Release, Beyond),
+        (Beyond, ReachedMissedApproach, Beyond),
+        (Beyond, NewLeg, Running),
+        (Beyond, Suspend, Stopped),
+        (Beyond, Resume, Running),
+        (Running, BegunBeyond, Beyond),
+        (Held(90.0), BegunBeyond, Held(90.0)),
+        (Stopped, BegunBeyond, Stopped),
+        (Suspended, BegunBeyond, Suspended),
+        (Beyond, BegunBeyond, Beyond),
+        (Running, CameBefore, Running),
+        (Held(90.0), CameBefore, Held(90.0)),
+        (Stopped, CameBefore, Stopped),
+        (Suspended, CameBefore, Suspended),
+        (Beyond, CameBefore, Running),
     ];
     for (before, event, after) in table {
         assert_eq!(before.after(event), after, "{before:?} {event:?}");

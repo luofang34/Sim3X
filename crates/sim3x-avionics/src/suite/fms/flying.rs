@@ -144,7 +144,8 @@ impl Navigation {
     fn legs(&self) -> Option<(Leg, Option<Leg>)> {
         let leg = self.leg.as_ref()?.to.leg().clone();
         let ends = self.waits_at_end() && !self.goes_missed;
-        let goes_on = !ends && self.sequence != Sequence::Stopped;
+        let stands = matches!(self.sequence, Sequence::Stopped | Sequence::Beyond);
+        let goes_on = !ends && !stands;
         let next = self.next_leg().filter(|_| goes_on);
         Some((leg, next.map(|next| next.leg().clone())))
     }

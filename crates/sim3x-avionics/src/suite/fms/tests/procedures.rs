@@ -73,6 +73,36 @@ fn an_approach_takes_the_place_of_the_destination() {
     assert_eq!(idents(&flier), ["ALPHA", "BRAVO", "CHARL", "KTST"]);
 }
 
+/// Navigator's guide, "Points to Remember for All Procedures".
+#[test]
+fn vectors_that_begin_beyond_the_final_fix_wait_until_that_is_ahead() {
+    let mut flier = Flier::at(270.0, 4.0, 90.0);
+    flier.send(load("R09", None, true));
+    flier.fly(30.0);
+    let label = |flier: &Flier| flier.suite.fms.phase_label();
+    assert!(flier.suite.fms.on_vectors());
+    assert_eq!(label(&flier), "SUSP");
+    // Before the fix, but far beside the course.
+    flier.at = FIELD.moved(270.0, 9.0).moved(0.0, 4.0);
+    flier.fly(1.0);
+    assert_eq!(label(&flier), "SUSP");
+    flier.at = FIELD.moved(270.0, 9.0).moved(0.0, 0.3);
+    flier.fly(1.0);
+    assert_ne!(label(&flier), "SUSP");
+    flier.at = FIELD.moved(270.0, 9.0);
+    let is_over = |f: &Flier| !f.suite.fms.on_vectors();
+    assert!(flier.fly_until(200.0, is_over));
+    assert_eq!(flier.suite.fms.leg.as_ref().unwrap().to.ident(), "RW09");
+    // Another leg ends the wait, and so does the crew.
+    for on in [PlanCommand::Resume, PlanCommand::ActivateApproach] {
+        let mut flier = Flier::at(270.0, 4.0, 90.0);
+        flier.send(load("R09", None, true));
+        assert_eq!(label(&flier), "SUSP");
+        flier.ask(Command::Plan(on)).unwrap();
+        assert_ne!(label(&flier), "SUSP");
+    }
+}
+
 #[test]
 fn loading_leaves_the_leg_and_activating_flies_to_the_first_fix() {
     let mut flier = arriving();

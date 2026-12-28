@@ -231,6 +231,14 @@ impl Navigation {
         Some(about_course(leg.place()?, course_deg, here))
     }
 
+    /// The needle is off its stop, and the end of the active leg ahead.
+    fn is_on_course(&self) -> bool {
+        self.guidance.is_some_and(|guidance| {
+            let is_near = |nm: f64| nm.abs() <= guidance.full_scale_nm;
+            guidance.to && guidance.across_nm.is_some_and(is_near)
+        })
+    }
+
     /// Starts the next leg when it is time to: when the active one is `over`, or before its
     /// end. Says whether it did.
     fn sequence(
@@ -239,6 +247,9 @@ impl Navigation {
         here: (&GpsFix, Aboard<'_>),
         transition: Transition,
     ) -> bool {
+        if self.sequence == Sequence::Beyond && self.is_on_course() {
+            self.change_sequence(SequenceEvent::CameBefore);
+        }
         let is_running = self.sequence == Sequence::Running;
         let (fix, aboard) = here;
         let joined = is_running.then(|| self.leg_joined(fix, &self.pace(fix, aboard)));
