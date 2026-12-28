@@ -67,7 +67,11 @@ fn annunciations(ui: &mut Ui<'_, '_, Act>, area: Rect, suite: &Suite) {
     let flown = &unit.flown;
     let y = area.centre().y;
     let style = bold(PageCaps::ROW, Theme::MAGENTA);
-    let phase = flown.guidance.map_or("", |_| flown.unit_phase_name());
+    let phase = match flown.guidance {
+        Some(_) => flown.unit_phase_name(),
+        None if unit.advice.reckoned.is_some() => "DR",
+        None => "",
+    };
     let scale = match unit.widest {
         WidestScale::Auto => String::new(),
         set => format!("   {}", scale_name(set)),

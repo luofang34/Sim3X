@@ -14,8 +14,8 @@ use super::guidance::Habits;
 use super::scale::Scaling;
 use super::steering::Health;
 use super::{
-    Aboard, Advice, FlightPlan, Fms, Here, Navigation, NavigatorView, Steering, Told, Transition,
-    WidestScale,
+    Aboard, Advice, FlightPlan, Fms, Here, LastKnown, Navigation, NavigatorView, Steering, Told,
+    Transition, WidestScale,
 };
 
 /// Something the navigator tells its crew.
@@ -87,6 +87,7 @@ pub struct NavigatorUnit {
     /// What keeps it from giving a vertical path.
     pub(in crate::suite) no_descent: Option<VnavLimit>,
     pub(super) at: Option<LatLon>,
+    pub(super) last_known: Option<LastKnown>,
 }
 
 impl NavigatorUnit {
@@ -105,6 +106,7 @@ impl NavigatorUnit {
             widest,
             no_descent: None,
             at: None,
+            last_known: None,
         }
     }
 
@@ -137,6 +139,7 @@ impl NavigatorUnit {
             aboard,
             no_descent: self.no_descent,
             utc_s: sensed.utc_s,
+            uptime_s: sensed.uptime_s,
         };
         beside.guide(&mut self.view(), heard, told);
         self.link = heard.link;
@@ -157,6 +160,7 @@ impl NavigatorView<'_> {
         *self.at = fix.map(|fix| fix.at);
         if !is_on {
             *self.received = None;
+            *self.last_known = None;
         } else if !self.was_on {
             self.flown.resume(*self.at);
         }
@@ -168,6 +172,9 @@ impl NavigatorView<'_> {
         let ground_kt = fix.map_or(0.0, |fix| fix.ground_speed_kt);
         *self.advice = Advice {
             parallel_ends_s: self.flown.parallel_ends_s(ground_kt),
+            reckoned: self
+                .flown
+                .reckon(self.last_known, (fix, told.uptime_s), habits.scaling),
         };
         self.tell(is_on, told, heard.message);
     }

@@ -20,6 +20,7 @@ mod memory;
 mod parallel;
 mod passed;
 mod procedures;
+mod reckoning;
 mod rejoining;
 mod scale;
 mod sequencing;

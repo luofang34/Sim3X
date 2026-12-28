@@ -13,8 +13,8 @@ use crate::suite::vnav::VnavLimit;
 
 use super::memory::KeptPlan;
 use super::{
-    Aboard, Advice, CrewHold, FlightPlan, Here, Navigation, NavigatorMessage, NavigatorUnit,
-    ParallelTrack, PlanEdit, WidestScale,
+    Aboard, Advice, CrewHold, FlightPlan, Here, LastKnown, Navigation, NavigatorMessage,
+    NavigatorUnit, ParallelTrack, PlanEdit, WidestScale,
 };
 
 /// What the display tells the navigator all the time.
@@ -26,6 +26,8 @@ pub struct Told<'a> {
     pub no_descent: Option<VnavLimit>,
     /// Seconds since 1970 in universal time, while that is known.
     pub utc_s: Option<f64>,
+    /// For how long the display has been on, seconds.
+    pub uptime_s: f64,
 }
 
 /// A change of the plan that a navigator flies, or of how it flies it.
@@ -126,6 +128,8 @@ pub struct NavigatorView<'a> {
     pub widest: &'a mut WidestScale,
     /// Where it finds itself.
     pub at: &'a mut Option<LatLon>,
+    /// Where it last did.
+    pub last_known: &'a mut Option<LastKnown>,
     /// It had power when it was last heard.
     pub was_on: bool,
 }
@@ -142,6 +146,7 @@ impl NavigatorUnit {
             advice: &mut self.advice,
             widest: &mut self.widest,
             at: &mut self.at,
+            last_known: &mut self.last_known,
         }
     }
 
