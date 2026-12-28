@@ -92,6 +92,7 @@ fn a_dead_disconnect_switch_leaves_the_other_ways_to_disconnect() {
     flier.send(Command::Afcs(AfcsKey::Autopilot));
     flier.fly(0.2);
     assert!(!flier.suite.afcs.engaged, "the key");
+    flier.send(Command::Afcs(AfcsKey::Acknowledge));
     assert!(engage(&mut flier));
     flier.servos.trim_switch = true;
     flier.fly(0.2);

@@ -95,12 +95,14 @@ impl Afcs {
             AfcsKey::Protection => self.protection.enabled = !self.protection.enabled,
             AfcsKey::Disconnect if self.engaged || self.yaw_damper => self.disconnect_by_hand(),
             AfcsKey::Disconnect | AfcsKey::Acknowledge => self.acknowledge(),
+            // Who silences the alert of the disconnection does not ask for the autopilot too.
+            AfcsKey::Autopilot if self.disconnect.is_some() => self.acknowledge(),
             _ => {
                 // A key that answers an alert has done something, even where it can do no more:
-                // that of a mode that lost its source, and the autopilot's own after it was
-                // disconnected.
+                // that of a mode that lost its source, and the autopilot's own after the yaw
+                // damper was disconnected.
                 let answers = self.answer_loss(key);
-                let alerted = self.disconnect.is_some() || self.yaw_disconnect.is_some();
+                let alerted = self.yaw_disconnect.is_some();
                 let done = self.press_with_attitude(key, situation);
                 let silences = key == AfcsKey::Autopilot && alerted && done.is_err();
                 if silences {

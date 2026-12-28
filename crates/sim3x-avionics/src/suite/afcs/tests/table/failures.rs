@@ -151,6 +151,7 @@ fn the_crew_disconnects_the_autopilot() {
                     &[
                         AfcsKey::Disconnect,
                         AfcsKey::Autopilot,
+                        AfcsKey::Autopilot,
                         AfcsKey::Acknowledge,
                     ],
                 );
@@ -158,6 +159,68 @@ fn the_crew_disconnects_the_autopilot() {
             "AP | HDG | ALT",
         ),
     ]);
+}
+
+/// Who silences the alert flies by hand and goes on doing so: the key that does it engages
+/// nothing (190-02472-00, "AFCS Aural Alert"; 190-02291-01, section 9.3).
+#[test]
+fn the_autopilots_key_first_silences_the_alert_and_then_engages() {
+    check(&[
+        row(
+            "after the button on the yoke",
+            349,
+            engaged,
+            |f| press(f, &[AfcsKey::Disconnect, AfcsKey::Autopilot]),
+            " | HDG | ALT",
+        ),
+        row(
+            "after the key itself",
+            349,
+            engaged,
+            |f| press(f, &[AfcsKey::Autopilot, AfcsKey::Autopilot]),
+            " | HDG | ALT",
+        ),
+        row(
+            "pressed once more",
+            299,
+            engaged,
+            |f| {
+                press(f, &[AfcsKey::Disconnect]);
+                press(f, &[AfcsKey::Autopilot, AfcsKey::Autopilot]);
+            },
+            "AP | HDG | ALT",
+        ),
+        row(
+            "after a failure that is over",
+            349,
+            engaged,
+            |f| {
+                without_servos(f);
+                f.servos.available = true;
+                f.fly(1.0);
+                press(f, &[AfcsKey::Autopilot]);
+            },
+            " | HDG | ALT",
+        ),
+        row(
+            "once the alert has ended by itself",
+            299,
+            engaged,
+            |f| {
+                press(f, &[AfcsKey::Disconnect]);
+                f.fly(5.1);
+                press(f, &[AfcsKey::Autopilot]);
+            },
+            "AP | HDG | ALT",
+        ),
+    ]);
+    // The alert of the yaw damper alone is not the autopilot's to answer.
+    let mut flier = cruise();
+    flier.suite.aircraft.autopilot.fit.yaw_damper = true;
+    press(&mut flier, &[AfcsKey::YawDamper, AfcsKey::YawDamper]);
+    assert!(flier.suite.afcs.yaw_disconnect.is_some());
+    press(&mut flier, &[AfcsKey::Autopilot]);
+    assert!(flier.suite.afcs.engaged && flier.suite.afcs.yaw_disconnect.is_none());
 }
 
 #[test]

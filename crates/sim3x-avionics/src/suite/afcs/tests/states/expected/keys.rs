@@ -106,7 +106,7 @@ const KEYS: &[Row] = &[
     row(
         AfcsKey::Autopilot,
         299,
-        |m, f| m.alert != Alert::None && (no_air(m, f) || powerless(m, f)),
+        |m, _| m.alert != Alert::None,
         Does::Changes(|m, _| m.alert = Alert::None),
     ),
     row(AfcsKey::Autopilot, 300, no_air, NO_DATA),
