@@ -89,7 +89,7 @@ fn exhaust(c: &mut Canvas<'_>, view: &View<'_>, area: Rect) {
     if readings.iter().any(|reading| reading.above.is_some()) {
         let style = bold(PageCaps::LABEL, PEAK);
         let wide = c.width(style, &name) + PageCaps::LABEL;
-        let left = delta(c, pt(middle - wide / 2.0, y), PageCaps::LABEL);
+        let left = delta(c, pt(middle - wide / 2.0, y), PageCaps::LABEL, PEAK);
         c.text(pt(left, y), style.left(), &name);
     } else {
         c.text(pt(middle, y), bold(PageCaps::LABEL, Theme::WHITE), &name);

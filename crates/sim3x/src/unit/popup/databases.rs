@@ -4,7 +4,7 @@
 mod signs;
 mod updates;
 
-use sim_glass::{Align, PageCaps, Rect, Theme, Ui, pt};
+use sim_glass::{Align, PageCaps, Rect, Rgba8, Theme, Ui, pt};
 
 use sim3x_avionics::navdata::Edition;
 
@@ -22,14 +22,18 @@ const WEATHER: &str = "CAUTION - ADVISORY ONLY\n\
     \n\
     You acknowledge and agree that you shall be solely responsible for use of weather \
     information and all decisions taken with respect thereto.";
-const TERRAIN: &str = "All map and terrain data provided is only to be used as a general \
+/// What the crew acknowledges of the ground.
+pub(crate) const ABOUT_GROUND: &str = "All map and terrain data provided is only to be used as a general \
     reference to your surrounding and as an aid to situational awareness.";
 /// Height of a line of what is to be acknowledged.
 const LINE: f32 = 16.2;
 /// How far the first line about the weather is beneath the line over it, and the last over
 /// the one beneath, pixels; the same of the lines about the ground.
-const ABOUT_WEATHER: [f32; 2] = [13.1, 14.9];
-const ABOUT_GROUND: [f32; 2] = [16.3, 22.5];
+const WEATHER_ROOM: [f32; 2] = [13.1, 14.9];
+const GROUND_ROOM: [f32; 2] = [16.3, 22.5];
+/// All that the crew acknowledges, from the foot of the window up, each in its colour.
+pub(crate) const ABOUT_ALL: &[(&str, Rgba8)] =
+    &[(ABOUT_GROUND, Theme::YELLOW), (WEATHER, Theme::WHITE)];
 /// What these lines leave free at the sides together.
 const SIDES: f32 = 28.0;
 /// From one edition to the next, and how far beneath the top of the window the first is.
@@ -44,15 +48,18 @@ const LINE_H: f32 = 20.0;
 /// How far the lines are from the sides of the page.
 const ASIDE: f32 = 10.0;
 
-/// Draws the window of the databases, with what the crew acknowledges beneath them.
-pub(crate) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
+/// Draws the window of the databases, with what the crew acknowledges beneath them: `said`,
+/// from the foot of the window up.
+pub(crate) fn draw(
+    ui: &mut Ui<'_, '_, Act>,
+    view: &View<'_>,
+    window: Rect,
+    said: &[(&str, Rgba8)],
+) {
     ui.window(window, "Databases", None);
     let mut rest = window;
-    for (text, colour, [above, below]) in [
-        (TERRAIN, Theme::YELLOW, ABOUT_GROUND),
-        (WEATHER, Theme::WHITE, ABOUT_WEATHER),
-    ] {
-        let style = bold(PageCaps::SMALL, colour);
+    for ((text, colour), [above, below]) in said.iter().zip([GROUND_ROOM, WEATHER_ROOM]) {
+        let style = bold(PageCaps::SMALL, *colour);
         let lines = forms::wrapped(ui, style, window.w - SIDES, text);
         let between = lines.len().saturating_sub(1) as f32 * LINE;
         let (over, place) = rest.split_bottom(above + between + below);

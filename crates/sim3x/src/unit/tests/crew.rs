@@ -25,9 +25,14 @@ pub(super) struct Crew {
 impl Crew {
     /// As power comes on.
     pub(super) fn at_startup() -> Self {
+        Self::at_startup_of(Flier::touring())
+    }
+
+    /// As power comes on in the aircraft of `flier`.
+    pub(super) fn at_startup_of(flier: Flier) -> Self {
         let mut crew = Self {
             unit: DisplayUnit::new(Faces::load().unwrap()),
-            flier: Flier::touring(),
+            flier,
             now: Duration::from_secs(5),
             frame: UnitFrame::default(),
         };

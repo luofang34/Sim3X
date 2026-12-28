@@ -44,8 +44,8 @@ const TWO_LINES: [f32; 2] = [15.0, 40.0];
 /// What the bar needs besides the avionics.
 #[derive(Clone, Copy)]
 pub(crate) struct BarLook<'a> {
-    /// The screen is split.
-    pub(crate) split: bool,
+    /// The screen is split. Its button is away while there is no saying.
+    pub(crate) split: Option<bool>,
     /// Name of the station on a frequency, when the database has one.
     pub(crate) station: &'a dyn Fn(u32) -> Option<String>,
     /// The volumes that changed lately.
@@ -97,7 +97,9 @@ pub(crate) fn draw(ui: &mut Ui<'_, '_, Act>, suite: &Suite, area: Rect, look: Ba
         [RADIO_W, TRANSPONDER_W, MODE_W]
     };
     let corner = room.take(setup.mode_side.unwrap_or(page_side), mode_w);
-    mode::button(ui, corner, page_side, look.split);
+    if let Some(split) = look.split {
+        mode::button(ui, corner, page_side, split);
+    }
     let single = suite.aircraft.com_radios == 1;
     let first = if single { setup.com_side } else { Side::Left };
     let radios = (0..suite.aircraft.com_radios).zip([first, Side::Right]);
