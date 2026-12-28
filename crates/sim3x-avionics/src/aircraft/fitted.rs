@@ -19,8 +19,8 @@ impl Default for CoDetector {
     }
 }
 
-/// The units one aircraft has and another one lacks; none of them by default. The display
-/// shows nothing of a unit that is not here, nor misses it.
+/// What one aircraft has and another one lacks; none of it by default. The display shows
+/// nothing of a unit that is not here, nor misses it.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
 pub struct Fitted {
     /// A detector of carbon monoxide.
@@ -32,4 +32,8 @@ pub struct Fitted {
     /// An autopilot of another maker, which follows the heading the display tells it. The
     /// display then has none of its own, and no flight director.
     pub other_autopilot: bool,
+    /// A probe that measures the angle of attack.
+    pub incidence_probe: bool,
+    /// The crew is reminded on the ground of an altimeter that is not set to the field.
+    pub baro_reminder: bool,
 }

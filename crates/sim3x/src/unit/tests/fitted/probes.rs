@@ -8,12 +8,13 @@ use sim3x_avionics::sensed::Sensed;
 use sim3x_avionics::suite::engine::EngineCommand;
 
 use super::super::crew::Crew;
+use super::super::instruments::STRIP;
 use super::super::lettering::covered;
 use super::super::painted::{Mark, Shape};
 use super::aboard;
 use crate::unit::Key;
 use crate::unit::act::{Act, Page, Popup};
-use crate::unit::eis::{self, PEAK};
+use crate::unit::eis::PEAK;
 
 /// Where the page beside the instruments begins.
 const PAGE: f32 = 720.0;
@@ -136,7 +137,7 @@ fn an_engine_without_these_probes_has_no_gauges_of_them() {
     assert!(!crew.offers(|act| *act == Act::Send(lean_assist())));
     crew.key(Key::Menu);
     assert_eq!(crew.lettered("Lean Assist"), 0);
-    let strip = pt(eis::WIDTH / 2.0, 500.0);
+    let strip = pt(STRIP / 2.0, 500.0);
     let crossed = |mark: &Mark| mark.colour == Theme::RED && mark.covers(strip);
     assert!(!crew.painted().iter().any(crossed), "nothing is missing");
 }

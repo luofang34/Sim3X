@@ -32,6 +32,8 @@ fn everything() -> Fitted {
         retractable_gear: true,
         // The servos that can fail are those of the display's own autopilot.
         other_autopilot: false,
+        incidence_probe: true,
+        baro_reminder: true,
     }
 }
 

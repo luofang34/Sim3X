@@ -7,21 +7,29 @@ use alloc::vec::Vec;
 mod c172s;
 mod fitted;
 mod load_dial;
+mod n642sp;
 mod probes;
 mod speed;
+mod startup;
+mod strip;
 mod total_time;
 
 pub use c172s::{c172s, c172s_with_glide};
 pub use fitted::{CoDetector, Fitted};
 pub use load_dial::LoadDial;
+pub use n642sp::n642sp;
 pub use probes::{EngineProbes, ExhaustProbes, TooManyCylinders};
 pub use speed::SpeedUnit;
+pub use startup::StartupExtent;
+pub use strip::{EngineStrip, EngineValue, StripPart};
 pub use total_time::TotalTime;
 
 use serde::{Deserialize, Serialize};
 
 use crate::checklists::Checklists;
 use crate::command::TunerId;
+use crate::sensed::EngineSensors;
+use crate::suite::settings::DataBarSetup;
 
 /// Whether the external navigator guides an aircraft whose engine has stopped to an airport,
 /// and how the crew asks for it.
@@ -199,8 +207,8 @@ pub struct EngineLimits {
     pub rated_hp: f64,
     /// Speed rated power is made at, revolutions per minute.
     pub rated_rpm: f64,
-    /// Manifold pressure.
-    pub manifold: Gauge,
+    /// Manifold pressure, where it is measured.
+    pub manifold: Option<Gauge>,
     /// Speed.
     pub rpm: Gauge,
     /// Fuel flow.
@@ -223,6 +231,37 @@ pub struct EngineLimits {
     pub volts: Gauge,
     /// What flows into the battery.
     pub amps: Gauge,
+    /// The values the crew is alerted to with the engine at rest too, among those that are out
+    /// of their limits then in every aircraft: the pressures, the flow, the volts and the
+    /// amperes.
+    pub alerted_at_rest: Vec<EngineValue>,
+}
+
+impl EngineLimits {
+    /// The gauge of `value`, where the engine has one.
+    #[must_use]
+    pub const fn gauge(&self, value: EngineValue) -> Option<&Gauge> {
+        Some(match value {
+            EngineValue::ManifoldPressure => return self.manifold.as_ref(),
+            EngineValue::Rpm => &self.rpm,
+            EngineValue::FuelFlow => &self.fuel_flow,
+            EngineValue::FuelPressure => &self.fuel_pressure,
+            EngineValue::OilPressure => &self.oil_pressure,
+            EngineValue::OilTemperature => &self.oil_temperature,
+            EngineValue::HeadTemperature => &self.cht,
+            EngineValue::ExhaustTemperature => &self.egt,
+            EngineValue::Volts => &self.volts,
+            EngineValue::Amps => &self.amps,
+        })
+    }
+
+    /// Leaves of `engine` only what this one measures.
+    pub(crate) fn keep_fitted(&self, engine: &mut EngineSensors) {
+        self.probes.keep_fitted(engine);
+        if self.manifold.is_none() {
+            engine.manifold_inhg = None;
+        }
+    }
 }
 
 /// What one installation of the autopilot has and another one lacks. Its keys and modes
@@ -345,6 +384,12 @@ pub struct Aircraft {
     pub glide_limits: GlideLimits,
     /// The engine's gauges.
     pub engine: EngineLimits,
+    /// Which of them stand beside the flight instruments.
+    pub strip: EngineStrip,
+    /// How much of the screen the page has that power comes on with.
+    pub startup: StartupExtent,
+    /// The bar along the top, until the pilot sets it up.
+    pub data_bar: DataBarSetup,
     /// While what holds its total time runs.
     pub total_time: TotalTime,
     /// Usable fuel with full tanks, gallons.

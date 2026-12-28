@@ -23,6 +23,7 @@ pub(super) mod flying;
 mod gliding;
 mod ground;
 mod hazards;
+mod installed;
 pub(super) mod instruments;
 mod maps;
 mod navigators;
@@ -51,6 +52,7 @@ pub(super) const SHOTS: &[&[Shot]] = &[
     autopilot::SHOTS,
     databases::SHOTS,
     hazards::SHOTS,
+    installed::SHOTS,
     maps::SHOTS,
     navigators::SHOTS,
     pages::SHOTS,

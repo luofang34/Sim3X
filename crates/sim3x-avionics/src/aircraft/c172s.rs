@@ -6,18 +6,20 @@
 //! else of a well-equipped example.
 
 use super::{
-    Aircraft, AutopilotFit, AutopilotLimits, BandKind, Category, EngineLimits, EngineProbes, Gauge,
-    GlideControl, LoadDial, MassLayout, Navigators, OwnProcedures, ScaleBand, SpeedFlag,
-    SpeedMarks, SpeedUnit, Station, StationKind,
+    Aircraft, AutopilotFit, AutopilotLimits, BandKind, Category, EngineLimits, EngineProbes,
+    EngineStrip, Gauge, GlideControl, LoadDial, MassLayout, Navigators, OwnProcedures, ScaleBand,
+    SpeedFlag, SpeedMarks, SpeedUnit, StartupExtent, Station, StationKind,
 };
 use crate::checklists::{CheckItem, Checklist, Checklists, ListGroup, Placing};
+use crate::suite::settings::DataBarSetup;
 use alloc::borrow::ToOwned;
 use alloc::vec;
 use alloc::vec::Vec;
 
 use BandKind::{Caution, Normal, Plain, Warning};
 
-fn gauge(low: f64, high: f64, bands: &[(f64, f64, BandKind)]) -> Gauge {
+/// A gauge from `low` to `high` with `bands`, each with where it starts and ends.
+pub(super) fn gauge(low: f64, high: f64, bands: &[(f64, f64, BandKind)]) -> Gauge {
     Gauge {
         low,
         high,
@@ -28,11 +30,29 @@ fn gauge(low: f64, high: f64, bands: &[(f64, f64, BandKind)]) -> Gauge {
     }
 }
 
+fn volts() -> Gauge {
+    gauge(
+        20.0,
+        33.0,
+        &[
+            (20.0, 24.5, Warning),
+            (24.5, 27.0, Caution),
+            (27.0, 29.5, Normal),
+            (29.5, 32.0, Caution),
+            (32.0, 33.0, Warning),
+        ],
+    )
+}
+
 fn engine() -> EngineLimits {
     EngineLimits {
         rated_hp: 180.0,
         rated_rpm: 2_700.0,
-        manifold: gauge(10.0, 30.0, &[(10.0, 15.0, Plain), (15.0, 29.5, Normal)]),
+        manifold: Some(gauge(
+            10.0,
+            30.0,
+            &[(10.0, 15.0, Plain), (15.0, 29.5, Normal)],
+        )),
         rpm: gauge(
             0.0,
             3_000.0,
@@ -93,18 +113,9 @@ fn engine() -> EngineLimits {
                 (5.0, 26.5, Normal),
             ],
         ),
-        volts: gauge(
-            20.0,
-            33.0,
-            &[
-                (20.0, 24.5, Warning),
-                (24.5, 27.0, Caution),
-                (27.0, 29.5, Normal),
-                (29.5, 32.0, Caution),
-                (32.0, 33.0, Warning),
-            ],
-        ),
+        volts: volts(),
         amps: gauge(-60.0, 60.0, &[(-60.0, -5.0, Caution), (-5.0, 60.0, Normal)]),
+        alerted_at_rest: Vec::new(),
     }
 }
 
@@ -341,6 +352,19 @@ fn emergency_checklists() -> Vec<Checklist> {
     ]
 }
 
+fn speeds() -> SpeedMarks {
+    SpeedMarks {
+        stall_flaps_kt: 40.0,
+        stall_clean_kt: 48.0,
+        full_flaps_kt: 85.0,
+        first_flaps_kt: 110.0,
+        rough_air_kt: 129.0,
+        never_exceed_kt: 163.0,
+        never_exceed_tas_kt: None,
+        never_exceed_mach: None,
+    }
+}
+
 /// The Cessna 172S `registration`.
 #[must_use]
 pub fn c172s(registration: &str) -> Aircraft {
@@ -349,16 +373,7 @@ pub fn c172s(registration: &str) -> Aircraft {
         registration: registration.to_owned(),
         type_name: "C172S".to_owned(),
         speed_unit: SpeedUnit::Knots,
-        speeds: SpeedMarks {
-            stall_flaps_kt: 40.0,
-            stall_clean_kt: 48.0,
-            full_flaps_kt: 85.0,
-            first_flaps_kt: 110.0,
-            rough_air_kt: 129.0,
-            never_exceed_kt: 163.0,
-            never_exceed_tas_kt: None,
-            never_exceed_mach: None,
-        },
+        speeds: speeds(),
         flags: vec![
             flag('A', 105.0),
             flag('Y', 74.0),
@@ -377,6 +392,9 @@ pub fn c172s(registration: &str) -> Aircraft {
         // Its handbook names neither a least runway nor a greatest gust.
         glide_limits: super::GlideLimits::default(),
         engine: engine(),
+        strip: EngineStrip::default(),
+        startup: StartupExtent::Whole,
+        data_bar: DataBarSetup::default(),
         total_time: super::TotalTime::OilPressure,
         fuel_capacity_gal: 53.0,
         fuel_tabs_gal: 35.0,
@@ -391,7 +409,10 @@ pub fn c172s(registration: &str) -> Aircraft {
             own_procedures: OwnProcedures::None,
             emergency_glide: GlideControl::None,
         },
-        fitted: super::Fitted::default(),
+        fitted: super::Fitted {
+            incidence_probe: true,
+            ..super::Fitted::default()
+        },
         autopilot: AutopilotLimits {
             // The supplement of the autopilot gives the fastest from the speed never to be
             // exceeded: 10 knots less, and on again at 15 less. A pilot who flies by hand is

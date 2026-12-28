@@ -86,11 +86,13 @@ impl Layout {
     pub(crate) fn new(area: Rect) -> Self {
         let wide = area.w > 800.0;
         let middle = area.centre().x;
-        // A wider pane lets the tapes stand further from the attitude indicator.
+        // A wider pane lets the tapes stand further from the attitude indicator. In a half they
+        // keep to its edges where the engine strip leaves less of it.
         let [left, right] = if wide {
             [-297.0, 200.0]
         } else {
-            [-272.0, 151.0]
+            let half = area.w / 2.0;
+            [(8.5 - half).max(-272.0), (half - 129.5).min(151.0)]
         };
         let centre = pt(middle, area.y + 200.5);
         let tape = |x: f32, w: f32| Rect::new(x, area.y + 63.0, w, 275.0);
@@ -123,13 +125,15 @@ impl Layout {
         let top = self.compass.y - 128.0;
         let height = self.area.bottom() - top - 6.0;
         let end = self.area.right() - 8.0;
+        // They end where the boxes round the compass begin.
+        let wide = (end - self.compass.x - boxes::ROUND_COMPASS).min(299.0);
         let from = if suite.alerts.crew.is_empty() {
-            end - 299.0
+            end - wide
         } else {
-            (end - 299.0).max(boxes::alerts_end(self) + 4.0)
+            (end - wide).max(boxes::alerts_end(self) + 4.0)
         };
         [
-            Rect::new(self.area.x + 8.0, top, 299.0, height),
+            Rect::new(self.area.x + 8.0, top, wide, height),
             Rect::new(from, top, end - from, height),
         ]
     }
