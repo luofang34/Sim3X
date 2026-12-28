@@ -16,6 +16,7 @@ mod holds;
 mod legs;
 mod lines;
 mod memory;
+mod parallel;
 mod passed;
 mod procedures;
 mod rejoining;

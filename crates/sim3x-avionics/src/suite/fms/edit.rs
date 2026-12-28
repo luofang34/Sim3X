@@ -268,15 +268,21 @@ impl Navigation {
             LegKind::Vectors(_) => LegKind::Vectors(index),
             LegKind::DirectTo => return,
         };
+        let leg = ActiveLeg {
+            kind,
+            ..leg.clone()
+        };
+        self.leg = Some(leg.clone());
+        if self.parallel.is_some() && !self.is_beside(index) {
+            // From here on there is no course beside the plan.
+            self.fly_leg(index, None);
+            return;
+        }
         let to = match kind {
             LegKind::Plan(_) => self.leg_at(index),
             _ => self.plan.legs.get(index).and_then(PlanLeg::straight),
         };
-        let leg = to.map(|to| ActiveLeg {
-            kind,
-            to,
-            ..leg.clone()
-        });
+        let leg = to.map(|to| ActiveLeg { to, ..leg });
         if let Some(leg) = leg {
             self.go_on_along(leg);
         }

@@ -12,7 +12,7 @@ use crate::navdata::{ApproachGuidance, FixRole, NavPoint, ProcedureKind};
 use super::plan::is_at;
 use super::{
     ActiveLeg, FinalPath, FlightPlan, GlidepathSignal, GpsGuidance, LegKind, LoadedProcedure,
-    PlanLeg, PlanSource, PointOrigin, Sequence, sequence::SequenceEvent,
+    ParallelTrack, PlanLeg, PlanSource, PointOrigin, Sequence, sequence::SequenceEvent,
 };
 
 /// A flight plan and how far it has been flown. The external navigator has one and the
@@ -32,6 +32,8 @@ pub struct Navigation {
     /// The line of that leg and the place of the aircraft on it, once there has been a
     /// position.
     pub(super) flown: Option<Flown>,
+    /// The course beside the plan that is flown.
+    pub(super) parallel: Option<ParallelTrack>,
     /// The hold at the end of a course direct to a point outside the plan.
     pub(super) holds_there: Option<PlanLeg>,
     /// The pilot leaves the hold that is flown: its line is to be drawn back to the fix.
@@ -144,6 +146,8 @@ impl Navigation {
 
     /// Makes `leg` the active one, from which the plan goes on by itself.
     pub(super) fn begin(&mut self, leg: ActiveLeg) {
+        let is_plans = matches!(leg.kind, LegKind::Plan(_));
+        self.parallel = self.parallel.filter(|_| is_plans);
         self.sequence = self.sequence.after(SequenceEvent::NewLeg);
         self.leg = Some(leg);
         self.flown = None;
@@ -170,6 +174,7 @@ impl Navigation {
         self.leg = None;
         self.flown = None;
         self.holds_there = None;
+        self.parallel = None;
         self.goes_missed = false;
     }
 
@@ -200,7 +205,13 @@ impl Navigation {
         if is_ahead && self.plan.legs.get(index).is_some_and(PlanLeg::is_hold) {
             return Some(index);
         }
-        self.index_behind(index, active.ends_at())
+        // A course beside the plan passes the waypoint itself.
+        let own = self
+            .plan
+            .legs
+            .get(index)
+            .filter(|_| self.parallel.is_some());
+        self.index_behind(index, own.unwrap_or(active).ends_at())
     }
 
     /// Index in the plan of the leg that follows the one at `index`, which ends at `end`: a
@@ -220,7 +231,7 @@ impl Navigation {
         // Where a plan or a procedure begins there is still a way to its first fix.
         match leg.leg().path() {
             Path::Start => leg.straight(),
-            _ => Some(leg.clone()),
+            _ => Some(self.moved_beside(index, leg.clone())),
         }
     }
 
@@ -317,7 +328,10 @@ impl Navigation {
             .checked_sub(1)
             .and_then(|before| self.plan.legs.get(before)?.ends_at());
         let from_ident = before.map_or_else(String::new, |point| point.ident.to_string());
+        let beside = self.beside(index);
+        self.parallel = self.parallel.filter(|_| beside.is_some());
         let from = match to.leg().path() {
+            _ if beside.is_some() => beside.map(|[begin, _]| begin),
             Path::Start | Path::Track | Path::Arc { .. } => {
                 before.map(|point| point.at).or(here).or(to.place())
             }

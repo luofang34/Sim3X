@@ -10,7 +10,8 @@ use crate::earth::LatLon;
 use crate::navdata::{AltitudeLimit, NavPoint, ProcedureKind};
 
 use super::{
-    CardCommand, CdiScale, CrewHold, FlightPlan, PlanLeg, PlanSource, Transition, WidestScale,
+    CardCommand, CdiScale, CrewHold, FlightPlan, ParallelTrack, PlanLeg, PlanSource, Transition,
+    WidestScale,
 };
 
 /// A change to a plan, the active one or one in memory.
@@ -150,6 +151,8 @@ pub enum PlanCommand {
     SkipHold,
     /// Flies direct to a point, on a magnetic course when one is given, and holds there.
     DirectToHold(Box<NavPoint>, Option<f64>, CrewHold),
+    /// Flies beside the plan, or along it again.
+    Parallel(Option<ParallelTrack>),
 }
 
 /// What the pilot does with a plan that has come in.
@@ -198,6 +201,7 @@ impl PlanCommand {
             | Self::ActivateLeg(_)
             | Self::DirectTo(..)
             | Self::DirectToHold(..)
+            | Self::Parallel(_)
             | Self::CancelDirect
             | Self::Load { .. }
             | Self::ActivateApproach
@@ -233,6 +237,7 @@ impl PlanCommand {
             Self::DirectToHold(point, course, how) => {
                 point.at.is_on_earth() && course.is_none_or(f64::is_finite) && how.is_sound()
             }
+            Self::Parallel(Some(track)) => track.is_sound(),
             Self::Obs(Some(course)) => course.is_finite(),
             Self::Replace(plan) | Self::Receive(plan) => plan.legs.iter().all(PlanLeg::is_sound),
             _ => true,

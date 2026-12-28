@@ -109,10 +109,19 @@ fn messages(ui: &mut Ui<'_, '_, Act>, area: Rect, unit: &NavigatorUnit) -> Rect 
         } else {
             read()
         };
-        ui.button(band.inset(2.0), message.text(), look, act);
+        ui.button(band.inset(2.0), &words(unit, *message), look, act);
         rest = below;
     }
     rest
+}
+
+/// A message, with the seconds that are left where it counts them.
+fn words(unit: &NavigatorUnit, message: NavigatorMessage) -> String {
+    let left_s = unit.advice.parallel_ends_s;
+    match left_s.filter(|_| message == NavigatorMessage::ParallelEnds) {
+        Some(left_s) => format!("{} in {left_s:.0} seconds.", message.text()),
+        None => message.text().to_owned(),
+    }
 }
 
 /// The airport that has come within reach of a glide that goes to none. Touching it has the

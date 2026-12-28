@@ -13,8 +13,8 @@ use crate::suite::vnav::VnavLimit;
 
 use super::memory::KeptPlan;
 use super::{
-    Aboard, CrewHold, FlightPlan, Here, Navigation, NavigatorMessage, NavigatorUnit, PlanEdit,
-    WidestScale,
+    Aboard, Advice, CrewHold, FlightPlan, Here, Navigation, NavigatorMessage, NavigatorUnit,
+    ParallelTrack, PlanEdit, WidestScale,
 };
 
 /// What the display tells the navigator all the time.
@@ -43,6 +43,8 @@ pub enum PlanChange {
     DirectTo(Box<NavPoint>, Option<f64>),
     /// Flies direct to a point, on a magnetic course when one is given, and holds there.
     DirectToHold(Box<NavPoint>, Option<f64>, CrewHold),
+    /// Flies beside the plan, or along it again.
+    Parallel(Option<ParallelTrack>),
     /// Ends direct-to navigation and rejoins the plan.
     CancelDirect,
     /// Loads a procedure, and starts it at once when `activate`.
@@ -118,6 +120,8 @@ pub struct NavigatorView<'a> {
     pub messages: &'a mut Vec<NavigatorMessage>,
     /// It has a message that its crew has not read.
     pub unread: &'a mut bool,
+    /// What it shows its crew beside that.
+    pub advice: &'a mut Advice,
     /// The widest full scale its crew lets it use.
     pub widest: &'a mut WidestScale,
     /// Where it finds itself.
@@ -135,6 +139,7 @@ impl NavigatorUnit {
             received: &mut self.received,
             messages: &mut self.messages,
             unread: &mut self.unread,
+            advice: &mut self.advice,
             widest: &mut self.widest,
             at: &mut self.at,
         }

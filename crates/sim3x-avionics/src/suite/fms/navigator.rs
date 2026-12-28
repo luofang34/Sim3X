@@ -14,7 +14,7 @@ use super::guidance::Habits;
 use super::scale::Scaling;
 use super::steering::Health;
 use super::{
-    Aboard, FlightPlan, Fms, Here, Navigation, NavigatorView, Steering, Told, Transition,
+    Aboard, Advice, FlightPlan, Fms, Here, Navigation, NavigatorView, Steering, Told, Transition,
     WidestScale,
 };
 
@@ -31,6 +31,8 @@ pub enum NavigatorMessage {
     NoDescent(VnavLimit),
     /// The crew expected to be cleared on from a hold by now.
     HoldExpired,
+    /// The course beside the plan ends soon.
+    ParallelEnds,
 }
 
 impl NavigatorMessage {
@@ -41,6 +43,7 @@ impl NavigatorMessage {
             Self::PlanReceived => "Flight Plan Received",
             Self::NoPosition => "GPS position lost",
             Self::Downgraded => "Approach downgraded: no glidepath",
+            Self::ParallelEnds => "Parallel offset terminating",
             Self::HoldExpired => "Holding EFC time has expired.",
             Self::NoDescent(VnavLimit::Leg) => {
                 "VNAV Unavailable. Upcoming flight plan leg not supported."
@@ -51,6 +54,8 @@ impl NavigatorMessage {
             Self::NoDescent(VnavLimit::TrackAngle) => {
                 "VNAV Unavailable. Excessive track angle error."
             }
+            // The words are assumed.
+            Self::NoDescent(VnavLimit::Parallel) => "VNAV Unavailable. Parallel track active.",
             Self::NoDescent(VnavLimit::Altitude) => "VNAV Unavailable. Barometric altitude lost.",
         }
     }
@@ -73,6 +78,8 @@ pub struct NavigatorUnit {
     pub messages: Vec<NavigatorMessage>,
     /// It has a message that its crew has not read.
     pub unread: bool,
+    /// What it shows its crew beside that.
+    pub advice: Advice,
     /// The display works with its position, having none of its own.
     pub lends_position: bool,
     /// The widest full scale its crew lets it use.
@@ -93,6 +100,7 @@ impl NavigatorUnit {
             received: None,
             messages: Vec::new(),
             unread: false,
+            advice: Advice::default(),
             lends_position: false,
             widest,
             no_descent: None,
@@ -157,6 +165,10 @@ impl NavigatorView<'_> {
             transition: Transition::Auto,
         };
         self.flown.step(fix.as_ref(), told.aboard, habits);
+        let ground_kt = fix.map_or(0.0, |fix| fix.ground_speed_kt);
+        *self.advice = Advice {
+            parallel_ends_s: self.flown.parallel_ends_s(ground_kt),
+        };
         self.tell(is_on, told, heard.message);
     }
 
@@ -167,6 +179,10 @@ impl NavigatorView<'_> {
             (NavigatorMessage::NoPosition, self.at.is_none()),
             (NavigatorMessage::Downgraded, self.flown.glidepath_lost()),
             (NavigatorMessage::HoldExpired, is_due),
+            (
+                NavigatorMessage::ParallelEnds,
+                self.advice.parallel_ends_s.is_some(),
+            ),
         ];
         let told: Vec<_> = holds
             .into_iter()

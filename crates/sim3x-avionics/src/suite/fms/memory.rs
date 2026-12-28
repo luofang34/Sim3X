@@ -148,9 +148,12 @@ impl Navigation {
         if near && self.landing() == Some(0) {
             return KeptPlan::default();
         }
+        // Without power nothing is flown beside the plan.
+        let mut along = self.clone();
+        along.fly_beside(None).ok();
         KeptPlan {
-            plan: self.plan.clone(),
-            leg: self.leg.clone(),
+            plan: along.plan,
+            leg: along.leg,
         }
     }
 

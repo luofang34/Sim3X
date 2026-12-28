@@ -279,11 +279,18 @@ impl Navigation {
         if is_running && self.hold_there(over, here) {
             return true;
         }
-        let Some(next) = self.next_index().filter(|_| is_running) else {
+        let is_end = self.ends_beside();
+        let last = self.active_index().filter(|_| is_end);
+        let Some(next) = self.next_index().or(last).filter(|_| is_running) else {
             return false;
         };
-        // Straight lines meet at the point itself, whatever way the aircraft comes to it.
-        self.go_on(next, over.filter(|_| self.flies_procedures), here);
+        // Straight lines meet at the point itself, whatever way the aircraft comes to it, and
+        // from beside the plan its course is met again.
+        let over = over.filter(|_| self.flies_procedures && !is_end);
+        if is_end {
+            self.parallel = None;
+        }
+        self.go_on(next, over, here);
         true
     }
 

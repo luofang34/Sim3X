@@ -102,6 +102,8 @@ impl Navigation {
         if !self.takes_a_course() {
             return Err(Refusal::NoReference);
         }
+        // It leads through the waypoint itself.
+        self.fly_beside(None).ok();
         let hold = SequenceEvent::Hold(wrap_360(course));
         self.sequence = self.sequence.after(hold);
         Ok(())

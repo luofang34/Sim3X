@@ -149,7 +149,7 @@ impl Navigation {
         let ends = self.waits_at_end() && !self.goes_missed;
         let stands = matches!(self.sequence, Sequence::Stopped | Sequence::Beyond);
         let goes_on = !ends && !stands;
-        let next = self.next_leg().filter(|_| goes_on);
+        let next = self.next_leg().filter(|_| goes_on && !self.ends_beside());
         Some((leg, next.map(|next| next.leg().clone())))
     }
 

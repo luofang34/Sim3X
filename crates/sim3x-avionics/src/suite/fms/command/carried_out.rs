@@ -38,6 +38,7 @@ impl Navigation {
             PlanChange::DirectToHold(point, course, how) => {
                 return self.direct_to_hold(*point, course, how, here, db);
             }
+            PlanChange::Parallel(track) => return self.fly_beside(track),
             PlanChange::CancelDirect => self.cancel_direct(here),
             PlanChange::Load {
                 airport,
@@ -201,6 +202,7 @@ impl Fms {
             PlanCommand::DirectToHold(point, course, how) => {
                 PlanChange::DirectToHold(point, course, how)
             }
+            PlanCommand::Parallel(track) => PlanChange::Parallel(track),
             PlanCommand::CancelDirect => PlanChange::CancelDirect,
             PlanCommand::Load {
                 airport,

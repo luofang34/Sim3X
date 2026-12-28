@@ -137,6 +137,7 @@ fn changes_flight(command: &PlanCommand, flown: &Navigation) -> bool {
         | PlanCommand::ActivateLeg(_)
         | PlanCommand::DirectTo(..)
         | PlanCommand::DirectToHold(..)
+        | PlanCommand::Parallel(_)
         | PlanCommand::CancelDirect
         | PlanCommand::Load { .. }
         | PlanCommand::ActivateApproach

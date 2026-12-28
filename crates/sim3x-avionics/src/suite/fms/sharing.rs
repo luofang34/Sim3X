@@ -91,7 +91,11 @@ impl Navigation {
             }
             LegKind::Plan(index) | LegKind::DirectToPlan(index) | LegKind::Vectors(index) => {
                 next.fly_leg(index, here.at);
-                if let Some(own) = next.leg.as_mut().filter(|_| leg.from.is_some()) {
+                if let Some(own) = next
+                    .leg
+                    .as_mut()
+                    .filter(|_| leg.from.is_some() && self.parallel.is_none())
+                {
                     own.kind = kind;
                     own.from = leg.from;
                     own.from_ident.clone_from(&leg.from_ident);
