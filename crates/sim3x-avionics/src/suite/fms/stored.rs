@@ -38,6 +38,9 @@ impl Fms {
                 if let PlanEdit::Name(name) = &edit {
                     self.free_for(name.as_deref(), Some(index))?;
                 }
+                if matches!(edit, PlanEdit::Hold(..)) {
+                    return Err(PlanRefusal::NavigatorOnly.into());
+                }
                 self.remember_entered(&edit);
                 let plan = self.stored.get_mut(index).ok_or(Refusal::NoSuchPlan)?;
                 plan.edit(edit, db)?;

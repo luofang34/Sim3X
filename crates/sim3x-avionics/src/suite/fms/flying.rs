@@ -94,7 +94,10 @@ impl Navigation {
 
     /// The leg that is flown after the active one.
     pub(in crate::suite) fn next_leg(&self) -> Option<PlanLeg> {
-        self.leg_at(self.next_index()?)
+        match self.next_index() {
+            Some(index) => self.leg_at(index),
+            None => self.holds_there.clone(),
+        }
     }
 
     /// The active leg is over at the missed approach point, where the plan waits.
@@ -198,7 +201,7 @@ impl Navigation {
     }
 
     /// Takes up the active leg by `begin`, if it is not flown yet.
-    fn take_up(&mut self, begin: &Begin, pace: &Pace) {
+    pub(super) fn take_up(&mut self, begin: &Begin, pace: &Pace) {
         if self.flown.is_none() {
             self.flown = self.taken_up(begin, pace);
         }

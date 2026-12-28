@@ -32,6 +32,8 @@ pub struct Navigation {
     /// The line of that leg and the place of the aircraft on it, once there has been a
     /// position.
     pub(super) flown: Option<Flown>,
+    /// The hold at the end of a course direct to a point outside the plan.
+    pub(super) holds_there: Option<PlanLeg>,
     /// The pilot leaves the hold that is flown: its line is to be drawn back to the fix.
     pub(super) leaves_hold: bool,
     /// The crew has chosen the missed approach before its point: it is flown on from there
@@ -145,6 +147,7 @@ impl Navigation {
         self.sequence = self.sequence.after(SequenceEvent::NewLeg);
         self.leg = Some(leg);
         self.flown = None;
+        self.holds_there = None;
         self.leaves_hold = false;
         self.goes_missed = false;
         self.has_ended = false;
@@ -166,6 +169,7 @@ impl Navigation {
     pub(super) fn stop(&mut self) {
         self.leg = None;
         self.flown = None;
+        self.holds_there = None;
         self.goes_missed = false;
     }
 

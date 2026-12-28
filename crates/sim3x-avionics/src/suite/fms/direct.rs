@@ -18,11 +18,7 @@ impl Navigation {
         here: Here,
     ) -> Result<(), Refusal> {
         let at = here.at.ok_or(Refusal::NoPosition)?;
-        let ends_there = |leg: &PlanLeg| {
-            leg.ends_at()
-                .is_some_and(|end| end.ident == point.ident && end.kind == point.kind)
-        };
-        let in_plan = self.plan.legs.iter().position(ends_there);
+        let in_plan = self.place_of(&point);
         let to = in_plan.and_then(|index| self.plan.legs.get(index)?.straight());
         let to = to.unwrap_or_else(|| PlanLeg::to(point));
         // A course chosen by the pilot starts far enough back to be intercepted.
@@ -30,6 +26,15 @@ impl Navigation {
         let from = back.map_or(at, |(fix, magnetic)| start_of(fix, magnetic, here));
         self.fly_direct(to, in_plan, from);
         Ok(())
+    }
+
+    /// Which leg of the plan ends at `point`.
+    pub(super) fn place_of(&self, point: &NavPoint) -> Option<usize> {
+        let ends_there = |leg: &PlanLeg| {
+            leg.ends_at()
+                .is_some_and(|end| end.ident == point.ident && end.kind == point.kind)
+        };
+        self.plan.legs.iter().position(ends_there)
     }
 
     /// Flies direct to the first place at which the plan's leg `index` or one behind it ends.

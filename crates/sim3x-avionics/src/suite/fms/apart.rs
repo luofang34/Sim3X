@@ -13,7 +13,8 @@ use crate::suite::vnav::VnavLimit;
 
 use super::memory::KeptPlan;
 use super::{
-    Aboard, FlightPlan, Here, Navigation, NavigatorMessage, NavigatorUnit, PlanEdit, WidestScale,
+    Aboard, CrewHold, FlightPlan, Here, Navigation, NavigatorMessage, NavigatorUnit, PlanEdit,
+    WidestScale,
 };
 
 /// What the display tells the navigator all the time.
@@ -23,6 +24,8 @@ pub struct Told<'a> {
     pub aboard: Aboard<'a>,
     /// What keeps the display from a descent along the plan, as it was at the last step.
     pub no_descent: Option<VnavLimit>,
+    /// Seconds since 1970 in universal time, while that is known.
+    pub utc_s: Option<f64>,
 }
 
 /// A change of the plan that a navigator flies, or of how it flies it.
@@ -38,6 +41,8 @@ pub enum PlanChange {
     ActivateLeg(usize),
     /// Flies direct to a point, on a magnetic course when one is given.
     DirectTo(Box<NavPoint>, Option<f64>),
+    /// Flies direct to a point, on a magnetic course when one is given, and holds there.
+    DirectToHold(Box<NavPoint>, Option<f64>, CrewHold),
     /// Ends direct-to navigation and rejoins the plan.
     CancelDirect,
     /// Loads a procedure, and starts it at once when `activate`.

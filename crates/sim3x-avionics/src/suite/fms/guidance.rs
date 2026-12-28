@@ -276,6 +276,9 @@ impl Navigation {
             self.sequence = self.sequence.after(SequenceEvent::ReachedMissedApproach);
             return false;
         }
+        if is_running && self.hold_there(over, here) {
+            return true;
+        }
         let Some(next) = self.next_index().filter(|_| is_running) else {
             return false;
         };

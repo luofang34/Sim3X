@@ -52,6 +52,7 @@ impl FlightPlan {
     pub fn edit(&mut self, edit: PlanEdit, db: &dyn NavDb) -> Result<(), Refusal> {
         match edit {
             PlanEdit::Insert(index, point) => {
+                let index = self.behind_hold(index);
                 self.keep_approach_whole(index)?;
                 self.insert(index, vec![PlanLeg::to(*point)]);
             }
@@ -70,10 +71,10 @@ impl FlightPlan {
                 if leg.origin == PointOrigin::Procedure(ProcedureKind::Approach) {
                     return Err(PlanRefusal::PartOfApproach.into());
                 }
-                let leg = self.legs.remove(from);
-                let to = to.min(self.legs.len());
-                self.keep_approach_whole(to)?;
-                self.legs.insert(to, leg);
+                if leg.is_crew_hold() {
+                    return Err(Refusal::NoSuchWaypoint);
+                }
+                self.move_waypoint(from, to)?;
             }
             PlanEdit::Limit(index, limit) => {
                 let leg = self.legs.get_mut(index);
@@ -87,12 +88,14 @@ impl FlightPlan {
             PlanEdit::Name(name) => self.name = name.filter(|name| !name.trim().is_empty()),
             PlanEdit::Fuel(gph) => self.fuel_gph = gph,
             PlanEdit::Speed(kt) => self.speed_kt = kt,
+            PlanEdit::Hold(index, how) => self.hold_at(index, how, db)?,
         }
+        self.drop_loose_holds();
         self.checked()
     }
 
     /// Refuses a point between two of the approach.
-    fn keep_approach_whole(&self, index: usize) -> Result<(), Refusal> {
+    pub(super) fn keep_approach_whole(&self, index: usize) -> Result<(), Refusal> {
         let ours = |at: usize| {
             let origin = self.legs.get(at).map(|leg| &leg.origin);
             origin == Some(&PointOrigin::Procedure(ProcedureKind::Approach))
@@ -186,8 +189,9 @@ impl FlightPlan {
             .skip(1)
             .map(|point| PlanLeg::to(point).put_by(PointOrigin::Airway(route.to_owned())))
             .collect();
-        self.keep_approach_whole(index + 1)?;
-        self.insert(index + 1, legs);
+        let behind = self.behind_hold(index + 1);
+        self.keep_approach_whole(behind)?;
+        self.insert(behind, legs);
         Ok(())
     }
 }

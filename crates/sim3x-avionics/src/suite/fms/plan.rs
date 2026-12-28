@@ -244,7 +244,7 @@ impl FlightPlan {
         self.legs.dedup_by(|b, a| {
             let is_loose = |leg: &PlanLeg| !matches!(leg.origin, PointOrigin::Procedure(_));
             let is_double = a.point().zip(b.point()).is_some_and(|(a, b)| is_at(a, b));
-            is_loose(a) && is_loose(b) && is_double
+            is_loose(a) && is_loose(b) && is_double && a.is_hold() == b.is_hold()
         });
     }
 
@@ -261,6 +261,7 @@ impl FlightPlan {
         if let Some(last) = last.filter(|_| kind == ProcedureKind::Approach) {
             last.fly_over(false);
         }
+        self.drop_loose_holds();
     }
 
     /// Takes out the airport that is flown over before the approach, which stands in its place
@@ -299,7 +300,7 @@ impl FlightPlan {
             .into_iter()
             .map(|leg| PlanLeg::published(leg, kind))
             .collect();
-        let served = |leg: &PlanLeg| leg.ident() == loaded.airport;
+        let served = |leg: &PlanLeg| !leg.is_hold() && leg.ident() == loaded.airport;
         let at = match kind {
             ProcedureKind::Departure => {
                 let left = self.legs.iter().position(served);
@@ -313,7 +314,9 @@ impl FlightPlan {
             }
             ProcedureKind::Approach => {
                 let is_led_to = self.procedure(ProcedureKind::Arrival).is_some();
-                if let Some(mut airport) = self.legs.pop_if(|leg| leg.is_airport()) {
+                if let Some(mut airport) =
+                    self.legs.pop_if(|leg| leg.is_airport() && !leg.is_hold())
+                {
                     if how.over_destination && !is_led_to {
                         airport.fly_over(true);
                         self.legs.push(airport);
@@ -329,13 +332,13 @@ impl FlightPlan {
         self.procedures.push(loaded);
     }
 
-    /// The plan flown the other way, without its procedures.
+    /// The plan flown the other way, without its procedures and the holds of the crew.
     #[must_use]
     pub fn inverted(&self) -> Self {
         let mut legs: Vec<PlanLeg> = self
             .legs
             .iter()
-            .filter(|leg| !matches!(leg.origin, PointOrigin::Procedure(_)))
+            .filter(|leg| !matches!(leg.origin, PointOrigin::Procedure(_)) && !leg.is_hold())
             .cloned()
             .collect();
         legs.reverse();

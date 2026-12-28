@@ -13,6 +13,7 @@ mod edit;
 mod file;
 mod flying;
 mod guidance;
+mod holds;
 mod leg;
 mod lines;
 mod memory;
@@ -41,6 +42,7 @@ pub use command::{
 pub use file::FileFault;
 pub use flying::Aboard;
 pub use guidance::{CdiScale, FlightPhase, GpsGuidance, HeadingToFly, Transition};
+pub use holds::CrewHold;
 pub use leg::{LegFigures, PlanLeg, PointOrigin};
 pub use lines::{LegLine, OnLine};
 pub use memory::{KeptPlan, PlanMemory};

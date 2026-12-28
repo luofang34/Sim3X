@@ -9,7 +9,9 @@ use serde::{Deserialize, Serialize};
 use crate::earth::LatLon;
 use crate::navdata::{AltitudeLimit, NavPoint, ProcedureKind};
 
-use super::{CardCommand, CdiScale, FlightPlan, PlanLeg, PlanSource, Transition, WidestScale};
+use super::{
+    CardCommand, CdiScale, CrewHold, FlightPlan, PlanLeg, PlanSource, Transition, WidestScale,
+};
 
 /// A change to a plan, the active one or one in memory.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -41,6 +43,8 @@ pub enum PlanEdit {
     Fuel(Option<f64>),
     /// Sets the speed it is worked out with, knots.
     Speed(Option<f64>),
+    /// Lets the aircraft hold at a point.
+    Hold(usize, CrewHold),
 }
 
 /// Something the pilot does to the plans in memory.
@@ -144,6 +148,8 @@ pub enum PlanCommand {
     Answer(Answer),
     /// Leaves out the hold that lies ahead on the way in to the approach being flown.
     SkipHold,
+    /// Flies direct to a point, on a magnetic course when one is given, and holds there.
+    DirectToHold(Box<NavPoint>, Option<f64>, CrewHold),
 }
 
 /// What the pilot does with a plan that has come in.
@@ -175,6 +181,7 @@ impl PlanEdit {
             Self::Fuel(Some(value)) | Self::Speed(Some(value)) => {
                 value.is_finite() && (1.0..1_000.0).contains(value)
             }
+            Self::Hold(_, how) => how.is_sound(),
             _ => true,
         }
     }
@@ -190,6 +197,7 @@ impl PlanCommand {
             | Self::Replace(_)
             | Self::ActivateLeg(_)
             | Self::DirectTo(..)
+            | Self::DirectToHold(..)
             | Self::CancelDirect
             | Self::Load { .. }
             | Self::ActivateApproach
@@ -222,6 +230,9 @@ impl PlanCommand {
             Self::User(UserCommand::Store(point) | UserCommand::Change(_, point))
             | Self::DirectTo(point, None) => point.at.is_on_earth(),
             Self::DirectTo(point, Some(course)) => point.at.is_on_earth() && course.is_finite(),
+            Self::DirectToHold(point, course, how) => {
+                point.at.is_on_earth() && course.is_none_or(f64::is_finite) && how.is_sound()
+            }
             Self::Obs(Some(course)) => course.is_finite(),
             Self::Replace(plan) | Self::Receive(plan) => plan.legs.iter().all(PlanLeg::is_sound),
             _ => true,

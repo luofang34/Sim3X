@@ -29,6 +29,8 @@ pub enum NavigatorMessage {
     Downgraded,
     /// It gives no vertical path.
     NoDescent(VnavLimit),
+    /// The crew expected to be cleared on from a hold by now.
+    HoldExpired,
 }
 
 impl NavigatorMessage {
@@ -39,6 +41,7 @@ impl NavigatorMessage {
             Self::PlanReceived => "Flight Plan Received",
             Self::NoPosition => "GPS position lost",
             Self::Downgraded => "Approach downgraded: no glidepath",
+            Self::HoldExpired => "Holding EFC time has expired.",
             Self::NoDescent(VnavLimit::Leg) => {
                 "VNAV Unavailable. Upcoming flight plan leg not supported."
             }
@@ -125,6 +128,7 @@ impl NavigatorUnit {
         let told = Told {
             aboard,
             no_descent: self.no_descent,
+            utc_s: sensed.utc_s,
         };
         beside.guide(&mut self.view(), heard, told);
         self.link = heard.link;
@@ -153,19 +157,21 @@ impl NavigatorView<'_> {
             transition: Transition::Auto,
         };
         self.flown.step(fix.as_ref(), told.aboard, habits);
-        self.tell(is_on, told.no_descent, heard.message);
+        self.tell(is_on, told, heard.message);
     }
 
-    fn tell(&mut self, is_on: bool, no_descent: Option<VnavLimit>, elsewhere: bool) {
+    fn tell(&mut self, is_on: bool, told: Told<'_>, elsewhere: bool) {
+        let is_due = self.flown.is_clearance_due(told.utc_s);
         let holds = [
             (NavigatorMessage::PlanReceived, self.received.is_some()),
             (NavigatorMessage::NoPosition, self.at.is_none()),
             (NavigatorMessage::Downgraded, self.flown.glidepath_lost()),
+            (NavigatorMessage::HoldExpired, is_due),
         ];
         let told: Vec<_> = holds
             .into_iter()
             .filter_map(|(message, holds)| holds.then_some(message))
-            .chain(no_descent.map(NavigatorMessage::NoDescent))
+            .chain(told.no_descent.map(NavigatorMessage::NoDescent))
             .filter(|_| is_on)
             .collect();
         let new = told.iter().any(|message| !self.messages.contains(message));

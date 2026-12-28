@@ -18,6 +18,9 @@ impl Navigation {
     ) -> Result<(), Refusal> {
         match change {
             PlanChange::Edit(PlanEdit::Invert) => return self.turn_round(here, db),
+            PlanChange::Edit(PlanEdit::Hold(..)) if !self.flies_procedures => {
+                return Err(PlanRefusal::NavigatorOnly.into());
+            }
             PlanChange::Edit(edit) => return self.change(here, db, |plan| plan.edit(edit, db)),
             PlanChange::Clear => *self = self.emptied(),
             PlanChange::Replace(plan) => {
@@ -32,6 +35,9 @@ impl Navigation {
                 self.fly_leg(index, here.at);
             }
             PlanChange::DirectTo(point, course) => return self.direct_to(*point, course, here),
+            PlanChange::DirectToHold(point, course, how) => {
+                return self.direct_to_hold(*point, course, how, here, db);
+            }
             PlanChange::CancelDirect => self.cancel_direct(here),
             PlanChange::Load {
                 airport,
@@ -192,6 +198,9 @@ impl Fms {
             PlanCommand::Replace(plan) => PlanChange::Replace(plan),
             PlanCommand::ActivateLeg(index) => PlanChange::ActivateLeg(index),
             PlanCommand::DirectTo(point, course) => PlanChange::DirectTo(point, course),
+            PlanCommand::DirectToHold(point, course, how) => {
+                PlanChange::DirectToHold(point, course, how)
+            }
             PlanCommand::CancelDirect => PlanChange::CancelDirect,
             PlanCommand::Load {
                 airport,
