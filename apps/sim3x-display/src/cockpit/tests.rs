@@ -76,13 +76,13 @@ fn the_wheel_over_the_map_turns_its_knob() {
     let mut unit = unit(folder.path());
     let screen = Screen::open(unit.server.address(), SIZE).unwrap();
     picture(&mut unit, &screen);
-    let knob = unit.easel.pixel_of(place_of(Control::RightInner));
+    let knob = unit.easel.pixel_of(place_of(Control::RightInner).unwrap());
     // In the middle of the map, and at its edges.
     for on_glass in [[780.0, 300.0], [1_010.0, 60.0], [20.0, 500.0]] {
         assert_eq!(unit.wheel_place(on_glass), knob, "{on_glass:?}");
     }
     // Another knob beside the glass is turned itself.
-    let other = unit.easel.pixel_of(place_of(Control::LeftOuter));
+    let other = unit.easel.pixel_of(place_of(Control::LeftOuter).unwrap());
     assert_eq!(unit.wheel_place(other), other);
 }
 

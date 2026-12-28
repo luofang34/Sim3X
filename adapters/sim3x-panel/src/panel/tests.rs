@@ -1,12 +1,15 @@
 //! What is seen when a picture cannot be drawn.
 
+mod built_in;
 mod failing;
 mod ground;
 
 use sim_render::HeadlessGpu;
+use sim3x::face::Worked;
 use sim3x_avionics::demo::Flier;
 
 use super::*;
+use crate::crew::CrewAction;
 use crate::pixels_blocking;
 
 /// The middle of the screen, where the two lines of the cross meet.
