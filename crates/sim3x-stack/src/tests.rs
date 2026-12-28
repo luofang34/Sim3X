@@ -3,6 +3,7 @@
 mod navigator;
 mod one_truth;
 mod power;
+mod sound;
 mod stations;
 mod without;
 

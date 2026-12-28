@@ -283,8 +283,7 @@ impl Installation {
         let primary = self.primary(sensors, db);
         let (reference, fix, utc_s) = (primary.attitude, primary.fix, primary.utc_s);
         let on_ground = is_on_ground(sensors);
-        let antenna = sensors.antenna.position;
-        let place = place_of(sensors);
+        let (antenna, place) = (sensors.antenna.position, place_of(sensors));
         let height = (place, above_the_sea_ft(&antenna));
         let link = self.receive(&readings, fix.is_some(), height, db);
         // The sun, the satellites and the stations go by the world's time, whatever the aircraft
@@ -332,6 +331,7 @@ impl Installation {
             com_receiving: voices.receiving,
             broadcasts: voices.broadcasts,
             com_transmitting: voices.transmitting,
+            audio: [None, None],
             data_link: link.receiver,
             units,
             traffic: link.traffic,

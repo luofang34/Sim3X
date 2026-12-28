@@ -7,6 +7,7 @@ mod transponder;
 mod tuner;
 mod view;
 mod wireless;
+mod wires;
 
 #[cfg(test)]
 mod tests;
@@ -74,8 +75,13 @@ impl Radios {
         for (receiving, fault) in sensed.com_receiving.iter_mut().zip(units.com) {
             *receiving &= !fault.is_some_and(ComFault::is_silence);
         }
-        for (words, fault) in sensed.broadcasts.iter_mut().zip(units.com) {
-            if fault.is_some_and(ComFault::is_silence) {
+        let radios = sensed.audio.iter().zip(units.com);
+        for (words, (told, fault)) in sensed.broadcasts.iter_mut().zip(radios) {
+            let is_heard = match told {
+                Some(audio) => audio.speech.is_some(),
+                None => !fault.is_some_and(ComFault::is_silence),
+            };
+            if !is_heard {
                 *words = Broadcasts::default();
             }
         }

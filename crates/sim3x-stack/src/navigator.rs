@@ -9,12 +9,12 @@ use sim3x_avionics::command::TunerId;
 use sim3x_avionics::earth::wrap_360;
 use sim3x_avionics::sensed::failures::{Failure, Failures, NavigatorFailure};
 use sim3x_avionics::sensed::units::{ComFault, NavFault};
-use sim3x_avionics::sensed::{Broadcasts, NavigatorLink, Sensed};
+use sim3x_avionics::sensed::{Broadcasts, Morse, NavigatorLink, RadioAudio, Sensed, Speech};
 use sim3x_avionics::suite::radios::{RadioView, Radios};
 use sim3x_lines::{
     ComChannel, Direction, NavChannel, PressureAltitude, Radio, RadioRequest, Refused, Volume,
 };
-use sim3x_navigator::{Action, Inputs, Memory, Navigator, Pair, Setup};
+use sim3x_navigator::{Action, Heard, Inputs, Memory, Navigator, Pair, Setup};
 
 use crate::Told;
 use crate::broken::silence;
@@ -111,6 +111,30 @@ pub(crate) fn step(
     };
     unit.step(&inputs, dt_s);
     say(unit, sensed);
+    let [audio, _] = &mut sensed.audio;
+    *audio = Some(RadioAudio {
+        speech: speech(unit),
+        morse: morse(unit),
+    });
+}
+
+/// What comes of its radio for speech, which may work without the rest of the unit.
+fn speech(unit: &Navigator) -> Option<Speech> {
+    let sound = unit.com_sound()?;
+    Some(Speech {
+        volume: sound.volume.get(),
+        receives: sound.heard == Some(Heard::Active),
+        monitors: unit.com_monitored().is_some(),
+        has_noise: sound.has_noise,
+    })
+}
+
+fn morse(unit: &Navigator) -> Option<Morse> {
+    let sound = unit.nav_sound()?;
+    Some(Morse {
+        volume: sound.volume.get(),
+        ident: sound.ident.map(|ident| ident.as_str().into()),
+    })
 }
 
 fn direction(deg: f64) -> Option<Direction> {

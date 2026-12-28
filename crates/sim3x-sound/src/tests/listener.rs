@@ -11,6 +11,8 @@ use sim3x_avionics::suite::alerts::{Alerts, Sound};
 
 use crate::{Held, LetGo, Levels, Listener, Marker, Message, Order, Stalling, Station};
 
+mod wires;
+
 const FRAME_S: f64 = 0.05;
 
 /// The orders for `flier` as it is now, all of them taken.

@@ -3,10 +3,10 @@
 use sim3x_avionics::command::TunerId;
 use sim3x_avionics::sensed::failures::Failure;
 use sim3x_avionics::sensed::units::{ComFault, NavFault};
-use sim3x_avionics::sensed::{Broadcasts, Sensed, Unit};
+use sim3x_avionics::sensed::{Broadcasts, Morse, RadioAudio, Sensed, Speech, Unit};
 use sim3x_avionics::suite::radios::{RadioView, Radios};
 use sim3x_lines::{ComChannel, NavChannel, Radio, RadioRequest, Refused, Volume};
-use sim3x_second_radio::{Action, Inputs, Memory, Pair, SecondRadio};
+use sim3x_second_radio::{Action, Heard, Inputs, Memory, Pair, SecondRadio};
 
 use crate::Told;
 use crate::broken::{Broken, SECOND, silence};
@@ -66,6 +66,11 @@ pub(crate) fn step(
         nav_failed: broken.receiver,
     };
     own.unit.step(&inputs, dt_s);
+    let [_, audio] = &mut sensed.audio;
+    *audio = Some(RadioAudio {
+        speech: speech(&own.unit),
+        morse: morse(&own.unit),
+    });
     let is_heard = own.unit.state().is_some() && is_whole(sensed);
     own.is_known = is_heard || (own.is_known && !sensed.display_unpowered);
     if own.is_known {
@@ -73,6 +78,25 @@ pub(crate) fn step(
     } else {
         stay_unknown(sensed);
     }
+}
+
+/// What comes of its radio for speech.
+fn speech(unit: &SecondRadio) -> Option<Speech> {
+    let sound = unit.com_sound()?;
+    Some(Speech {
+        volume: sound.volume.get(),
+        receives: sound.heard == Some(Heard::Active),
+        monitors: unit.state().is_some_and(|state| state.com.monitoring),
+        has_noise: sound.has_noise,
+    })
+}
+
+fn morse(unit: &SecondRadio) -> Option<Morse> {
+    let sound = unit.nav_sound()?;
+    Some(Morse {
+        volume: sound.volume.get(),
+        ident: sound.ident.map(|ident| ident.as_str().into()),
+    })
 }
 
 /// Whether the display hears on its line whatever is said there, by what is `sensed`.

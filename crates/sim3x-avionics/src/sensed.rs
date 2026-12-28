@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::earth::LatLon;
 
 mod accuracy;
+mod audio;
 mod broadcast;
 mod climb;
 mod data_link;
@@ -23,6 +24,7 @@ mod validity;
 mod weather;
 
 pub use accuracy::horizontal_dilution;
+pub use audio::{Morse, RadioAudio, Speech};
 pub use broadcast::{Broadcasts, Bulletin, Saying, Terminal, Word};
 pub use climb::Climb;
 pub use data_link::{DataLink, GroundStation, ReceiverState, Traffic, TrafficService};
@@ -266,6 +268,9 @@ pub struct Sensed {
     pub broadcasts: [Broadcasts; 2],
     /// A communication radio is transmitting.
     pub com_transmitting: [bool; 2],
+    /// What each radio gives to the audio panel, where it tells that itself. Of another the
+    /// display's own knowledge is what is heard.
+    pub audio: [Option<RadioAudio>; 2],
     /// The crew's own devices whose radio link can be heard, by name.
     pub devices: Vec<String>,
     /// The data link receiver.
