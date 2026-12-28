@@ -69,8 +69,8 @@ fn a_reverted_sensor_is_told_as_failed_and_as_reverted() {
 }
 
 #[test]
-fn a_silent_engine_interface_and_a_lost_incidence_probe_are_told() {
-    use AlertLevel::Caution;
+fn a_silent_engine_interface_and_lost_probes_are_told() {
+    use AlertLevel::{Caution, Warning};
     let mut flier = Flier::touring();
     let told = |flier: &mut Flier, fault: fn(&mut Sensed)| {
         flier.fault = fault;
@@ -81,6 +81,16 @@ fn a_silent_engine_interface_and_a_lost_incidence_probe_are_told() {
             .collect::<Vec<_>>()
     };
     assert_eq!(told(&mut flier, |_| {}), []);
+    // The gauge of a tank whose sensor is lost is crossed out, and the crew is told (190-02472-00,
+    // the figure of "System Failure Annunciations").
+    let tanks = ["FUEL QTY L", "FUEL QTY R"].map(|text| (text.to_owned(), Warning));
+    let [left, right] = tanks.clone();
+    assert_eq!(told(&mut flier, |s| s.engine.fuel_left_gal = None), [left]);
+    assert_eq!(
+        told(&mut flier, |s| s.engine.fuel_right_gal = None),
+        [right]
+    );
+    assert_eq!(told(&mut flier, |_| {}), []);
     // One sensor that still answers comes through the interface.
     let alone = told(&mut flier, |s| {
         s.engine = EngineSensors {
@@ -88,9 +98,10 @@ fn a_silent_engine_interface_and_a_lost_incidence_probe_are_told() {
             ..EngineSensors::default()
         };
     });
-    assert_eq!(alone, []);
+    assert_eq!(alone, tanks);
     let silent = told(&mut flier, |s| s.engine = EngineSensors::default());
-    assert_eq!(silent, [("EIS FAIL".to_owned(), Caution)]);
+    let [left, right] = tanks;
+    assert_eq!(silent, [left, right, ("EIS FAIL".to_owned(), Caution)]);
     let probe = told(&mut flier, |s| s.air.as_mut().unwrap().aoa = None);
     assert_eq!(probe, [("AOA FAIL".to_owned(), Caution)]);
     // The standby gives air data in the place of the primary, but it has no probe.

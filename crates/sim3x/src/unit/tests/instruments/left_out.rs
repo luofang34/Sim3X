@@ -115,7 +115,7 @@ const FAULTS: &[fn(&mut Sensed)] = &[
 ];
 
 /// The warnings and cautions this aircraft can have.
-const ALERTS: [&str; 16] = [
+const ALERTS: [&str; 18] = [
     "ADC FAIL",
     "ADC REVERT",
     "AHRS FAIL",
@@ -124,6 +124,8 @@ const ALERTS: [&str; 16] = [
     "AOA FAIL",
     "EIS FAIL",
     "FUEL PRESS",
+    "FUEL QTY L",
+    "FUEL QTY R",
     "HIGH CHT",
     "HIGH RPM",
     "HIGH VOLTS",

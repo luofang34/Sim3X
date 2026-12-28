@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::aircraft::EngineLimits;
 use crate::earth::wrap_180;
-use crate::sensed::{AirData, Sensed, Standby};
+use crate::sensed::{AirData, EngineSensors, Sensed, Standby};
 
 use super::alerts::AlertLevel;
 
@@ -72,6 +72,13 @@ pub struct Status {
     has_standby_airspeed: bool,
     /// A probe for the angle of attack is fitted: it has been heard since the power came on.
     has_incidence: bool,
+    /// The sensors of the left and of the right tank have been heard since the power came on.
+    has_fuel: [bool; 2],
+}
+
+/// What the sensors of the left and of the right tank read, gallons.
+const fn tanks(engine: &EngineSensors) -> [Option<f64>; 2] {
+    [engine.fuel_left_gal, engine.fuel_right_gal]
 }
 
 fn choose<T>(primary: &mut Option<T>, standby: Option<T>) -> Reversion {
@@ -95,6 +102,9 @@ impl Status {
         self.disturbed.step(sensed, dt_s);
         self.has_standby |= sensed.standby.is_some();
         self.has_incidence |= sensed.air.is_some_and(|air| air.aoa.is_some());
+        for (has, reading) in self.has_fuel.iter_mut().zip(tanks(&sensed.engine)) {
+            *has |= reading.is_some();
+        }
         let standby = sensed.standby.unwrap_or_default();
         self.has_standby_airspeed |= standby.air.is_some_and(|air| air.ias_kt > 0.0);
         self.compare(sensed, &standby);
@@ -179,8 +189,13 @@ impl Status {
         limits: &EngineLimits,
         protected: bool,
     ) -> Vec<(&'static str, AlertLevel)> {
-        use AlertLevel::{Advisory, Caution};
+        use AlertLevel::{Advisory, Caution, Warning};
         let mut causes = engine::causes(&sensed.engine, limits);
+        // A tank whose sensor is lost may be empty.
+        let names = ["FUEL QTY L", "FUEL QTY R"].into_iter();
+        let sensors = names.zip(self.has_fuel).zip(tanks(&sensed.engine));
+        let lost = sensors.filter(|((_, has), reading)| *has && reading.is_none());
+        causes.extend(lost.map(|((text, _), _)| (text, Warning)));
         // A reference that is still finding its level has not failed: the attitude indicator
         // itself tells how far it is.
         if !self.aligning && self.attitude != Reversion::Primary {
