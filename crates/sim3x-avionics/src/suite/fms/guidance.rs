@@ -130,7 +130,7 @@ impl Navigation {
         let Some(fix) = fix else {
             self.guidance = None;
             self.glidepath = None;
-            self.downgraded = false;
+            self.follow_service(None);
             return;
         };
         // One leg can be shorter than the turn onto it, so several may pass in a step.
@@ -146,8 +146,7 @@ impl Navigation {
                 break;
             }
         }
-        let is_vouched_for = fix.augmented && !fix.integrity_lost && fix.altitude_ft.is_some();
-        self.downgraded = self.has_glidepath() && !is_vouched_for;
+        self.follow_service(Some(fix));
         self.glidepath = self.vertical(fix);
     }
 
@@ -351,7 +350,7 @@ impl Navigation {
     #[must_use]
     pub fn phase_name(&self) -> &'static str {
         match (self.guidance.map(|g| g.phase), self.approach_guidance()) {
-            (Some(FlightPhase::Approach), Some(_)) if self.downgraded => "LNAV",
+            (Some(FlightPhase::Approach), Some(_)) if !self.is_as_published() => "LNAV",
             (Some(FlightPhase::Approach), Some(guidance)) => match guidance {
                 ApproachGuidance::Lpv => "LPV",
                 ApproachGuidance::Lp => "LP",

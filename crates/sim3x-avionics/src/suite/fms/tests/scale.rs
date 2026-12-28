@@ -255,14 +255,52 @@ fn without_an_approved_glidepath_it_is_no_wider_than_on_the_missed_approach() {
         flying(&mut flier, "MORE", FixRole::MissedApproachPoint);
         let found = west(&mut flier, 10.0 + THRESHOLD_NM).0;
         assert!((found - wanted).abs() < 0.01, "{guidance:?}: {found}");
-        // The path that has been lost leaves an approach without one.
+    }
+}
+
+/// An approach that goes down to lateral guidance before its final fix is one without a path:
+/// navigator's guide, "Flying the LPV Approach".
+#[test]
+fn a_path_that_has_been_lost_leaves_an_approach_without_one() {
+    use ApproachGuidance::{Lnav, LnavPlusV, LnavVnav, Lp, LpPlusV, Lpv};
+    for guidance in [Lpv, LnavVnav, LpPlusV, Lp, LnavPlusV, Lnav] {
+        let legs = Vec::from([
+            (
+                Code::If,
+                Some(("BEFOR", 270.0, 17.5)),
+                FixRole::Enroute,
+                Given::default(),
+            ),
+            (
+                Code::Tf,
+                Some(("OUTER", 270.0, 12.5)),
+                FixRole::Final,
+                Given::default(),
+            ),
+            (
+                Code::Tf,
+                Some(("RW09", 270.0, THRESHOLD_NM)),
+                FixRole::MissedApproachPoint,
+                Given::default(),
+            ),
+        ]);
+        let mut flier = Flier::at(270.0, 13.0, 90.0);
+        flier.world = with_procedure(ProcedureKind::Approach, guidance, legs);
+        flying(&mut flier, "MORE", FixRole::Final);
+        flier.fly(1.0);
         flier.navigator = |sensed| {
             if let Some(fix) = &mut sensed.navigator.fix {
                 fix.augmented = false;
             }
         };
-        flier.fly(0.2);
-        assert!(scale(&flier) < 0.301, "{guidance:?}: {}", scale(&flier));
+        flier.fly(1.0);
+        // The needle of an approach that is lateral alone has its flag until that is read.
+        let read = Command::Navigator(NavigatorCommand::ReadMessages);
+        flier.ask(read).unwrap();
+        let is_past = |f: &Flier| f.suite.fms.past_final_fix();
+        assert!(flier.fly_until(120.0, is_past));
+        let found = west(&mut flier, 10.0 + THRESHOLD_NM).0;
+        assert!((found - 0.3).abs() < 0.001, "{guidance:?}: {found}");
     }
 }
 

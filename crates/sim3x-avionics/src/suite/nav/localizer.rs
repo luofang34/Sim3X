@@ -1,25 +1,19 @@
 //! The change of the needle from the satellite course to the localizer of an approach.
 
-use serde::{Deserialize, Serialize};
+use avionics_plan::{FinalCourse, LocalizerReach};
 
-use crate::navdata::{ApproachGuidance, NavDb};
+use crate::navdata::NavDb;
 use crate::sensed::{NavGuidance, Sensed};
 use crate::suite::fms::Fms;
 
-use super::{LOCALIZER_FULL_DEG, Nav, NavSource};
+use super::{Nav, NavSource};
 
-/// The change of the source from the satellite course to the localizer of an approach.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-pub enum LocalizerSwitch {
-    /// It happens by itself once the localizer leads along the final course.
-    #[default]
-    Due,
-    /// It has happened by itself.
-    Automatic,
-    /// The crew chose the source while the localizer led already. The choice stays until the
-    /// approach is no longer flown.
-    ByHand,
-}
+/// Where the needle changes by itself: navigator's guide, "ILS Approaches".
+const REACH: LocalizerReach = LocalizerReach {
+    across_nm: 1.2,
+    nearest_nm: 2.0,
+    farthest_nm: 15.0,
+};
 
 impl Nav {
     /// The crew chooses `source`. A choice made before the localizer leads does not keep the
@@ -34,51 +28,32 @@ impl Nav {
         if source == self.source {
             return;
         }
-        let changed = self.localizer_switch == LocalizerSwitch::Automatic;
-        if changed || db.is_some_and(|db| localizer_leads(sensed, fms, db)) {
-            self.localizer_switch = LocalizerSwitch::ByHand;
-        }
+        let flown = db.and_then(|db| final_course(sensed, fms, db));
+        self.localizer_switch.choose(flown.as_ref(), &REACH);
         self.source = source;
     }
 
-    /// On an approach with a localizer the needle changes to it once the final course is
-    /// being flown and the localizer is received, unless the crew wanted it otherwise.
+    /// On an approach with a localizer the needle changes to it on the way to the final fix,
+    /// unless the crew wanted it otherwise.
     pub(in crate::suite) fn switch_to_localizer(
         &mut self,
         sensed: &Sensed,
         fms: &Fms,
         db: &dyn NavDb,
     ) {
-        if !flies_by_localizer(fms) {
-            self.localizer_switch = LocalizerSwitch::Due;
-            return;
-        }
-        let due = self.localizer_switch == LocalizerSwitch::Due;
-        if due && self.source == NavSource::Gps && localizer_leads(sensed, fms, db) {
+        let flown = final_course(sensed, fms, db);
+        let is_shown = self.source == NavSource::Gps;
+        if self.localizer_switch.step(flown.as_ref(), is_shown, &REACH) {
             self.source = NavSource::Vloc(0);
-            self.localizer_switch = LocalizerSwitch::Automatic;
         }
     }
 }
 
-/// The final course of an approach with a localizer is being flown.
-fn flies_by_localizer(fms: &Fms) -> bool {
-    matches!(
-        fms.approach_guidance(),
-        Some(ApproachGuidance::Ils | ApproachGuidance::Localizer)
-    )
-}
-
-/// The first receiver has the localizer of the final course being flown, in scale.
-fn localizer_leads(sensed: &Sensed, fms: &Fms, db: &dyn NavDb) -> bool {
-    let signal = sensed.nav.first().and_then(Option::as_ref);
-    let in_scale = signal.is_some_and(|signal| match signal.guidance {
-        NavGuidance::Localizer { right_deg, .. } => right_deg.abs() < LOCALIZER_FULL_DEG,
-        NavGuidance::Vor { .. } => false,
-    });
-    in_scale
-        && flies_by_localizer(fms)
-        && signal.is_some_and(|received| {
-            fms.approach().and_then(|loaded| loaded.localizer_khz(db)) == Some(received.khz)
-        })
+/// How the aircraft stands to the final course of the approach with a localizer being flown.
+fn final_course(sensed: &Sensed, fms: &Fms, db: &dyn NavDb) -> Option<FinalCourse> {
+    let heard = sensed.nav.first().and_then(Option::as_ref);
+    let heard = heard.filter(|signal| matches!(signal.guidance, NavGuidance::Localizer { .. }));
+    let wanted = fms.approach().and_then(|loaded| loaded.localizer_khz(db));
+    let is_received = heard.is_some_and(|signal| Some(signal.khz) == wanted);
+    fms.final_course(sensed.gps.map(|fix| fix.at), is_received)
 }

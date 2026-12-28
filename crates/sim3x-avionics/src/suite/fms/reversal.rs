@@ -1,9 +1,11 @@
 //! The course reversal on the way in to a final course, a hold or a procedure turn: it is flown
 //! before anything leads down that course, unless the crew flies past it.
 
+use avionics_plan::FinalCourse;
+
 use crate::earth::{LatLon, wrap_180};
 use crate::legs::{End, Pace, Path};
-use crate::navdata::FixRole;
+use crate::navdata::{ApproachGuidance, FixRole};
 use crate::refusal::{PlanRefusal, Refusal};
 use crate::sensed::GpsFix;
 
@@ -40,6 +42,43 @@ impl Navigation {
 
     fn turns_round_at(&self, index: usize) -> bool {
         self.plan.legs.get(index).is_some_and(PlanLeg::turns_round)
+    }
+
+    /// How the aircraft `here` stands to the final course of the approach, if that is one with a
+    /// localizer and is being flown. From its reversal on it is, and until its missed approach
+    /// begins.
+    pub(in crate::suite) fn final_course(
+        &self,
+        here: Option<LatLon>,
+        is_received: bool,
+    ) -> Option<FinalCourse> {
+        let has_localizer = matches!(
+            self.approach().map(|loaded| loaded.guidance),
+            Some(ApproachGuidance::Ils | ApproachGuidance::Localizer)
+        );
+        let is_begun = |to: &PlanLeg| self.on_final() || to.turns_round();
+        let to = &self.leg.as_ref()?.to;
+        let is_flown = self.flies_procedures && self.approach_active() && !self.on_missed();
+        if !has_localizer || !is_flown || !is_begun(to) {
+            return None;
+        }
+        let place = here
+            .zip(self.final_path)
+            .zip(to.leg().fix())
+            .map(|((here, path), fix)| here.about(fix.at, path.course_deg));
+        let is_toward = self
+            .guidance
+            .zip(self.final_path)
+            .is_some_and(|(now, path)| {
+                wrap_180(now.course_deg - path.course_deg).abs() <= TOWARD_FINAL_DEG
+            });
+        Some(FinalCourse {
+            leads_to_fix: place.is_some() && is_toward && !self.past_final_fix(),
+            reverses: self.is_before_reversal(),
+            is_received,
+            across_nm: place.map_or(0.0, |place| place.across_nm),
+            before_fix_nm: place.map_or(0.0, |place| -place.along_nm),
+        })
     }
 
     /// The first leg that ends ahead on the final course, for an aircraft that flies down that

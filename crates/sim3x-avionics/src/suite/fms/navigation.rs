@@ -2,6 +2,7 @@
 
 use alloc::string::{String, ToString};
 
+use avionics_plan::ApproachService;
 use serde::{Deserialize, Serialize};
 
 use crate::aircraft::{Navigators, OwnProcedures};
@@ -53,9 +54,8 @@ pub struct Navigation {
     pub guidance: Option<GpsGuidance>,
     /// Vertical guidance of a satellite approach.
     pub glidepath: Option<GlidepathSignal>,
-    /// The receiver has not the corrections the approach's glidepath needs, which leaves
-    /// lateral guidance alone.
-    pub downgraded: bool,
+    /// The level at which the approach by satellite is flown.
+    pub(super) service: ApproachService,
     /// Full-scale deviation that is held whatever the phase of flight is, nautical miles.
     pub scale_nm: Option<f64>,
 }
@@ -155,6 +155,7 @@ impl Navigation {
         self.leaves_hold = false;
         self.goes_missed = false;
         self.has_ended = false;
+        self.renew_service();
     }
 
     /// Makes `leg`, which begins as the active one does, the active one behind a change of the

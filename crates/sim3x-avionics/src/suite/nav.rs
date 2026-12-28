@@ -16,7 +16,7 @@ use crate::sensed::{NavGuidance, NavSignal, Sensed};
 use super::fms::Fms;
 use super::selections::Selections;
 
-pub use localizer::LocalizerSwitch;
+pub use avionics_plan::LocalizerChange as LocalizerSwitch;
 
 /// Full-scale deviation of an omnidirectional range, degrees.
 const VOR_FULL_DEG: f64 = 10.0;

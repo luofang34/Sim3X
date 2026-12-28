@@ -200,7 +200,10 @@ impl NavigatorView<'_> {
             PlanRequest::FlyStraightOn => self.flown.fly_straight_on(here.at),
             PlanRequest::ReleaseScale => self.flown.scale_nm = None,
             PlanRequest::GiveBack(kept, db) => self.flown.give_back(kept.clone(), db),
-            PlanRequest::ReadMessages => *self.unread = false,
+            PlanRequest::ReadMessages => {
+                *self.unread = false;
+                self.flown.read_service();
+            }
             PlanRequest::Scale(widest) => *self.widest = widest,
             PlanRequest::RemainSuspended => self.advice.asks_missed = false,
         }

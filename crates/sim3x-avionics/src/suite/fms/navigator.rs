@@ -3,6 +3,7 @@
 use alloc::boxed::Box;
 use alloc::vec::Vec;
 
+use avionics_plan::ServiceMessage::{Downgraded, Ended};
 use serde::{Deserialize, Serialize};
 
 use crate::earth::LatLon;
@@ -25,7 +26,7 @@ pub enum NavigatorMessage {
     PlanReceived,
     /// It has no position.
     NoPosition,
-    /// The approach has lost its glidepath.
+    /// Of the approach only its lateral guidance is left.
     Downgraded,
     /// It gives no vertical path.
     NoDescent(VnavLimit),
@@ -33,6 +34,8 @@ pub enum NavigatorMessage {
     HoldExpired,
     /// The course beside the plan ends soon.
     ParallelEnds,
+    /// The approach cannot be flown any further.
+    ApproachEnded,
 }
 
 impl NavigatorMessage {
@@ -42,7 +45,8 @@ impl NavigatorMessage {
         match self {
             Self::PlanReceived => "Flight Plan Received",
             Self::NoPosition => "GPS position lost",
-            Self::Downgraded => "Approach downgraded: no glidepath",
+            Self::Downgraded => "Approach downgraded: use LNAV minimums",
+            Self::ApproachEnded => "Abort approach: GPS approach not available",
             Self::ParallelEnds => "Parallel offset terminating",
             Self::HoldExpired => "Holding EFC time has expired.",
             Self::NoDescent(VnavLimit::Leg) => {
@@ -191,10 +195,12 @@ impl NavigatorView<'_> {
 
     fn tell(&mut self, is_on: bool, told: Told<'_>, elsewhere: bool) {
         let is_due = self.flown.is_clearance_due(told.utc_s);
+        let is_told = |message| self.flown.told_of_service() == Some(message);
         let holds = [
             (NavigatorMessage::PlanReceived, self.received.is_some()),
             (NavigatorMessage::NoPosition, self.at.is_none()),
-            (NavigatorMessage::Downgraded, self.flown.glidepath_lost()),
+            (NavigatorMessage::Downgraded, is_told(Downgraded)),
+            (NavigatorMessage::ApproachEnded, is_told(Ended)),
             (NavigatorMessage::HoldExpired, is_due),
             (
                 NavigatorMessage::ParallelEnds,

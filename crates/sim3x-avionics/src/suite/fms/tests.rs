@@ -25,6 +25,7 @@ mod reckoning;
 mod rejoining;
 mod scale;
 mod sequencing;
+mod service;
 mod sharing;
 pub(in crate::suite) mod steering;
 mod strokes;

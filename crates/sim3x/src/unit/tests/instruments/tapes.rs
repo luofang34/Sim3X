@@ -8,7 +8,7 @@ use sim3x_avionics::demo::Flier;
 use sim3x_avionics::navdata::NavDb;
 use sim3x_avionics::sensed::NavGuidance;
 use sim3x_avionics::suite::afcs::AfcsKey;
-use sim3x_avionics::suite::fms::PlanCommand;
+use sim3x_avionics::suite::fms::{NavigatorCommand, PlanCommand};
 use sim3x_avionics::suite::vnav::VnavProfile;
 
 use super::super::album::instruments::approaching;
@@ -146,16 +146,37 @@ fn a_localizer_without_its_glide_slope_says_so() {
     assert!(crew.reads("NO", Theme::YELLOW) && crew.reads("GS", Theme::YELLOW));
 }
 
+fn without_corrections(sensed: &mut sim3x_avionics::sensed::Sensed) {
+    if let Some(fix) = &mut sensed.gps {
+        fix.augmented = false;
+    }
+}
+
+/// The navigator ends the approach there: its guide, "Flying the LPV Approach".
 #[test]
 fn a_glidepath_no_longer_good_enough_says_so_past_the_final_fix() {
     let mut crew = approaching("R09", 5.0, 0.0, 1_500.0);
     assert!(crew.reads("LPV", Theme::MAGENTA) && !crew.reads("GP", Theme::YELLOW));
-    crew.flier.fault = |sensed| {
-        if let Some(fix) = &mut sensed.gps {
-            fix.augmented = false;
-        }
-    };
+    crew.flier.fault = without_corrections;
     crew.pass(0.5);
+    assert!(crew.reads("NO", Theme::YELLOW) && crew.reads("GP", Theme::YELLOW));
+    assert!(!crew.flier.suite.nav.cdi.is_guided());
+    crew.flier
+        .send(Command::Navigator(NavigatorCommand::ReadMessages));
+    crew.pass(0.5);
+    assert!(crew.reads("TERM", Theme::MAGENTA));
+}
+
+/// Lost before the fix, the lateral guidance goes on behind it: the display's guide,
+/// "Glidepath - GPS Source".
+#[test]
+fn an_approach_downgraded_before_the_final_fix_goes_on_without_its_glidepath() {
+    let mut crew = approaching("R09", 7.0, 0.0, 1_900.0);
+    assert!(crew.reads("LPV", Theme::MAGENTA));
+    crew.flier.fault = without_corrections;
+    crew.pass(0.5);
+    assert!(crew.reads("LNAV", Theme::MAGENTA) && !crew.reads("GP", Theme::YELLOW));
+    crew.pass(30.0);
     assert!(crew.reads("NO", Theme::YELLOW) && crew.reads("GP", Theme::YELLOW));
     assert!(crew.reads("LNAV", Theme::MAGENTA));
 }

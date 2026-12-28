@@ -155,9 +155,18 @@ pub(super) fn on_slope() -> Flier {
 
 /// The same with a satellite approach.
 pub(super) fn on_glidepath() -> Flier {
+    on_glidepath_from(2_000.0)
+}
+
+/// Miles before the final fix, where the navigator does not end the approach.
+fn early_on_glidepath() -> Flier {
+    on_glidepath_from(3_000.0)
+}
+
+fn on_glidepath_from(altitude_ft: f64) -> Flier {
     let mut flier = descent_to("R09");
     flier.send(Command::Vnav(VnavCommand::Set(None)));
-    flier.altitude_ft = 2_000.0;
+    flier.altitude_ft = altitude_ft;
     flier.fly(0.1);
     press(&mut flier, &[AP, ALT, APR]);
     settle(flier, Vertical::Glidepath)
@@ -239,12 +248,23 @@ fn a_path_is_left_for_another_mode_or_lost_with_its_source() {
         row(
             "glidepath lost",
             329,
-            on_glidepath,
+            early_on_glidepath,
             |f| {
                 f.fault = less_exact;
                 f.fly(5.0);
             },
             "AP | GPS | GP! PIT [ALTS]",
+        ),
+        // Navigator's guide, "Flying the LPV Approach": the approach is over, and no course left.
+        row(
+            "glidepath lost behind the final fix",
+            329,
+            on_glidepath,
+            |f| {
+                f.fault = less_exact;
+                f.fly(5.0);
+            },
+            "AP | GPS! ROL | GP! PIT [ALTS]",
         ),
         row(
             "glidepath lost while it is waited for",

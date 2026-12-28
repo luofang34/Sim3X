@@ -29,6 +29,7 @@ mod replaced;
 mod reversal;
 mod scale;
 mod sequence;
+mod service;
 mod sharing;
 mod steering;
 mod stored;
@@ -41,6 +42,7 @@ mod user;
 pub use advice::Advice;
 pub use apart::{NavigatorView, PlanChange, PlanRequest, Told};
 pub use approach::{CourseWidth, FinalDescent, FinalPath, GlidepathSignal};
+pub use avionics_plan::{ServiceLevel, ServiceMessage};
 pub use card::{Card, CardCommand, CardFile, CardJob, CardOutcome};
 pub use command::{
     Answer, Here, NavigatorCommand, PlanCommand, PlanEdit, StoredCommand, UserCommand,

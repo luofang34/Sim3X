@@ -117,6 +117,7 @@ impl Navigation {
                     && (matches!(scaling, Scaling::Steps(_)) || self.leads_in(fix, point.at))
             });
         let is_terminal = match scaling {
+            _ if self.service.has_terminal_scale() => true,
             _ if near_final || self.past_final_fix() => return FlightPhase::Approach,
             Scaling::Steps(_) => self.is_near_an_airport(fix.at),
             Scaling::Even(_) => self.is_in_terminal_area(fix.at),
@@ -137,6 +138,7 @@ impl Navigation {
             return scaling.step(phase).full_scale_nm();
         };
         let automatic = match phase {
+            _ if self.service.has_terminal_scale() => WidestScale::Terminal.nm(),
             FlightPhase::Approach => self.final_scale_nm(here),
             _ if self.is_departing() || self.is_going_around() => WidestScale::Approach.nm(),
             _ => self.terminal_scale_nm(here),
@@ -323,17 +325,18 @@ impl Navigation {
         at_fix + (WidestScale::Terminal.nm() - at_fix) * part
     }
 
-    /// The approach has approved vertical guidance now.
+    /// The approach is flown with approved vertical guidance.
     fn has_approved_path(&self) -> bool {
         use ApproachGuidance::{LnavVnav, Lpv};
         let guidance = self.approach().map(|loaded| loaded.guidance);
-        matches!(guidance, Some(Lpv | LnavVnav)) && !self.downgraded
+        matches!(guidance, Some(Lpv | LnavVnav)) && self.is_as_published()
     }
 
     /// What the external navigator calls the phase of flight on its own screen.
     #[must_use]
     pub fn unit_phase_name(&self) -> &'static str {
-        if self.guidance.map(|guidance| guidance.phase) == Some(FlightPhase::Approach) {
+        let phase = self.guidance.map(|guidance| guidance.phase);
+        if phase == Some(FlightPhase::Approach) || self.service.has_terminal_scale() {
             self.phase_name()
         } else if self.is_departing() {
             "DPRT"
