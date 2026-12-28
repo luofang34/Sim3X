@@ -2,6 +2,7 @@ pub(super) mod beside;
 mod dark;
 mod engine;
 mod health;
+mod heights;
 mod instruments;
 mod load;
 mod messages;

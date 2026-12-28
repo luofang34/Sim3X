@@ -10,6 +10,11 @@ use serde::{Deserialize, Serialize};
 
 use super::messages::Cause;
 
+mod minimums;
+
+use minimums::Descent;
+pub use minimums::MinimumsStage;
+
 /// Sounds kept for a display that missed them.
 const SOUNDS_KEPT: usize = 16;
 /// Messages kept.
@@ -23,12 +28,6 @@ const FLASH_S: f64 = 5.0;
 const FAR_FT: f64 = 1_000.0;
 /// The second alert, and the band flown in, feet.
 const NEAR_FT: f64 = 200.0;
-/// The minimums are near from this far above them on the way down, feet.
-const MINIMUMS_NEAR_FT: f64 = 100.0;
-/// They are left again this far above them on the way up, feet.
-const MINIMUMS_LEFT_FT: f64 = 50.0;
-/// They are called anew after the aircraft has been this far above them, feet.
-const MINIMUMS_AWAY_FT: f64 = 150.0;
 
 /// How urgent a crew alert is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -273,21 +272,8 @@ pub struct Alerts {
     pub altitude: AltitudeAlerter,
     /// Where the aircraft is about the minimums.
     pub minimums: MinimumsStage,
-    /// The minimums were called, and are not again until the aircraft has climbed away.
-    minimums_called: bool,
+    descent: Descent,
     next_serial: u32,
-}
-
-/// Where the aircraft is about the minimums, which sets the colour of their bug.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-pub enum MinimumsStage {
-    /// Well above them, or on the way up.
-    #[default]
-    Away,
-    /// Close above them.
-    Near,
-    /// At or below them.
-    Reached,
 }
 
 impl Alerts {
@@ -436,39 +422,6 @@ impl Alerts {
     ) {
         if self.altitude.step(altitude_ft, selected_ft, dt_s) && sounds {
             self.play(Sound::Altitude);
-        }
-    }
-
-    pub(super) fn watch_minimums(
-        &mut self,
-        altitude_ft: Option<f64>,
-        minimums_ft: Option<f64>,
-        descending: bool,
-        sounds: bool,
-    ) {
-        let (Some(altitude), Some(minimums)) = (altitude_ft, minimums_ft) else {
-            self.minimums = MinimumsStage::Away;
-            self.minimums_called = false;
-            return;
-        };
-        let above = altitude - minimums;
-        let stage = match self.minimums {
-            _ if above >= MINIMUMS_AWAY_FT => MinimumsStage::Away,
-            MinimumsStage::Away if !descending || above > MINIMUMS_NEAR_FT => MinimumsStage::Away,
-            MinimumsStage::Reached if above < MINIMUMS_LEFT_FT => MinimumsStage::Reached,
-            _ if above <= 0.0 => MinimumsStage::Reached,
-            _ => MinimumsStage::Near,
-        };
-        self.minimums = stage;
-        match stage {
-            MinimumsStage::Away => self.minimums_called = false,
-            MinimumsStage::Near => {}
-            MinimumsStage::Reached => {
-                if !self.minimums_called && sounds {
-                    self.play(Sound::Minimums);
-                }
-                self.minimums_called = true;
-            }
         }
     }
 }
