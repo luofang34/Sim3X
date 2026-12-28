@@ -10,7 +10,7 @@ use sim3x_avionics::suite::selections::STANDARD_INHG;
 use super::super::act::{Act, Entry};
 use super::super::drum::{self, Window};
 use super::super::style::{PLATE_EDGE, TAPE, flash, flight, unit};
-use super::airspeed::{END_PX, MARK_PX, failed, lit};
+use super::airspeed::{END_PX, MARK_PX, failed};
 use super::corners::{self, ROUND, SHARP};
 use super::{Scene, framed};
 
@@ -168,7 +168,6 @@ pub(super) fn bug_mark(c: &mut Canvas<'_>) {
 pub(super) const fn minimums_colour(suite: &Suite) -> Rgba8 {
     match suite.alerts.minimums {
         MinimumsStage::Away => Theme::CYAN,
-        MinimumsStage::Near => Theme::WHITE,
         MinimumsStage::Reached => Theme::YELLOW,
     }
 }
@@ -288,7 +287,7 @@ fn selected(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, plate: Rect) {
         Theme::CYAN
     };
     ui.canvas.polygon(&mark, colour);
-    if lit(scene.now_s, alerter.flash_s) {
+    if !alerter.flashes() || flash(scene.now_s * 2.0) {
         let [front, back] = suite
             .selections
             .altitude_ft

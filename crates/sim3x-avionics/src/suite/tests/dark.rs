@@ -128,3 +128,31 @@ fn the_autopilot_lets_go_with_the_display_and_can_be_taken_back_without_a_direct
     assert!(flier.suite.afcs.engaged);
     assert_eq!(flier.ask(Command::Afcs(AfcsKey::Heading)), Ok(()));
 }
+
+/// It is on whenever the system starts (190-02472-00, section 8.10), and in every display once its
+/// power is back (190-02291-02, the note under "Disabling ESP").
+#[test]
+fn envelope_protection_is_on_again_once_the_display_has_started() {
+    let mut flier = Flier::touring();
+    let off = |flier: &Flier| {
+        let mut crew = flier.suite.alerts.crew.iter();
+        let told = crew.any(|alert| alert.text == "ESP OFF");
+        assert_eq!(told, !flier.suite.afcs.protection.enabled);
+        told
+    };
+    for restart in [
+        (|flier| flier.send(Command::RestartDisplay)) as fn(&mut Flier),
+        |flier| {
+            power(flier, false);
+            power(flier, true);
+        },
+    ] {
+        flier.send(Command::Afcs(AfcsKey::Protection));
+        flier.fly(1.0);
+        assert!(off(&flier));
+        restart(&mut flier);
+        start(&mut flier);
+        flier.fly(0.1);
+        assert!(!off(&flier));
+    }
+}

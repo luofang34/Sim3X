@@ -51,7 +51,9 @@ pub struct AirData {
     pub vs_fpm: f64,
     /// Outside air temperature, Celsius, from its probe.
     pub oat_c: Option<f64>,
-    /// Angle of attack as a fraction of the calibrated stall angle, from its probe.
+    /// Angle of attack as a fraction of the calibrated stall angle, from its probe. A probe that
+    /// works gives zero while the aircraft is too slow for it to feel the air. There is none
+    /// from one that has failed, and where none is fitted.
     pub aoa: Option<f64>,
 }
 
@@ -191,6 +193,8 @@ pub struct Yoke {
 pub struct Servos {
     /// The servos are fitted, powered and able to engage.
     pub available: bool,
+    /// The autopilot has no power, by which neither its key nor the disconnect button is heard.
+    pub unpowered: bool,
     /// The pilot is holding the disconnect button.
     pub disconnect_held: bool,
     /// Steady effort of the pitch servo as a fraction of its limit, nose up positive.

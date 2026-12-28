@@ -75,7 +75,7 @@ fn types_on_the_link() -> Registry {
     }
     // The altitude alerter, the autopilot, the altimeters and the flight plans keep these to
     // themselves, and are in every state.
-    for name in ["Stage", "Rejoin", "Exchange", "Apart"] {
+    for name in ["Stands", "Rejoin", "Exchange", "Apart"] {
         while tracer.check_incomplete_enum(name).is_some() {
             tracer.trace_type_once::<Received>(&samples).unwrap();
         }
@@ -108,6 +108,6 @@ fn the_version_goes_up_with_every_change_to_what_is_sent() {
     });
     assert_eq!(
         (PROTOCOL.version(), number),
-        (19, 5_991_353_872_679_030_395)
+        (20, 7_119_850_847_275_507_205)
     );
 }

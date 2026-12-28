@@ -51,6 +51,7 @@ fn a_failed_trim_servo_moves_nothing_and_leaves_the_autopilot_engaged() {
     let afcs = &flown.deck.suite.afcs;
     assert!(!afcs.engaged, "the switch still disconnects");
     assert!(matches!(afcs.disconnect, Some(Disconnect::Manual(_))));
+    flown.press(AfcsKey::Acknowledge);
     flown.press(AfcsKey::Autopilot);
     flown.fly(1.0);
     assert!(flown.deck.suite.afcs.engaged, "without the servo");
