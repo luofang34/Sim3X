@@ -131,6 +131,11 @@ impl FlightDeck {
         self.installation.stack()
     }
 
+    /// The same for a hand that works one of them past the simulator's controls.
+    pub(crate) const fn units_mut(&mut self) -> &mut Stack {
+        self.installation.stack_mut()
+    }
+
     /// The navigation data they look places up in.
     #[must_use]
     pub fn database(&self) -> &Sim3xNavDb {

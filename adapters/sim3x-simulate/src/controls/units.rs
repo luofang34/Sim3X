@@ -3,12 +3,15 @@
 
 use sim_avionics_bay::{PanelControl, Signal, StepsTurned, Wanted};
 use sim3x_lines::{Refused, TransponderMode};
+use sim3x_navigator::{Action as NavigatorAction, Key as NavigatorKey, Knob as NavigatorKnob};
 use sim3x_second_radio::{Action, Key as RadioKey};
 use sim3x_stack::{Fitting, Stack};
 use sim3x_transponder::{Key as TransponderKey, Order};
 use tracing::debug;
 
-/// What an aircraft calls the second radio.
+/// What an aircraft calls the navigator with the first radio.
+pub(crate) const NAVIGATOR: &str = "navigator";
+/// What it calls the second radio.
 pub(crate) const SECOND_RADIO: &str = "second_radio";
 /// What it calls the transponder.
 pub(crate) const TRANSPONDER: &str = "transponder";
@@ -24,6 +27,10 @@ enum Knob {
 /// What one of them is on its unit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Part {
+    /// A key of the navigator, or the push of one of its knobs.
+    Navigator(NavigatorKey),
+    /// A knob of the navigator.
+    NavigatorKnob(NavigatorKnob),
     /// A key of the second radio.
     Radio(RadioKey),
     /// A knob of the second radio.
@@ -36,6 +43,40 @@ enum Part {
 
 /// Its name, what a person calls it, and what it is.
 type Line = (&'static str, &'static str, Part);
+
+const ON_NAVIGATOR: [Line; 7] = [
+    (
+        "volume",
+        "Volume knob",
+        Part::NavigatorKnob(NavigatorKnob::Volume),
+    ),
+    (
+        "volume_push",
+        "Volume knob, push",
+        Part::Navigator(NavigatorKey::VolumeKnob),
+    ),
+    (
+        "tuning_large",
+        "Dual knob, outer",
+        Part::NavigatorKnob(NavigatorKnob::Large),
+    ),
+    (
+        "tuning_small",
+        "Dual knob, inner",
+        Part::NavigatorKnob(NavigatorKnob::Small),
+    ),
+    (
+        "tuning_push",
+        "Dual knob, push",
+        Part::Navigator(NavigatorKey::SmallKnob),
+    ),
+    ("home", "HOME key", Part::Navigator(NavigatorKey::Home)),
+    (
+        "direct_to",
+        "Direct-to key",
+        Part::Navigator(NavigatorKey::DirectTo),
+    ),
+];
 
 const ON_SECOND_RADIO: [Line; 10] = [
     ("volume", "Small knob", Part::RadioKnob(Knob::Small)),
@@ -119,22 +160,23 @@ const CLEAR: Part = Part::Transponder(TransponderKey::Clear);
 
 /// Those of the units in `fitting`, with the names of their units.
 fn lines(fitting: &Fitting) -> impl Iterator<Item = (&'static str, Line)> {
+    let navigator = fitting.navigator.is_some().then_some(ON_NAVIGATOR);
     let radio = fitting.second_radio.is_some().then_some(ON_SECOND_RADIO);
     let transponder = fitting.transponder.is_some().then_some(ON_TRANSPONDER);
+    let navigator = navigator.into_iter().flatten().map(|it| (NAVIGATOR, it));
     let radio = radio.into_iter().flatten().map(|it| (SECOND_RADIO, it));
-    radio.chain(
-        transponder
-            .into_iter()
-            .flatten()
-            .map(|it| (TRANSPONDER, it)),
-    )
+    let transponder = transponder.into_iter().flatten();
+    let transponder = transponder.map(|it| (TRANSPONDER, it));
+    navigator.chain(radio).chain(transponder)
 }
 
 /// What Sim3X names to the simulator of an aircraft that has the units of `fitting`.
 pub(crate) fn named(fitting: &Fitting) -> impl Iterator<Item = PanelControl> {
     lines(fitting).map(|(unit, (name, label, part))| match part {
-        Part::RadioKnob(_) => PanelControl::knob(unit, name, label),
-        Part::Radio(_) | Part::Transponder(_) | Part::Idle => PanelControl::key(unit, name, label),
+        Part::NavigatorKnob(_) | Part::RadioKnob(_) => PanelControl::knob(unit, name, label),
+        Part::Navigator(_) | Part::Radio(_) | Part::Transponder(_) | Part::Idle => {
+            PanelControl::key(unit, name, label)
+        }
     })
 }
 
@@ -155,7 +197,7 @@ enum Moved {
 
 impl Stood {
     fn at_rest(part: Part) -> Self {
-        if !matches!(part, Part::RadioKnob(_)) {
+        if !matches!(part, Part::NavigatorKnob(_) | Part::RadioKnob(_)) {
             return Self::Key { is_in: false };
         }
         let mut turned = StepsTurned::default();
@@ -227,20 +269,44 @@ impl OnUnits {
 
 /// Does on its unit what comes of `part` that was `moved` so.
 fn work(stack: &mut Stack, part: Part, moved: Moved) -> Result<(), Refused> {
-    let action = match (part, moved) {
-        (Part::Radio(key), Moved::Pressed) => Action::Down(key),
-        (Part::Radio(key), Moved::LetGo) => Action::Up(key),
-        (Part::RadioKnob(Knob::Small), Moved::Turned(clicks)) => Action::Small(clicks),
-        (Part::RadioKnob(Knob::Outer), Moved::Turned(clicks)) => Action::Outer(clicks),
-        (Part::RadioKnob(Knob::Inner), Moved::Turned(clicks)) => Action::Inner(clicks),
-        (Part::Transponder(key), Moved::Pressed) => {
-            let unit = stack.transponder_mut();
-            return unit.map_or(Ok(()), |unit| unit.work(Order::Key(key)));
+    match part {
+        Part::Navigator(_) | Part::NavigatorKnob(_) => {
+            let unit = stack.navigator_mut().zip(on_navigator(part, moved));
+            unit.map_or(Ok(()), |(unit, action)| unit.act(action))
         }
-        _ => return Ok(()),
-    };
-    let unit = stack.second_radio_mut();
-    unit.map_or(Ok(()), |unit| unit.act(action))
+        Part::Radio(_) | Part::RadioKnob(_) => {
+            let unit = stack.second_radio_mut().zip(on_radio(part, moved));
+            unit.map_or(Ok(()), |(unit, action)| unit.act(action))
+        }
+        Part::Transponder(key) => {
+            let unit = stack.transponder_mut();
+            let unit = unit.filter(|_| moved == Moved::Pressed);
+            unit.map_or(Ok(()), |unit| unit.work(Order::Key(key)))
+        }
+        Part::Idle => Ok(()),
+    }
+}
+
+/// What a part of the navigator that was `moved` so is to the unit.
+const fn on_navigator(part: Part, moved: Moved) -> Option<NavigatorAction> {
+    match (part, moved) {
+        (Part::Navigator(key), Moved::Pressed) => Some(NavigatorAction::Down(key)),
+        (Part::Navigator(key), Moved::LetGo) => Some(NavigatorAction::Up(key)),
+        (Part::NavigatorKnob(knob), Moved::Turned(by)) => Some(NavigatorAction::Turn(knob, by)),
+        _ => None,
+    }
+}
+
+/// What a part of the second radio that was `moved` so is to the unit.
+const fn on_radio(part: Part, moved: Moved) -> Option<Action> {
+    match (part, moved) {
+        (Part::Radio(key), Moved::Pressed) => Some(Action::Down(key)),
+        (Part::Radio(key), Moved::LetGo) => Some(Action::Up(key)),
+        (Part::RadioKnob(Knob::Small), Moved::Turned(clicks)) => Some(Action::Small(clicks)),
+        (Part::RadioKnob(Knob::Outer), Moved::Turned(clicks)) => Some(Action::Outer(clicks)),
+        (Part::RadioKnob(Knob::Inner), Moved::Turned(clicks)) => Some(Action::Inner(clicks)),
+        _ => None,
+    }
 }
 
 #[cfg(test)]

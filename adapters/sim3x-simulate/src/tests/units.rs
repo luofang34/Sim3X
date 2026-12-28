@@ -6,10 +6,12 @@ use std::rc::Rc;
 use sim_core::ControlWork;
 use sim_render::HeadlessGpu;
 use sim3x_avionics::command::{RadioCommand, TunerId};
-use sim3x_avionics::sensed::failures::Failure;
+use sim3x_avionics::sensed::failures::{Failure, NavigatorFailure};
 use sim3x_avionics::sensed::units::ComFault;
 use sim3x_stack::Stack;
-use simulate_app::{AvionicsPanel, PanelFrame, ScreenPicture, ScreenPlace};
+use simulate_app::{
+    AvionicsPanel, FingerPhase, PanelFrame, ScreenPicture, ScreenPlace, ScreenTouch,
+};
 
 use super::disk::in_folder;
 use super::*;
@@ -141,6 +143,22 @@ impl Cockpit {
         Self { bench, panel, gpu }
     }
 
+    /// A finger is put on `screen` at `at_px` and lifted again: whether the panel took it.
+    fn tap(&mut self, screen: &str, at_px: [f64; 2]) -> bool {
+        let taken = [FingerPhase::Down, FingerPhase::Up].map(|phase| {
+            let touch = ScreenTouch {
+                screen,
+                id: 7,
+                phase,
+                at_px,
+            };
+            let avionics = self.bench.avionics_mut().unwrap();
+            self.panel.touch_screen(avionics, touch)
+        });
+        fly(&mut self.bench, 0.1);
+        taken == [true; 2]
+    }
+
     /// The names of the screens lit in a cockpit that has `places`, with the number of the
     /// picture on each.
     fn lit(&mut self, places: &[(&str, [u32; 2])]) -> Vec<(String, u64)> {
@@ -164,6 +182,7 @@ impl Cockpit {
     }
 }
 
+const NAVIGATOR: (&str, [u32; 2]) = ("navigator", [600, 287]);
 const RADIO: (&str, [u32; 2]) = ("second_radio", [480, 127]);
 const TRANSPONDER: (&str, [u32; 2]) = ("transponder", [600, 124]);
 const DISPLAY: (&str, [u32; 2]) = ("main_display", [1_280, 768]);
@@ -175,9 +194,10 @@ fn names(lit: &[(String, u64)]) -> Vec<&str> {
 #[test]
 fn each_unit_is_on_its_own_screen_where_the_cockpit_has_one() {
     let mut cockpit = Cockpit::new();
-    let all = [RADIO, TRANSPONDER, DISPLAY];
+    let all = [RADIO, TRANSPONDER, DISPLAY, NAVIGATOR];
     let lit = cockpit.lit(&all);
-    assert_eq!(names(&lit), ["main_display", "second_radio", "transponder"]);
+    let four = ["main_display", "navigator", "second_radio", "transponder"];
+    assert_eq!(names(&lit), four);
     assert_eq!(names(&cockpit.lit(&[TRANSPONDER])), ["transponder"]);
     assert_eq!(names(&cockpit.lit(&[])), [""; 0]);
 }
@@ -209,4 +229,44 @@ fn a_unit_without_power_is_dark_and_the_others_are_not() {
     fail(&mut cockpit, Failure::TransponderPower);
     let lit = cockpit.lit(&all);
     assert_eq!(names(&lit), ["main_display", "second_radio"], "it starts");
+}
+
+/// Taps on the picture of the navigator dial a frequency, which the display has too.
+#[test]
+fn the_navigator_is_worked_with_a_finger_on_its_screen() {
+    let mut cockpit = Cockpit::new();
+    let standby = |cockpit: &Cockpit| suite(&cockpit.bench).radios.com[0].standby_khz;
+    let [window, one, two, five, enter] = [
+        [541.0, 104.0],
+        [118.0, 135.0],
+        [197.0, 135.0],
+        [434.0, 135.0],
+        [540.0, 229.0],
+    ];
+    for at_px in [window, one, two, one, five, enter] {
+        assert!(cockpit.tap("navigator", at_px));
+    }
+    assert_eq!(standby(&cockpit), 121_500);
+    assert!(!cockpit.tap("second_radio", window), "that has no touch");
+    assert_eq!(standby(&cockpit), 121_500);
+}
+
+#[test]
+fn a_dark_navigator_takes_no_finger() {
+    let mut cockpit = Cockpit::new();
+    let installation = &mut deck_mut(&mut cockpit.bench).installation;
+    installation
+        .failures
+        .fail(Failure::Com(1, ComFault::Silent));
+    fly(&mut cockpit.bench, 1.0);
+    let navigator = units(&cockpit.bench).navigator().unwrap();
+    assert!(navigator.is_on(), "its radio alone has failed");
+    let installation = &mut deck_mut(&mut cockpit.bench).installation;
+    installation
+        .failures
+        .fail(Failure::Navigator(NavigatorFailure::Lost));
+    fly(&mut cockpit.bench, 1.0);
+    assert!(!cockpit.tap("navigator", [541.0, 104.0]));
+    let lit = cockpit.lit(&[NAVIGATOR, RADIO]);
+    assert_eq!(names(&lit), ["second_radio"]);
 }

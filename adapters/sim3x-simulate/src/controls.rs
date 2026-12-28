@@ -19,7 +19,7 @@ use sim3x_avionics::sensed::Yoke;
 use sim3x_avionics::suite::afcs::AfcsKey;
 use sim3x_stack::Fitting;
 
-pub(crate) use units::{OnUnits, SECOND_RADIO, TRANSPONDER};
+pub(crate) use units::{NAVIGATOR, OnUnits, SECOND_RADIO, TRANSPONDER};
 
 /// What an aircraft calls the display, its screen and its bezel.
 pub(crate) const MAIN_DISPLAY: &str = "main_display";

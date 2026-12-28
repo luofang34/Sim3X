@@ -89,6 +89,8 @@ fn they_have_the_names_that_aircraft_call_them_by() {
     let radio = "volume volume_push tuning_large tuning_small tuning_push upper_soft lower_soft \
                  transfer menu monitor";
     assert_eq!(of("second_radio"), radio.split(' ').collect::<Vec<_>>());
+    let navigator = "volume volume_push tuning_large tuning_small tuning_push home direct_to";
+    assert_eq!(of("navigator"), navigator.split(' ').collect::<Vec<_>>());
     let transponder = "on standby altitude ident off vfr function enter cursor clear digit_0 \
                        digit_1 digit_2 digit_3 digit_4 digit_5 digit_6 digit_7 digit_8 digit_9";
     assert_eq!(
@@ -102,8 +104,8 @@ fn they_have_the_names_that_aircraft_call_them_by() {
 #[test]
 fn an_aircraft_has_the_keys_of_the_units_it_has() {
     let only = Fitting {
-        second_radio: None,
-        ..n642sp()
+        transponder: n642sp().transponder,
+        ..Fitting::default()
     };
     assert!(named(&only).all(|control| control.unit == TRANSPONDER));
     assert_eq!(named(&only).count(), 20);
@@ -225,4 +227,48 @@ fn an_aircraft_that_tells_of_none_is_no_fault() {
     bench.on_units = OnUnits::told(&n642sp(), &[]);
     bench.on_units.step(&[], &mut bench.stack);
     assert_eq!(bench.stack, before);
+}
+
+#[test]
+fn the_knobs_of_the_navigator_tune_the_first_radio() {
+    let mut bench = Bench::new();
+    let tuned = |bench: &Bench| {
+        let com = bench
+            .stack
+            .navigator()
+            .unwrap()
+            .memory()
+            .radios
+            .com
+            .channels;
+        [com.active.khz(), com.standby.khz()]
+    };
+    let [active, standby] = tuned(&bench);
+    bench.stand(&[("navigator.tuning_large", 1.0)], STEP_S);
+    bench.stand(
+        &[
+            ("navigator.tuning_large", 1.0),
+            ("navigator.tuning_small", 2.0),
+        ],
+        STEP_S,
+    );
+    assert_eq!(tuned(&bench), [active, standby + 1_050]);
+    assert_eq!(bench.com(), Bench::new().com(), "the second one is alone");
+}
+
+/// The press of a knob is one that is held and let go, as the unit goes by both.
+#[test]
+fn the_navigator_is_told_when_its_keys_go_down_and_when_they_are_let_go() {
+    let mut bench = Bench::new();
+    let knobs = |bench: &Bench| match bench.stack.navigator().unwrap().screen() {
+        Some(sim3x_navigator::Screen::Page(view)) => (view.knobs, view.radio.side),
+        other => panic!("{other:?}"),
+    };
+    let at_rest = knobs(&bench);
+    bench.stand(&[("navigator.volume_push", 1.0)], 1.0);
+    assert_ne!(knobs(&bench).0, at_rest.0, "it says what holding does");
+    bench.stand(&[], STEP_S);
+    assert_eq!(knobs(&bench), at_rest);
+    bench.press("navigator.tuning_push");
+    assert_eq!(knobs(&bench).1, sim3x_navigator::Side::Nav);
 }

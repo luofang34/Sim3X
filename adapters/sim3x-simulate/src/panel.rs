@@ -215,14 +215,22 @@ impl AvionicsPanel for DeckPanel {
         avionics: &mut dyn InstalledAvionics,
         touch: ScreenTouch<'_>,
     ) -> bool {
-        let taken = self.glass.is_lit() && touch.screen == MAIN_DISPLAY;
-        if let Some(deck) = own(avionics).filter(|_| taken) {
-            let (id, phase) = (finger_id(touch.id), phase(touch.phase));
+        let Some(deck) = own(avionics) else {
+            return false;
+        };
+        let (id, phase) = (finger_id(touch.id), phase(touch.phase));
+        if touch.screen != MAIN_DISPLAY {
+            return self
+                .units
+                .touch(deck, touch.screen, (id, phase, touch.at_px));
+        }
+        let is_lit = self.glass.is_lit();
+        if is_lit {
             self.work(deck, |panel, shown| {
                 panel.finger_on_screen(id, phase, touch.at_px, shown)
             });
         }
-        taken
+        is_lit
     }
 
     fn turn(
