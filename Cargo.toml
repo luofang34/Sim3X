@@ -30,6 +30,7 @@ members = [
     "crates/sim3x-second-radio",
     "crates/sim3x-sound",
     "crates/sim3x-stack",
+    "crates/sim3x-standby",
     "crates/sim3x-transponder",
     "crates/sim3x-tuning",
     "crates/sim3x-unit-faces",
@@ -75,6 +76,7 @@ sim3x-simulate = { path = "adapters/sim3x-simulate" }
 sim3x-sound = { path = "crates/sim3x-sound" }
 sim3x-speaker = { path = "adapters/sim3x-speaker" }
 sim3x-stack = { path = "crates/sim3x-stack" }
+sim3x-standby = { path = "crates/sim3x-standby" }
 sim3x-stations = { path = "adapters/sim3x-stations" }
 sim3x-transponder = { path = "crates/sim3x-transponder" }
 sim3x-tuning = { path = "crates/sim3x-tuning" }
