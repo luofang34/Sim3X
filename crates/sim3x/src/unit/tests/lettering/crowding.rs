@@ -3,7 +3,9 @@
 use sim_glass::{FaceId, Faces, Rect, pt};
 
 use sim3x_avionics::Command;
+use sim3x_avionics::aircraft::n642sp;
 use sim3x_avionics::command::{NavCommand, Setting};
+use sim3x_avionics::demo::Flier;
 use sim3x_avionics::navdata::AltitudeLimit;
 use sim3x_avionics::suite::fms::{PlanCommand, PlanEdit};
 use sim3x_avionics::suite::nav::BearingSource;
@@ -12,7 +14,7 @@ use sim3x_avionics::suite::settings::{Inset, PressureUnit, Side, WindView};
 use super::super::album::instruments::cautions;
 use super::super::crew::Crew;
 use super::super::ink::{Fill, Ink};
-use super::super::instruments::STRIP;
+use super::super::instruments::{STRIP, WIDE_STRIP};
 use super::{Lettered, Painted, painted, shared};
 use crate::unit::act::{Act, Page, PlanWindow, Popup};
 use crate::unit::painter::SCREEN;
@@ -29,6 +31,8 @@ const PANE_PX: f32 = 300.0;
 /// A view of the flight display.
 #[derive(Debug, Clone, Copy)]
 struct View {
+    /// The strip is the wide one, which leaves less room.
+    wide_strip: bool,
     whole: bool,
     /// The side of the engine strip.
     side: Side,
@@ -41,7 +45,12 @@ struct View {
 
 /// A crew with `view` set, both pointers at something, and a wind of three figures.
 fn crew(view: View) -> Crew {
-    let mut crew = Crew::aboard().over_ground();
+    let mut crew = Crew::aboard();
+    if view.wide_strip {
+        crew.flier = Flier::touring_in(n642sp());
+        crew.look();
+    }
+    let mut crew = crew.over_ground();
     if view.whole {
         crew.hold(Key::Back);
     }
@@ -73,9 +82,10 @@ fn crew(view: View) -> Crew {
 fn pane(view: View) -> Rect {
     let (_, rest) = SCREEN.split_top(data_bar::HEIGHT);
     let (middle, _) = rest.split_bottom(data_bar::STATUS_H);
+    let strip = if view.wide_strip { WIDE_STRIP } else { STRIP };
     let pane = match view.side {
-        Side::Left => middle.split_left(STRIP).1,
-        Side::Right => middle.split_left(middle.w - STRIP).0,
+        Side::Left => middle.split_left(strip).1,
+        Side::Right => middle.split_left(middle.w - strip).0,
     };
     if view.whole {
         pane
@@ -233,8 +243,9 @@ fn no_value_runs_into_another_or_is_cut_in_either_view() {
     let faces = Faces::load().unwrap();
     let mut found = Vec::new();
     let units = [PressureUnit::Inches, PressureUnit::Hectopascals];
-    for number in 0..20_usize {
+    for number in 0..40_usize {
         let view = View {
+            wide_strip: number >= 20,
             whole: number % 5 >= 3,
             side: if number % 2 == 0 {
                 Side::Left
@@ -345,8 +356,9 @@ fn meeting(boxes: &[Rect]) -> Vec<[Rect; 2]> {
 #[test]
 fn no_box_of_the_flight_display_meets_another_in_either_view() {
     let mut found = Vec::new();
-    for number in 0..16_usize {
+    for number in 0..32_usize {
         let view = View {
+            wide_strip: number >= 16,
             whole: number % 2 == 0,
             side: if number % 4 < 2 {
                 Side::Left
@@ -360,7 +372,7 @@ fn no_box_of_the_flight_display_meets_another_in_either_view() {
         };
         let mut crew = crew(view);
         let mut pfd = crew.flier.suite.settings.pfd;
-        if number >= 8 {
+        if number % 16 >= 8 {
             pfd.insets = [Inset::Traffic, Inset::NearestAirports];
         }
         crew.flier.send(Command::Set(Setting::Pfd(pfd)));

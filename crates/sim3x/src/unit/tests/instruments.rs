@@ -16,6 +16,7 @@ mod limits;
 mod loads;
 mod lost;
 mod measures;
+mod narrow;
 mod outside;
 mod readouts;
 mod rose;
@@ -61,6 +62,8 @@ fn faulty(fault: fn(&mut Sensed)) -> Crew {
 
 /// Width of the strip on which every value has a gauge of its own.
 pub(super) const STRIP: f32 = 158.0;
+/// Width of the one on which each tank has a scale.
+pub(super) const WIDE_STRIP: f32 = 214.0;
 
 /// Where the instruments stand on the whole screen.
 pub(super) fn layout() -> Layout {

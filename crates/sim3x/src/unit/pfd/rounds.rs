@@ -17,10 +17,12 @@ use super::super::drum::{self, Window};
 use super::super::style::{FACE, PLATE_EDGE, bold, flight};
 use super::airspeed::{self, ALIVE_KT, OVER_COLOUR, OVER_WHITE, RESTS_KT};
 use super::corners::{self, ROUND, SHARP};
-use super::{Scene, altitude, slip, vertical};
+use super::{Layout, Scene, altitude, slip, vertical};
 
-/// How far the gauges stand left and right of the aircraft symbol.
+/// How far the gauges stand left and right of the aircraft symbol where there is room, and
+/// what the plates at their corners leave free at the edge of the pane.
 const ASIDE: f32 = 387.0;
+const FREE: f32 = 17.0;
 /// Radius of the upper gauges and of the lower ones.
 const LARGE: f32 = 133.0;
 const SMALL: f32 = 123.0;
@@ -38,6 +40,11 @@ const DEG_PER_KT: f64 = 2.0;
 const TOP_KT: f64 = 20.0;
 /// How long and how wide the long marks are.
 const LONG: [f32; 2] = [20.0, 4.4];
+
+/// How far the gauges stand left and right of the aircraft symbol.
+fn aside(at: &Layout) -> f32 {
+    (at.area.w / 2.0 - ENDS - FREE).min(ASIDE)
+}
 
 /// A gauge.
 #[derive(Clone, Copy)]
@@ -129,7 +136,7 @@ impl Dial {
 pub(super) fn airspeed_tape(scene: &Scene<'_>) -> Rect {
     let upper = scene.at.centre;
     let dial = Dial {
-        centre: pt(upper.x - ASIDE, upper.y),
+        centre: pt(upper.x - aside(&scene.at), upper.y),
         radius: LARGE,
     };
     dial.between_plates(-1.0)
@@ -138,15 +145,16 @@ pub(super) fn airspeed_tape(scene: &Scene<'_>) -> Rect {
 pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
     ui.canvas.layer(LayerId::Tapes);
     let (upper, lower) = (scene.at.centre, scene.at.compass);
+    let aside = aside(&scene.at);
     let dial = |x: f32, y: f32, radius: f32| Dial {
         centre: pt(x, y),
         radius,
     };
-    airspeed(ui, scene, dial(upper.x - ASIDE, upper.y, LARGE));
-    altimeter(ui, scene, dial(upper.x + ASIDE, upper.y, LARGE));
-    turn(ui, scene, dial(lower.x - ASIDE, lower.y, SMALL));
-    climb(ui, scene, dial(lower.x + ASIDE, lower.y, SMALL));
-    let beside_the_altimeter = upper.x + ASIDE - LARGE - 12.0;
+    airspeed(ui, scene, dial(upper.x - aside, upper.y, LARGE));
+    altimeter(ui, scene, dial(upper.x + aside, upper.y, LARGE));
+    turn(ui, scene, dial(lower.x - aside, lower.y, SMALL));
+    climb(ui, scene, dial(lower.x + aside, lower.y, SMALL));
+    let beside_the_altimeter = upper.x + aside - LARGE - 12.0;
     vertical::deviation(ui, scene, beside_the_altimeter, false);
     ui.canvas.layer(LayerId::Annunciation);
 }

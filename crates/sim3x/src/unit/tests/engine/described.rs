@@ -8,6 +8,7 @@ use sim3x_avionics::aircraft::{
 use sim3x_avionics::demo::Flier;
 
 use super::super::crew::Crew;
+use super::super::instruments::WIDE_STRIP as WIDE;
 use super::super::painted::{Mark, Shape};
 use super::shapes::{filled, near, seen};
 use crate::unit::painter::SCREEN;
@@ -16,8 +17,6 @@ use crate::unit::screen::panes;
 /// Where the strip begins on the screen, and where it ends.
 const TOP: f32 = 60.0;
 const FOOT: f32 = 746.0;
-/// Width of the strip with a scale for each tank.
-const WIDE: f32 = 214.0;
 
 /// Under way in `aircraft`.
 fn aboard(aircraft: Aircraft) -> Crew {
