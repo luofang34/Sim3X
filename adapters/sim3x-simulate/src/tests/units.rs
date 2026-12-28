@@ -1,6 +1,7 @@
 //! The units beside the display in flights of the simulator: their knobs and keys, and their
 //! screens in the drawn cockpit.
 
+mod from_the_seat;
 mod kept;
 
 use std::rc::Rc;
