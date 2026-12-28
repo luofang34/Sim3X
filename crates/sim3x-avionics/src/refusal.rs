@@ -176,6 +176,10 @@ pub enum PlanRefusal {
     HasApproach,
     /// The points of an approach stay together.
     PartOfApproach,
+    /// No hold that could be left out lies ahead on the approach.
+    NoHoldAhead,
+    /// No course beside the plan can be flown from this leg.
+    NoParallel,
     /// The plan has as many waypoints as one can have.
     PlanFull,
     /// The display's own receiver flies no departures, arrivals or approaches.

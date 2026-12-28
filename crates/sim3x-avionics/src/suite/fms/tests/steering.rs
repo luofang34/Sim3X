@@ -312,10 +312,12 @@ fn nothing_is_flown_after_a_failure_that_was_not_flown_before() {
     assert_eq!(idents(&flier), ["ALPHA", "BRAVO", "CHARL"]);
 }
 
+/// More than a minute before the final fix nothing is settled: what is lost there comes back
+/// (navigator's guide, "Flying the LPV Approach").
 #[test]
 fn a_position_nobody_vouches_for_takes_the_glidepath() {
-    let mut flier = Flier::at(270.0, 7.0, 90.0);
-    flier.altitude_ft = 2_300.0;
+    let mut flier = Flier::at(270.0, 10.0, 90.0);
+    flier.altitude_ft = 3_200.0;
     flier.ask(plan(approach(false))).unwrap();
     flier.ask(plan(PlanCommand::VectorsToFinal)).unwrap();
     flier.fly(1.0);
@@ -331,7 +333,7 @@ fn a_position_nobody_vouches_for_takes_the_glidepath() {
         sensed.navigator.fix.iter_mut().for_each(fault);
         flier.suite.step(sensed, 0.05, &flier.world);
         let fms = &flier.suite.fms;
-        assert!(fms.downgraded && fms.glidepath.is_none(), "{n}");
+        assert!(fms.glidepath.is_none(), "{n}");
         // The navigator still steers: its display says what is the matter.
         assert!(fms.guidance.is_some() && fms.steering == External, "{n}");
         flier.fly(1.0);

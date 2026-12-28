@@ -8,7 +8,7 @@ use crate::refusal::Refusal;
 
 use super::command::Here;
 use super::sequence::SequenceEvent;
-use super::{LegKind, Navigation, PlanLeg, Sequence};
+use super::{LegKind, Navigation, PlanLeg, PlanSource, Sequence};
 
 impl Navigation {
     pub(super) fn direct_to(
@@ -18,11 +18,7 @@ impl Navigation {
         here: Here,
     ) -> Result<(), Refusal> {
         let at = here.at.ok_or(Refusal::NoPosition)?;
-        let ends_there = |leg: &PlanLeg| {
-            leg.ends_at()
-                .is_some_and(|end| end.ident == point.ident && end.kind == point.kind)
-        };
-        let in_plan = self.plan.legs.iter().position(ends_there);
+        let in_plan = self.place_of(&point);
         let to = in_plan.and_then(|index| self.plan.legs.get(index)?.straight());
         let to = to.unwrap_or_else(|| PlanLeg::to(point));
         // A course chosen by the pilot starts far enough back to be intercepted.
@@ -30,6 +26,15 @@ impl Navigation {
         let from = back.map_or(at, |(fix, magnetic)| start_of(fix, magnetic, here));
         self.fly_direct(to, in_plan, from);
         Ok(())
+    }
+
+    /// Which leg of the plan ends at `point`.
+    pub(super) fn place_of(&self, point: &NavPoint) -> Option<usize> {
+        let ends_there = |leg: &PlanLeg| {
+            leg.ends_at()
+                .is_some_and(|end| end.ident == point.ident && end.kind == point.kind)
+        };
+        self.plan.legs.iter().position(ends_there)
     }
 
     /// Flies direct to the first place at which the plan's leg `index` or one behind it ends.
@@ -43,9 +48,15 @@ impl Navigation {
     }
 
     pub(super) fn cancel_direct(&mut self, here: Here) {
+        // The external navigator goes to the nearest leg from every direct course (navigator's
+        // guide, "Removing a Direct-To Course").
+        let nearest = || self.nearest_leg(here.at, 0);
         let resume = match self.leg.as_ref().map(|leg| leg.kind) {
+            Some(LegKind::DirectToPlan(index)) if self.source == PlanSource::Navigator => {
+                nearest().or(Some(index))
+            }
             Some(LegKind::DirectToPlan(index) | LegKind::Vectors(index)) => Some(index),
-            Some(LegKind::DirectTo | LegKind::Plan(_)) => self.nearest_leg(here.at, 0),
+            Some(LegKind::DirectTo | LegKind::Plan(_)) => nearest(),
             None => return,
         };
         match resume {
@@ -67,13 +78,14 @@ impl Navigation {
     }
 
     /// The leg of the plan the aircraft is closest to, of those from the point at `first`
-    /// on.
+    /// on. One of a missed approach is none, unless the missed approach is flown.
     fn nearest_leg(&self, here: Option<LatLon>, first: usize) -> Option<usize> {
         let here = here?;
+        let on_missed = self.on_missed();
         let ends = self.plan.legs.iter().zip(self.plan.legs.iter().skip(1));
         ends.enumerate()
             .skip(first)
-            .filter(|(_, (_, leg))| !leg.is_hold())
+            .filter(|(_, (_, leg))| !leg.is_hold() && (on_missed || !leg.role().is_missed()))
             .filter_map(|(index, (a, b))| Some((index, a.place()?, b.place()?)))
             .map(|(index, from, to)| {
                 let place = here.about(from, from.course_deg(to));
@@ -90,13 +102,15 @@ impl Navigation {
         if !self.takes_a_course() {
             return Err(Refusal::NoReference);
         }
+        // It leads through the waypoint itself.
+        self.fly_beside(None).ok();
         let hold = SequenceEvent::Hold(wrap_360(course));
         self.sequence = self.sequence.after(hold);
         Ok(())
     }
 
     /// Lets the pilot stop the plan or let it go on, and with it the turn onto the next leg.
-    fn change_sequence(&mut self, event: SequenceEvent) {
+    pub(super) fn change_sequence(&mut self, event: SequenceEvent) {
         self.sequence = self.sequence.after(event);
         if let Some(flown) = &mut self.flown {
             flown.plan_again();
@@ -119,7 +133,8 @@ impl Navigation {
             return Ok(());
         }
         let is_holding = self.is_holding();
-        if self.sequence == Sequence::Stopped && !is_holding {
+        let is_stopped = matches!(self.sequence, Sequence::Stopped | Sequence::Beyond);
+        if is_stopped && !is_holding {
             self.change_sequence(SequenceEvent::Resume);
             return Ok(());
         }
@@ -138,8 +153,23 @@ impl Navigation {
         Ok(())
     }
 
-    /// Lets the plan go on. The leg goes on along the course that was held, and the plan
-    /// with the next one where the point already lies behind.
+    /// The end of the active leg, a straight one, lies behind. The missed approach point is not
+    /// passed: there the plan waits.
+    fn is_passed(&self, here: Option<LatLon>) -> bool {
+        let Some(leg) = self.leg.as_ref().filter(|_| !self.waits_at_end()) else {
+            return false;
+        };
+        let ends = leg
+            .from
+            .zip(leg.to.place())
+            .filter(|_| leg.to.takes_a_course());
+        here.zip(ends).is_some_and(|(here, (from, to))| {
+            here.about(from, from.course_deg(to)).along_nm > from.distance_nm(to)
+        })
+    }
+
+    /// Lets the plan go on. The leg goes on along the course that was held, and the plan with
+    /// the first one whose end is still ahead where that point already lies behind.
     pub(super) fn release_course(&mut self, here: Here) {
         let Some(held) = self.obs_deg() else {
             return;
@@ -147,7 +177,13 @@ impl Navigation {
         self.sequence = self.sequence.after(SequenceEvent::Release);
         let past = self.guidance.is_some_and(|guidance| !guidance.to);
         if let Some(next) = self.next_index().filter(|_| past) {
-            return self.fly_leg(next, here.at);
+            self.fly_leg(next, here.at);
+            while self.is_passed(here.at)
+                && let Some(next) = self.next_index()
+            {
+                self.fly_leg(next, here.at);
+            }
+            return;
         }
         if let Some(leg) = &mut self.leg
             && let Some(to) = leg.to.straight()

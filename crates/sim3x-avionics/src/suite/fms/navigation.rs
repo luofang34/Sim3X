@@ -2,6 +2,7 @@
 
 use alloc::string::{String, ToString};
 
+use avionics_plan::ApproachService;
 use serde::{Deserialize, Serialize};
 
 use crate::aircraft::{Navigators, OwnProcedures};
@@ -12,7 +13,7 @@ use crate::navdata::{ApproachGuidance, FixRole, NavPoint, ProcedureKind};
 use super::plan::is_at;
 use super::{
     ActiveLeg, FinalPath, FlightPlan, GlidepathSignal, GpsGuidance, LegKind, LoadedProcedure,
-    PlanLeg, PlanSource, PointOrigin, Sequence, sequence::SequenceEvent,
+    ParallelTrack, PlanLeg, PlanSource, PointOrigin, Sequence, sequence::SequenceEvent,
 };
 
 /// A flight plan and how far it has been flown. The external navigator has one and the
@@ -32,8 +33,15 @@ pub struct Navigation {
     /// The line of that leg and the place of the aircraft on it, once there has been a
     /// position.
     pub(super) flown: Option<Flown>,
+    /// The course beside the plan that is flown.
+    pub(super) parallel: Option<ParallelTrack>,
+    /// The hold at the end of a course direct to a point outside the plan.
+    pub(super) holds_there: Option<PlanLeg>,
     /// The pilot leaves the hold that is flown: its line is to be drawn back to the fix.
     pub(super) leaves_hold: bool,
+    /// The crew has chosen the missed approach before its point: it is flown on from there
+    /// without another word.
+    pub(super) goes_missed: bool,
     /// All legs of the plan were flown when the last one was taken out. One that is added behind
     /// them is flown next. Only the avionics need to know that, so it is not sent.
     #[serde(skip)]
@@ -46,9 +54,8 @@ pub struct Navigation {
     pub guidance: Option<GpsGuidance>,
     /// Vertical guidance of a satellite approach.
     pub glidepath: Option<GlidepathSignal>,
-    /// The receiver has not the corrections the approach's glidepath needs, which leaves
-    /// lateral guidance alone.
-    pub downgraded: bool,
+    /// The level at which the approach by satellite is flown.
+    pub(super) service: ApproachService,
     /// Full-scale deviation that is held whatever the phase of flight is, nautical miles.
     pub scale_nm: Option<f64>,
 }
@@ -85,7 +92,7 @@ impl Navigation {
     pub const fn obs_deg(&self) -> Option<f64> {
         match self.sequence {
             Sequence::Held(course) => Some(course),
-            Sequence::Running | Sequence::Stopped | Sequence::Suspended => None,
+            Sequence::Running | Sequence::Stopped | Sequence::Suspended | Sequence::Beyond => None,
         }
     }
 
@@ -94,7 +101,7 @@ impl Navigation {
     #[must_use]
     pub fn is_suspended(&self) -> bool {
         match self.sequence {
-            Sequence::Stopped | Sequence::Suspended => true,
+            Sequence::Stopped | Sequence::Suspended | Sequence::Beyond => true,
             Sequence::Held(_) => false,
             Sequence::Running => self.waits_on_leg(),
         }
@@ -118,6 +125,11 @@ impl Navigation {
         self.flown.as_ref().is_some_and(Flown::is_holding)
     }
 
+    /// The aircraft that holds has begun to turn inbound, and comes back to the fix.
+    pub(in crate::suite) fn is_turning_back(&self) -> bool {
+        self.flown.as_ref().is_some_and(Flown::is_turning_back)
+    }
+
     /// The active leg ends at a place.
     pub(super) fn ends_at_a_place(&self) -> bool {
         self.leg
@@ -134,11 +146,16 @@ impl Navigation {
 
     /// Makes `leg` the active one, from which the plan goes on by itself.
     pub(super) fn begin(&mut self, leg: ActiveLeg) {
+        let is_plans = matches!(leg.kind, LegKind::Plan(_));
+        self.parallel = self.parallel.filter(|_| is_plans);
         self.sequence = self.sequence.after(SequenceEvent::NewLeg);
         self.leg = Some(leg);
         self.flown = None;
+        self.holds_there = None;
         self.leaves_hold = false;
+        self.goes_missed = false;
         self.has_ended = false;
+        self.renew_service();
     }
 
     /// Makes `leg`, which begins as the active one does, the active one behind a change of the
@@ -157,6 +174,9 @@ impl Navigation {
     pub(super) fn stop(&mut self) {
         self.leg = None;
         self.flown = None;
+        self.holds_there = None;
+        self.parallel = None;
+        self.goes_missed = false;
     }
 
     /// All legs of the plan are flown. Nothing is flown to until there is another behind them.
@@ -180,11 +200,19 @@ impl Navigation {
     pub(super) fn next_index(&self) -> Option<usize> {
         let index = self.active_index()?;
         let active = &self.leg.as_ref()?.to;
-        // The way to a hold can be another than the plan has. The hold itself follows.
-        if !active.is_hold() && self.plan.legs.get(index).is_some_and(PlanLeg::is_hold) {
+        // The way to a hold can be another than the plan has. The hold itself follows, but not
+        // where the crew comes in on the final course.
+        let is_ahead = !active.is_hold() && !self.on_vectors();
+        if is_ahead && self.plan.legs.get(index).is_some_and(PlanLeg::is_hold) {
             return Some(index);
         }
-        self.index_behind(index, active.ends_at())
+        // A course beside the plan passes the waypoint itself.
+        let own = self
+            .plan
+            .legs
+            .get(index)
+            .filter(|_| self.parallel.is_some());
+        self.index_behind(index, own.unwrap_or(active).ends_at())
     }
 
     /// Index in the plan of the leg that follows the one at `index`, which ends at `end`: a
@@ -204,14 +232,15 @@ impl Navigation {
         // Where a plan or a procedure begins there is still a way to its first fix.
         match leg.leg().path() {
             Path::Start => leg.straight(),
-            _ => Some(leg.clone()),
+            _ => Some(self.moved_beside(index, leg.clone())),
         }
     }
 
-    /// The final segment of the approach is flown, or the leg to its beginning.
+    /// The final segment of the approach is flown, or the way in to its beginning. A course
+    /// reversal at the final approach fix is no part of either until it has turned inbound.
     pub(super) fn on_final(&self) -> bool {
         let index = self.active_index();
-        index.is_some_and(|index| self.plan.is_fixed(index))
+        index.is_some_and(|index| self.plan.is_fixed(index)) && !self.is_before_reversal()
     }
 
     /// The final approach fix is behind and the missed approach point ahead.
@@ -238,6 +267,19 @@ impl Navigation {
     pub(in crate::suite) fn on_missed(&self) -> bool {
         let leg = self.leg.as_ref();
         leg.is_some_and(|leg| leg.to.role().is_missed())
+    }
+
+    /// The crew has chosen the missed approach, and the approach is flown to its point first.
+    #[must_use]
+    pub const fn goes_missed(&self) -> bool {
+        self.goes_missed
+    }
+
+    /// An approach is being flown, and its missed approach is still ahead.
+    pub(super) fn has_missed_ahead(&self) -> bool {
+        self.approach_active()
+            && !self.on_missed()
+            && self.ahead().iter().any(|leg| leg.role().is_missed())
     }
 
     /// The approach in the plan.
@@ -287,7 +329,10 @@ impl Navigation {
             .checked_sub(1)
             .and_then(|before| self.plan.legs.get(before)?.ends_at());
         let from_ident = before.map_or_else(String::new, |point| point.ident.to_string());
+        let beside = self.beside(index);
+        self.parallel = self.parallel.filter(|_| beside.is_some());
         let from = match to.leg().path() {
+            _ if beside.is_some() => beside.map(|[begin, _]| begin),
             Path::Start | Path::Track | Path::Arc { .. } => {
                 before.map(|point| point.at).or(here).or(to.place())
             }

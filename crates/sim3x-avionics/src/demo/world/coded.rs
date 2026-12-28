@@ -36,6 +36,8 @@ const STEPD: Place = ("STEPD", 270.0, 3.5);
 const RUNWAY: Place = ("RW09", 270.0, 0.5);
 const NORTH: Place = ("NORTH", 315.0, 12.0);
 const MISSN: Place = ("MISSN", 59.0, 11.7);
+/// Ten miles from the final approach fix, on a course that meets the final course at 63 degrees.
+const ASIDE: Place = ("ASIDE", 308.9, 14.2);
 
 /// A leg published as `code` that ends at `place`, or goes by it.
 fn leg(code: Code, place: Option<Place>, role: FixRole, given: Given) -> Option<ProcedureLeg> {
@@ -151,10 +153,59 @@ fn ways_in() -> [(Option<Place>, Vec<ProcedureLeg>); 4] {
     ]
 }
 
+/// From one side to the final approach fix, once round a hold there instead of a procedure
+/// turn, and down to the runway. The missed approach comes back to the same hold. The hold is
+/// the leg that is coded as that of the final approach fix.
+fn round_at_the_final_fix() -> Vec<ProcedureLeg> {
+    let a_minute = Given {
+        turn: Some(Side::Left),
+        length: Some(Length::Time(60.0)),
+        ..along(INBOUND_DEG)
+    };
+    let climb = Given {
+        altitude_ft: Some(900.0),
+        ..along(INBOUND_DEG)
+    };
+    let back = Given {
+        turn: Some(Side::Left),
+        ..Given::default()
+    };
+    let (point, missed) = (FixRole::MissedApproachPoint, FixRole::Missed);
+    let mut to_the_fix = leg(Code::Tf, Some(FINAL), FixRole::Enroute, Given::default());
+    if let Some(to_the_fix) = &mut to_the_fix {
+        to_the_fix.leg.overfly = true;
+    }
+    let mut at_point = leg(Code::Cf, Some(RUNWAY), point, along(INBOUND_DEG));
+    if let Some(at_point) = &mut at_point {
+        at_point.leg.overfly = true;
+        at_point.leg.angle_deg = Some(-DESCENT_DEG);
+        at_point.leg.altitude = Some(AltitudeLimit::At(FIELD_FT + CROSSING_FT));
+    }
+    let legs = [
+        above(
+            leg(Code::If, Some(ASIDE), FixRole::Initial, Given::default()),
+            2_000.0,
+        ),
+        above(to_the_fix, 2_000.0),
+        above(
+            leg(Code::Hf, Some(FINAL), FixRole::Final, a_minute.clone()),
+            1_800.0,
+        ),
+        at_point,
+        leg(Code::Ca, None, missed, climb),
+        above(leg(Code::Df, Some(FINAL), missed, back), 2_000.0),
+        above(leg(Code::Hm, Some(FINAL), missed, a_minute), 2_000.0),
+    ];
+    legs.into_iter().flatten().collect()
+}
+
+/// Ways through a procedure, each by the name of its transition.
+type Ways = Vec<(Option<String>, Vec<ProcedureLeg>)>;
+
 /// The approaches to the runway of the airport: by its instrument landing system, and by
 /// satellite.
 pub(super) fn approaches() -> Vec<Procedure> {
-    let of = |key: &str, title: &str, guidance| Procedure {
+    let of = |key: &str, title: &str, guidance, ways: Ways| Procedure {
         airport: "KTST".to_owned(),
         head: ProcedureHead {
             key: key.to_owned(),
@@ -162,20 +213,22 @@ pub(super) fn approaches() -> Vec<Procedure> {
             kind: ProcedureKind::Approach,
             runway: Some("09".to_owned()),
             guidance,
-            transitions: [INTER, FINAL, NORTH]
-                .map(|(ident, ..)| ident.to_owned())
-                .into(),
+            transitions: ways.iter().filter_map(|(name, _)| name.clone()).collect(),
         },
-        ways: ways_in()
-            .into_iter()
-            .map(|(place, mut legs)| {
-                legs.extend(last_part());
-                (place.map(|(ident, ..)| ident.to_owned()), legs)
-            })
-            .collect(),
+        ways,
     };
+    let many = || {
+        let whole = |(place, mut legs): (Option<Place>, Vec<ProcedureLeg>)| {
+            legs.extend(last_part());
+            (place.map(|(ident, ..)| ident.to_owned()), legs)
+        };
+        ways_in().into_iter().map(whole).collect()
+    };
+    let aside = || vec![(Some(ASIDE.0.to_owned()), round_at_the_final_fix())];
     vec![
-        of("I09Y", "ILS Y 09", ApproachGuidance::Ils),
-        of("R09Y", "RNAV Y 09", ApproachGuidance::Lpv),
+        of("I09Y", "ILS Y 09", ApproachGuidance::Ils, many()),
+        of("R09Y", "RNAV Y 09", ApproachGuidance::Lpv, many()),
+        of("I09X", "ILS X 09", ApproachGuidance::Ils, aside()),
+        of("R09X", "RNAV X 09", ApproachGuidance::Lpv, aside()),
     ]
 }

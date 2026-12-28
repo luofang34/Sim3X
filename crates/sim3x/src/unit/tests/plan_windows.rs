@@ -197,7 +197,7 @@ fn a_leg_of_the_approach_offers_to_activate_it() {
     };
     crew.flier.send(Command::Plan(load));
     crew.at_navigator();
-    crew.tap(&Act::Open(Popup::Plan(PlanWindow::Point(1))));
+    crew.tap(&Act::Open(Popup::Plan(PlanWindow::Point(2))));
     crew.tap_on(
         |act| matches!(act, Act::All(acts) if acts[0] == plan(PlanCommand::ActivateApproach)),
     );

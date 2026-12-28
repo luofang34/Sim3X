@@ -1,6 +1,7 @@
 //! The navigation source, the course deviation, the vertical deviation and the bearing
 //! pointers.
 
+mod localizer;
 mod named;
 
 use alloc::borrow::ToOwned;
@@ -9,11 +10,13 @@ use libm::sin;
 use serde::{Deserialize, Serialize};
 
 use crate::earth::{LatLon, wrap_180, wrap_360};
-use crate::navdata::{ApproachGuidance, NavDb, NavPoint, PointKind};
+use crate::navdata::{NavDb, NavPoint, PointKind};
 use crate::sensed::{NavGuidance, NavSignal, Sensed};
 
 use super::fms::Fms;
 use super::selections::Selections;
+
+pub use avionics_plan::LocalizerChange as LocalizerSwitch;
 
 /// Full-scale deviation of an omnidirectional range, degrees.
 const VOR_FULL_DEG: f64 = 10.0;
@@ -49,19 +52,6 @@ impl NavSource {
             Self::Vloc(_) => Self::Gps,
         }
     }
-}
-
-/// The change of the source from the satellite course to the localizer of an approach.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-pub enum LocalizerSwitch {
-    /// It happens by itself once the localizer leads along the final course.
-    #[default]
-    Due,
-    /// It has happened by itself.
-    Automatic,
-    /// The crew chose the source while the localizer led already. The choice stays until the
-    /// approach is no longer flown.
-    ByHand,
 }
 
 /// What kind of signal the course needle shows.
@@ -205,25 +195,6 @@ pub struct Nav {
 }
 
 impl Nav {
-    /// The crew chooses `source`. A choice made before the localizer leads does not keep the
-    /// source from changing itself later; one made after that stays.
-    pub(super) fn choose(
-        &mut self,
-        source: NavSource,
-        sensed: &Sensed,
-        fms: &Fms,
-        db: Option<&dyn NavDb>,
-    ) {
-        if source == self.source {
-            return;
-        }
-        let changed = self.localizer_switch == LocalizerSwitch::Automatic;
-        if changed || db.is_some_and(|db| localizer_leads(sensed, fms, db)) {
-            self.localizer_switch = LocalizerSwitch::ByHand;
-        }
-        self.source = source;
-    }
-
     pub(super) fn step(
         &mut self,
         sensed: &Sensed,
@@ -294,20 +265,6 @@ impl Nav {
         }
     }
 
-    /// On an approach with a localizer the needle changes to it once the final course is
-    /// being flown and the localizer is received, unless the crew wanted it otherwise.
-    pub(super) fn switch_to_localizer(&mut self, sensed: &Sensed, fms: &Fms, db: &dyn NavDb) {
-        if !flies_by_localizer(fms) {
-            self.localizer_switch = LocalizerSwitch::Due;
-            return;
-        }
-        let due = self.localizer_switch == LocalizerSwitch::Due;
-        if due && self.source == NavSource::Gps && localizer_leads(sensed, fms, db) {
-            self.source = NavSource::Vloc(0);
-            self.localizer_switch = LocalizerSwitch::Automatic;
-        }
-    }
-
     fn vertical(&self, sensed: &Sensed, fms: &Fms) -> Option<Vdi> {
         let slope = |receiver: usize| match sensed.nav.get(receiver)?.as_ref()?.guidance {
             NavGuidance::Localizer { up_deg, .. } => Some(up_deg),
@@ -347,28 +304,6 @@ impl Nav {
             }),
         }
     }
-}
-
-/// The final course of an approach with a localizer is being flown.
-fn flies_by_localizer(fms: &Fms) -> bool {
-    matches!(
-        fms.approach_guidance(),
-        Some(ApproachGuidance::Ils | ApproachGuidance::Localizer)
-    )
-}
-
-/// The first receiver has the localizer of the final course being flown, in scale.
-fn localizer_leads(sensed: &Sensed, fms: &Fms, db: &dyn NavDb) -> bool {
-    let signal = sensed.nav.first().and_then(Option::as_ref);
-    let in_scale = signal.is_some_and(|signal| match signal.guidance {
-        NavGuidance::Localizer { right_deg, .. } => right_deg.abs() < LOCALIZER_FULL_DEG,
-        NavGuidance::Vor { .. } => false,
-    });
-    in_scale
-        && flies_by_localizer(fms)
-        && signal.is_some_and(|received| {
-            fms.approach().and_then(|loaded| loaded.localizer_khz(db)) == Some(received.khz)
-        })
 }
 
 fn gps_cdi(fms: &Fms, variation: f64) -> Cdi {
