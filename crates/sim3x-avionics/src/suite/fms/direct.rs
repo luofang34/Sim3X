@@ -8,7 +8,7 @@ use crate::refusal::Refusal;
 
 use super::command::Here;
 use super::sequence::SequenceEvent;
-use super::{LegKind, Navigation, PlanLeg, Sequence};
+use super::{LegKind, Navigation, PlanLeg, PlanSource, Sequence};
 
 impl Navigation {
     pub(super) fn direct_to(
@@ -43,9 +43,15 @@ impl Navigation {
     }
 
     pub(super) fn cancel_direct(&mut self, here: Here) {
+        // The external navigator goes to the nearest leg from every direct course (navigator's
+        // guide, "Removing a Direct-To Course").
+        let nearest = || self.nearest_leg(here.at, 0);
         let resume = match self.leg.as_ref().map(|leg| leg.kind) {
+            Some(LegKind::DirectToPlan(index)) if self.source == PlanSource::Navigator => {
+                nearest().or(Some(index))
+            }
             Some(LegKind::DirectToPlan(index) | LegKind::Vectors(index)) => Some(index),
-            Some(LegKind::DirectTo | LegKind::Plan(_)) => self.nearest_leg(here.at, 0),
+            Some(LegKind::DirectTo | LegKind::Plan(_)) => nearest(),
             None => return,
         };
         match resume {
@@ -67,13 +73,14 @@ impl Navigation {
     }
 
     /// The leg of the plan the aircraft is closest to, of those from the point at `first`
-    /// on.
+    /// on. One of a missed approach is none, unless the missed approach is flown.
     fn nearest_leg(&self, here: Option<LatLon>, first: usize) -> Option<usize> {
         let here = here?;
+        let on_missed = self.on_missed();
         let ends = self.plan.legs.iter().zip(self.plan.legs.iter().skip(1));
         ends.enumerate()
             .skip(first)
-            .filter(|(_, (_, leg))| !leg.is_hold())
+            .filter(|(_, (_, leg))| !leg.is_hold() && (on_missed || !leg.role().is_missed()))
             .filter_map(|(index, (a, b))| Some((index, a.place()?, b.place()?)))
             .map(|(index, from, to)| {
                 let place = here.about(from, from.course_deg(to));

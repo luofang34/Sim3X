@@ -1,6 +1,6 @@
-use super::{LegKind, PlanCommand, PlanEdit, PointOrigin};
+use super::{LegKind, PlanCommand, PlanEdit, PlanSource, PointOrigin};
 use crate::command::Command;
-use crate::demo::{Flier, point};
+use crate::demo::{Flier, World, point};
 use crate::navdata::PointKind;
 use crate::refusal::Refusal;
 use alloc::borrow::ToOwned;
@@ -75,16 +75,42 @@ fn the_active_leg_survives_an_edit() {
     assert_eq!(flier.suite.fms.active_index(), Some(1));
 }
 
+/// The external navigator goes back to the leg the aircraft is nearest to (navigator's guide,
+/// "Removing a Direct-To Course"), and the display's own receiver to the one that ends there.
 #[test]
-fn direct_to_a_plan_point_rejoins_the_plan_there() {
-    let mut flier = eastbound();
-    let charl = flier.suite.fms.plan.legs[2].point().unwrap().clone();
-    flier.send(Command::Plan(PlanCommand::DirectTo(Box::new(charl), None)));
-    let leg = flier.suite.fms.leg.clone().unwrap();
-    assert_eq!(leg.kind, LegKind::DirectToPlan(2));
+fn a_direct_course_that_is_left_leads_back_to_the_plan() {
+    for (source, nearest) in [(PlanSource::Navigator, 1), (PlanSource::Internal, 2)] {
+        let mut flier = eastbound();
+        flier.send(Command::Plan(PlanCommand::Source(source)));
+        let charl = flier.suite.fms.plan.legs[2].point().unwrap().clone();
+        flier.send(Command::Plan(PlanCommand::DirectTo(Box::new(charl), None)));
+        let leg = flier.suite.fms.leg.clone().unwrap();
+        assert_eq!(leg.kind, LegKind::DirectToPlan(2));
+        flier.send(Command::Plan(PlanCommand::CancelDirect));
+        let leg = flier.suite.fms.leg.clone().unwrap();
+        assert_eq!(leg.kind, LegKind::Plan(nearest), "{source:?}");
+    }
+}
+
+/// A missed approach is flown when the crew chooses it, however near it is.
+#[test]
+fn a_direct_course_is_not_left_for_a_missed_approach() {
+    let mut flier = Flier::at(0.0, 3.0, 90.0);
+    flier.world = World::coded();
+    let load = PlanCommand::Load {
+        airport: "KTST".to_owned(),
+        key: "R09Y".to_owned(),
+        transition: Some("INTER".to_owned()),
+        activate: true,
+    };
+    flier.send(Command::Plan(load));
+    let missed = |flier: &Flier| flier.suite.fms.on_missed();
     flier.send(Command::Plan(PlanCommand::CancelDirect));
-    let leg = flier.suite.fms.leg.clone().unwrap();
-    assert_eq!(leg.kind, LegKind::Plan(2));
+    assert!(!missed(&flier));
+    let legs = &flier.suite.fms.plan.legs;
+    let last = legs.iter().rposition(|leg| !leg.is_hold()).unwrap();
+    flier.send(Command::Plan(PlanCommand::ActivateLeg(last)));
+    assert!(missed(&flier));
 }
 
 #[test]
