@@ -151,6 +151,10 @@ impl PlanLeg {
         self.leg.role
     }
 
+    pub(super) const fn serve_as(&mut self, role: FixRole) {
+        self.leg.role = role;
+    }
+
     /// It is flown round its fix.
     #[must_use]
     pub const fn is_hold(&self) -> bool {

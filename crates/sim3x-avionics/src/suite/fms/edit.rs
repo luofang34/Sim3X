@@ -239,7 +239,7 @@ impl Navigation {
 
     /// The active leg is the plan's leg `index` after an edit. Its line stays, whatever stands
     /// before it now.
-    fn follow_edit(&mut self, index: usize) {
+    pub(super) fn follow_edit(&mut self, index: usize) {
         let Some(leg) = &self.leg else {
             return;
         };

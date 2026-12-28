@@ -1,6 +1,7 @@
 //! The external navigator at its own controls, and what passes between it and the display.
 
 use sim3x_avionics::command::{Command, NavCommand};
+use sim3x_avionics::demo::World;
 use sim3x_avionics::navdata::FixRole;
 use sim3x_avionics::sensed::NavigatorLink;
 use sim3x_avionics::suite::fms::{
@@ -148,6 +149,32 @@ fn an_approach_is_flown_from_its_loading_to_the_missed_approach() {
         PlanCommand::Edit(PlanEdit::RemoveProcedure(kind)),
     );
     assert!(flown(&crew).approach().is_none());
+}
+
+/// The navigator asks about a hold on the way in once the approach is flown, and no longer when
+/// the crew has answered.
+#[test]
+fn the_navigator_offers_to_leave_out_a_hold_on_the_way_in() {
+    let mut crew = Crew::aboard();
+    crew.flier.world.procedures = World::coded().procedures;
+    let skip = theirs(PlanCommand::SkipHold);
+    let skips = |act: &Act| *act == skip;
+    let load = |activate| PlanCommand::Load {
+        airport: "KTST".to_owned(),
+        key: "I09X".to_owned(),
+        transition: Some("ASIDE".to_owned()),
+        activate,
+    };
+    crew.flier.send(Worked::Navigator.command(load(false)));
+    crew.at_navigator();
+    assert!(!crew.offers(skips));
+    crew.flier.send(Worked::Navigator.command(load(true)));
+    crew.look();
+    assert!(crew.is_called(skips, "Skip Hold FINAL"));
+    let before = flown(&crew).plan.legs.len();
+    crew.tap(&skip);
+    assert_eq!(flown(&crew).plan.legs.len(), before - 1);
+    assert!(!crew.offers(skips));
 }
 
 #[test]

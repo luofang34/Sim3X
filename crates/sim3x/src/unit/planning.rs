@@ -139,6 +139,7 @@ fn changes_flight(command: &PlanCommand, flown: &Navigation) -> bool {
         | PlanCommand::CancelDirect
         | PlanCommand::Load { .. }
         | PlanCommand::ActivateApproach
+        | PlanCommand::SkipHold
         | PlanCommand::VectorsToFinal
         | PlanCommand::MissedApproach
         | PlanCommand::Suspend

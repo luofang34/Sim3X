@@ -2,9 +2,13 @@
 //! before anything leads down that course, unless the crew flies past it.
 
 use crate::earth::{LatLon, wrap_180};
-use crate::legs::{Pace, Path};
+use crate::legs::{End, Pace, Path};
+use crate::navdata::FixRole;
+use crate::refusal::{PlanRefusal, Refusal};
 use crate::sensed::GpsFix;
 
+use super::command::Here;
+use super::plan::is_at;
 use super::scale::{TOWARD_FINAL_DEG, WidestScale};
 use super::{Navigation, PlanLeg};
 
@@ -64,5 +68,67 @@ impl Navigation {
         inbound
             .find(|(_, leg)| is_ahead(leg))
             .map(|(index, _)| index)
+    }
+
+    /// The hold on the way in to the approach being flown that the crew may leave out: one that
+    /// is flown round once, and has not been begun. Whether it is required the chart tells the
+    /// crew; no database does.
+    #[must_use]
+    pub fn hold_ahead(&self) -> Option<&PlanLeg> {
+        self.plan.legs.get(self.hold_place()?)
+    }
+
+    fn hold_place(&self) -> Option<usize> {
+        let active = self.active_index().filter(|_| self.approach_active())?;
+        let is_past = self.is_holding() || self.on_vectors();
+        let ahead = self.plan.legs.iter().enumerate();
+        let mut ahead = ahead
+            .skip(active + usize::from(is_past))
+            .take_while(|(_, leg)| !leg.role().is_missed());
+        ahead
+            .find(|(_, leg)| leg.is_hold() && *leg.leg().end() == End::Fix)
+            .map(|(index, _)| index)
+    }
+
+    /// Takes the hold ahead out of the plan, which is flown straight on from its fix then. It
+    /// comes back when the approach is loaded again.
+    pub(super) fn skip_hold(&mut self, here: Here) -> Result<(), Refusal> {
+        let place = self.hold_place().ok_or(PlanRefusal::NoHoldAhead)?;
+        let active = self.active_index();
+        let hold = self.plan.legs.get(place).ok_or(PlanRefusal::NoHoldAhead)?;
+        let to_fix = hold.straight().ok_or(PlanRefusal::NoHoldAhead)?;
+        let is_there = |leg: &PlanLeg| {
+            let ends = leg.ends_at().zip(to_fix.point());
+            ends.is_some_and(|(a, b)| is_at(a, b))
+        };
+        let before = place.checked_sub(1);
+        let way_in = before.filter(|before| self.plan.legs.get(*before).is_some_and(is_there));
+        let now = match way_in {
+            Some(before) => {
+                self.plan.legs.remove(place);
+                if let Some(leg) = self.plan.legs.get_mut(before)
+                    && to_fix.role() == FixRole::Final
+                {
+                    leg.serve_as(FixRole::Final);
+                }
+                before
+            }
+            None => {
+                if let Some(leg) = self.plan.legs.get_mut(place) {
+                    *leg = to_fix.clone();
+                }
+                place
+            }
+        };
+        match active {
+            Some(active) if active == place => {
+                if let Some(at) = self.leg.as_ref().and_then(|leg| leg.from).or(here.at) {
+                    self.fly_direct_to_leg(now, at);
+                }
+            }
+            Some(active) => self.follow_edit(active),
+            None => {}
+        }
+        Ok(())
     }
 }

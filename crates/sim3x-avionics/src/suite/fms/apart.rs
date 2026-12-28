@@ -53,6 +53,8 @@ pub enum PlanChange {
     },
     /// Flies the loaded approach from its first fix.
     ActivateApproach,
+    /// Leaves out the hold that lies ahead on the way in to the approach being flown.
+    SkipHold,
     /// Flies the final course, intercepted from vectors.
     VectorsToFinal,
     /// Flies the missed approach.

@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::command::NavCommand;
+use crate::refusal::{PlanRefusal, Refusal};
 
 /// From the side to the hold, well off the final course.
 const ASIDE: [f64; 3] = [309.0, 18.0, 140.0];
@@ -144,4 +145,61 @@ fn vectors_to_the_final_course_leave_the_hold_out() {
         let seen = flown(&mut flier, 900.0, at_missed_point);
         assert_eq!(legs(&seen), ["TF FINAL", "CF RW09"], "{key}");
     }
+}
+
+/// The crew is asked about a hold it need not fly as the approach is activated. The answer
+/// stays: activated again, the approach still has none.
+#[test]
+fn a_hold_the_crew_leaves_out_is_not_flown() {
+    let ways: [(&str, &str, [f64; 3], &[&str]); 3] = [
+        ("I09X", "ASIDE", ASIDE, &["TF ASIDE", "TF FINAL", "CF RW09"]),
+        ("R09X", "ASIDE", ASIDE, &["TF ASIDE", "TF FINAL", "CF RW09"]),
+        (
+            "R09Y",
+            "INTER",
+            [270.0, 18.0, 90.0],
+            &["TF INTER", "CF FINAL", "TF STEPD", "TF RW09"],
+        ),
+    ];
+    for (key, transition, from, expected) in ways {
+        let mut flier = begun(key, transition, from, [0.0, 0.0]);
+        let told = format!("{key} {transition}");
+        let ahead = |flier: &Flier| flier.suite.fms.navigator.flown.hold_ahead().is_some();
+        assert!(ahead(&flier), "{told}");
+        flier.ask(at_navigator(PlanCommand::SkipHold)).unwrap();
+        assert!(!ahead(&flier), "{told}");
+        flier.fly(5.0);
+        flier
+            .ask(at_navigator(PlanCommand::ActivateApproach))
+            .unwrap();
+        let seen = flown(&mut flier, 1_500.0, at_missed_point);
+        assert_eq!(legs(&seen), expected, "{told}");
+        assert_eq!(
+            flier.suite.fms.phase_name(),
+            if key == "I09X" { "APR" } else { "LPV" }
+        );
+    }
+}
+
+/// On the way to the hold itself, which the crew has activated, the fix is flown to all the
+/// same. Once it is begun it is left like any other hold.
+#[test]
+fn a_hold_is_left_out_until_it_is_begun() {
+    let on_the_way = || {
+        let mut flier = begun("I09X", "ASIDE", [270.0, 14.0, 90.0], [0.0, 0.0]);
+        let hold = PlanCommand::ActivateLeg(2);
+        flier.ask(at_navigator(hold)).unwrap();
+        flier.fly(1.0);
+        flier
+    };
+    let mut flier = on_the_way();
+    flier.ask(at_navigator(PlanCommand::SkipHold)).unwrap();
+    let seen = flown(&mut flier, 900.0, at_missed_point);
+    assert_eq!(legs(&seen), ["TF FINAL", "CF RW09"]);
+    let mut flier = on_the_way();
+    flown(&mut flier, 600.0, |f| {
+        f.suite.fms.navigator.flown.is_holding()
+    });
+    let refused = Err(Refusal::Plan(PlanRefusal::NoHoldAhead));
+    assert_eq!(flier.ask(at_navigator(PlanCommand::SkipHold)), refused);
 }

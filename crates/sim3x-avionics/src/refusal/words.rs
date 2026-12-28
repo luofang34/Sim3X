@@ -73,6 +73,7 @@ impl PlanRefusal {
         match self {
             Self::HasApproach => "Remove the approach first",
             Self::PartOfApproach => "The approach cannot be changed",
+            Self::NoHoldAhead => "No hold ahead on the approach",
             Self::PlanFull => "Route Waypoint Memory Full",
             Self::NavigatorOnly => "Select FPL Source External for procedures",
             Self::NavigatorLost => "External GPS navigator not available",

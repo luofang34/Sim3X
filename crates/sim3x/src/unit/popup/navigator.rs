@@ -38,6 +38,7 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
     annunciations(ui, told, view.suite);
     let rest = messages(ui, rest, unit);
     let rest = offered(ui, rest, view.suite);
+    let rest = hold_to_skip(ui, rest, &unit.flown);
     let body = super::footer(ui, rest, keys(view, &unit.flown));
     if let Some(listed) = Listed::of(Worked::Navigator, view.suite) {
         plan_list(ui, view, (ListId::Popup, body), &listed, Vec::new());
@@ -124,6 +125,19 @@ fn offered(ui: &mut Ui<'_, '_, Act>, area: Rect, suite: &Suite) -> Rect {
     let look = ButtonLook::default().sized(PageCaps::ROW);
     let act = Act::Send(Command::EmergencyGlide(GlideCommand::FlyOffered));
     let name = format!("Glide To {}", airport.ident);
+    ui.button(band.inset(2.0), &name, look.coloured(Theme::CYAN), act);
+    rest
+}
+
+/// The hold on the way in to the approach being flown. Touching it leaves it out.
+fn hold_to_skip(ui: &mut Ui<'_, '_, Act>, area: Rect, flown: &Navigation) -> Rect {
+    let Some(hold) = flown.hold_ahead() else {
+        return area;
+    };
+    let (band, rest) = area.split_top(MESSAGE_H);
+    let look = ButtonLook::default().sized(PageCaps::ROW);
+    let act = Act::Send(Worked::Navigator.command(PlanCommand::SkipHold));
+    let name = format!("Skip Hold {}", hold.ident());
     ui.button(band.inset(2.0), &name, look.coloured(Theme::CYAN), act);
     rest
 }

@@ -142,6 +142,8 @@ pub enum PlanCommand {
     Receive(Box<FlightPlan>),
     /// Answers for the plan that came in.
     Answer(Answer),
+    /// Leaves out the hold that lies ahead on the way in to the approach being flown.
+    SkipHold,
 }
 
 /// What the pilot does with a plan that has come in.
@@ -191,6 +193,7 @@ impl PlanCommand {
             | Self::CancelDirect
             | Self::Load { .. }
             | Self::ActivateApproach
+            | Self::SkipHold
             | Self::VectorsToFinal
             | Self::MissedApproach
             | Self::Obs(_)
