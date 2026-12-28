@@ -6,6 +6,7 @@ mod heights;
 mod installed;
 mod instruments;
 mod load;
+mod localizer;
 mod messages;
 mod needles;
 mod next_waypoint;

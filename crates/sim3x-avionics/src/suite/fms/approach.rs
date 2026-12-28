@@ -1,16 +1,18 @@
 //! The final path of an approach and the vertical guidance down it.
 
+use avionics_base::readings::Feet;
+use avionics_systems::landing::Landing;
 use libm::{atan2, tan};
 use serde::{Deserialize, Serialize};
 
 use crate::earth::{FEET_PER_METRE, FEET_PER_NM, LatLon, wrap_180, wrap_360};
 use crate::legs::Path;
 use crate::navdata::{
-    Airport, ApproachGuidance, FixRole, PathPoint, ProcedureKind, ProcedureLeg, RunwayEnd,
+    Airport, ApproachGuidance, FixRole, NavDb, PathPoint, ProcedureKind, ProcedureLeg, RunwayEnd,
 };
 use crate::sensed::GpsFix;
 
-use super::{LoadedProcedure, Navigation, PointOrigin};
+use super::{FlightPhase, LoadedProcedure, Navigation, PointOrigin};
 
 /// Full-scale deviation as a fraction of the path angle.
 const FULL_SCALE_RATIO: f64 = 0.25;
@@ -25,6 +27,8 @@ const SECTOR_DEG: f64 = 35.0;
 const DAMAGED_FT: f64 = 50.0;
 /// The course of a path point opens from this far behind the second place on its line, feet.
 const OPENS_BEHIND_FT: f64 = 305.0 * FEET_PER_METRE;
+/// Lower than the path at the final approach fix by more than this is too low, feet.
+const LOW_FT: f64 = 50.0 * FEET_PER_METRE;
 
 /// The straight path an approach comes down.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -50,6 +54,11 @@ pub struct CourseWidth {
 }
 
 impl CourseWidth {
+    /// Full scale `out_nm` nautical miles before the end of the path, nautical miles.
+    pub(super) fn full_scale_nm(self, out_nm: f64) -> f64 {
+        self.at_end_ft / FEET_PER_NM + out_nm * tan(self.opens_deg.to_radians())
+    }
+
     /// That of the path point `record`.
     fn recorded(record: &PathPoint) -> Self {
         let long_ft = record.threshold.distance_nm(record.beyond) * FEET_PER_NM + OPENS_BEHIND_FT;
@@ -241,6 +250,16 @@ pub(super) fn runway_end<'a>(airport: &'a Airport, ident: &str) -> Option<&'a Ru
 }
 
 impl LoadedProcedure {
+    /// The end of the runway it leads to, as a place to land at.
+    pub(in crate::suite) fn runway_end(&self, db: &dyn NavDb) -> Option<Landing> {
+        let airport = db.airport(&self.airport)?;
+        let end = runway_end(&airport, self.runway.as_deref()?)?;
+        Some(Landing {
+            at: end.threshold,
+            elevation: Some(Feet(end.elevation_ft)),
+        })
+    }
+
     /// Whether it leads to `end`, that of a runway of `airport`.
     #[must_use]
     pub fn leads_to(&self, airport: &str, end: &RunwayEnd) -> bool {
@@ -250,8 +269,31 @@ impl LoadedProcedure {
 }
 
 impl Navigation {
+    /// On the way to the final approach fix the aircraft is lower than the path is there:
+    /// navigator's guide, table "Phase of Flight Annunciations". That it is told from where the
+    /// approach is annunciated until the fix is assumed: behind it every aircraft is lower. A
+    /// navigator that warns of terrain does not tell it; this one does not warn.
+    pub(super) fn is_low_before_final(&self, fix: &GpsFix) -> bool {
+        use ApproachGuidance::{LnavPlusV, LnavVnav, Lpv};
+        let guidance = self.approach_guidance().filter(|_| self.is_as_published());
+        let phase = self.guidance.map(|guidance| guidance.phase);
+        if !matches!(guidance, Some(Lpv | LnavVnav | LnavPlusV))
+            || phase != Some(FlightPhase::Approach)
+            || !self.on_final()
+            || self.past_final_fix()
+        {
+            return false;
+        }
+        let to = self.leg.as_ref().and_then(|leg| leg.to.place());
+        let path = self.final_path.zip(to);
+        let at_fix_ft = path.and_then(|(path, to)| path.height_ft(path.out_nm(to)));
+        let below_ft = at_fix_ft.zip(fix.altitude_ft).map(|(path, own)| path - own);
+        below_ft.is_some_and(|below_ft| below_ft > LOW_FT)
+    }
+
     pub(super) fn vertical(&self, fix: &GpsFix) -> Option<GlidepathSignal> {
-        if !self.approach_guidance()?.has_glidepath() || self.is_suspended() || self.downgraded {
+        self.approach_guidance()?;
+        if !self.has_path(fix) || self.is_suspended() {
             return None;
         }
         self.final_path?.deviation(fix)
@@ -264,7 +306,7 @@ impl Navigation {
         let before = !self.on_final()
             && !to.role().is_missed()
             && to.origin == PointOrigin::Procedure(ProcedureKind::Approach);
-        if !self.has_glidepath() || !before || self.is_suspended() || self.downgraded {
+        if !self.has_glidepath() || !before || self.is_suspended() || !self.has_path(fix) {
             return None;
         }
         self.final_path?.deviation(fix)
@@ -276,7 +318,7 @@ impl Navigation {
     #[must_use]
     pub fn published_ft(&self, index: usize, at: LatLon) -> Option<f64> {
         let inbound = self.plan.is_fixed(index);
-        let slope = self.has_glidepath() && !self.downgraded
+        let slope = self.has_glidepath() && self.is_as_published()
             || self
                 .approach()
                 .is_some_and(|loaded| loaded.guidance == ApproachGuidance::Ils);
@@ -290,10 +332,5 @@ impl Navigation {
         self.flies_procedures
             && loaded.is_some_and(|loaded| loaded.guidance.has_glidepath())
             && self.final_path.is_some_and(|path| path.descent.is_some())
-    }
-
-    /// The glidepath was lost with the final approach fix behind.
-    pub(in crate::suite) fn glidepath_lost(&self) -> bool {
-        self.downgraded && !self.is_suspended() && self.past_final_fix()
     }
 }

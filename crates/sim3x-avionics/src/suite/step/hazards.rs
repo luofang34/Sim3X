@@ -18,7 +18,7 @@ impl Suite {
             service: self.sensed.traffic_service(),
             user_points: &self.fms.user_points,
             // Of a glide that leads to no airport the heights above the ground are called.
-            destination: hazards::destination(&self.fms)
+            landing: hazards::landing(&self.fms, db)
                 .filter(|_| !self.emergency_glide.leads_nowhere()),
             terrain_failed: self.sensed.terrain_failed,
         };

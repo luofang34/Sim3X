@@ -13,7 +13,8 @@ use crate::suite::vnav::VnavLimit;
 
 use super::memory::KeptPlan;
 use super::{
-    Aboard, FlightPlan, Here, Navigation, NavigatorMessage, NavigatorUnit, PlanEdit, WidestScale,
+    Aboard, Advice, CrewHold, FlightPlan, Here, LastKnown, Navigation, NavigatorMessage,
+    NavigatorUnit, ParallelTrack, PlanEdit, WidestScale,
 };
 
 /// What the display tells the navigator all the time.
@@ -23,6 +24,12 @@ pub struct Told<'a> {
     pub aboard: Aboard<'a>,
     /// What keeps the display from a descent along the plan, as it was at the last step.
     pub no_descent: Option<VnavLimit>,
+    /// Seconds since 1970 in universal time, while that is known.
+    pub utc_s: Option<f64>,
+    /// For how long the display has been on, seconds.
+    pub uptime_s: f64,
+    /// Where the nearest airport is, wherever the aircraft is.
+    pub airport: Option<LatLon>,
 }
 
 /// A change of the plan that a navigator flies, or of how it flies it.
@@ -38,6 +45,10 @@ pub enum PlanChange {
     ActivateLeg(usize),
     /// Flies direct to a point, on a magnetic course when one is given.
     DirectTo(Box<NavPoint>, Option<f64>),
+    /// Flies direct to a point, on a magnetic course when one is given, and holds there.
+    DirectToHold(Box<NavPoint>, Option<f64>, CrewHold),
+    /// Flies beside the plan, or along it again.
+    Parallel(Option<ParallelTrack>),
     /// Ends direct-to navigation and rejoins the plan.
     CancelDirect,
     /// Loads a procedure, and starts it at once when `activate`.
@@ -53,6 +64,8 @@ pub enum PlanChange {
     },
     /// Flies the loaded approach from its first fix.
     ActivateApproach,
+    /// Leaves out the hold that lies ahead on the way in to the approach being flown.
+    SkipHold,
     /// Flies the final course, intercepted from vectors.
     VectorsToFinal,
     /// Flies the missed approach.
@@ -96,6 +109,8 @@ pub enum PlanRequest<'a> {
     ReadMessages,
     /// Sets the widest full scale of its needle.
     Scale(WidestScale),
+    /// Its crew stays on the final course beyond the missed approach point for now.
+    RemainSuspended,
 }
 
 /// What the display hears of the navigator: the part of a [`NavigatorUnit`] that the navigator
@@ -111,10 +126,14 @@ pub struct NavigatorView<'a> {
     pub messages: &'a mut Vec<NavigatorMessage>,
     /// It has a message that its crew has not read.
     pub unread: &'a mut bool,
+    /// What it shows its crew beside that.
+    pub advice: &'a mut Advice,
     /// The widest full scale its crew lets it use.
     pub widest: &'a mut WidestScale,
     /// Where it finds itself.
     pub at: &'a mut Option<LatLon>,
+    /// Where it last did.
+    pub last_known: &'a mut Option<LastKnown>,
     /// It had power when it was last heard.
     pub was_on: bool,
 }
@@ -128,8 +147,10 @@ impl NavigatorUnit {
             received: &mut self.received,
             messages: &mut self.messages,
             unread: &mut self.unread,
+            advice: &mut self.advice,
             widest: &mut self.widest,
             at: &mut self.at,
+            last_known: &mut self.last_known,
         }
     }
 
@@ -179,8 +200,12 @@ impl NavigatorView<'_> {
             PlanRequest::FlyStraightOn => self.flown.fly_straight_on(here.at),
             PlanRequest::ReleaseScale => self.flown.scale_nm = None,
             PlanRequest::GiveBack(kept, db) => self.flown.give_back(kept.clone(), db),
-            PlanRequest::ReadMessages => *self.unread = false,
+            PlanRequest::ReadMessages => {
+                *self.unread = false;
+                self.flown.read_service();
+            }
             PlanRequest::Scale(widest) => *self.widest = widest,
+            PlanRequest::RemainSuspended => self.advice.asks_missed = false,
         }
         Ok(())
     }

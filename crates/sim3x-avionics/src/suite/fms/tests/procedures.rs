@@ -3,13 +3,17 @@
 use super::{eastbound, idents, insert_airport};
 use crate::aircraft::{GlideControl, Navigators, OwnProcedures};
 use crate::command::Command;
-use crate::demo::{FIELD, Flier};
-use crate::navdata::{FixRole, ProcedureKind};
+use crate::demo::{FIELD, Flier, Procedure, point};
+use crate::navdata::{
+    ApproachGuidance, FixRole, PointKind, ProcedureHead, ProcedureKind, ProcedureLeg,
+};
 use crate::refusal::{PlanRefusal, Refusal};
 use crate::suite::fms::{
     LegKind, NavigatorCommand, PlanCommand, PlanEdit, PlanLeg, PlanSource, StoredCommand,
 };
 use alloc::borrow::ToOwned;
+use alloc::vec;
+use alloc::vec::Vec;
 
 fn load(key: &str, transition: Option<&str>, activate: bool) -> Command {
     Command::Plan(PlanCommand::Load {
@@ -50,27 +54,101 @@ fn an_approach_is_loaded_replaced_and_removed() {
     assert_eq!(idents(&flier), ["ALPHA", "BRAVO", "CHARL"]);
 }
 
+/// Navigator's guide, table "Loading and Activating an Approach".
 #[test]
-fn an_approach_takes_the_place_of_the_destination() {
+fn an_approach_follows_the_destination_of_the_navigators_plan() {
     let mut flier = arriving();
     // A plan is called after its ends, whatever they are.
     let mut away = flier.suite.fms.plan.clone();
     away.legs.reverse();
     assert_eq!(away.title(), "KTST-ALPHA");
     flier.send(load("R09", None, false));
-    let flown = ["ALPHA", "BRAVO", "CHARL", "INTER", "FINAL", "RW09", "MISSD"];
+    let flown = [
+        "ALPHA", "BRAVO", "CHARL", "KTST", "INTER", "FINAL", "RW09", "MISSD",
+    ];
     assert_eq!(idents(&flier), flown);
     let plan = &flier.suite.fms.plan;
     assert_eq!(plan.destination().unwrap().ident, "KTST");
     assert_eq!(plan.title(), "ALPHA-KTST");
     let landing = flier.suite.fms.landing().unwrap();
     assert_eq!(flier.suite.fms.ahead()[landing].ident(), "RW09");
-    // Another approach takes the first one's place, and the airport comes back once.
+    // Another approach takes the first one's place, and the airport is there once.
     flier.send(load("I09", None, false));
     assert_eq!(idents(&flier), flown);
     let remove = PlanEdit::RemoveProcedure(ProcedureKind::Approach);
     flier.send(edit(remove));
     assert_eq!(idents(&flier), ["ALPHA", "BRAVO", "CHARL", "KTST"]);
+}
+
+/// An arrival leads to its approach, and nobody flies over the airport between the two.
+#[test]
+fn between_an_arrival_and_its_approach_the_destination_gives_way() {
+    let arrival = || {
+        let place = |ident, nm| point(ident, PointKind::Fix, 300.0, nm);
+        let legs = [place("INA", 18.0), place("INB", 12.0)];
+        Procedure {
+            airport: "KTST".to_owned(),
+            head: ProcedureHead {
+                key: "IN1".to_owned(),
+                title: "IN1".to_owned(),
+                kind: ProcedureKind::Arrival,
+                runway: None,
+                guidance: ApproachGuidance::Visual,
+                transitions: Vec::new(),
+            },
+            ways: vec![(
+                None,
+                legs.map(|at| ProcedureLeg::to(at, FixRole::Enroute)).into(),
+            )],
+        }
+    };
+    let whole = [
+        "ALPHA", "BRAVO", "CHARL", "INA", "INB", "INTER", "FINAL", "RW09", "MISSD",
+    ];
+    for order in [["IN1", "R09"], ["R09", "IN1"]] {
+        let mut flier = arriving();
+        flier.world.procedures.push(arrival());
+        for key in order {
+            flier.ask(load(key, None, false)).unwrap();
+        }
+        assert_eq!(idents(&flier), whole, "{order:?}");
+        assert_eq!(flier.suite.fms.plan.title(), "ALPHA-KTST");
+        flier
+            .ask(edit(PlanEdit::RemoveProcedure(ProcedureKind::Approach)))
+            .unwrap();
+        let left = ["ALPHA", "BRAVO", "CHARL", "INA", "INB", "KTST"];
+        assert_eq!(idents(&flier), left, "{order:?}");
+    }
+}
+
+/// Navigator's guide, "Points to Remember for All Procedures".
+#[test]
+fn vectors_that_begin_beyond_the_final_fix_wait_until_that_is_ahead() {
+    let mut flier = Flier::at(270.0, 4.0, 90.0);
+    flier.send(load("R09", None, true));
+    flier.fly(30.0);
+    let label = |flier: &Flier| flier.suite.fms.phase_label();
+    assert!(flier.suite.fms.on_vectors());
+    assert_eq!(label(&flier), "SUSP");
+    // Before the fix, but far beside the course.
+    flier.at = FIELD.moved(270.0, 9.0).moved(0.0, 4.0);
+    flier.fly(1.0);
+    assert_eq!(label(&flier), "SUSP");
+    flier.at = FIELD.moved(270.0, 9.0).moved(0.0, 0.3);
+    flier.fly(1.0);
+    assert_ne!(label(&flier), "SUSP");
+    flier.at = FIELD.moved(270.0, 9.0);
+    let is_over = |f: &Flier| !f.suite.fms.on_vectors();
+    assert!(flier.fly_until(200.0, is_over));
+    assert_eq!(flier.suite.fms.leg.as_ref().unwrap().to.ident(), "RW09");
+    // Another leg ends the wait, and so does the crew.
+    for on in [PlanCommand::Resume, PlanCommand::ActivateApproach] {
+        let mut flier = Flier::at(270.0, 4.0, 90.0);
+        flier.send(load("R09", None, true));
+        assert_eq!(label(&flier), "SUSP");
+        flier.ask(Command::Plan(on)).unwrap();
+        assert_ne!(label(&flier), "SUSP");
+    }
 }
 
 #[test]
@@ -81,7 +159,7 @@ fn loading_leaves_the_leg_and_activating_flies_to_the_first_fix() {
     assert!(!flier.suite.fms.approach_active());
     flier.send(load("R09", Some("ALPHA"), true));
     let leg = flier.suite.fms.leg.clone().unwrap();
-    assert_eq!(leg.kind, LegKind::DirectToPlan(3));
+    assert_eq!(leg.kind, LegKind::DirectToPlan(4));
     assert_eq!(leg.to.role(), FixRole::Initial);
     assert!(flier.suite.fms.approach_active());
 }
@@ -127,9 +205,9 @@ fn an_approach_stays_whole() {
     flier.send(load("R09", None, false));
     let whole = idents(&flier);
     let part = Err(Refusal::Plan(PlanRefusal::PartOfApproach));
-    assert_eq!(flier.ask(edit(PlanEdit::Remove(4))), part);
     assert_eq!(flier.ask(edit(PlanEdit::Remove(5))), part);
-    assert_eq!(flier.ask(edit(PlanEdit::Move(0, 4))), part);
+    assert_eq!(flier.ask(edit(PlanEdit::Remove(6))), part);
+    assert_eq!(flier.ask(edit(PlanEdit::Move(0, 5))), part);
     let turned = flier.ask(edit(PlanEdit::Invert));
     assert_eq!(turned, Err(Refusal::Plan(PlanRefusal::HasApproach)));
     assert_eq!(idents(&flier), whole);

@@ -149,8 +149,10 @@ fn a_previewed_glidepath_is_not_flown() {
     assert_eq!(flier.suite.afcs.path_armed, Some(Vertical::Glidepath));
 }
 
+/// The external navigator ends an approach that is lost there: its guide, "Flying the LPV
+/// Approach".
 #[test]
-fn a_glidepath_lost_past_the_final_fix_is_told_and_lateral_guidance_stays() {
+fn a_glidepath_lost_past_the_final_fix_is_told_and_the_needle_flagged() {
     let mut flier = on_approach("R09", 5.0);
     assert_eq!(flier.suite.fms.phase_label(), "LPV");
     flier.fault = |sensed| sensed.gps.as_mut().unwrap().augmented = false;
@@ -161,8 +163,7 @@ fn a_glidepath_lost_past_the_final_fix_is_told_and_lateral_guidance_stays() {
         preview: false,
     };
     assert_eq!(flier.suite.nav.vdi, Some(lost));
-    assert_eq!(flier.suite.fms.phase_label(), "LNAV");
-    assert!(flier.suite.nav.cdi.right.is_some());
+    assert!(!flier.suite.nav.cdi.is_guided());
     // Before the fix nothing has been lost that was being flown.
     let mut flier = on_approach("R09", 11.0);
     flier.fault = |sensed| sensed.gps.as_mut().unwrap().augmented = false;

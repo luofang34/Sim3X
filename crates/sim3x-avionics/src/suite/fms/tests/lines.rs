@@ -171,8 +171,9 @@ fn a_missed_approach_that_is_its_hold_alone_can_be_flown() {
         flier
             .ask(at_navigator(PlanCommand::MissedApproach))
             .unwrap();
-        flier.fly(STEP_S);
-        assert!(flier.suite.fms.on_missed(), "{role:?}");
+        // From its point on, to which the approach is flown first.
+        let on_missed = |flier: &Flier| flier.suite.fms.on_missed();
+        assert!(flier.fly_until(600.0, on_missed), "{role:?}");
     }
 }
 
