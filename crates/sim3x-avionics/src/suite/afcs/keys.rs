@@ -156,7 +156,15 @@ impl Afcs {
             AfcsKey::Protection | AfcsKey::Disconnect | AfcsKey::Acknowledge => {}
         }
         self.arm_altitude(situation, &state);
+        self.forget_approach_left();
         Ok(())
+    }
+
+    /// The course that the approach key has chosen is that key's only as long as it is flown or
+    /// armed.
+    pub(super) fn forget_approach_left(&mut self) {
+        let on = |course: &Lateral| self.lateral == *course || self.lateral_armed == Some(*course);
+        self.approach_course = self.approach_course.filter(on);
     }
 
     pub(super) fn engage(
@@ -212,6 +220,7 @@ impl Afcs {
         self.altitude_armed = None;
         self.descent_armed = None;
         self.path_armed = None;
+        self.approach_course = None;
     }
 
     fn toggle_director(&mut self, state: &State) -> Result<(), Refusal> {
@@ -311,6 +320,7 @@ impl Afcs {
         self.turn_on(state);
         self.flashing.lost_lateral = None;
         self.lateral_armed = Some(mode);
+        self.approach_course = None;
         self.capture_at_key(situation, state);
         Ok(())
     }
@@ -336,11 +346,7 @@ impl Afcs {
             return Ok(());
         }
         let Some((lateral, path)) = Self::approach_path(situation) else {
-            // Without a path the approach is flown by its course, which may be flown already.
-            if self.lateral.navigates() || self.lateral_armed.is_some() {
-                return Err(DirectorRefusal::NoPath.into());
-            }
-            return self.navigate(situation, state);
+            return self.approach_by_course(situation, state);
         };
         if !situation.nav.cdi.is_guided() {
             return Err(Refusal::NoGuidance);
@@ -356,6 +362,7 @@ impl Afcs {
         self.flashing.lost_lateral = None;
         self.flashing.lost_vertical = None;
         self.turn_on(state);
+        self.approach_course = None;
         // Armed first: the path tells which way its localizer is meant.
         self.path_armed = Some(path);
         if self.lateral != lateral {
@@ -364,6 +371,30 @@ impl Afcs {
         }
         // The localizer may have been captured at once, and no descent goes along it.
         self.leave_paths(situation, state);
+        Ok(())
+    }
+
+    /// Flies an approach without a path by its course, and leaves it at the next press. A course
+    /// that another key has chosen is flown already, and stays.
+    fn approach_by_course(
+        &mut self,
+        situation: &Situation<'_>,
+        state: &State,
+    ) -> Result<(), Refusal> {
+        if let Some(course) = self.approach_course.take() {
+            if self.lateral_armed == Some(course) {
+                self.lateral_armed = None;
+            } else {
+                self.select_lateral(Lateral::Roll, state);
+            }
+            self.leave_paths(situation, state);
+            return Ok(());
+        }
+        if self.lateral.navigates() || self.lateral_armed.is_some() {
+            return Err(DirectorRefusal::NoPath.into());
+        }
+        self.arm_course(situation, state)?;
+        self.approach_course = self.lateral_armed.or(Some(self.lateral));
         Ok(())
     }
 

@@ -41,6 +41,9 @@ pub(super) struct Modes {
     /// The director has armed the localizer the source changed itself to. It does so once;
     /// the crew may take it off again.
     pub(super) switch_answered: bool,
+    /// The course that the approach key has chosen where the approach has no path, while it is
+    /// flown or armed.
+    pub(super) approach_course: Option<Lateral>,
 }
 
 impl Modes {
@@ -60,6 +63,7 @@ impl Modes {
             descent_armed: afcs.descent_armed,
             path_armed: afcs.path_armed,
             switch_answered: afcs.switch_answered,
+            approach_course: afcs.approach_course,
         }
     }
 
@@ -107,6 +111,7 @@ impl Modes {
     /// What follows from the modes themselves: a path has its course, and a vertical mode
     /// that climbs or descends has an altitude to capture (pp. 306, 313, 316, 84).
     fn settled(mut self, facts: Facts) -> Self {
+        self.approach_course = self.approach_course.filter(|course| self.on(*course));
         let course = |path| course_of(path, facts);
         if course(self.vertical).is_some_and(|course| self.lateral != course) {
             self.vertical = Pitch;
