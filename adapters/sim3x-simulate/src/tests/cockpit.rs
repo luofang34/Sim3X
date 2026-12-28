@@ -22,6 +22,8 @@ const GLASS: [u32; 2] = [1_280, 768];
 enum From {
     /// Their seat, where they can read the screen.
     Seat,
+    /// Their seat, from which they glance at something else.
+    Aside,
     /// Outside, where they see it and cannot read it.
     Outside,
     /// An aircraft without the screen.
@@ -52,6 +54,7 @@ impl Cockpit {
             name: name.to_owned(),
             size_px,
             in_view: from == From::Seat,
+            in_view_ahead: matches!(from, From::Seat | From::Aside),
         });
         let has = |place: &ScreenPlace| from != From::Elsewhere || place.name == "standby";
         let screens = screens.into_iter().filter(has).collect();
@@ -132,6 +135,18 @@ fn where_the_screen_cannot_be_read_the_panel_is_in_the_window() {
     cockpit.draw(From::Elsewhere);
     assert!(cockpit.is_in_window(), "an aircraft without the screen");
     assert!(cockpit.picture().is_none());
+}
+
+/// It would cover the very radios that the pilot looks at.
+#[test]
+fn a_glance_aside_does_not_bring_the_panel_into_the_window() {
+    let mut cockpit = Cockpit::new();
+    cockpit.draw(From::Aside);
+    assert!(!cockpit.is_in_window());
+    assert!(cockpit.picture().is_some(), "the screen stays lit");
+    cockpit.panel.next_size();
+    cockpit.draw(From::Aside);
+    assert!(cockpit.is_in_window(), "called, it comes all the same");
 }
 
 /// The key for the size goes from the cockpit to the lower part of the window, to all of it and
