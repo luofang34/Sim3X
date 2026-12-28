@@ -87,8 +87,13 @@ impl Fms {
 
 impl FlightPlan {
     /// Takes its procedures out of the present database again, `how` a unit loads them, and
-    /// leaves out those it no longer has. Returns whether any was left out.
+    /// leaves out those it no longer has. A missed approach before its approach stays. Returns
+    /// whether any was left out.
     pub(super) fn look_up_again(&mut self, how: Loading, db: &dyn NavDb) -> bool {
+        let how = Loading {
+            keeps_missed: true,
+            ..how
+        };
         let loaded: Vec<_> = self
             .procedures
             .iter()

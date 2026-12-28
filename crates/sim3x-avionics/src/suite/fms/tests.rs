@@ -8,6 +8,7 @@ use alloc::boxed::Box;
 use alloc::string::String;
 use alloc::vec::Vec;
 
+mod another_approach;
 mod card;
 mod drawn;
 mod final_path;

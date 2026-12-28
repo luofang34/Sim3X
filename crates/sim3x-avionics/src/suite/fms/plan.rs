@@ -74,6 +74,8 @@ pub(super) struct Loading {
     /// The destination is flown over before an approach that no arrival leads to. Otherwise the
     /// approach stands in its place.
     pub(super) over_destination: bool,
+    /// The legs of a missed approach that are in the plan stay before the new approach.
+    pub(super) keeps_missed: bool,
 }
 
 /// A flight plan.
@@ -176,14 +178,35 @@ impl FlightPlan {
     }
 
     /// The place of the first leg that came with an approach.
-    pub(super) fn place_of_approach(&self) -> Option<usize> {
+    fn place_of_approach(&self) -> Option<usize> {
         let approach = PointOrigin::Procedure(ProcedureKind::Approach);
         self.legs.iter().position(|leg| leg.origin == approach)
+    }
+
+    /// The place at which the approach in the plan begins, behind a missed approach that stays
+    /// before it.
+    pub(super) fn begin_of_approach(&self) -> Option<usize> {
+        let approach = PointOrigin::Procedure(ProcedureKind::Approach);
+        let is_first = |leg: &PlanLeg| leg.origin == approach && !leg.role().is_missed();
+        self.legs.iter().position(is_first)
     }
 
     /// Its destination is flown over before its approach.
     pub(super) fn is_over_destination(&self) -> bool {
         self.replaced_destination().is_none() && self.end_before_approach().is_some()
+    }
+
+    /// Leaves of the approach what comes with the missed approach that is flown along the leg
+    /// at `flown`: its legs, and those of others that stayed before it.
+    pub(super) fn leave_missed(&mut self, flown: usize) {
+        let more = self.legs.iter().skip(flown);
+        let end = flown + more.take_while(|leg| leg.role().is_missed()).count();
+        let approach = PointOrigin::Procedure(ProcedureKind::Approach);
+        let legs = core::mem::take(&mut self.legs).into_iter().enumerate();
+        let stays = |(place, leg): &(usize, PlanLeg)| {
+            leg.origin != approach || (*place < end && leg.role().is_missed())
+        };
+        self.legs = legs.filter(stays).map(|(_, leg)| leg).collect();
     }
 
     /// Course and length of every leg as it lies in the plan.
@@ -264,6 +287,13 @@ impl FlightPlan {
         how: Loading,
     ) {
         let kind = loaded.kind;
+        let stay: Vec<PlanLeg> = if how.keeps_missed && kind == ProcedureKind::Approach {
+            let before = self.begin_of_approach().unwrap_or(self.legs.len());
+            let legs = self.legs.iter().take(before);
+            legs.filter(|leg| leg.role().is_missed()).cloned().collect()
+        } else {
+            Vec::new()
+        };
         self.remove_procedure(kind);
         let legs: Vec<PlanLeg> = legs
             .into_iter()
@@ -277,7 +307,7 @@ impl FlightPlan {
             }
             ProcedureKind::Arrival => {
                 self.replace_destination();
-                self.place_of_approach()
+                self.begin_of_approach()
                     .or_else(|| self.legs.iter().rposition(served))
                     .unwrap_or(self.legs.len())
             }
@@ -291,6 +321,7 @@ impl FlightPlan {
                         loaded.replaced = Some(Box::new(airport));
                     }
                 }
+                self.legs.extend(stay);
                 self.legs.len()
             }
         };

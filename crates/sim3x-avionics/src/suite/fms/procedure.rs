@@ -69,7 +69,10 @@ impl Navigation {
         self.takes_procedures()?;
         let vectors = chosen.2.is_none() && !self.final_course_only;
         let mut kind = ProcedureKind::Approach;
-        let how = self.loading();
+        let how = Loading {
+            keeps_missed: self.leave_missed(&chosen, here, db)?,
+            ..self.loading()
+        };
         self.change(here, db, |plan| {
             kind = plan.load_chosen(chosen, how, db)?;
             Ok(())
@@ -100,7 +103,32 @@ impl Navigation {
         Loading {
             final_only: self.final_course_only,
             over_destination: self.source == PlanSource::Navigator,
+            keeps_missed: false,
         }
+    }
+
+    /// Before the approach that is `chosen` only the missed approach stays that is flown
+    /// (navigator's guide, "Selecting an Approach"). The rest of its approach goes in a step of
+    /// its own: the new one can have the same missed approach, and the leg that is flown would
+    /// be found again in that. Returns whether one stays.
+    fn leave_missed(
+        &mut self,
+        (airport, key, _): &Chosen,
+        here: Here,
+        db: &dyn NavDb,
+    ) -> Result<bool, Refusal> {
+        let heads = db.procedures(airport);
+        let mut chosen = heads.iter().filter(|head| head.key == *key);
+        let is_approach = chosen.any(|head| head.kind == ProcedureKind::Approach);
+        let flown = self.active_index();
+        let Some(flown) = flown.filter(|_| is_approach && self.on_missed()) else {
+            return Ok(false);
+        };
+        self.change(here, db, |plan| {
+            plan.leave_missed(flown);
+            Ok(())
+        })?;
+        Ok(true)
     }
 
     /// The final path of the approach in the plan as it is published, whatever the pilot has
@@ -123,7 +151,7 @@ impl Navigation {
     /// Direct to the first fix, which also ends vectors to the final course.
     pub(super) fn activate_approach(&mut self, here: Here) -> Result<(), Refusal> {
         self.takes_procedures()?;
-        let first = self.plan.place_of_approach().ok_or(Refusal::NoApproach)?;
+        let first = self.plan.begin_of_approach().ok_or(Refusal::NoApproach)?;
         let at = here.at.ok_or(Refusal::NoPosition)?;
         self.fly_direct_to_leg(first, at).ok_or(Refusal::NoApproach)
     }

@@ -181,9 +181,13 @@ impl Navigation {
     fn phase_of(&self, index: usize) -> Phase {
         let is_missed = |leg: &PlanLeg| leg.role().is_missed();
         let climbs_out = self.leg.as_ref().is_some_and(|leg| is_missed(&leg.to));
-        if self.active_index().is_some_and(|active| index < active) {
+        let active = self.active_index();
+        // The missed approach of another approach that follows the one that is flown.
+        let mut between = self.plan.legs.iter().take(index).skip(active.unwrap_or(0));
+        let is_ahead = climbs_out && !between.any(|leg| !is_missed(leg));
+        if active.is_some_and(|active| index < active) {
             Phase::Flown
-        } else if !climbs_out && self.plan.legs.get(index).is_some_and(is_missed) {
+        } else if !is_ahead && self.plan.legs.get(index).is_some_and(is_missed) {
             Phase::Missed
         } else {
             Phase::Ahead
