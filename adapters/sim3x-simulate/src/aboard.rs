@@ -2,9 +2,15 @@
 
 use std::cell::{Cell, RefCell};
 #[cfg(not(target_arch = "wasm32"))]
+use std::error::Error;
+#[cfg(not(target_arch = "wasm32"))]
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+#[cfg(not(target_arch = "wasm32"))]
+use std::time::Instant;
 
+#[cfg(not(target_arch = "wasm32"))]
+use avionics_memory::{MemoryError, MemoryFile};
 use sim_avionics_bay::Ground;
 use sim_geo::Geodetic;
 use sim3x_avionics::Suite;
@@ -14,7 +20,7 @@ use sim3x_avionics::sensed::Yoke;
 use sim3x_avionics::suite::memory::Memory;
 use sim3x_navdata::{Parts, Sim3xNavDb};
 #[cfg(not(target_arch = "wasm32"))]
-use sim3x_panel::{MemoryFile, Storage};
+use sim3x_panel::Storage;
 use sim3x_stack::Kept;
 #[cfg(not(target_arch = "wasm32"))]
 use tracing::{info, warn};
@@ -197,7 +203,7 @@ impl Aboard {
         let memory = suite.memory();
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(units) = self.units.borrow_mut().as_mut() {
-            units.keep_blocking(kept);
+            tell(units.keep_blocking(kept));
         }
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(storage) = self.storage.borrow_mut().as_mut() {
@@ -210,7 +216,7 @@ impl Aboard {
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn keep_units_blocking(&self, kept: impl FnOnce() -> Kept) {
         if let Some(units) = self.units.borrow_mut().as_mut() {
-            units.step_blocking(|| kept().or(self.kept.get()));
+            tell(units.step_blocking(Instant::now(), || kept().or(self.kept.get())));
         }
     }
 
@@ -232,7 +238,16 @@ impl Aboard {
                 *self.memory.borrow_mut() = storage.memory_blocking().map(Box::new);
                 *self.storage.borrow_mut() = Some(storage);
                 let mut units = MemoryFile::in_folder(folder, "units");
-                self.kept.set(units.read_blocking().unwrap_or_default());
+                if let Some(read) = units.read_blocking() {
+                    if let Some(damage) = &read.damage {
+                        let (error, lost) = (damage as &dyn Error, read.lost.join(", "));
+                        warn!(
+                            error,
+                            lost, "units begin with what the display knows of them"
+                        );
+                    }
+                    self.kept.set(read.memory);
+                }
                 *self.units.borrow_mut() = Some(units);
             }
             Err(error) => warn!(%error, "the panel forgets when the program ends, and has no card"),
@@ -243,6 +258,15 @@ impl Aboard {
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn with_storage<T>(&self, work: impl FnOnce(&mut Storage) -> T) -> Option<T> {
         self.storage.borrow_mut().as_mut().map(work)
+    }
+}
+
+/// Tells of a memory of the units that was not kept.
+#[cfg(not(target_arch = "wasm32"))]
+fn tell(kept: Result<(), MemoryError>) {
+    if let Err(error) = kept {
+        let error = &error as &dyn Error;
+        warn!(error, "what the units remember is not kept");
     }
 }
 

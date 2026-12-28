@@ -8,15 +8,15 @@ mod card;
 mod checklists;
 mod data_log;
 mod databases;
-mod memory_file;
 mod picture;
-mod salvage;
 #[cfg(test)]
 mod tests;
 
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 
+use avionics_memory::{MemoryError, MemoryFile};
 use sim3x_avionics::Suite;
 use sim3x_avionics::checklists::ChecklistFault;
 use sim3x_avionics::command::Command;
@@ -29,7 +29,6 @@ use checklists::ChecklistFile;
 use data_log::DataLog;
 pub use data_log::DataLogError;
 use databases::Databases;
-pub use memory_file::MemoryFile;
 pub use picture::{asked_picture_blocking, pixels_blocking};
 
 /// Why something was not kept on the disk, or read from it.
@@ -43,15 +42,6 @@ pub enum StorageError {
         /// Why.
         #[source]
         source: std::io::Error,
-    },
-    /// The memory is not whole, or not of a form this unit writes.
-    #[error("the memory at {} cannot be used as a whole", path.display())]
-    Memory {
-        /// Where it is.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: serde_json::Error,
     },
     /// The checklists of the aircraft are none that a file can hold.
     #[error("no checklists at {}: {}", path.display(), fault.message())]
@@ -93,9 +83,15 @@ fn folder_blocking(folder: &Path) -> std::io::Result<()> {
 }
 
 /// Tells of what went wrong, with what lies behind it.
-fn regret(error: &StorageError, lost: &'static str) {
-    let error = error as &dyn std::error::Error;
+fn regret(error: &(dyn std::error::Error + 'static), lost: &'static str) {
     warn!(error, "{lost}");
+}
+
+/// Tells of a memory that was not kept.
+fn tell(kept: Result<(), MemoryError>) {
+    if let Err(error) = kept {
+        regret(&error, "what is remembered is not kept");
+    }
 }
 
 /// The disk of one unit.
@@ -151,13 +147,19 @@ impl Storage {
     /// that cannot be read is put aside, so that the next does not take its place, and is given
     /// [without them](Memory::lost).
     pub fn memory_blocking(&mut self) -> Option<Memory> {
-        let memory = self.memory.read_blocking()?;
-        let lost = memory.lost();
+        let read = self.memory.read_blocking()?;
+        if let Some(damage) = &read.damage {
+            regret(damage, "each part of the memory is read by itself");
+        }
+        // A file that is read as a whole can still have parts in which nothing stands.
+        let lost = read.memory.lost();
         if !lost.is_empty() {
             warn!(lost = lost.join(", "), "the panel starts partly as new");
-            self.memory.put_aside_blocking();
+            if let Err(error) = self.memory.put_aside_blocking() {
+                regret(&error, "the memory is not put aside yet");
+            }
         }
-        Some(memory)
+        Some(read.memory)
     }
 
     /// `suite` has come on with what was [remembered](Self::memory_blocking). A unit puts some
@@ -170,11 +172,15 @@ impl Storage {
     /// every frame. What it returns is for them to do.
     pub fn step_blocking(&mut self, suite: &Suite) -> Option<Command> {
         if let Err(error) = self.data_log.step_blocking(suite) {
-            regret(&error.into(), "flight data is not logged to this card");
+            regret(
+                &StorageError::from(error),
+                "flight data is not logged to this card",
+            );
         }
-        self.memory.step_blocking(|| suite.memory());
+        let kept = self.memory.step_blocking(Instant::now(), || suite.memory());
+        tell(kept);
         // Nobody but the crew can do something about a memory that is not kept.
-        let is_full = self.memory.is_full();
+        let is_full = self.memory.has_failed();
         let full = Command::MemoryFull(is_full);
         self.card_blocking(suite)
             .or_else(|| (suite.status.memory_full != is_full).then_some(full))
@@ -193,7 +199,7 @@ impl Storage {
 
     /// Writes down `memory`, unless it is what was written before.
     pub fn keep_blocking(&mut self, memory: Memory) {
-        self.memory.keep_blocking(memory);
+        tell(self.memory.keep_blocking(memory));
     }
 
     /// Saves the screen of `panel` as it was last drawn, if the crew asked for that, and has

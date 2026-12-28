@@ -31,6 +31,4 @@ pub use placement::{GlassSize, standard_margin_px};
 pub use places::{navigation_data, unit_folder};
 pub use remote::{Ground, PROTOCOL, Published, Received, Survey};
 #[cfg(not(target_arch = "wasm32"))]
-pub use storage::{
-    DataLogError, MemoryFile, Storage, StorageError, asked_picture_blocking, pixels_blocking,
-};
+pub use storage::{DataLogError, Storage, StorageError, asked_picture_blocking, pixels_blocking};

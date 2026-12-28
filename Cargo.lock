@@ -371,6 +371,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "avionics-memory"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "avionics-plan"
 version = "0.1.0"
 source = "git+https://github.com/luofang34/avionics-core?rev=cbdecaf04115bc191952d6c6e94a718dbcb8c706#cbdecaf04115bc191952d6c6e94a718dbcb8c706"
@@ -7103,6 +7112,7 @@ name = "sim3x-panel"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "avionics-memory",
  "image",
  "pollster 0.4.0",
  "postcard",
@@ -7147,11 +7157,13 @@ dependencies = [
 name = "sim3x-simulate"
 version = "0.1.0"
 dependencies = [
+ "avionics-memory",
  "avionics-screens",
  "avionics-simulate",
  "cockpit-link",
  "indicate-instrument-scene",
  "pollster 0.4.0",
+ "serde",
  "serde_json",
  "sim-avionics-bay",
  "sim-core",
