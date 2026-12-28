@@ -119,8 +119,16 @@ fn n642sp_differs_from_its_type_in_its_setup_alone() {
     assert_eq!(flags(&tail), four);
     assert!(type_.fitted.incidence_probe && !tail.fitted.incidence_probe);
     assert!(tail.strip.is_wide() && !type_.strip.is_wide());
-    assert!(!tail.strip.0.contains(&StripPart::Bar(EngineValue::FuelPressure)));
-    assert_eq!((type_.speeds, type_.autopilot), (tail.speeds, tail.autopilot));
+    assert!(
+        !tail
+            .strip
+            .0
+            .contains(&StripPart::Bar(EngineValue::FuelPressure))
+    );
+    assert_eq!(
+        (type_.speeds, type_.autopilot),
+        (tail.speeds, tail.autopilot)
+    );
     assert_eq!((type_.mass, type_.checklists), (tail.mass, tail.checklists));
 }
 
@@ -132,7 +140,10 @@ fn the_bar_begins_as_it_was_installed_and_stays_as_the_pilot_left_it() {
     let mut suite = Suite::new(n642sp());
     assert_eq!(suite.settings.data_bar, installed);
     let new = Suite::remembering(n642sp(), Memory::default());
-    assert_eq!(new.settings.data_bar, installed, "a memory with nothing in it");
+    assert_eq!(
+        new.settings.data_bar, installed,
+        "a memory with nothing in it"
+    );
     let chosen = DataBarSetup {
         fields: [DataField::Flight(FlightField::Load)].into(),
         ..installed

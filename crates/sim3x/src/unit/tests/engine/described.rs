@@ -77,7 +77,9 @@ fn words(crew: &Crew) -> Vec<(String, Mark)> {
 /// The names on the strip that `wanted` has, from the top down.
 fn order(crew: &Crew, wanted: &[&str]) -> Vec<String> {
     let words = words(crew).into_iter().map(|(word, _)| word);
-    words.filter(|word| wanted.contains(&word.as_str())).collect()
+    words
+        .filter(|word| wanted.contains(&word.as_str()))
+        .collect()
 }
 
 /// How far down the screen `text` stands on the strip.
@@ -136,9 +138,8 @@ fn a_scale_for_each_tank_widens_the_strip_and_the_two_halves_share_the_rest() {
 fn scales(crew: &Crew) -> Vec<[f32; 3]> {
     let area = strip(crew);
     let white = filled(crew, area, Theme::WHITE).into_iter();
-    let lines = white.filter(|[left, top, right, foot]| {
-        right - left > 60.0 && (foot - top - 1.4).abs() < 0.05
-    });
+    let lines = white
+        .filter(|[left, top, right, foot]| right - left > 60.0 && (foot - top - 1.4).abs() < 0.05);
     let mut lines: Vec<_> = lines
         .map(|[left, top, right, _]| [left, right, top - TOP])
         .collect();
@@ -189,7 +190,12 @@ fn every_cylinder_has_a_column_for_its_exhaust_and_a_bar_for_its_head() {
     }
     let part = |v: f32, [low, high]: [f32; 2]| box_.bottom() - 83.0 * (v - low) / (high - low);
     let bars = filled(&crew, box_, Theme::WHITE);
-    let cylinders = [(300.0, 1_300.0), (340.0, 1_150.0), (320.0, 1_450.0), (310.0, 1_200.0)];
+    let cylinders = [
+        (300.0, 1_300.0),
+        (340.0, 1_150.0),
+        (320.0, 1_450.0),
+        (310.0, 1_200.0),
+    ];
     for (index, (cht, egt)) in cylinders.into_iter().enumerate() {
         let middle = 55.0 + 39.0 * index as f32;
         let y = part(cht, [100.0, 500.0]);

@@ -3,9 +3,9 @@
 use sim_glass::{Rgba8, Theme};
 
 use sim3x_avionics::Suite;
-use sim3x_avionics::aircraft::{EngineValue, ExhaustProbes, Gauge};
+use sim3x_avionics::aircraft::{BandKind, EngineValue, ExhaustProbes, Gauge};
 
-use super::{PEAK, deviation, hottest, judged};
+use super::{PEAK, deviation, flash, hottest};
 
 /// A value as its gauge shows it.
 #[derive(Debug, Clone)]
@@ -56,25 +56,54 @@ impl<'a> Shown<'a> {
         }
     }
 
-    /// The colour its name is lettered in: that of lean assist over a difference from the peak.
-    pub(super) const fn ink(&self) -> Rgba8 {
-        if self.above.is_some() {
+    /// The figure that is lettered.
+    pub(super) fn figure(&self) -> Option<String> {
+        let value = self.value?;
+        Some(match self.above {
+            Some(above) => deviation(above),
+            None if self.signed => deviation(value),
+            None => format!("{value:.*}", self.decimals),
+        })
+    }
+
+    /// How it is lettered now: a difference from the peak in the colour of lean assist.
+    pub(super) fn letters(&self, now_s: f64) -> Letters {
+        let plain = if self.above.is_some() {
             PEAK
         } else {
             Theme::WHITE
-        }
-    }
-
-    /// The figure with its colour, but for the moments in which it flashes away.
-    pub(super) fn figure(&self, now_s: f64) -> Option<(String, Rgba8)> {
-        let value = self.value?;
-        let (colour, hidden) = judged(self.gauge, value, now_s);
-        let lettered = match self.above {
-            Some(above) => (deviation(above), PEAK),
-            None if self.signed => (deviation(value), colour),
-            None => (format!("{value:.*}", self.decimals), colour),
         };
-        (!hidden).then_some(lettered)
+        Letters::of(self.gauge, &[self.value], plain, now_s)
+    }
+}
+
+/// The colour a gauge is lettered in, and that of the plate beneath the letters.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct Letters {
+    pub(super) ink: Rgba8,
+    pub(super) plate: Option<Rgba8>,
+}
+
+impl Letters {
+    /// Those of a gauge that shows `values`: black on the colour of the worst range one of
+    /// them is in, and `plain` without a plate while they are where they should be. The plate
+    /// of a warning flashes.
+    pub(super) fn of(gauge: &Gauge, values: &[Option<f64>], plain: Rgba8, now_s: f64) -> Self {
+        let judged = values.iter().flatten().map(|value| gauge.judge(*value));
+        let (mut warns, mut cautions) = (false, false);
+        for kind in judged {
+            warns |= kind == BandKind::Warning;
+            cautions |= kind == BandKind::Caution;
+        }
+        let plate = if warns {
+            (!flash(now_s * 2.0)).then_some(Theme::RED)
+        } else {
+            cautions.then_some(Theme::YELLOW)
+        };
+        Self {
+            ink: if plate.is_some() { Theme::BLACK } else { plain },
+            plate,
+        }
     }
 }
 

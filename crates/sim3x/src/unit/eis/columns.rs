@@ -41,11 +41,15 @@ pub(super) fn draw(c: &mut Canvas<'_>, area: Rect, across: Across, suite: &Suite
     let whole = Rect::new(left, down + BOX_DOWN, right - left, BOX_H);
     let lines = [
         (EngineValue::HeadTemperature, down),
-        (EngineValue::ExhaustTemperature, whole.bottom() + EXHAUST_DOWN),
+        (
+            EngineValue::ExhaustTemperature,
+            whole.bottom() + EXHAUST_DOWN,
+        ),
     ];
     for (value, down) in lines {
         if let Some(shown) = shown(suite, value) {
-            title(c, ends, down, across.within, (&shown, now_s));
+            let letters = shown.letters(now_s);
+            title(c, ends, down, across.within, &shown, letters);
         }
     }
     grid(c, whole);

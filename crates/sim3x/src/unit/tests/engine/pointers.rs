@@ -237,8 +237,8 @@ fn each_gauge_has_the_name_the_guide_gives_it() {
         };
         let row = Rect::new(0.0, TOP + down - 12.0, 158.0, 24.0);
         let mut words: Vec<(f32, String)> = Vec::new();
-        for mark in crew.painted_in(row, Theme::WHITE) {
-            if let Shape::Word(word) = &mark.shape {
+        for mark in crew.painted() {
+            if let (Shape::Word(word), true) = (&mark.shape, row.contains(mark.middle())) {
                 words.push((mark.middle().x, word.clone()));
             }
         }

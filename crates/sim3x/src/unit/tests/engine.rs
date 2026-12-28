@@ -323,10 +323,12 @@ fn a_value_in_the_red_flashes() {
     let mut crew = on_page(0);
     crew.flier.fault = |sensed| sensed.engine.volts = Some(23.0);
     crew.pass(1.0);
+    // On the page the figure goes away in between; on the strip only its plate does.
     let mut seen = [0_usize; 2];
     for _ in 0..20 {
         crew.pass(0.1);
-        seen[usize::from(crew.lettered("23.0") > 0)] += 1;
+        let on_page = crew.lettered("23.0").checked_sub(1).unwrap();
+        seen[on_page] += 1;
     }
     assert!(seen[0] > 3 && seen[1] > 3, "{seen:?}");
 }

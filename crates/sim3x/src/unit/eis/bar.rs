@@ -8,7 +8,7 @@ use sim3x_avionics::sensed::EngineSensors;
 use super::super::style::bold;
 use super::places::Across;
 use super::scale::{self, Run, Scale};
-use super::shown::Shown;
+use super::shown::{Letters, Shown};
 use super::{PEAK, delta, judged};
 
 /// How far down its part of the strip a gauge is lettered.
@@ -16,8 +16,9 @@ pub(super) const NAME_DOWN: f32 = 25.5;
 /// How far beneath the name the bands begin, with a pointer from above and with one from each
 /// side.
 const BAND_DOWN: [f32; 2] = [18.5, 24.0];
-/// The place of a figure without a scale.
-const FIGURE: [f32; 2] = [44.0, 18.0];
+/// Height of the plate beneath the name and the figure, and how far it reaches past them.
+const PLATE_H: f32 = 18.0;
+const PLATE_PAST: f32 = 2.0;
 /// Between the scales of the two tanks.
 const TANKS_APART: f32 = 20.0;
 
@@ -26,25 +27,37 @@ fn ends(area: Rect, across: Across) -> ([f32; 2], f32) {
     (across.ends.map(|x| area.x + x), area.y + NAME_DOWN)
 }
 
-/// The name of a gauge and its figure on one line, `down` the screen. A name whose value is a
-/// difference has the sign of one before it.
+/// The name of a gauge and its figure on one line, `down` the screen, on their plate if they
+/// have one. A name whose value is a difference has the sign of one before it.
 pub(super) fn title(
     c: &mut Canvas<'_>,
     [left, right]: [f32; 2],
     down: f32,
     within: [f32; 2],
-    (shown, now_s): (&Shown<'_>, f64),
+    shown: &Shown<'_>,
+    letters: Letters,
 ) {
     let [name_in, figure_in] = within;
-    let mut from = left + name_in;
-    if shown.above.is_some() {
-        from = delta(c, pt(from, down), PageCaps::LABEL, shown.ink());
+    let (from, to) = (left + name_in, right - figure_in);
+    plate(c, [from, to], down, letters);
+    let from = if shown.above.is_some() {
+        delta(c, pt(from, down), PageCaps::LABEL, letters.ink)
+    } else {
+        from
+    };
+    let style = bold(PageCaps::LABEL, letters.ink);
+    c.text(pt(from, down), style.left(), shown.name);
+    if let Some(figure) = shown.figure() {
+        c.text(pt(to, down), style.right().of(GroupId::Engine), &figure);
     }
-    let style = bold(PageCaps::LABEL, shown.ink()).left();
-    c.text(pt(from, down), style, shown.name);
-    if let Some((figure, colour)) = shown.figure(now_s) {
-        let style = bold(PageCaps::LABEL, colour).right().of(GroupId::Engine);
-        c.text(pt(right - figure_in, down), style, &figure);
+}
+
+/// The plate beneath letters that stand between `from` and `to`.
+fn plate(c: &mut Canvas<'_>, [from, to]: [f32; 2], down: f32, letters: Letters) {
+    if let Some(colour) = letters.plate {
+        let wide = to - from + 2.0 * PLATE_PAST;
+        let top = down - PLATE_H / 2.0;
+        c.fill(Rect::new(from - PLATE_PAST, top, wide, PLATE_H), colour);
     }
 }
 
@@ -59,8 +72,8 @@ const fn scale_of([left, right]: [f32; 2], down: f32, both: bool) -> Scale {
     }
 }
 
-/// The colour of a pointer at `value`: red while the figure of a warning flashes away. Yellow
-/// too for one of `several`, since the letters do not tell which of them is meant.
+/// The colour of a pointer at `value`: red in turn with the plate of a warning. Yellow too for
+/// one of `several`, since the letters do not tell which of them is meant.
 fn body(gauge: &Gauge, value: f64, several: bool, now_s: f64) -> Rgba8 {
     match judged(gauge, value, now_s) {
         (_, true) => Theme::RED,
@@ -70,35 +83,22 @@ fn body(gauge: &Gauge, value: f64, several: bool, now_s: f64) -> Rgba8 {
 }
 
 /// The name and the figure alone.
-pub(super) fn text(
-    c: &mut Canvas<'_>,
-    area: Rect,
-    across: Across,
-    shown: &Shown<'_>,
-    now_s: f64,
-) {
+pub(super) fn text(c: &mut Canvas<'_>, area: Rect, across: Across, shown: &Shown<'_>, now_s: f64) {
     let (ends, down) = ends(area, across);
-    title(c, ends, down, across.within, (shown, now_s));
+    title(c, ends, down, across.within, shown, shown.letters(now_s));
     if shown.value.is_none() {
         let [_, right] = ends;
-        let [wide, high] = FIGURE;
-        let place = Rect::new(right - wide, down - high / 2.0, wide, high);
+        let place = Rect::new(right - 44.0, down - PLATE_H / 2.0, 44.0, PLATE_H);
         c.lost(place, Lost::GAUGE, |_| {});
     }
 }
 
 /// A scale with a pointer beneath the name and the figure.
-pub(super) fn draw(
-    c: &mut Canvas<'_>,
-    area: Rect,
-    across: Across,
-    shown: &Shown<'_>,
-    now_s: f64,
-) {
+pub(super) fn draw(c: &mut Canvas<'_>, area: Rect, across: Across, shown: &Shown<'_>, now_s: f64) {
     let (ends, down) = ends(area, across);
     let gauge = shown.gauge;
     let scale = scale_of(ends, down, false);
-    title(c, ends, down, across.within, (shown, now_s));
+    title(c, ends, down, across.within, shown, shown.letters(now_s));
     scale.draw(c, gauge);
     if let Some(value) = shown.value {
         let letter = shown.cylinder.map(|cylinder| cylinder.to_string());
@@ -139,9 +139,13 @@ pub(super) fn together(
 ) {
     let (ends, down) = ends(area, across);
     let values = tanks(sensors);
-    let ([left, _], [name_in, _]) = (ends, across.within);
-    let style = bold(PageCaps::LABEL, Theme::WHITE).left();
-    c.text(pt(left + name_in, down), style, "FUEL QTY");
+    let letters = Letters::of(gauge, &values.map(|(value, _)| value), Theme::WHITE, now_s);
+    let [left, right] = ends;
+    let [name_in, figure_in] = across.within;
+    let (from, to) = (left + name_in, right - figure_in);
+    plate(c, [from, to], down, letters);
+    let style = bold(PageCaps::LABEL, letters.ink).left();
+    c.text(pt(from, down), style, "FUEL QTY");
     let scale = scale_of(ends, down, true);
     scale.draw(c, gauge);
     // Each of two values has its own half, beneath the pointer of the other.
@@ -167,9 +171,11 @@ pub(super) fn apart(
 ) {
     let ([left, right], down) = ends(area, across);
     let values = tanks(sensors);
+    let letters = Letters::of(gauge, &values.map(|(value, _)| value), Theme::WHITE, now_s);
     let [name_in, figure_in] = across.within;
     let (from, to) = (left + name_in, right - figure_in);
-    let style = bold(PageCaps::LABEL, Theme::WHITE);
+    plate(c, [from, to], down, letters);
+    let style = bold(PageCaps::LABEL, letters.ink);
     c.text(pt((left + right) / 2.0, down), style, "FUEL GAL");
     let wide = (right - left - TANKS_APART) / 2.0;
     let sides = [
@@ -185,10 +191,6 @@ pub(super) fn apart(
         };
         let body = body(gauge, value, true, now_s);
         scale.point(c, (gauge, value), false, (body, letter));
-        let (colour, hidden) = judged(gauge, value, now_s);
-        if !hidden {
-            let style = style.coloured(colour).of(GroupId::Engine);
-            c.text(corner, style, &format!("{value:.0}"));
-        }
+        c.text(corner, style.of(GroupId::Engine), &format!("{value:.0}"));
     }
 }

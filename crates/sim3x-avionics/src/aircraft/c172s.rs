@@ -7,8 +7,8 @@
 
 use super::{
     Aircraft, AutopilotFit, AutopilotLimits, BandKind, Category, EngineLimits, EngineProbes,
-    EngineStrip, Gauge, GlideControl, LoadDial, MassLayout, Navigators, OwnProcedures, ScaleBand, SpeedFlag,
-    SpeedMarks, SpeedUnit, StartupExtent, Station, StationKind,
+    EngineStrip, Gauge, GlideControl, LoadDial, MassLayout, Navigators, OwnProcedures, ScaleBand,
+    SpeedFlag, SpeedMarks, SpeedUnit, StartupExtent, Station, StationKind,
 };
 use crate::checklists::{CheckItem, Checklist, Checklists, ListGroup, Placing};
 use crate::suite::settings::DataBarSetup;
