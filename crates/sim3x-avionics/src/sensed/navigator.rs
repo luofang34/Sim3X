@@ -28,6 +28,10 @@ pub struct Navigator {
     /// The position its own receiver gives, which the transponder broadcasts. Where there is
     /// no navigator it is that of a receiver in the transponder.
     pub fix: Option<GpsFix>,
+    /// It has lost its position and reckons where the aircraft is from its last course and speed.
+    pub dead_reckoning: bool,
+    /// It leads along a track beside that of the plan, which its crew has asked for.
+    pub parallel_track: bool,
     /// It has a message that its crew has not read.
     pub message: bool,
 }

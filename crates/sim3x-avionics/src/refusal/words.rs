@@ -61,6 +61,8 @@ impl DirectorRefusal {
             Self::SourceNotGps => "VNAV needs GPS as the source",
             Self::CourseHeld => "No VNAV while OBS holds a course",
             Self::PastFinalFix => "No VNAV past the final approach fix",
+            Self::DeadReckoning => "No VNAV in dead reckoning",
+            Self::ParallelTrack => "No VNAV on a parallel track",
             Self::TooSteep => "Attitude too steep for autopilot",
         }
     }
