@@ -143,7 +143,8 @@ impl Navigation {
     /// The active leg, and the one the line leads into behind it.
     fn legs(&self) -> Option<(Leg, Option<Leg>)> {
         let leg = self.leg.as_ref()?.to.leg().clone();
-        let goes_on = !self.waits_at_end() && self.sequence != Sequence::Stopped;
+        let ends = self.waits_at_end() && !self.goes_missed;
+        let goes_on = !ends && self.sequence != Sequence::Stopped;
         let next = self.next_leg().filter(|_| goes_on);
         Some((leg, next.map(|next| next.leg().clone())))
     }
@@ -220,7 +221,9 @@ impl Navigation {
         begin: Option<Begin>,
         (fix, aboard): (&GpsFix, Aboard<'_>),
     ) {
+        let goes_missed = self.goes_missed;
         self.fly_leg(index, Some(fix.at));
+        self.goes_missed = goes_missed && self.has_missed_ahead();
         if let Some(begin) = begin {
             self.take_up(&begin, &self.pace(fix, aboard));
         }

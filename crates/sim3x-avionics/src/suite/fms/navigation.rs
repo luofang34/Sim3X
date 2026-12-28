@@ -34,6 +34,9 @@ pub struct Navigation {
     pub(super) flown: Option<Flown>,
     /// The pilot leaves the hold that is flown: its line is to be drawn back to the fix.
     pub(super) leaves_hold: bool,
+    /// The crew has chosen the missed approach before its point: it is flown on from there
+    /// without another word.
+    pub(super) goes_missed: bool,
     /// All legs of the plan were flown when the last one was taken out. One that is added behind
     /// them is flown next. Only the avionics need to know that, so it is not sent.
     #[serde(skip)]
@@ -143,6 +146,7 @@ impl Navigation {
         self.leg = Some(leg);
         self.flown = None;
         self.leaves_hold = false;
+        self.goes_missed = false;
         self.has_ended = false;
     }
 
@@ -162,6 +166,7 @@ impl Navigation {
     pub(super) fn stop(&mut self) {
         self.leg = None;
         self.flown = None;
+        self.goes_missed = false;
     }
 
     /// All legs of the plan are flown. Nothing is flown to until there is another behind them.
@@ -246,6 +251,19 @@ impl Navigation {
     pub(in crate::suite) fn on_missed(&self) -> bool {
         let leg = self.leg.as_ref();
         leg.is_some_and(|leg| leg.to.role().is_missed())
+    }
+
+    /// The crew has chosen the missed approach, and the approach is flown to its point first.
+    #[must_use]
+    pub const fn goes_missed(&self) -> bool {
+        self.goes_missed
+    }
+
+    /// An approach is being flown, and its missed approach is still ahead.
+    pub(super) fn has_missed_ahead(&self) -> bool {
+        self.approach_active()
+            && !self.on_missed()
+            && self.ahead().iter().any(|leg| leg.role().is_missed())
     }
 
     /// The approach in the plan.

@@ -5,13 +5,16 @@
 
 use alloc::string::String;
 
-use crate::earth::{LatLon, wrap_360};
+use crate::earth::wrap_360;
 use crate::navdata::{FixRole, NavDb, ProcedureKind, final_course};
 use crate::refusal::{PlanRefusal, Refusal};
 
 use super::approach::{FinalPath, runway_end};
 use super::command::Here;
-use super::{ActiveLeg, FlightPlan, LegKind, LoadedProcedure, Navigation, PlanLeg, PointOrigin};
+use super::sequence::SequenceEvent;
+use super::{
+    ActiveLeg, FlightPlan, LegKind, LoadedProcedure, Navigation, PlanLeg, PointOrigin, Sequence,
+};
 
 /// Distance before the final approach fix the final course is drawn and flown from.
 const EXTENSION_NM: f64 = 30.0;
@@ -140,13 +143,22 @@ impl Navigation {
         Ok(())
     }
 
-    /// Flies the missed approach of the approach in the plan.
-    pub(super) fn fly_missed(&mut self, here: Option<LatLon>) -> Result<(), Refusal> {
+    /// Flies the missed approach of the approach that is flown: from its point at once, and
+    /// before that along the approach to there first (navigator's guide, "Flying the Missed
+    /// Approach").
+    pub(super) fn fly_missed(&mut self, here: Here) -> Result<(), Refusal> {
         self.takes_procedures()?;
-        let index = self
-            .first_with(|leg| leg.role().is_missed())
-            .ok_or(Refusal::NoMissedApproach)?;
-        self.fly_leg(index, here);
+        if self.goes_missed || !self.has_missed_ahead() {
+            return Err(Refusal::NoMissedApproach);
+        }
+        let is_there = self.waits_at_end() && self.sequence == Sequence::Suspended;
+        if let Some(next) = self.next_index().filter(|_| is_there) {
+            self.fly_leg(next, here.at);
+            return Ok(());
+        }
+        self.release_course(here);
+        self.change_sequence(SequenceEvent::Resume);
+        self.goes_missed = self.has_missed_ahead();
         Ok(())
     }
 }

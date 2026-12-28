@@ -254,7 +254,7 @@ impl Navigation {
         if over.is_none() && left_nm.is_none_or(|left_nm| left_nm > lead_nm) {
             return false;
         }
-        if self.waits_at_end() {
+        if self.waits_at_end() && !self.goes_missed {
             self.sequence = self.sequence.after(SequenceEvent::ReachedMissedApproach);
             return false;
         }

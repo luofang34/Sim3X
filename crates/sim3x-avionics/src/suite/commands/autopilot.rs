@@ -5,7 +5,6 @@ use crate::refusal::Refusal;
 use crate::suite::Suite;
 use crate::suite::afcs::AfcsKey;
 use crate::suite::beside::Beside;
-use crate::suite::nav::NavSource;
 
 impl Suite {
     /// Whether the director would do something with `key` now.
@@ -33,15 +32,15 @@ impl Suite {
         Ok(())
     }
 
-    /// Going around on an approach with guidance starts its missed approach.
+    /// Going around on an approach with guidance chooses its missed approach.
     fn go_missed(&mut self, db: &dyn NavDb, beside: &mut dyn Beside) {
         let mut fms = self.fms.clone();
         // Not on the missed approach itself, nor on the way to an approach only loaded.
-        let on_approach = fms.approach_active() && !fms.on_missed();
+        let on_approach = self.is_on_approach();
         let steers = self.nav.cdi.is_guided();
         if on_approach && steers && fms.fly_missed(self.here(), db, beside).is_ok() {
             self.fms = fms;
-            self.show(NavSource::Gps, None, beside);
+            self.show_missed(on_approach, beside);
             self.navigate(beside);
         }
     }

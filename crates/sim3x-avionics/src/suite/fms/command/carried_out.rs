@@ -41,7 +41,7 @@ impl Navigation {
             PlanChange::ActivateApproach => return self.activate_approach(here),
             PlanChange::SkipHold => return self.skip_hold(here),
             PlanChange::VectorsToFinal => return self.vectors_to_final(),
-            PlanChange::MissedApproach => return self.fly_missed(here.at),
+            PlanChange::MissedApproach => return self.fly_missed(here),
             PlanChange::Obs(Some(course)) => return self.hold_course(course),
             PlanChange::Obs(None) => self.release_course(here),
             PlanChange::Suspend => return self.suspend(),

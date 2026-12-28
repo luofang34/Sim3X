@@ -215,7 +215,9 @@ impl Navigation {
         here: Here,
         db: &dyn NavDb,
     ) {
+        let goes_missed = self.goes_missed;
         self.rejoin(old, was_flying, here);
+        self.goes_missed = goes_missed && self.has_missed_ahead();
         self.final_path = self.final_path_from(db);
     }
 

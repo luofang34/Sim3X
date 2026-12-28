@@ -222,8 +222,9 @@ fn at_minimums(wind: [f64; 2]) -> Flier {
     flier
 }
 
-/// Around with the button on the yoke or with the navigator's own key, and along the published
-/// missed approach once navigation is pressed.
+/// Around with the button on the yoke or with the navigator's own key: along the final course to
+/// the missed approach point, and along the published missed approach once navigation is
+/// pressed.
 #[test]
 fn an_instrument_landing_system_is_flown_from_a_procedure_turn_and_missed() {
     let button: fn(&mut Flier) = |flier| press(flier, AfcsKey::TakeoffGoAround);
@@ -235,9 +236,12 @@ fn an_instrument_landing_system_is_flown_from_a_procedure_turn_and_missed() {
         for (name, goes_around) in [("button", button), ("navigator", navigator)] {
             let mut flier = at_minimums(wind);
             goes_around(&mut flier);
+            let told = format!("{name} {wind:?}");
+            let on_missed = |f: &Flier| f.suite.fms.on_missed();
+            let seen = flown(&mut flier, 60.0, on_missed);
+            assert_eq!(seen[0].leg, "TF RW09", "{told}");
             climb(&mut flier);
             press(&mut flier, AfcsKey::Nav);
-            let told = format!("{name} {wind:?}");
             let seen = flown(&mut flier, 1_000.0, |f| {
                 assert_eq!(f.suite.nav.source, NavSource::Gps, "{told}");
                 f.suite.fms.navigator.flown.is_holding()
@@ -253,9 +257,10 @@ fn an_instrument_landing_system_is_flown_from_a_procedure_turn_and_missed() {
 #[test]
 fn a_heading_leg_is_flown_on_its_heading_and_turned_to_on_its_side() {
     let mut flier = begun("R09Y", "INTER", [270.0, 5.0, 90.0], [18.0, -9.0]);
-    flier
-        .ask(at_navigator(PlanCommand::MissedApproach))
-        .unwrap();
+    let first_missed = flier.suite.fms.plan.legs.iter();
+    let first_missed = first_missed.clone().position(|leg| leg.role().is_missed());
+    let climb = PlanCommand::ActivateLeg(first_missed.unwrap());
+    flier.ask(at_navigator(climb)).unwrap();
     flown(&mut flier, 30.0, |f| leg(f) == "VI");
     let cdi = flier.suite.nav.cdi;
     assert_eq!(

@@ -96,7 +96,7 @@ impl Navigation {
     }
 
     /// Lets the pilot stop the plan or let it go on, and with it the turn onto the next leg.
-    fn change_sequence(&mut self, event: SequenceEvent) {
+    pub(super) fn change_sequence(&mut self, event: SequenceEvent) {
         self.sequence = self.sequence.after(event);
         if let Some(flown) = &mut self.flown {
             flown.plan_again();
