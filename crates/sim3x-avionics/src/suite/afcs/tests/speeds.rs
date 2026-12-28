@@ -82,6 +82,22 @@ fn a_slow_autopilot_lowers_the_nose_until_it_is_quick_again() {
     assert!(flier.vs_fpm > 0.0, "{}", flier.vs_fpm);
 }
 
+/// Down it goes without power too (190-02291-02, "Underspeed Protection": it ends as soon as the
+/// speed is exceeded that the nose is lowered for).
+#[test]
+fn a_descent_ends_the_limit_of_the_slowest_speed_without_power() {
+    let mut flier = slowing();
+    assert!(flier.fly_until(120.0, |f| is_at(f, SpeedLimit::Minimum)));
+    flier.fly(60.0);
+    assert!(is_at(&flier, SpeedLimit::Minimum));
+    flier.send(Command::Select(Select::Altitude(0.0)));
+    press(&mut flier, AfcsKey::VerticalSpeed);
+    press(&mut flier, AfcsKey::Wheel(-10));
+    assert!(flier.fly_until(60.0, |f| f.suite.afcs.limit.is_none()));
+    let [quick_again, _] = flier.suite.aircraft.autopilot.recovered_speed_kt;
+    assert!(ias_kt(&flier) < quick_again + 1.5, "{}", ias_kt(&flier));
+}
+
 #[test]
 fn a_fast_autopilot_raises_the_nose_until_it_is_slow_again() {
     let mut flier = diving();
