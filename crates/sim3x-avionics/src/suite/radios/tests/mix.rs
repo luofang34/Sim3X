@@ -7,6 +7,7 @@ use crate::command::RadioCommand::{
     self as Radio, Audio, Hear, Intercom, Isolate, Microphone, Monitor, Squelch, Volume,
 };
 use crate::sensed::failures::Failure;
+use crate::sensed::units::{ComFault, NavFault};
 use crate::sensed::{Morse, RadioAudio, Sensed, Speech};
 use crate::suite::radios::AudioSource::{Alerts, Com, Marker, Monitored, Nav, Noise, Voice};
 use alloc::vec;
@@ -431,4 +432,38 @@ fn a_radio_that_only_the_ear_knows_of_holds_the_other_back() {
     });
     flier.suite.sensed.com_receiving = [false; 2];
     assert_eq!(second(&flier), 0.0);
+}
+
+/// The display cannot tell a radio without power from one whose line is broken. The ear can.
+#[test]
+fn a_radio_without_power_is_not_heard_and_one_with_a_broken_line_is() {
+    let mut flier = level();
+    for tuner in [TunerId::Com(1), TunerId::Nav(1)] {
+        ask(&mut flier, Hear(tuner, true)).unwrap();
+        ask(&mut flier, Volume(tuner, 0.4)).unwrap();
+    }
+    ask(&mut flier, Monitor(TunerId::Com(1), true)).unwrap();
+    ask(&mut flier, Squelch(TunerId::Com(1), true)).unwrap();
+    let mut second = |failure: Option<Failure>| {
+        flier.failures.repair_all();
+        failure.into_iter().for_each(|on| flier.failures.fail(on));
+        flier.fly(0.1);
+        let mix = flier.suite.audio_mix();
+        assert_eq!(mix.headsets[0].level(Com(0)), 0.7, "the first goes on");
+        [Com(1), Monitored(1), Noise(1), Nav(1)].map(|from| mix.headsets[0].level(from))
+    };
+    let whole = second(None);
+    assert_eq!(whole, [0.4; 4]);
+    let com = Failure::Com(2, ComFault::Silent);
+    assert_eq!(second(Some(com)), [0.0, 0.0, 0.0, 0.4]);
+    let nav = Failure::Nav(2, NavFault::Silent);
+    assert_eq!(second(Some(nav)), [0.4, 0.4, 0.4, 0.0]);
+    for works_on in [
+        Failure::RadioLine(2),
+        Failure::Com(2, ComFault::Transmitter),
+        Failure::Com(2, ComFault::Hot),
+        Failure::Nav(2, NavFault::Failed),
+    ] {
+        assert_eq!(second(Some(works_on)), whole, "{works_on:?}");
+    }
 }

@@ -1,6 +1,8 @@
 //! What goes back to the radios, the transponder and the altimeter.
 
 use sim3x_avionics::Suite;
+use sim3x_avionics::sensed::failures::{Failure, Failures};
+use sim3x_avionics::sensed::units::ComFault;
 use sim3x_avionics::sensed::{RadioAudio, Speech};
 use sim3x_avionics::suite::radios::{Isolation, TransponderMode};
 
@@ -153,6 +155,27 @@ fn a_radio_is_as_loud_as_it_tells_itself_and_silent_without_power() {
             morse: None,
         });
         assert_eq!(second(&suite), expected);
+    }
+}
+
+/// X-Plane lets a radio be heard by its volume, whatever the panel shows of it.
+#[test]
+fn a_radio_that_has_lost_its_power_is_silent_and_one_with_a_broken_line_is_not() {
+    for (failure, expected) in [
+        (Failure::Com(2, ComFault::Silent), [0.0, 0.0]),
+        (Failure::RadioLine(2), [1.0, 0.75]),
+        (Failure::Com(2, ComFault::Transmitter), [1.0, 0.75]),
+    ] {
+        let mut suite = suite();
+        suite.radios.com[1].volume = 0.75;
+        suite.radios.audio.com_heard = [true; 2];
+        let before = audio(&suite);
+        let mut failures = Failures::default();
+        failures.fail(failure);
+        failures.apply(&mut suite.sensed);
+        let (talk, [first, second]) = audio(&suite);
+        assert_eq!(second, expected, "{failure:?}");
+        assert_eq!((talk, first), (before.0, before.1[0]));
     }
 }
 

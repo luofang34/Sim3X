@@ -10,6 +10,9 @@ impl Radios {
         if let Some(told) = sensed.audio.get(n)? {
             return told.speech;
         }
+        if *sensed.units.com_unpowered.get(n)? {
+            return None;
+        }
         let tuner = self.com.get(n)?;
         let receives = *sensed.com_receiving.get(n)?;
         Some(Speech {
@@ -27,6 +30,9 @@ impl Radios {
         if let Some(told) = sensed.audio.get(n)? {
             let morse = told.morse.as_ref()?;
             return morse.ident.is_some().then_some(morse.volume);
+        }
+        if *sensed.units.nav_unpowered.get(n)? {
+            return None;
         }
         self.nav.get(n).map(|tuner| tuner.volume)
     }

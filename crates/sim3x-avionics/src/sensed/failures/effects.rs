@@ -73,24 +73,21 @@ impl Failure {
             Self::Display(failure) => failure.apply(sensed),
             Self::Network(failure) => failure.apply(sensed),
             Self::Com(number, fault) => {
-                if let Some(com) = radio(&mut sensed.units.com, number) {
-                    tell(com, ComFault::Silent, fault);
-                }
-                if fault == ComFault::Silent {
-                    report(sensed, Unit::NavCom(number), FaultKind::Silent);
+                com(sensed, number, fault);
+                if let Some(unpowered) = radio(&mut sensed.units.com_unpowered, number) {
+                    *unpowered |= fault == ComFault::Silent;
                 }
             }
             Self::Nav(number, fault) => {
-                if let Some(nav) = radio(&mut sensed.units.nav, number) {
-                    tell(nav, NavFault::Silent, fault);
-                }
-                if fault == NavFault::Silent {
-                    report(sensed, Unit::NavCom(number), FaultKind::Silent);
+                nav(sensed, number, fault);
+                if let Some(unpowered) = radio(&mut sensed.units.nav_unpowered, number) {
+                    *unpowered |= fault == NavFault::Silent;
                 }
             }
+            // The radio works on, and is heard over other wires.
             Self::RadioLine(number) => {
-                Self::Com(number, ComFault::Silent).apply(sensed);
-                Self::Nav(number, NavFault::Silent).apply(sensed);
+                com(sensed, number, ComFault::Silent);
+                nav(sensed, number, NavFault::Silent);
             }
             Self::RadioCourse(number) => {
                 report(sensed, Unit::NavCom(number), FaultKind::CourseMismatch);
@@ -105,6 +102,26 @@ impl Failure {
 fn tell<T: PartialEq>(told: &mut Option<T>, silent: T, fault: T) {
     if *told != Some(silent) {
         *told = Some(fault);
+    }
+}
+
+/// Has a communication radio tell of `fault`.
+fn com(sensed: &mut Sensed, number: u8, fault: ComFault) {
+    if let Some(com) = radio(&mut sensed.units.com, number) {
+        tell(com, ComFault::Silent, fault);
+    }
+    if fault == ComFault::Silent {
+        report(sensed, Unit::NavCom(number), FaultKind::Silent);
+    }
+}
+
+/// Has a navigation receiver tell of `fault`.
+fn nav(sensed: &mut Sensed, number: u8, fault: NavFault) {
+    if let Some(nav) = radio(&mut sensed.units.nav, number) {
+        tell(nav, NavFault::Silent, fault);
+    }
+    if fault == NavFault::Silent {
+        report(sensed, Unit::NavCom(number), FaultKind::Silent);
     }
 }
 

@@ -120,6 +120,11 @@ pub struct RadioUnits {
     pub com: [Option<ComFault>; 2],
     /// What is wrong with each navigation receiver.
     pub nav: [Option<NavFault>; 2],
+    /// The communication radios without power, of which nothing is heard. The display knows no
+    /// more of one than that it is silent, as it is with a broken line too.
+    pub com_unpowered: [bool; 2],
+    /// The navigation receivers without power, likewise.
+    pub nav_unpowered: [bool; 2],
     /// What is wrong with the transponder.
     pub transponder: Option<TransponderFault>,
     /// Nothing comes from the audio panel. No message tells of it.
