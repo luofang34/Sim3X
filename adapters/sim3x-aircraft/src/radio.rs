@@ -51,24 +51,40 @@ impl Nav {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub(crate) struct Receivers {
     nav: [Nav; 2],
+    /// What a radio makes of its standby while that is listened to as well.
+    standby: Nav,
     /// The marker beacon heard last, and how long its tone has paused.
     marker: Option<(u8, f64)>,
 }
 
 impl Receivers {
-    /// What each receiver of `suite` hears with its antenna at `antenna` in the world `around`
-    /// it.
+    /// What each receiver hears on its frequency of `khz` with its antenna at `antenna` in the
+    /// world `around` it.
     pub(crate) fn receive(
         &mut self,
-        suite: &Suite,
+        khz: [u32; 2],
         antenna: &Listener,
         around: RfScene<'_>,
     ) -> [Option<NavSignal>; 2] {
         let mut heard = [None, None];
-        for ((heard, nav), radio) in heard.iter_mut().zip(&mut self.nav).zip(&suite.radios.nav) {
-            *heard = nav.hear(radio.active_khz, antenna, around);
+        for ((heard, nav), khz) in heard.iter_mut().zip(&mut self.nav).zip(khz) {
+            *heard = nav.hear(khz, antenna, around);
         }
         heard
+    }
+
+    /// What the receiver whose standby is listened to as well hears on that, if it is on `khz`.
+    pub(crate) fn receive_standby(
+        &mut self,
+        khz: Option<u32>,
+        antenna: &Listener,
+        around: RfScene<'_>,
+    ) -> Option<NavSignal> {
+        let Some(khz) = khz else {
+            self.standby = Nav::default();
+            return None;
+        };
+        self.standby.hear(khz, antenna, around)
     }
 
     /// The marker beacon that `suite`'s receiver hears at `antenna`, `dt_s` seconds after the

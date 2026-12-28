@@ -120,16 +120,13 @@ fn a_silent_transponder_is_told_once_until_it_has_answered_again() {
 #[test]
 fn a_silent_navigation_receiver_is_told_once_until_it_has_heard_a_station_again() {
     let mut receivers = Receivers::default();
-    let mut suite = Suite::new(c172s("N12345"));
-    suite.radios.nav[0].active_khz = RANGE_KHZ;
-    suite.radios.nav[1].active_khz = EMPTY_KHZ;
     let mut step = 0;
     let told = minutes(&[false, false, true, false], |antenna, around| {
         step += 1;
         // The crew looks for another station now and then, and finds none.
         let away = step <= 2 * MINUTE && step % RATE_HZ == 0;
-        suite.radios.nav[0].active_khz = if away { EMPTY_KHZ } else { RANGE_KHZ };
-        let [first, second] = receivers.receive(&suite, antenna, around);
+        let first = if away { EMPTY_KHZ } else { RANGE_KHZ };
+        let [first, second] = receivers.receive([first, EMPTY_KHZ], antenna, around);
         assert!(second.is_none());
         first.is_some()
     });
