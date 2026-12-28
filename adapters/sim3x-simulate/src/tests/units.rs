@@ -185,6 +185,7 @@ impl Cockpit {
 const NAVIGATOR: (&str, [u32; 2]) = ("navigator", [600, 287]);
 const RADIO: (&str, [u32; 2]) = ("second_radio", [480, 127]);
 const TRANSPONDER: (&str, [u32; 2]) = ("transponder", [600, 124]);
+const STANDBY: (&str, [u32; 2]) = ("standby_display", [640, 478]);
 const DISPLAY: (&str, [u32; 2]) = ("main_display", [1_280, 768]);
 
 fn names(lit: &[(String, u64)]) -> Vec<&str> {
@@ -194,10 +195,15 @@ fn names(lit: &[(String, u64)]) -> Vec<&str> {
 #[test]
 fn each_unit_is_on_its_own_screen_where_the_cockpit_has_one() {
     let mut cockpit = Cockpit::new();
-    let all = [RADIO, TRANSPONDER, DISPLAY, NAVIGATOR];
+    let all = [RADIO, STANDBY, TRANSPONDER, DISPLAY, NAVIGATOR];
     let lit = cockpit.lit(&all);
-    let four = ["main_display", "navigator", "second_radio", "transponder"];
-    assert_eq!(names(&lit), four);
+    let beside = [
+        "navigator",
+        "second_radio",
+        "transponder",
+        "standby_display",
+    ];
+    assert_eq!(names(&lit), [&["main_display"][..], &beside].concat());
     assert_eq!(names(&cockpit.lit(&[TRANSPONDER])), ["transponder"]);
     assert_eq!(names(&cockpit.lit(&[])), [""; 0]);
 }
@@ -269,4 +275,39 @@ fn a_dark_navigator_takes_no_finger() {
     assert!(!cockpit.tap("navigator", [541.0, 104.0]));
     let lit = cockpit.lit(&[NAVIGATOR, RADIO]);
     assert_eq!(names(&lit), ["second_radio"]);
+}
+
+/// One altimeter setting, whichever of the two knobs is turned.
+#[test]
+fn the_knob_of_the_standby_display_sets_the_altimeter_of_the_display_too() {
+    let mut bench = n642sp(Options::default());
+    fly(&mut bench, 0.2);
+    let settings = |bench: &Bench| {
+        let own = units(bench).standby().unwrap().setting_inhg();
+        [own, suite(bench).selections.baro_inhg]
+    };
+    assert_eq!(settings(&bench), [29.92, 29.92]);
+    turn(&mut bench, "standby_display.setting", 5);
+    fly(&mut bench, 0.2);
+    assert_eq!(settings(&bench), [29.97, 29.97]);
+    let baro = Command::Select(Select::Baro(30.11));
+    deck_mut(&mut bench).command(baro).unwrap();
+    fly(&mut bench, 0.2);
+    assert_eq!(settings(&bench), [30.11, 30.11]);
+}
+
+/// Its key puts it out while the rest of the cockpit goes on, and the display misses it.
+#[test]
+fn the_standby_display_can_be_put_out_by_its_key() {
+    let mut cockpit = Cockpit::new();
+    let all = [STANDBY, TRANSPONDER];
+    let both = ["transponder", "standby_display"];
+    assert_eq!(names(&cockpit.lit(&all)), both);
+    assert!(cockpit.bench.work("standby_display.power", PRESS));
+    fly(&mut cockpit.bench, 6.0);
+    let released = ControlWork::Release;
+    assert!(cockpit.bench.work("standby_display.power", released));
+    fly(&mut cockpit.bench, 0.2);
+    assert_eq!(names(&cockpit.lit(&all)), ["transponder"]);
+    assert_eq!(suite(&cockpit.bench).sensed.standby, None);
 }

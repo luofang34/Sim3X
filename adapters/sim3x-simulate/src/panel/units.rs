@@ -9,14 +9,14 @@ use sim3x_unit_faces::{NavigatorFingers, UnitFaces};
 use simulate_app::{CockpitScreen, PanelFrame};
 use tracing::{debug, error};
 
-use crate::controls::{NAVIGATOR, SECOND_RADIO, TRANSPONDER};
+use crate::controls::{NAVIGATOR, SECOND_RADIO, STANDBY_DISPLAY, TRANSPONDER};
 use crate::flight_deck::FlightDeck;
 
 /// What stands on the screen of a unit: nothing in an aircraft that has no such unit.
 type Shows = fn(&mut UnitFaces, &Stack) -> Result<Option<UnitFrame>, GlassError>;
 
 /// Those that Sim3X has a picture for, by what aircraft call their screens.
-const SHOWN: [(&str, Shows); 3] = [
+const SHOWN: [(&str, Shows); 4] = [
     (NAVIGATOR, |faces, stack| {
         let navigator = stack.navigator();
         navigator.map_or(Ok(None), |it| faces.of_navigator(it))
@@ -28,6 +28,10 @@ const SHOWN: [(&str, Shows); 3] = [
     (TRANSPONDER, |faces, stack| {
         let transponder = stack.transponder();
         transponder.map_or(Ok(None), |it| faces.of_transponder(it))
+    }),
+    (STANDBY_DISPLAY, |faces, stack| {
+        let standby = stack.standby();
+        standby.map_or(Ok(None), |it| faces.of_standby(it))
     }),
 ];
 

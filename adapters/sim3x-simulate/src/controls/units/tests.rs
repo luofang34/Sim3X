@@ -51,10 +51,11 @@ impl Bench {
         let feeds = Feeds::all(SupplyInput::Volts(self.volts));
         for _ in 0..(seconds / STEP_S).round() as usize {
             self.on_units.step(&values, &mut self.stack);
-            let told = Told {
+            let mut told = Told {
                 clear_is_down: self.on_units.clear_is_held(),
                 ..Told::only(feeds)
             };
+            told.standby.power_is_down = self.on_units.standby_power_is_held();
             let mut sensed = Sensed::default();
             self.stack
                 .step(&told, &Failures::default(), &mut sensed, STEP_S);
@@ -97,6 +98,7 @@ fn they_have_the_names_that_aircraft_call_them_by() {
         of("transponder"),
         transponder.split(' ').collect::<Vec<_>>()
     );
+    assert_eq!(of("standby_display"), ["setting", "setting_push", "power"]);
     assert_eq!(PanelControl::first_repeated(&named), None);
 }
 
@@ -271,4 +273,37 @@ fn the_navigator_is_told_when_its_keys_go_down_and_when_they_are_let_go() {
     assert_eq!(knobs(&bench), at_rest);
     bench.press("navigator.tuning_push");
     assert_eq!(knobs(&bench).1, sim3x_navigator::Side::Nav);
+}
+
+/// The knob sets the altimeter, a hundredth of an inch with each click, and its push does nothing.
+#[test]
+fn the_knob_of_the_standby_display_sets_its_altimeter() {
+    let mut bench = Bench::new();
+    let set = |bench: &Bench| bench.stack.standby().unwrap().setting_inhg();
+    assert_eq!(set(&bench), 29.92);
+    bench.stand(&[("standby_display.setting", 4.0)], 0.1);
+    assert_eq!(set(&bench), 29.96);
+    let shown = |bench: &Bench| bench.stack.standby().unwrap().view().unwrap();
+    let before = shown(&bench);
+    let turned = ("standby_display.setting", 4.0);
+    bench.stand(&[turned, ("standby_display.setting_push", 1.0)], 0.1);
+    assert_eq!(shown(&bench), before);
+}
+
+/// Without the bus it lives on, until its key has been held.
+#[test]
+fn the_key_of_the_standby_display_puts_it_out_and_on() {
+    let mut bench = Bench::new();
+    bench.volts = 0.0;
+    bench.stand(&[], 1.0);
+    let is_lit = |bench: &Bench| bench.stack.standby().unwrap().view().is_some();
+    assert!(is_lit(&bench) && !bench.stack.transponder().unwrap().is_on());
+    let power = ("standby_display.power", 1.0);
+    bench.stand(&[power], 4.0);
+    assert!(is_lit(&bench) && bench.on_units.standby_power_is_held());
+    bench.stand(&[power], 2.0);
+    assert!(!is_lit(&bench));
+    bench.stand(&[], 1.0);
+    bench.press("standby_display.power");
+    assert!(is_lit(&bench));
 }

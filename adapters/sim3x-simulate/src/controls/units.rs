@@ -15,6 +15,8 @@ pub(crate) const NAVIGATOR: &str = "navigator";
 pub(crate) const SECOND_RADIO: &str = "second_radio";
 /// What it calls the transponder.
 pub(crate) const TRANSPONDER: &str = "transponder";
+/// What it calls the standby display.
+pub(crate) const STANDBY_DISPLAY: &str = "standby_display";
 
 /// A knob of the second radio.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -37,8 +39,26 @@ enum Part {
     RadioKnob(Knob),
     /// A key of the transponder.
     Transponder(TransponderKey),
+    /// The knob of the standby display, which sets its altimeter.
+    StandbySetting,
+    /// The key of the standby display. The unit asks whether it is held.
+    StandbyPower,
     /// A key that moves and does nothing, because the unit has no use for it so far.
     Idle,
+}
+
+impl Part {
+    /// Whether it is turned. All others are pressed.
+    const fn is_knob(self) -> bool {
+        match self {
+            Self::NavigatorKnob(_) | Self::RadioKnob(_) | Self::StandbySetting => true,
+            Self::Navigator(_)
+            | Self::Radio(_)
+            | Self::Transponder(_)
+            | Self::StandbyPower
+            | Self::Idle => false,
+        }
+    }
 }
 
 /// Its name, what a person calls it, and what it is.
@@ -158,6 +178,13 @@ const ON_TRANSPONDER: [Line; 20] = [
 /// The transponder asks whether this one is held.
 const CLEAR: Part = Part::Transponder(TransponderKey::Clear);
 
+const ON_STANDBY_DISPLAY: [Line; 3] = [
+    ("setting", "Knob", Part::StandbySetting),
+    // It opens a menu that is not in the unit.
+    ("setting_push", "Knob, push", Part::Idle),
+    ("power", "Power key", Part::StandbyPower),
+];
+
 /// Those of the units in `fitting`, with the names of their units.
 fn lines(fitting: &Fitting) -> impl Iterator<Item = (&'static str, Line)> {
     let navigator = fitting.navigator.is_some().then_some(ON_NAVIGATOR);
@@ -167,14 +194,18 @@ fn lines(fitting: &Fitting) -> impl Iterator<Item = (&'static str, Line)> {
     let radio = radio.into_iter().flatten().map(|it| (SECOND_RADIO, it));
     let transponder = transponder.into_iter().flatten();
     let transponder = transponder.map(|it| (TRANSPONDER, it));
-    navigator.chain(radio).chain(transponder)
+    let standby = fitting.standby.is_some().then_some(ON_STANDBY_DISPLAY);
+    let standby = standby.into_iter().flatten();
+    let standby = standby.map(|it| (STANDBY_DISPLAY, it));
+    navigator.chain(radio).chain(transponder).chain(standby)
 }
 
 /// What Sim3X names to the simulator of an aircraft that has the units of `fitting`.
 pub(crate) fn named(fitting: &Fitting) -> impl Iterator<Item = PanelControl> {
-    lines(fitting).map(|(unit, (name, label, part))| match part {
-        Part::NavigatorKnob(_) | Part::RadioKnob(_) => PanelControl::knob(unit, name, label),
-        Part::Navigator(_) | Part::Radio(_) | Part::Transponder(_) | Part::Idle => {
+    lines(fitting).map(|(unit, (name, label, part))| {
+        if part.is_knob() {
+            PanelControl::knob(unit, name, label)
+        } else {
             PanelControl::key(unit, name, label)
         }
     })
@@ -197,7 +228,7 @@ enum Moved {
 
 impl Stood {
     fn at_rest(part: Part) -> Self {
-        if !matches!(part, Part::NavigatorKnob(_) | Part::RadioKnob(_)) {
+        if !part.is_knob() {
             return Self::Key { is_in: false };
         }
         let mut turned = StepsTurned::default();
@@ -261,9 +292,17 @@ impl OnUnits {
 
     /// Whether the key of the transponder that takes figures back is held.
     pub(crate) fn clear_is_held(&self) -> bool {
-        let is_it =
-            |(part, stood): &(Part, Stood)| *part == CLEAR && *stood == Stood::Key { is_in: true };
-        self.parts.iter().any(is_it)
+        self.is_held(CLEAR)
+    }
+
+    /// Whether the key of the standby display is held.
+    pub(crate) fn standby_power_is_held(&self) -> bool {
+        self.is_held(Part::StandbyPower)
+    }
+
+    fn is_held(&self, key: Part) -> bool {
+        let held = (key, Stood::Key { is_in: true });
+        self.parts.contains(&held)
     }
 }
 
@@ -283,7 +322,13 @@ fn work(stack: &mut Stack, part: Part, moved: Moved) -> Result<(), Refused> {
             let unit = unit.filter(|_| moved == Moved::Pressed);
             unit.map_or(Ok(()), |unit| unit.work(Order::Key(key)))
         }
-        Part::Idle => Ok(()),
+        Part::StandbySetting => {
+            if let (Some(unit), Moved::Turned(clicks)) = (stack.standby_mut(), moved) {
+                unit.turn(clicks);
+            }
+            Ok(())
+        }
+        Part::StandbyPower | Part::Idle => Ok(()),
     }
 }
 

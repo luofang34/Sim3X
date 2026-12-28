@@ -214,6 +214,7 @@ impl InstalledAvionics for FlightDeck {
             // The simulator has a key for the pilot alone, nobody else on the air, and no dimmer.
             push_to_talk: [self.aboard.talks(), false],
             clear_is_held: self.on_units.clear_is_held(),
+            standby_power_is_held: self.on_units.standby_power_is_held(),
             ..Cockpit::default()
         };
         let hands = (pressed, cockpit);
