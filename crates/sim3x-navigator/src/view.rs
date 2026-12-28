@@ -25,10 +25,13 @@ pub use system::{
 
 pub(crate) use system::CHOICES_IN_VIEW;
 
+use sim3x_lines::ComSpacing;
+
 use crate::navigator::Navigator;
 use crate::pages::Page;
 use crate::position::{Loss, Navigation};
 use crate::setup::Product;
+use crate::units::Units;
 
 /// Messages in view at once.
 pub(crate) const MESSAGES_IN_VIEW: usize = 3;
@@ -82,6 +85,10 @@ pub struct View {
     pub bar: Bar,
     /// What is told over the page for now.
     pub notice: Option<Notice>,
+    /// The units in which the values on it are written.
+    pub units: Units,
+    /// The channels of the radio for speech, with which its frequencies are written.
+    pub spacing: ComSpacing,
 }
 
 /// The line along the bottom.
@@ -160,6 +167,8 @@ impl Navigator {
                     is_testing,
                 },
                 notice: self.session.notice,
+                units: self.memory.settings.units,
+                spacing: self.memory.settings.spacing,
             }),
         })
     }

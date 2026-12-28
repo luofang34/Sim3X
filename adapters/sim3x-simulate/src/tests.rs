@@ -1,5 +1,6 @@
 //! The flight deck in flights of the simulator, as its window flies them.
 
+mod audio;
 mod by_hand;
 mod charts;
 mod cockpit;
@@ -11,6 +12,7 @@ mod flight;
 mod on_screen;
 mod pictures;
 mod route;
+mod units;
 mod updated;
 
 use std::any::Any;

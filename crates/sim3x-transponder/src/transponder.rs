@@ -152,6 +152,9 @@ impl Transponder {
             figures: self.entry.map_or(Figures::InUse(self.kept.code), |entry| {
                 Figures::Entry(entry.places())
             }),
+            is_identifying: self.is_identifying(),
+            has_replied: self.sign_s > 0.0,
+            flight_id: self.kept.flight_id,
         })
     }
 

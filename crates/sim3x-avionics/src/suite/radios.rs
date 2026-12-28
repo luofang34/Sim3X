@@ -7,6 +7,7 @@ mod transponder;
 mod tuner;
 mod view;
 mod wireless;
+mod wires;
 
 #[cfg(test)]
 mod tests;
@@ -67,15 +68,20 @@ impl Radios {
         }
     }
 
-    /// Follows the units, and takes away what one that has failed cannot give. The transponder
-    /// is heard from `beside`, once the readings are as the display takes them.
+    /// Follows the units, and takes away what one that has failed cannot give. The units are
+    /// heard from `beside`, once the readings are as the display takes them.
     pub(super) fn step(&mut self, sensed: &mut Sensed, dt_s: f64, beside: &mut dyn Beside) {
         let units = sensed.units;
         for (receiving, fault) in sensed.com_receiving.iter_mut().zip(units.com) {
-            *receiving &= fault != Some(ComFault::Silent);
+            *receiving &= !fault.is_some_and(ComFault::is_silence);
         }
-        for (words, fault) in sensed.broadcasts.iter_mut().zip(units.com) {
-            if fault == Some(ComFault::Silent) {
+        let radios = sensed.audio.iter().zip(units.com);
+        for (words, (told, fault)) in sensed.broadcasts.iter_mut().zip(radios) {
+            let is_heard = match told {
+                Some(audio) => audio.speech.is_some(),
+                None => !fault.is_some_and(ComFault::is_silence),
+            };
+            if !is_heard {
                 *words = Broadcasts::default();
             }
         }
@@ -84,7 +90,7 @@ impl Radios {
         }
         for (signal, fault) in sensed.nav.iter_mut().zip(units.nav) {
             match fault {
-                Some(NavFault::Failed | NavFault::Silent) => *signal = None,
+                Some(NavFault::Failed | NavFault::Silent | NavFault::Unheard) => *signal = None,
                 Some(NavFault::GlideslopeFailed) => {
                     if let Some(NavGuidance::Localizer { up_deg, .. }) =
                         signal.as_mut().map(|signal| &mut signal.guidance)
@@ -97,7 +103,7 @@ impl Radios {
         }
         let faint = units.faint_marker.filter(|_| self.audio.marker_high);
         sensed.marker = sensed.marker.or(faint);
-        beside.listen(&mut self.transponder, sensed, dt_s);
+        beside.listen(&mut self.view(), sensed, dt_s);
         self.wireless.step(&sensed.devices, sensed.uptime_s);
     }
 }

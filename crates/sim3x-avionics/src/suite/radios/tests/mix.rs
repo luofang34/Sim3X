@@ -6,8 +6,9 @@ use crate::command::AudioSwitch;
 use crate::command::RadioCommand::{
     self as Radio, Audio, Hear, Intercom, Isolate, Microphone, Monitor, Squelch, Volume,
 };
-use crate::sensed::Sensed;
 use crate::sensed::failures::Failure;
+use crate::sensed::units::{ComFault, NavFault};
+use crate::sensed::{Morse, RadioAudio, Sensed, Speech};
 use crate::suite::radios::AudioSource::{Alerts, Com, Marker, Monitored, Nav, Noise, Voice};
 use alloc::vec;
 
@@ -363,4 +364,106 @@ fn without_the_audio_panel_the_pilot_has_the_first_radio_and_nobody_else_hears_a
     flier.fly(0.1);
     let talk = flier.suite.audio_mix().headsets.map(|seat| seat.talks_on);
     assert_eq!(talk, [Some(1), Some(1), None], "its selections come back");
+}
+
+/// A radio that tells it itself is heard by that, whatever the display has of it.
+#[test]
+fn a_radio_that_tells_what_it_gives_is_heard_by_that_alone() {
+    let gives = |receives, has_noise| {
+        let speech = Speech {
+            volume: 0.35,
+            receives,
+            monitors: true,
+            has_noise,
+        };
+        let morse = Morse {
+            volume: 0.45,
+            ident: receives.then(|| "ABC".into()),
+        };
+        RadioAudio {
+            speech: Some(speech),
+            morse: Some(morse),
+        }
+    };
+    let second = [Com(1), Monitored(1), Noise(1), Nav(1)];
+    for (told, expected) in [
+        (None, [0.2, 0.0, 0.0, 0.4]),
+        (Some(RadioAudio::default()), [0.0; 4]),
+        (Some(gives(true, false)), [0.35, 0.0, 0.0, 0.45]),
+        (Some(gives(false, true)), [0.35, 0.35, 0.35, 0.0]),
+    ] {
+        let mut flier = level();
+        for command in [
+            Volume(TunerId::Com(1), 0.2),
+            Volume(TunerId::Nav(1), 0.4),
+            Hear(TunerId::Com(1), true),
+            Hear(TunerId::Nav(1), true),
+            Audio(AudioSwitch::Speaker),
+        ] {
+            assert_eq!(ask(&mut flier, command), Ok(()));
+        }
+        flier.suite.sensed.audio[1] = told.clone();
+        let mix = flier.suite.audio_mix();
+        let levels = second.map(|source| mix.headsets[0].level(source));
+        assert_eq!(levels, expected, "{told:?}");
+        assert_eq!(second.map(|source| mix.speaker_level(source)), expected);
+        assert_eq!(mix.headsets[0].level(Com(0)), 0.7, "the first goes on");
+    }
+}
+
+/// Whoever is received holds the other radio back, though the display hears nothing of it.
+#[test]
+fn a_radio_that_only_the_ear_knows_of_holds_the_other_back() {
+    let mut flier = level();
+    ask(&mut flier, Hear(TunerId::Com(1), true)).unwrap();
+    ask(&mut flier, Audio(AudioSwitch::MonitorMute)).unwrap();
+    let second = |flier: &Flier| flier.suite.audio_mix().headsets[0].level(Com(1));
+    flier.suite.sensed.audio[0] = Some(RadioAudio::default());
+    flier.suite.sensed.com_receiving = [true, false];
+    assert_eq!(second(&flier), 0.7, "nothing comes of the first");
+    flier.suite.sensed.audio[0] = Some(RadioAudio {
+        speech: Some(Speech {
+            volume: 0.5,
+            receives: true,
+            monitors: false,
+            has_noise: false,
+        }),
+        morse: None,
+    });
+    flier.suite.sensed.com_receiving = [false; 2];
+    assert_eq!(second(&flier), 0.0);
+}
+
+/// The display cannot tell a radio without power from one whose line is broken. The ear can.
+#[test]
+fn a_radio_without_power_is_not_heard_and_one_with_a_broken_line_is() {
+    let mut flier = level();
+    for tuner in [TunerId::Com(1), TunerId::Nav(1)] {
+        ask(&mut flier, Hear(tuner, true)).unwrap();
+        ask(&mut flier, Volume(tuner, 0.4)).unwrap();
+    }
+    ask(&mut flier, Monitor(TunerId::Com(1), true)).unwrap();
+    ask(&mut flier, Squelch(TunerId::Com(1), true)).unwrap();
+    let mut second = |failure: Option<Failure>| {
+        flier.failures.repair_all();
+        failure.into_iter().for_each(|on| flier.failures.fail(on));
+        flier.fly(0.1);
+        let mix = flier.suite.audio_mix();
+        assert_eq!(mix.headsets[0].level(Com(0)), 0.7, "the first goes on");
+        [Com(1), Monitored(1), Noise(1), Nav(1)].map(|from| mix.headsets[0].level(from))
+    };
+    let whole = second(None);
+    assert_eq!(whole, [0.4; 4]);
+    let com = Failure::Com(2, ComFault::Silent);
+    assert_eq!(second(Some(com)), [0.0, 0.0, 0.0, 0.4]);
+    let nav = Failure::Nav(2, NavFault::Silent);
+    assert_eq!(second(Some(nav)), [0.4, 0.4, 0.4, 0.0]);
+    for works_on in [
+        Failure::RadioLine(2),
+        Failure::Com(2, ComFault::Transmitter),
+        Failure::Com(2, ComFault::Hot),
+        Failure::Nav(2, NavFault::Failed),
+    ] {
+        assert_eq!(second(Some(works_on)), whole, "{works_on:?}");
+    }
 }

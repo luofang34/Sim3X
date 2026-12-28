@@ -1,0 +1,230 @@
+//! What a frame draws, read back out of its scenes in the screen's own pixels.
+
+use indicate_instrument_scene::{Cmd, FaceSlot, HAlign, PaintMode, SceneCmds};
+use sim_glass::{Faces, Rect, Rgba8, UnitFrame};
+
+/// Some lettering and the room it takes: of one that is turned the room round it, and of one behind
+/// the edge of a window the part that is seen.
+#[derive(Debug, Clone)]
+pub(super) struct Word {
+    /// When it is drawn: after everything with a lower number.
+    pub(super) nth: usize,
+    pub(super) text: String,
+    pub(super) over: Rect,
+    pub(super) colour: Rgba8,
+}
+
+/// Something that is filled or framed, or a line, and its colour.
+#[derive(Debug, Clone)]
+pub(super) struct Shape {
+    /// When it is drawn, as for a word.
+    pub(super) nth: usize,
+    pub(super) over: Rect,
+    pub(super) colour: Rgba8,
+}
+
+/// Everything a frame draws.
+#[derive(Debug, Clone, Default)]
+pub(super) struct Ink {
+    pub(super) words: Vec<Word>,
+    pub(super) fills: Vec<Shape>,
+    pub(super) strokes: Vec<Shape>,
+}
+
+/// The paint a scene draws with, and where.
+#[derive(Debug, Clone, Copy)]
+struct Pen {
+    fill: Rgba8,
+    stroke: Rgba8,
+    face: FaceSlot,
+    origin: [f32; 2],
+    turned: f32,
+    window: Option<Rect>,
+}
+
+impl Pen {
+    /// Where the point `x`, `y` of the scene is on the screen.
+    fn at(&self, [x, y]: [f32; 2]) -> [f32; 2] {
+        let ((sin, cos), [left, top]) = (self.turned.sin_cos(), self.origin);
+        [left + x * cos - y * sin, top + x * sin + y * cos]
+    }
+
+    /// The room on the screen that `of` takes there, if any of it is in the window.
+    fn seen(&self, of: Rect) -> Option<Rect> {
+        let corners = [
+            [of.x, of.y],
+            [of.right(), of.y],
+            [of.right(), of.bottom()],
+            [of.x, of.bottom()],
+        ];
+        let over = over(&corners.map(|corner| self.at(corner)));
+        self.window
+            .map_or(Some(over), |window| common(over, window))
+    }
+}
+
+/// The room that `points` take.
+fn over(points: &[[f32; 2]]) -> Rect {
+    let edge = |of: usize, pick: fn(f32, f32) -> f32| {
+        points.iter().map(|point| point[of]).reduce(pick).unwrap()
+    };
+    let [left, top] = [edge(0, f32::min), edge(1, f32::min)];
+    let [right, foot] = [edge(0, f32::max), edge(1, f32::max)];
+    Rect::new(left, top, right - left, foot - top)
+}
+
+impl Ink {
+    /// The ink of every scene of `frame`.
+    pub(super) fn of(frame: &UnitFrame) -> Self {
+        let faces = Faces::load().unwrap();
+        let mut ink = Self::default();
+        for slot in frame.sheets.iter().flat_map(|sheet| &sheet.scenes) {
+            ink.read(&faces, &slot.scene, [slot.rect.x, slot.rect.y]);
+        }
+        ink
+    }
+
+    /// Reads a scene whose origin is at `origin` on the screen.
+    fn read(&mut self, faces: &Faces, scene: &[u8], origin: [f32; 2]) {
+        let mut pen = Pen {
+            fill: Rgba8::rgb(0, 0, 0),
+            stroke: Rgba8::rgb(0, 0, 0),
+            face: FaceSlot::DEFAULT,
+            origin,
+            turned: 0.0,
+            window: None,
+        };
+        let mut saved = Vec::new();
+        for command in SceneCmds::new(scene).unwrap() {
+            match command.unwrap() {
+                Cmd::Stroke { color, .. } => pen.stroke = color,
+                Cmd::FillColor { color } => pen.fill = color,
+                Cmd::Font { slot } => pen.face = slot,
+                Cmd::Text {
+                    x,
+                    y,
+                    size,
+                    anchor,
+                    text,
+                } => {
+                    let face = faces.table().face(pen.face.0);
+                    let wide = face.advance_width(size, text).unwrap();
+                    let left = match anchor.h {
+                        HAlign::Left => x,
+                        HAlign::Center => x - wide / 2.0,
+                        HAlign::Right => x - wide,
+                    };
+                    let over = pen.seen(Rect::new(left, y - size / 2.0, wide, size));
+                    let nth = self.next();
+                    self.words.extend(over.map(|over| Word {
+                        nth,
+                        text: text.to_owned(),
+                        over,
+                        colour: pen.fill,
+                    }));
+                }
+                Cmd::Line { x1, y1, x2, y2 } => {
+                    self.stroke(over(&[[x1, y1], [x2, y2]]), pen);
+                }
+                Cmd::Polyline { points } => {
+                    let points: Vec<_> = points.iter().collect();
+                    self.stroke(over(&points), pen);
+                }
+                Cmd::Polygon { mode, points } => {
+                    let points: Vec<_> = points.iter().collect();
+                    self.shape(mode, over(&points), pen);
+                }
+                Cmd::Rect { mode, x, y, w, h } => {
+                    self.shape(mode, Rect::new(x, y, w, h), pen);
+                }
+                Cmd::Circle { mode, cx, cy, r } => {
+                    let round = Rect::new(cx - r, cy - r, 2.0 * r, 2.0 * r);
+                    self.shape(mode, round, pen);
+                }
+                Cmd::Save => saved.push(pen),
+                Cmd::Restore => pen = saved.pop().unwrap(),
+                Cmd::Translate { x, y } => pen.origin = pen.at([x, y]),
+                Cmd::Rotate { radians } => pen.turned += radians,
+                Cmd::ClipRect { x, y, w, h } => {
+                    // One of no size leaves nothing to see.
+                    let nothing = Rect::new(-1.0, -1.0, 0.0, 0.0);
+                    let window = pen.seen(Rect::new(x, y, w, h));
+                    pen.window = Some(window.unwrap_or(nothing));
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// The number of what is drawn next.
+    fn next(&self) -> usize {
+        self.words.len() + self.fills.len() + self.strokes.len()
+    }
+
+    fn shape(&mut self, mode: PaintMode, of: Rect, pen: Pen) {
+        if mode == PaintMode::Stroke {
+            return self.stroke(of, pen);
+        }
+        let nth = self.next();
+        self.fills.extend(pen.seen(of).map(|over| Shape {
+            nth,
+            over,
+            colour: pen.fill,
+        }));
+    }
+
+    fn stroke(&mut self, of: Rect, pen: Pen) {
+        let nth = self.next();
+        self.strokes.extend(pen.seen(of).map(|over| Shape {
+            nth,
+            over,
+            colour: pen.stroke,
+        }));
+    }
+
+    /// Whether something that is filled between `under` and `above` hides the first where they meet.
+    pub(super) fn parts(&self, under: &Word, above: &Word) -> bool {
+        let Some(common) = common(under.over, above.over) else {
+            return true;
+        };
+        self.fills.iter().any(|fill| {
+            (under.nth..above.nth).contains(&fill.nth)
+                && fill.colour.a == u8::MAX
+                && lies_in(common, fill.over)
+        })
+    }
+
+    /// The one word `text`.
+    pub(super) fn word(&self, text: &str) -> &Word {
+        let mut found = self.words.iter().filter(|word| word.text == text);
+        let word = found
+            .next()
+            .unwrap_or_else(|| panic!("no {text} among {:?}", self.words));
+        assert_eq!(found.count(), 0, "{text} stands there twice");
+        word
+    }
+
+    /// Whether `text` stands there.
+    pub(super) fn says(&self, text: &str) -> bool {
+        self.words.iter().any(|word| word.text == text)
+    }
+}
+
+/// Whether `inner` lies in `outer`, to a tenth of a pixel.
+pub(super) fn lies_in(inner: Rect, outer: Rect) -> bool {
+    const TENTH: f32 = 0.1;
+    inner.x >= outer.x - TENTH
+        && inner.y >= outer.y - TENTH
+        && inner.right() <= outer.right() + TENTH
+        && inner.bottom() <= outer.bottom() + TENTH
+}
+
+/// The room that two of them have in common.
+pub(super) fn common(one: Rect, other: Rect) -> Option<Rect> {
+    let (left, top) = (one.x.max(other.x), one.y.max(other.y));
+    let (wide, high) = (
+        one.right().min(other.right()) - left,
+        one.bottom().min(other.bottom()) - top,
+    );
+    (wide > 0.0 && high > 0.0).then(|| Rect::new(left, top, wide, high))
+}

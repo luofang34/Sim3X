@@ -1,0 +1,138 @@
+//! What can be touched: where it lies, what it looks like and what it does.
+
+use sim_glass::{ButtonLook, Canvas, PageCaps, Point, Rect, Theme, Ui, pt};
+use sim3x_navigator::Touch;
+
+use crate::faces::bold;
+
+/// The look of a key.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) enum Look {
+    /// It is drawn with what it stands in.
+    Bare,
+    /// Words, in lines, and whether the key is the chosen one of its list.
+    Words(String, bool),
+    /// A figure or a word on a round key.
+    Round(String),
+    /// A name, and under it the value in cyan.
+    Value(String, String),
+    /// A name over a bar that is green while it is on.
+    Switch(String, bool),
+    /// An arrow over a word.
+    Arrow(Way, &'static str),
+    /// A name at the left with more words under it.
+    Titled(String, &'static str),
+}
+
+/// The way an arrow points.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Way {
+    Up,
+    Down,
+    Left,
+    Right,
+}
+
+/// A key. One that does nothing now is grey (sec. 1.7).
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct Key {
+    /// Where it lies.
+    pub(super) rect: Rect,
+    look: Look,
+    /// The height of its letters.
+    size: f32,
+    /// What it does, if it does anything now.
+    pub(super) touch: Option<Touch>,
+}
+
+impl Key {
+    pub(super) const fn new(rect: Rect, look: Look, touch: Touch) -> Self {
+        Self {
+            rect,
+            look,
+            size: PageCaps::ROW,
+            touch: Some(touch),
+        }
+    }
+
+    pub(super) fn words(rect: Rect, words: impl Into<String>, touch: Touch) -> Self {
+        Self::new(rect, Look::Words(words.into(), false), touch)
+    }
+
+    pub(super) fn sized(self, size: f32) -> Self {
+        Self { size, ..self }
+    }
+
+    /// It, dead unless it `works`.
+    pub(super) fn working(self, works: bool) -> Self {
+        let touch = self.touch.filter(|_| works);
+        Self { touch, ..self }
+    }
+
+    pub(super) fn draw(&self, canvas: &mut Canvas<'_>) {
+        let (rect, works) = (self.rect, self.touch.is_some());
+        let text = bold(self.size, Theme::WHITE);
+        let look = ButtonLook {
+            text,
+            ..ButtonLook::default()
+        }
+        .enabled(works);
+        let ink = if works { Theme::WHITE } else { Theme::DISABLED };
+        // The keys of the table are what a finger goes by, not those that are collected here.
+        let mut hits = Vec::new();
+        let ui = &mut Ui::new(canvas, &mut hits, None);
+        match &self.look {
+            Look::Bare => {}
+            Look::Words(words, is_chosen) => {
+                ui.button(rect, words, look.selected(*is_chosen), ());
+            }
+            Look::Value(name, value) => ui.setting(rect, name, value, look, ()),
+            Look::Switch(name, is_on) => ui.toggle(rect, name, *is_on, look, ()),
+            Look::Round(word) => {
+                let radius = rect.w.min(rect.h) / 2.0;
+                ui.canvas.disc(rect.centre(), radius, Theme::BUTTON_BOTTOM);
+                ui.canvas
+                    .ring(rect.centre(), radius - 1.0, 2.0, Theme::EDGE);
+                let room = rect.w - 14.0;
+                ui.canvas
+                    .text_fitted(rect.centre(), text.coloured(ink), room, word);
+            }
+            Look::Arrow(way, word) => {
+                ui.button_body(rect, look);
+                let (above, below) = rect.split_bottom(if word.is_empty() { 0.0 } else { 20.0 });
+                let colour = if works { Theme::FOCUS } else { Theme::DISABLED };
+                arrow(ui.canvas, above.centre(), *way, colour);
+                let small = bold(PageCaps::SMALL, ink);
+                ui.canvas
+                    .text_fitted(below.centre(), small, rect.w - 8.0, word);
+            }
+            Look::Titled(title, below) => {
+                ui.button_body(rect, look);
+                let left = rect.x + 10.0;
+                let title_at = pt(left, rect.y + rect.h * 0.34);
+                let style = text.coloured(ink).left();
+                ui.canvas.text_fitted(title_at, style, rect.w - 20.0, title);
+                let below_at = pt(left, rect.y + rect.h * 0.74);
+                let small = bold(PageCaps::SMALL, Theme::LABEL).left();
+                ui.canvas.text_fitted(below_at, small, rect.w - 20.0, below);
+            }
+        }
+    }
+}
+
+/// An arrow head round `centre`.
+fn arrow(canvas: &mut Canvas<'_>, centre: Point, way: Way, colour: sim_glass::Rgba8) {
+    const HALF: [f32; 2] = [13.0, 10.0];
+    let [wide, long] = HALF;
+    let corners = [[0.0, -long], [wide, long], [-wide, long]];
+    let points = corners.map(|[x, y]| {
+        let [x, y] = match way {
+            Way::Up => [x, y],
+            Way::Down => [x, -y],
+            Way::Left => [y, x],
+            Way::Right => [-y, x],
+        };
+        pt(centre.x + x, centre.y + y)
+    });
+    canvas.polygon(&points, colour);
+}

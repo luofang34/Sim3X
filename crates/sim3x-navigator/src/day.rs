@@ -2,6 +2,7 @@
 
 use core::fmt;
 
+use serde::{Deserialize, Serialize};
 use sim3x_lines::Seconds;
 
 /// Seconds of a day.
@@ -11,7 +12,7 @@ const MONTHS: [&str; 12] = [
 ];
 
 /// A day in coordinated universal time, counted from the first of 1970.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct Day(u32);
 
 impl Day {

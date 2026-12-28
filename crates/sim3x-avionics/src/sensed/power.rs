@@ -6,11 +6,11 @@ mod tests;
 /// Below this nothing aboard works, volts. Units made for aircraft of 14 and of 28 volts work
 /// down to about here, and a battery that turns a starter stays above it. A battery that is
 /// merely weak is for the crew, whom the avionics warn long before.
-const LEAST_VOLTS: f64 = 9.0;
+pub const LEAST_VOLTS: f64 = 9.0;
 /// The avionics live through a gap as short as this on what they have stored, seconds: a bus
 /// that changes from one source to another is no reason to start them again. The servos and
 /// the trim motor store nothing.
-const RIDES_THROUGH_S: f64 = 0.5;
+pub const RIDES_THROUGH_S: f64 = 0.5;
 
 /// What the bus gives in one moment.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

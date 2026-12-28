@@ -25,7 +25,7 @@ impl Sensed {
     /// It is an estimate, as that of a receiver is, and not the error that the position has.
     #[must_use]
     pub fn with_estimated_accuracy(mut self) -> Self {
-        if let Some(dilution) = horizontal_dilution(&self.satellites) {
+        if let Some(dilution) = horizontal_dilution(self.satellites.iter()) {
             for fix in self.gps.iter_mut().chain(&mut self.navigator.fix) {
                 let range_ft = if fix.augmented {
                     CORRECTED_FT
@@ -40,9 +40,13 @@ impl Sensed {
 }
 
 /// How many times the error of a distance to a satellite is in the position over the ground,
-/// for a receiver that finds the time from the same satellites.
-fn horizontal_dilution(satellites: &[Satellite]) -> Option<f64> {
-    let used = || satellites.iter().filter(|seen| seen.used).map(toward);
+/// for a receiver that finds the time from the same satellites. None where those of `satellites`
+/// that are in use are too few for a height, or stand too close to one plane.
+#[must_use]
+pub fn horizontal_dilution<'a>(
+    satellites: impl Iterator<Item = &'a Satellite> + Clone,
+) -> Option<f64> {
+    let used = || satellites.clone().filter(|seen| seen.used).map(toward);
     let count = used().count();
     if count < FOR_HEIGHT {
         return None;

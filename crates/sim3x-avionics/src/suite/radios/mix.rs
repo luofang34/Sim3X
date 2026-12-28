@@ -161,7 +161,7 @@ impl Radios {
                 Seat::Passengers => isolated == Isolation::None,
             };
             if common {
-                self.add_stations(&mut hears);
+                self.add_stations(&mut hears, sensed);
             }
             self.add_voices(&mut hears, sensed, seat, talks_on);
             if seat != Seat::Passengers {
@@ -176,7 +176,7 @@ impl Radios {
         let mut speaker = Vec::new();
         if audio.speaker {
             speaker = self.received(sensed, audio.com_selected(), Some(audio.mic));
-            self.add_stations(&mut speaker);
+            self.add_stations(&mut speaker, sensed);
         }
         speaker.push(alert);
         for heard in &mut speaker {
@@ -231,12 +231,11 @@ impl Radios {
         let mut hears = Vec::new();
         // Passengers talk on no radio: the one the crew talks on goes first for them too.
         let in_use = talks_on.unwrap_or(audio.mic);
-        let busy = receives(sensed, in_use);
-        let radios = self.com.iter().zip(selected).zip(sensed.com_receiving);
-        for (n, ((tuner, chosen), receiving)) in (0_u8..).zip(radios) {
-            if !chosen {
+        let busy = self.receives(sensed, in_use);
+        for (n, chosen) in (0_u8..).zip(selected) {
+            let Some(speech) = self.speech(sensed, n).filter(|_| chosen) else {
                 continue;
-            }
+            };
             let from_deg = audio.radio_3d.then(|| {
                 let both = selected == [true; 2];
                 let side = BOTH_DEG.get(usize::from(n)).filter(|_| both);
@@ -246,16 +245,16 @@ impl Radios {
             let muted = held.then_some(MutedBy::RadioInUse);
             let heard = |source, muted| Heard {
                 source,
-                volume: tuner.volume,
+                volume: speech.volume,
                 muted,
                 from_deg,
             };
             hears.push(heard(AudioSource::Com(n), muted));
-            if tuner.monitoring {
-                let active = receiving.then_some(MutedBy::ActiveFrequency);
+            if speech.monitors {
+                let active = speech.receives.then_some(MutedBy::ActiveFrequency);
                 hears.push(heard(AudioSource::Monitored(n), active.or(muted)));
             }
-            if tuner.squelch_open && !receiving {
+            if speech.has_noise {
                 hears.push(heard(AudioSource::Noise(n), muted));
             }
         }
@@ -263,7 +262,7 @@ impl Radios {
     }
 
     /// The navigation stations and the marker beacon.
-    fn add_stations(&self, hears: &mut Vec<Heard>) {
+    fn add_stations(&self, hears: &mut Vec<Heard>, sensed: &Sensed) {
         let audio = &self.audio;
         let heard = |source, volume| Heard {
             source,
@@ -271,9 +270,9 @@ impl Radios {
             muted: None,
             from_deg: None,
         };
-        for (n, (tuner, on)) in (0_u8..).zip(self.nav.iter().zip(audio.nav_heard)) {
-            if on {
-                hears.push(heard(AudioSource::Nav(n), tuner.volume));
+        for (n, on) in (0_u8..).zip(audio.nav_heard) {
+            if let Some(volume) = self.morse_volume(sensed, n).filter(|_| on) {
+                hears.push(heard(AudioSource::Nav(n), volume));
             }
         }
         if audio.marker_heard {
@@ -303,7 +302,7 @@ impl Radios {
             let quiet = audio.radio_mutes_intercom
                 && speaking == Seat::Passengers
                 && listener != Seat::Passengers
-                && receives(sensed, talks_on.unwrap_or(audio.mic));
+                && self.receives(sensed, talks_on.unwrap_or(audio.mic));
             hears.push(Heard {
                 source: AudioSource::Voice(speaking),
                 volume,
@@ -312,12 +311,11 @@ impl Radios {
             });
         }
     }
-}
 
-/// Whether somebody is received on radio `n`.
-fn receives(sensed: &Sensed, n: u8) -> bool {
-    let receiving = sensed.com_receiving.get(usize::from(n));
-    receiving.copied().unwrap_or(false)
+    /// Whether somebody is received on radio `n`.
+    fn receives(&self, sensed: &Sensed, n: u8) -> bool {
+        self.speech(sensed, n).is_some_and(|speech| speech.receives)
+    }
 }
 
 /// The marker beacon has no volume of its own on the panel.

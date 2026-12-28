@@ -91,7 +91,7 @@ fn one_that_is_not_heard_leaves_its_plan_and_the_display_judges_the_line() {
 fn it_is_told_apart_whether_it_had_power_before() {
     struct Power(Vec<bool>);
     impl Beside for Power {
-        fn listen(&mut self, heard: &mut Transponder, sensed: &Sensed, dt_s: f64) {
+        fn listen(&mut self, heard: &mut RadioView<'_>, sensed: &Sensed, dt_s: f64) {
             BuiltIn.listen(heard, sensed, dt_s);
         }
         fn tune(&mut self, _: &mut RadioView<'_>, _: RadioRequest) -> Result<(), Refused> {

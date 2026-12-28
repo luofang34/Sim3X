@@ -1,6 +1,9 @@
 //! What goes back to the radios, the transponder and the altimeter.
 
 use sim3x_avionics::Suite;
+use sim3x_avionics::sensed::failures::{Failure, Failures};
+use sim3x_avionics::sensed::units::ComFault;
+use sim3x_avionics::sensed::{RadioAudio, Speech};
 use sim3x_avionics::suite::radios::{Isolation, TransponderMode};
 
 use super::{Datarefs, text};
@@ -131,6 +134,49 @@ fn a_radio_that_gives_way_to_the_other_is_silent_meanwhile() {
     assert_eq!(second(&suite), [1.0, 0.75]);
     suite.sensed.com_receiving = [true, false];
     assert_eq!(second(&suite), [1.0, 0.0]);
+}
+
+/// Beside a display that knows nothing of it.
+#[test]
+fn a_radio_is_as_loud_as_it_tells_itself_and_silent_without_power() {
+    let mut suite = suite();
+    suite.radios.com[1].volume = 0.75;
+    suite.radios.audio.com_heard = [true; 2];
+    let second = |suite: &Suite| audio(suite).1[1];
+    let speech = Speech {
+        volume: 0.25,
+        receives: false,
+        monitors: false,
+        has_noise: false,
+    };
+    for (speech, expected) in [(Some(speech), [1.0, 0.25]), (None, [0.0, 0.0])] {
+        suite.sensed.audio[1] = Some(RadioAudio {
+            speech,
+            morse: None,
+        });
+        assert_eq!(second(&suite), expected);
+    }
+}
+
+/// X-Plane lets a radio be heard by its volume, whatever the panel shows of it.
+#[test]
+fn a_radio_that_has_lost_its_power_is_silent_and_one_with_a_broken_line_is_not() {
+    for (failure, expected) in [
+        (Failure::Com(2, ComFault::Silent), [0.0, 0.0]),
+        (Failure::RadioLine(2), [1.0, 0.75]),
+        (Failure::Com(2, ComFault::Transmitter), [1.0, 0.75]),
+    ] {
+        let mut suite = suite();
+        suite.radios.com[1].volume = 0.75;
+        suite.radios.audio.com_heard = [true; 2];
+        let before = audio(&suite);
+        let mut failures = Failures::default();
+        failures.fail(failure);
+        failures.apply(&mut suite.sensed);
+        let (talk, [first, second]) = audio(&suite);
+        assert_eq!(second, expected, "{failure:?}");
+        assert_eq!((talk, first), (before.0, before.1[0]));
+    }
 }
 
 #[test]

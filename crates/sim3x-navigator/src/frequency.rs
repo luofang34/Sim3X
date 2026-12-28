@@ -2,6 +2,7 @@
 
 use core::fmt;
 
+use serde::{Deserialize, Serialize};
 use sim3x_lines::{ComChannel, ComSpacing, NavChannel};
 
 /// The highest name of a channel for speech, kilohertz. The wide ones end at 136.975 (NCM-001);
@@ -39,7 +40,7 @@ impl Side {
 }
 
 /// A frequency of one of the radios.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Frequency {
     /// For speech.
     Com(ComChannel),

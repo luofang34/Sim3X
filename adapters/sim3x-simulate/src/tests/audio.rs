@@ -1,0 +1,141 @@
+//! The audio panel beside the display: its keys in the cockpit select what the display shows.
+
+use sim_core::ControlWork;
+use sim3x_avionics::sensed::failures::Failure;
+use sim3x_avionics::suite::radios::AudioPanel;
+
+use super::*;
+
+const PRESS: ControlWork = ControlWork::ToDetent(1);
+/// The switch of the bus that the avionics live on.
+const SWITCH: &str = "elec.avionics";
+
+fn press(bench: &mut Bench, key: &str) {
+    for work in [PRESS, ControlWork::Release] {
+        assert!(bench.work(&format!("audio_panel.{key}"), work), "{key}");
+        fly(bench, 0.1);
+    }
+}
+
+fn audio(bench: &Bench) -> &AudioPanel {
+    &suite(bench).radios.audio
+}
+
+/// A key, and what it does to the panel.
+type Step = (&'static str, fn(&mut AudioPanel));
+
+/// Its state after each key in turn, from what a new panel has.
+#[test]
+fn its_keys_select_what_the_display_has_selected() {
+    let mut bench = n642sp(Options::default());
+    fly(&mut bench, 0.2);
+    let mut expected = AudioPanel::default();
+    assert_eq!(*audio(&bench), expected);
+    let steps: [Step; 13] = [
+        ("hear_com2", |panel| panel.com_heard = [true; 2]),
+        ("mic_com2", |panel| panel.mic = 1),
+        ("hear_com1", |panel| panel.com_heard = [false, true]),
+        // The radio that is talked on is always heard.
+        ("hear_com2", |_| {}),
+        ("mic_com1", |panel| {
+            (panel.mic, panel.com_heard) = (0, [true, false]);
+        }),
+        ("hear_nav1", |panel| panel.nav_heard = [true, false]),
+        ("hear_nav2", |panel| panel.nav_heard = [true; 2]),
+        ("hear_nav1", |panel| panel.nav_heard = [false, true]),
+        ("marker", |panel| panel.marker_heard = true),
+        ("marker", |panel| panel.marker_heard = false),
+        ("speaker", |panel| panel.speaker = true),
+        ("speaker", |panel| panel.speaker = false),
+        ("play", |panel| panel.played = 1),
+    ];
+    for (key, comes_to) in steps {
+        press(&mut bench, key);
+        comes_to(&mut expected);
+        assert_eq!(*audio(&bench), expected, "{key}");
+    }
+}
+
+#[test]
+fn what_the_avionics_have_no_use_for_moves_and_does_nothing() {
+    let mut bench = n642sp(Options::default());
+    fly(&mut bench, 0.2);
+    let set = |bench: &Bench| {
+        let radios = &suite(bench).radios;
+        (radios.audio.clone(), radios.com.clone(), radios.nav.clone())
+    };
+    let before = set(&bench);
+    for key in [
+        "telephone",
+        "music1",
+        "music2",
+        "hear_auxiliary",
+        "squelch",
+        "intercom_pilot",
+        "intercom_copilot",
+        "intercom_passengers",
+        "audio_push",
+    ] {
+        press(&mut bench, key);
+    }
+    for ring in ["audio_large", "audio_small"] {
+        let ring = format!("audio_panel.{ring}");
+        assert!(bench.work(&ring, ControlWork::Turn(3)), "{ring}");
+        fly(&mut bench, 0.1);
+    }
+    assert_eq!(set(&bench), before);
+}
+
+/// The panel lives on the same bus as the display.
+#[test]
+fn without_power_its_keys_do_nothing() {
+    let mut bench = n642sp(Options::default());
+    fly(&mut bench, 0.2);
+    press(&mut bench, "hear_nav1");
+    assert!(bench.work(SWITCH, ControlWork::ToDetent(0)));
+    fly(&mut bench, 1.0);
+    let before = audio(&bench).clone();
+    for key in ["mic_com2", "hear_com2", "hear_nav1", "marker", "speaker"] {
+        press(&mut bench, key);
+    }
+    assert_eq!(*audio(&bench), before);
+    assert!(bench.work(SWITCH, ControlWork::ToDetent(1)));
+    fly(&mut bench, 1.0);
+    assert_eq!(*audio(&bench), before, "it kept what it was set to");
+    press(&mut bench, "mic_com2");
+    assert_eq!(audio(&bench).mic, 1);
+}
+
+/// A panel that has failed leaves the first radio to the pilot, whatever is pressed.
+#[test]
+fn the_keys_of_a_failed_panel_do_nothing() {
+    let mut bench = n642sp(Options::default());
+    let failures = &mut deck_mut(&mut bench).installation.failures;
+    failures.fail(Failure::AudioPanelPower);
+    fly(&mut bench, 0.2);
+    press(&mut bench, "mic_com2");
+    assert_eq!(*audio(&bench), AudioPanel::default());
+}
+
+/// A key that is held while the flight goes back is not pressed anew by that.
+#[test]
+fn the_panel_goes_back_with_the_flight() {
+    let mut bench = n642sp(Options::default());
+    fly(&mut bench, 1.0);
+    assert!(bench.work("audio_panel.speaker", PRESS));
+    fly(&mut bench, 3.0);
+    bench.rewind(1.0).unwrap();
+    let begun = audio(&bench).clone();
+    assert!(begun.speaker);
+    let flown = |bench: &mut Bench| {
+        press(bench, "hear_nav2");
+        press(bench, "mic_com2");
+        fly(bench, 1.0);
+        audio(bench).clone()
+    };
+    let first = flown(&mut bench);
+    assert!(first.speaker && first.mic == 1);
+    bench.rewind(1.4).unwrap();
+    assert_eq!(*audio(&bench), begun);
+    assert_eq!(flown(&mut bench), first);
+}

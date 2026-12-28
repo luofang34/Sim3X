@@ -14,7 +14,7 @@ use sim3x_avionics::refusal::Refusal;
 use sim3x_avionics::sensed::{Navigator, Sensed};
 use sim3x_avionics::suite::beside::{Beside, BuiltIn, RadioRequest, Refused};
 use sim3x_avionics::suite::fms::{Here, NavigatorView, PlanRequest, Told};
-use sim3x_avionics::suite::radios::{RadioView, Transponder};
+use sim3x_avionics::suite::radios::RadioView;
 
 /// The box of the bar that `name` stands in, when it is crossed out: a yellow name, and two
 /// red strokes through it.
@@ -122,8 +122,8 @@ fn a_transponder_in_trouble_says_so_in_the_place_of_its_name() {
 struct Dialled(u16);
 
 impl Beside for Dialled {
-    fn listen(&mut self, heard: &mut Transponder, _: &Sensed, _: f64) {
-        heard.code = self.0;
+    fn listen(&mut self, heard: &mut RadioView<'_>, _: &Sensed, _: f64) {
+        heard.transponder.code = self.0;
     }
 
     fn tune(&mut self, heard: &mut RadioView<'_>, request: RadioRequest) -> Result<(), Refused> {

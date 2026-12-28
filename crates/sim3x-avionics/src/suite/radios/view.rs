@@ -1,6 +1,9 @@
 //! What the display hears of the radios and the transponder.
 
-use sim3x_lines::{ComRequest, NavRequest, Radio, RadioRequest, Refused};
+use sim3x_lines::{
+    ComRequest, ComState, NavRequest, NavState, Radio, RadioRequest, RadioState, Refused,
+    TransponderState,
+};
 
 use super::{Radios, Transponder, Tuner};
 
@@ -27,6 +30,36 @@ impl Radios {
 }
 
 impl RadioView<'_> {
+    /// `radio` tells `state` of itself.
+    pub fn hear_radio(&mut self, radio: Radio, state: &RadioState) {
+        self.hear_com(radio, &state.com);
+        self.hear_nav(radio, &state.nav);
+    }
+
+    /// `radio` tells `state` of its half for speech.
+    pub fn hear_com(&mut self, radio: Radio, state: &ComState) {
+        let com = of(self.com, radio);
+        com.active_khz = state.active.khz();
+        com.standby_khz = state.standby.khz();
+        com.volume = state.volume.get();
+        com.squelch_open = state.squelch_open;
+        com.monitoring = state.monitoring;
+    }
+
+    /// `radio` tells `state` of its half for navigation. Which frequencies that monitors the
+    /// display has no place for.
+    pub fn hear_nav(&mut self, radio: Radio, state: &NavState) {
+        let nav = of(self.nav, radio);
+        nav.active_khz = state.active.khz();
+        nav.standby_khz = state.standby.khz();
+        nav.volume = state.volume.get();
+    }
+
+    /// The transponder tells `state` of itself.
+    pub fn hear_transponder(&mut self, state: &TransponderState) {
+        self.transponder.hear(state);
+    }
+
     /// Does `request` as the units do that the suite has within itself.
     pub(in crate::suite) fn work(&mut self, request: RadioRequest) -> Result<(), Refused> {
         match request {

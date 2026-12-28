@@ -29,8 +29,11 @@ members = [
     "crates/sim3x-navigator",
     "crates/sim3x-second-radio",
     "crates/sim3x-sound",
+    "crates/sim3x-stack",
+    "crates/sim3x-standby",
     "crates/sim3x-transponder",
     "crates/sim3x-tuning",
+    "crates/sim3x-unit-faces",
     "crates/sim3x-units",
 ]
 
@@ -46,13 +49,16 @@ publish = false
 # that this revision pins.
 avionics-base = { git = "https://github.com/luofang34/avionics-core", rev = "cbdecaf04115bc191952d6c6e94a718dbcb8c706" }
 avionics-plan = { git = "https://github.com/luofang34/avionics-core", rev = "cbdecaf04115bc191952d6c6e94a718dbcb8c706" }
+avionics-scales = { git = "https://github.com/luofang34/avionics-core", rev = "cbdecaf04115bc191952d6c6e94a718dbcb8c706" }
 avionics-screens = { git = "https://github.com/luofang34/avionics-core", rev = "cbdecaf04115bc191952d6c6e94a718dbcb8c706" }
 avionics-simulate = { git = "https://github.com/luofang34/avionics-core", rev = "cbdecaf04115bc191952d6c6e94a718dbcb8c706" }
 avionics-systems = { git = "https://github.com/luofang34/avionics-core", rev = "cbdecaf04115bc191952d6c6e94a718dbcb8c706" }
 cockpit-link = { git = "https://github.com/luofang34/avionics-core", rev = "cbdecaf04115bc191952d6c6e94a718dbcb8c706" }
+glass-instruments = { git = "https://github.com/luofang34/avionics-core", rev = "cbdecaf04115bc191952d6c6e94a718dbcb8c706" }
 sim-glass = { git = "https://github.com/luofang34/avionics-core", rev = "cbdecaf04115bc191952d6c6e94a718dbcb8c706" }
 sim-glass-link = { git = "https://github.com/luofang34/avionics-core", rev = "cbdecaf04115bc191952d6c6e94a718dbcb8c706" }
 sim-glass-maps = { git = "https://github.com/luofang34/avionics-core", rev = "cbdecaf04115bc191952d6c6e94a718dbcb8c706" }
+sim-glass-screen = { git = "https://github.com/luofang34/avionics-core", rev = "cbdecaf04115bc191952d6c6e94a718dbcb8c706" }
 sim-glass-view = { git = "https://github.com/luofang34/avionics-core", rev = "cbdecaf04115bc191952d6c6e94a718dbcb8c706" }
 
 sim-air-link = { path = "adapters/sim-air-link" }
@@ -66,13 +72,20 @@ sim3x-flightgear = { path = "adapters/sim3x-flightgear" }
 sim3x-lines = { path = "crates/sim3x-lines" }
 sim3x-msfs = { path = "adapters/sim3x-msfs" }
 sim3x-navdata = { path = "adapters/sim3x-navdata" }
+sim3x-navigator = { path = "crates/sim3x-navigator" }
 sim3x-panel = { path = "adapters/sim3x-panel" }
+sim3x-second-radio = { path = "crates/sim3x-second-radio" }
 sim3x-servos = { path = "adapters/sim3x-servos" }
 sim3x-simulate = { path = "adapters/sim3x-simulate" }
 sim3x-sound = { path = "crates/sim3x-sound" }
 sim3x-speaker = { path = "adapters/sim3x-speaker" }
+sim3x-stack = { path = "crates/sim3x-stack" }
+sim3x-standby = { path = "crates/sim3x-standby" }
 sim3x-stations = { path = "adapters/sim3x-stations" }
+sim3x-transponder = { path = "crates/sim3x-transponder" }
 sim3x-tuning = { path = "crates/sim3x-tuning" }
+sim3x-unit-faces = { path = "crates/sim3x-unit-faces" }
+sim3x-units = { path = "crates/sim3x-units" }
 sim3x-xplane = { path = "adapters/sim3x-xplane" }
 
 # Every crate of the simulator at one `rev`, and its siblings at the revisions it pins, so

@@ -2,6 +2,9 @@
 
 use sim3x_avionics::Suite;
 use sim3x_avionics::aircraft::c172s;
+use sim3x_avionics::sensed::failures::{Failure, Failures};
+use sim3x_avionics::sensed::units::ComFault;
+use sim3x_avionics::sensed::{RadioAudio, Speech};
 use sim3x_avionics::suite::radios::TransponderMode;
 
 use super::Aircraft;
@@ -129,6 +132,56 @@ fn a_radio_is_made_as_loud_as_on_the_panel_in_steps() {
     aircraft.set("COM RECEIVE:2", 0.0);
     aircraft.set("COM VOLUME:2", 100.0);
     assert_eq!(steps(&suite, &aircraft), []);
+}
+
+/// Beside a display that knows nothing of it.
+#[test]
+fn a_radio_is_as_loud_as_it_tells_itself_and_silent_without_power() {
+    let (mut suite, mut aircraft) = in_step();
+    suite.radios.audio.com_heard = [true; 2];
+    suite.radios.com[1].volume = 0.2;
+    aircraft.set("COM RECEIVE:2", 1.0);
+    aircraft.set("COM VOLUME:2", 20.0);
+    assert_eq!(told(&suite, &aircraft), []);
+    let speech = Speech {
+        volume: 0.22,
+        receives: false,
+        monitors: false,
+        has_noise: false,
+    };
+    suite.sensed.audio[1] = Some(RadioAudio {
+        speech: Some(speech),
+        morse: None,
+    });
+    let [(louder, _)] = &told(&suite, &aircraft)[..] else {
+        panic!("one step");
+    };
+    assert_eq!(louder, "COM2_VOLUME_INC");
+    suite.sensed.audio[1] = Some(RadioAudio::default());
+    let off = ("COM2_RECEIVE_SELECT".to_owned(), 0);
+    assert_eq!(told(&suite, &aircraft), [off]);
+}
+
+/// The simulator lets a radio be heard while it is selected, whatever the panel shows of it.
+#[test]
+fn a_radio_that_has_lost_its_power_is_silent_and_one_with_a_broken_line_is_not() {
+    let off = ("COM2_RECEIVE_SELECT".to_owned(), 0);
+    for (failure, expected) in [
+        (Failure::Com(2, ComFault::Silent), vec![off]),
+        (Failure::RadioLine(2), vec![]),
+        (Failure::Com(2, ComFault::Transmitter), vec![]),
+    ] {
+        let (mut suite, mut aircraft) = in_step();
+        suite.radios.audio.com_heard = [true; 2];
+        suite.radios.com[1].volume = 0.2;
+        aircraft.set("COM RECEIVE:2", 1.0);
+        aircraft.set("COM VOLUME:2", 20.0);
+        assert_eq!(told(&suite, &aircraft), []);
+        let mut failures = Failures::default();
+        failures.fail(failure);
+        failures.apply(&mut suite.sensed);
+        assert_eq!(told(&suite, &aircraft), expected, "{failure:?}");
+    }
 }
 
 #[test]

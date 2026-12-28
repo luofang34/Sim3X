@@ -20,7 +20,7 @@ use sim3x_lines::{
 
 use crate::{
     Answer, BroadcastAltitude, Figures, FlightLimits, FlightSigns, Inputs, Interrogation, Key,
-    Memory, Operation, Order, Place, Screen, Setup, Transponder,
+    Memory, Operation, Order, Place, Setup, Transponder,
 };
 
 const STANDBY: TransponderMode = TransponderMode::Standby;

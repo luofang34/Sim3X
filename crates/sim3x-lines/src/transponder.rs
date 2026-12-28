@@ -3,10 +3,13 @@
 #[cfg(test)]
 mod tests;
 
+use serde::{Deserialize, Serialize};
+
 use crate::{FlightId, PressureAltitude, Refused, Seconds};
 
 /// A code: four digits from 0 to 7.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(try_from = "u16", into = "u16")]
 pub struct Code(u16);
 
 impl Code {
@@ -53,7 +56,7 @@ impl Code {
 }
 
 /// The mode the crew chose.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum TransponderMode {
     /// Powered and silent, on the ground and in the air.
     Standby,

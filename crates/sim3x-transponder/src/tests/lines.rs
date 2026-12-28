@@ -115,7 +115,8 @@ fn unit_and_display_show_one_code_and_one_mode_whichever_was_used_last() {
 /// The unit's screen and its line to the display have this code and this mode.
 fn assert_shows(unit: &Transponder, (code, mode): (Code, TransponderMode)) {
     let figures = Figures::InUse(code);
-    assert_eq!(unit.screen(), Some(Screen { mode, figures }));
+    let shown = unit.screen().map(|screen| (screen.mode, screen.figures));
+    assert_eq!(shown, Some((mode, figures)));
     assert_eq!((state(unit).code, state(unit).mode), (code, mode));
 }
 
@@ -138,4 +139,28 @@ fn the_sign_of_an_answer_stays_for_half_a_second_and_never_in_standby() {
     assert_eq!(press(&mut unit, Key::Mode(STANDBY)), Ok(()));
     unit.step(&answering, STEP_S);
     assert!(!state(&unit).replied);
+}
+
+// XSC-007, and the word of the pulse in 190-01499-00 sec. 2.2.
+#[test]
+fn the_screen_has_the_signs_that_the_line_tells_of() {
+    let mut unit = flying(ALTITUDE);
+    let signs = |unit: &Transponder| {
+        let screen = unit.screen().unwrap();
+        let state = state(unit);
+        assert_eq!(screen.has_replied, state.replied);
+        assert_eq!(screen.is_identifying, state.ident_left.get() > 0.0);
+        assert_eq!(screen.flight_id, state.flight_id);
+        [screen.has_replied, screen.is_identifying]
+    };
+    assert_eq!(signs(&unit), [false, false]);
+    let answering = Inputs {
+        has_answered: true,
+        ..at(Place::Air)
+    };
+    unit.step(&answering, STEP_S);
+    assert_eq!(signs(&unit), [true, false]);
+    run(&mut unit, &at(Place::Air), 1.0);
+    assert_eq!(press(&mut unit, Key::Ident), Ok(()));
+    assert_eq!(signs(&unit), [false, true]);
 }

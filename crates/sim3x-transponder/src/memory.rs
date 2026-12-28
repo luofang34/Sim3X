@@ -1,11 +1,12 @@
 //! What the unit keeps without its supply.
 
+use serde::{Deserialize, Serialize};
 use sim3x_lines::{Code, FlightId, TransponderMode};
 
 use crate::Setup;
 
 /// What the unit keeps while it has no power, beside its settings.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Memory {
     /// The code (XMM-001, assumed).
     pub code: Code,

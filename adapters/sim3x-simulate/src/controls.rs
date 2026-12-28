@@ -1,8 +1,12 @@
 //! The knobs and keys of the display and of the mode controller, as an aircraft has them built
-//! into its instrument panel, and the buttons of its yoke.
+//! into its instrument panel, those of the audio panel and of the units beside the display, and the
+//! buttons of its yoke.
 //!
 //! Sim3X names all it has. The model of the aircraft says which of them it has and where, and
 //! the simulator works them. An aircraft without any is worked by the panel in the window.
+
+mod audio;
+mod units;
 
 use avionics_simulate::{Fitted, Hands, OnYoke};
 use cockpit_link::Way::{Press, Turn};
@@ -15,6 +19,10 @@ use sim3x::face::{Handle, Move};
 use sim3x::unit::Key;
 use sim3x_avionics::sensed::Yoke;
 use sim3x_avionics::suite::afcs::AfcsKey;
+use sim3x_stack::Fitting;
+
+pub(crate) use audio::OnAudioPanel;
+pub(crate) use units::{NAVIGATOR, OnUnits, SECOND_RADIO, STANDBY_DISPLAY, TRANSPONDER};
 
 /// What an aircraft calls the display, its screen and its bezel.
 pub(crate) const MAIN_DISPLAY: &str = "main_display";
@@ -275,11 +283,13 @@ fn fitted() -> Vec<Fitted> {
     LINES.into_iter().map(fitted).collect()
 }
 
-/// All that Sim3X names to the simulator: those of the panel, and those of the yoke.
-pub(crate) fn named() -> Vec<PanelControl> {
+/// All that Sim3X names to the simulator of an aircraft with the units of `beside`: those of the
+/// panel, those of the audio panel, those of the yoke and those of the units.
+pub(crate) fn named(beside: &Fitting) -> Vec<PanelControl> {
     let fitted = fitted();
     let panel = fitted.iter().map(|it| it.control().clone());
-    panel.chain(OnYoke::controls()).collect()
+    let beside = audio::named().into_iter().chain(units::named(beside));
+    panel.chain(OnYoke::controls()).chain(beside).collect()
 }
 
 /// What the crew did with those built in, until the panel takes it.

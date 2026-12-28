@@ -1,5 +1,6 @@
 //! What the crew sets on the System pages.
 
+use serde::{Deserialize, Serialize};
 use sim3x_lines::ComSpacing;
 
 use crate::choices::choices;
@@ -89,7 +90,7 @@ choices!(
 );
 
 /// Which airports are among the nearest.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NearestAirports {
     /// The surface of their runways.
     pub surface: SurfaceLimit,
@@ -114,7 +115,7 @@ impl NearestAirports {
 }
 
 /// The alerts. What a new unit has is assumed: all off, with no distance and no buffer.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct Alerts {
     /// The one before the destination is on (NSY-028).
     pub arrival: bool,
@@ -135,7 +136,7 @@ impl Alerts {
 }
 
 /// Every setting. They stay without power (NPW-033, NPW-034).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Settings {
     /// The scale of the course indicator.
     pub scale: CourseScale,

@@ -1,0 +1,141 @@
+//! How values are written, in the units that the crew has chosen.
+
+use sim3x_lines::{ComSpacing, Direction, Miles};
+use sim3x_navigator::{
+    AltitudeUnit, Amount, AmountView, DistanceUnit, FieldValue, Frequency, FuelField, FuelUnit,
+    Side, Units, View,
+};
+
+const FOOT_M: f64 = 0.3048;
+const NAUTICAL_KM: f64 = 1.852;
+const NAUTICAL_STATUTE: f64 = 1.852 / 1.609_344;
+/// From here on a distance has no decimals.
+const WHOLE: f64 = 99.95;
+/// What stands where a value is not known.
+const DASHES: &str = "____";
+
+/// What decides how a value is written.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct Writing {
+    units: Units,
+    spacing: ComSpacing,
+}
+
+impl Writing {
+    pub(super) const fn of(view: &View) -> Self {
+        Self {
+            units: view.units,
+            spacing: view.spacing,
+        }
+    }
+
+    pub(super) fn frequency(&self, frequency: Frequency) -> String {
+        frequency.written(self.spacing).to_string()
+    }
+
+    /// The dashes have the places of a frequency of the radio on `side`.
+    pub(super) fn frequency_or_dashes(&self, side: Side, frequency: Option<Frequency>) -> String {
+        let dashes = match (side, self.spacing) {
+            (Side::Com, ComSpacing::Narrow) => "___.___",
+            _ => "___.__",
+        };
+        frequency.map_or_else(|| dashes.to_owned(), |known| self.frequency(known))
+    }
+
+    pub(super) fn distance(&self, miles: Miles) -> String {
+        let (one, unit) = match self.units.distance {
+            DistanceUnit::Nautical => (1.0, "NM"),
+            DistanceUnit::Kilometres => (NAUTICAL_KM, "KM"),
+            DistanceUnit::Statute => (NAUTICAL_STATUTE, "SM"),
+        };
+        let far = miles.get() * one;
+        if far < WHOLE {
+            format!("{far:.1} {unit}")
+        } else {
+            format!("{far:.0} {unit}")
+        }
+    }
+
+    pub(super) fn height(&self, feet: f64) -> String {
+        match self.units.altitude {
+            AltitudeUnit::Feet => format!("{feet:.0} FT"),
+            AltitudeUnit::Metres => format!("{:.0} M", feet * FOOT_M),
+        }
+    }
+
+    fn speed(&self, knots: f64) -> String {
+        match self.units.distance {
+            DistanceUnit::Nautical => format!("{knots:.0} KT"),
+            DistanceUnit::Kilometres => format!("{:.0} KPH", knots * NAUTICAL_KM),
+            DistanceUnit::Statute => format!("{:.0} MPH", knots * NAUTICAL_STATUTE),
+        }
+    }
+
+    /// The number of a setting. One with two sides is negative behind UTC, or west; `is_minus`
+    /// says it for the zero that is entered there.
+    pub(super) fn amount(&self, amount: Amount, value: Option<f64>, is_minus: bool) -> String {
+        let Some(value) = value else {
+            return DASHES.to_owned();
+        };
+        let unit = AmountView::unit(amount, self.units.altitude);
+        match amount {
+            Amount::LocalOffset => {
+                let sign = if is_minus { '-' } else { '+' };
+                let figures = value.abs() as u32;
+                format!("{sign}{:02}:{:02}", figures / 100, figures % 100)
+            }
+            Amount::Variation => {
+                let side = if is_minus { 'W' } else { 'E' };
+                format!("{:.0}{unit}{side}", value.abs())
+            }
+            Amount::Proximity => format!("{value:.1} {unit}"),
+            Amount::RunwayLength | Amount::AltitudeBuffer => format!("{value:.0} {unit}"),
+        }
+    }
+
+    /// The value of the field at the right. A track is true: the unit does not know the
+    /// variation.
+    pub(super) fn field(&self, value: Option<FieldValue>) -> String {
+        match value {
+            None => DASHES.to_owned(),
+            Some(FieldValue::Speed(speed)) => self.speed(speed.get()),
+            Some(FieldValue::Height(height)) => self.height(height.get()),
+            Some(FieldValue::Direction(track)) => format!("{}T", degrees(Some(track))),
+            Some(FieldValue::Time(clock)) => clock.to_string(),
+            Some(FieldValue::Flow(flow)) => fuel(FuelField::Flow, Some(flow), self.units.fuel),
+        }
+    }
+}
+
+/// An amount of fuel, or its flow (sec. 1.6).
+pub(super) fn fuel(field: FuelField, value: Option<f64>, unit: FuelUnit) -> String {
+    let number = value.map_or_else(|| DASHES.to_owned(), |value| format!("{value:.1}"));
+    let hour = match field {
+        FuelField::Flow => "/HR",
+        FuelField::OnBoard | FuelField::Full | FuelField::Tabs => "",
+    };
+    format!("{number} {}{hour}", unit.as_str())
+}
+
+/// A direction from 1 to 360 degrees.
+pub(super) fn degrees(direction: Option<Direction>) -> String {
+    let Some(direction) = direction else {
+        return "___\u{b0}".to_owned();
+    };
+    let whole = match direction.get().round() as u32 % 360 {
+        0 => 360,
+        degrees => degrees,
+    };
+    format!("{whole:03}\u{b0}")
+}
+
+/// `words` in two lines if they are long, as the keys of the pages have them.
+pub(super) fn in_lines(words: &str) -> String {
+    const SHORT: usize = 8;
+    match words.rsplit_once(' ') {
+        Some((first, last)) if words.len() > SHORT && !words.contains('/') => {
+            format!("{first}\n{last}")
+        }
+        _ => words.to_owned(),
+    }
+}

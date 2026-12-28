@@ -1,12 +1,13 @@
 //! What the unit keeps while it has no power.
 
+use serde::{Deserialize, Serialize};
 use sim3x_lines::{ComChannel, NavChannel, Volume};
 use sim3x_tuning::Pair;
 
 use crate::settings::ComSettings;
 
 /// What is kept of the radio for speech.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct ComMemory {
     /// Its channels. That they are kept is assumed (RME-006).
     pub channels: Pair<ComChannel>,
@@ -17,7 +18,7 @@ pub struct ComMemory {
 }
 
 /// What is kept of the receiver for navigation. That it is kept is assumed (RME-008, RME-013).
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct NavMemory {
     /// Its channels.
     pub channels: Pair<NavChannel>,
@@ -26,7 +27,7 @@ pub struct NavMemory {
 }
 
 /// What stands beside the active frequency for navigation.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum VorInfo {
     /// Nothing.
     #[default]
@@ -38,7 +39,7 @@ pub enum VorInfo {
 }
 
 /// What stands below the active frequency for navigation.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum Function {
     /// The standby frequency.
     #[default]
@@ -51,7 +52,7 @@ pub enum Function {
 
 /// All that is kept. The squelch and the monitoring are not: whether they were is not printed,
 /// and it is assumed that a radio comes on without them (RME-009, RME-010).
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Memory {
     /// The small knob is past its stop: the unit was put out by it.
     pub is_past_stop: bool,

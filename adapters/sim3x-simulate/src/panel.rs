@@ -5,6 +5,7 @@
 mod elsewhere;
 mod glass;
 mod maps;
+mod units;
 
 use std::any::Any;
 use std::rc::Rc;
@@ -24,6 +25,7 @@ use crate::aboard::Aboard;
 use crate::controls::MAIN_DISPLAY;
 use crate::flight_deck::FlightDeck;
 use glass::Glass;
+use units::UnitScreens;
 #[cfg(test)]
 pub(crate) use {elsewhere::files, maps::charts};
 
@@ -36,6 +38,7 @@ pub(crate) struct DeckPanel {
     aboard: Rc<Aboard>,
     fitting: Fitting<Panel, PanelError>,
     glass: Glass,
+    units: UnitScreens,
     speaker: Speaker,
     #[cfg(not(target_arch = "wasm32"))]
     elsewhere: elsewhere::Elsewhere,
@@ -49,6 +52,7 @@ impl DeckPanel {
             aboard,
             fitting: Fitting::default(),
             glass: Glass::default(),
+            units: UnitScreens::default(),
             speaker: Speaker::new(),
         }
     }
@@ -99,6 +103,7 @@ impl DeckPanel {
         let asked = self
             .aboard
             .with_storage(|storage| storage.step_blocking(deck.suite()));
+        self.aboard.keep_units_blocking(|| deck.units().kept());
         if let Some(command) = asked.flatten() {
             // A card that is refused is told of on the panel.
             deck.ask(command);
@@ -131,6 +136,7 @@ impl AvionicsPanel for DeckPanel {
             self.speaker.rest();
             self.fitting = Fitting::default();
             self.glass = Glass::default();
+            self.units = UnitScreens::default();
             #[cfg(not(target_arch = "wasm32"))]
             self.elsewhere.leave();
             // The hands that held the yoke's buttons hold them no longer.
@@ -155,6 +161,7 @@ impl AvionicsPanel for DeckPanel {
         let Some(deck) = avionics.downcast_ref::<FlightDeck>() else {
             return;
         };
+        self.units.draw(deck, frame);
         let suite = deck.suite();
         let (device, uptime_s) = (frame.device.clone(), suite.sensed.uptime_s);
         if let Err(error) = self.fitting.ask(|| switch_on(device, uptime_s)) {
@@ -184,7 +191,7 @@ impl AvionicsPanel for DeckPanel {
 
     fn cockpit_screens(&self) -> Vec<CockpitScreen<'_>> {
         let screen = self.panel().and_then(|panel| self.glass.screen(panel));
-        screen.into_iter().collect()
+        screen.into_iter().chain(self.units.screens()).collect()
     }
 
     fn credits(&self) -> Vec<&str> {
@@ -209,14 +216,22 @@ impl AvionicsPanel for DeckPanel {
         avionics: &mut dyn InstalledAvionics,
         touch: ScreenTouch<'_>,
     ) -> bool {
-        let taken = self.glass.is_lit() && touch.screen == MAIN_DISPLAY;
-        if let Some(deck) = own(avionics).filter(|_| taken) {
-            let (id, phase) = (finger_id(touch.id), phase(touch.phase));
+        let Some(deck) = own(avionics) else {
+            return false;
+        };
+        let (id, phase) = (finger_id(touch.id), phase(touch.phase));
+        if touch.screen != MAIN_DISPLAY {
+            return self
+                .units
+                .touch(deck, touch.screen, (id, phase, touch.at_px));
+        }
+        let is_lit = self.glass.is_lit();
+        if is_lit {
             self.work(deck, |panel, shown| {
                 panel.finger_on_screen(id, phase, touch.at_px, shown)
             });
         }
-        taken
+        is_lit
     }
 
     fn turn(

@@ -1,0 +1,355 @@
+//! The pages with a list: messages, frequencies, stations and the values of a setting (sec. 2.4,
+//! 16.6 and 18).
+
+use sim_glass::{Canvas, PageCaps, Point, Rect, Text, Theme, polar, pt};
+use sim3x_navigator::{
+    ChoiceView, DetailsView, Entry, EntryLine, FieldTab, FindView, MessagesView, NearestView,
+    OwnView, OwnsView, PlanView, RecentView, Setting, Side, StationView, Touch,
+};
+
+use super::keys::{Key, Look};
+use super::writing::{Writing, degrees, in_lines};
+use crate::faces::bold;
+
+/// Where the title of a list begins.
+const TITLE: Point = pt(84.0, 14.0);
+/// The three rows of a list.
+const ROWS: Rect = Rect::new(80.0, 28.0, 388.0, 220.0);
+/// The first row of the crew's own frequencies, and the three under it.
+const ADD: Rect = Rect::new(80.0, 28.0, 388.0, 46.0);
+const OWN: Rect = Rect::new(80.0, 78.0, 388.0, 170.0);
+/// The four keys of the ways to find a frequency.
+const FIND: Rect = Rect::new(110.0, 58.0, 330.0, 156.0);
+/// The values of a setting, and those of the field under the keys for its three lists.
+const VALUES: Rect = Rect::new(98.0, 28.0, 350.0, 220.0);
+const TABS: Rect = Rect::new(98.0, 27.0, 350.0, 32.0);
+const UNDER_TABS: Rect = Rect::new(98.0, 63.0, 350.0, 185.0);
+/// What is left between two rows.
+const GAP: f32 = 4.0;
+/// How far apart the rows of each kind of list are.
+pub(super) const ROW_PITCH: f32 = (ROWS.h + GAP) / 3.0;
+pub(super) const OWN_PITCH: f32 = (OWN.h + GAP) / 3.0;
+pub(super) const VALUE_PITCH: f32 = (VALUES.h + GAP) / 4.0;
+/// How wide the key at the end of a row is.
+const KEY: f32 = 112.0;
+const EDGE: f32 = 1.5;
+/// The middle of a page, for a word that stands alone on it.
+const MIDDLE: Point = pt(274.0, 140.0);
+
+fn row(rows: Rect, count: usize, nth: usize) -> Rect {
+    rows.cell([1, count], [0, nth], GAP)
+}
+
+/// The key at the end of `row`, and the room before it.
+fn parts(row: Rect) -> [Rect; 2] {
+    let inside = row.inset(3.0);
+    let (room, key) = inside.split_left(inside.w - KEY);
+    let (room, _) = room.split_left(room.w - 3.0);
+    [room, key]
+}
+
+fn title(canvas: &mut Canvas<'_>, words: &str) {
+    let style = bold(PageCaps::ROW, Theme::WHITE).left();
+    canvas.text_fitted(TITLE, style, 380.0, words);
+}
+
+fn frame(canvas: &mut Canvas<'_>, row: Rect) {
+    canvas.rounded(row, 5.0, Some(Theme::BLACK), Some((EDGE, Theme::RULE)));
+}
+
+/// `lines` with the place of each in the list that is shown.
+fn shown<T: Copy, const N: usize>(lines: &[Option<T>; N]) -> impl Iterator<Item = (usize, T)> {
+    let lines = lines.iter().copied().enumerate();
+    lines.filter_map(|(nth, line)| line.map(|line| (nth, line)))
+}
+
+pub(super) fn messages(canvas: &mut Canvas<'_>, page: &MessagesView) {
+    title(canvas, MessagesView::TITLE);
+    for (nth, message) in shown(&page.lines) {
+        let row = row(ROWS, page.lines.len(), nth);
+        frame(canvas, row);
+        let style = bold(PageCaps::ROW, Theme::WHITE).left();
+        let (left, room) = (row.x + 10.0, row.w - 20.0);
+        let named = message.title(page.name).to_string();
+        canvas.text_fitted(pt(left, row.y + 15.0), style, room, &named);
+        let small = bold(PageCaps::SMALL, Theme::LABEL).left();
+        let text = message.text(page.name).to_string();
+        for (nth, line) in wrapped(canvas, small, room, &text).iter().enumerate() {
+            let y = row.y + 36.0 + 17.0 * nth as f32;
+            canvas.text_fitted(pt(left, y), small, room, line);
+        }
+    }
+}
+
+/// `text` in lines no wider than `room`.
+fn wrapped(canvas: &mut Canvas<'_>, style: Text, room: f32, text: &str) -> Vec<String> {
+    let mut lines = vec![String::new()];
+    for word in text.split_whitespace() {
+        let Some(line) = lines.last_mut() else {
+            continue;
+        };
+        let longer = if line.is_empty() {
+            word.to_owned()
+        } else {
+            format!("{line} {word}")
+        };
+        if line.is_empty() || canvas.width(style, &longer) <= room {
+            *line = longer;
+        } else {
+            lines.push(word.to_owned());
+        }
+    }
+    lines
+}
+
+pub(super) fn of_finding(page: &FindView) -> Vec<Key> {
+    let keys = page.keys.into_iter().enumerate();
+    keys.map(|(nth, key)| {
+        let place = FIND.cell([2, 2], [nth % 2, nth / 2], 20.0);
+        Key::words(place, key.as_str(), Touch::FindBy(key))
+    })
+    .collect()
+}
+
+pub(super) fn finding(canvas: &mut Canvas<'_>, page: &FindView) {
+    title(canvas, page.title());
+}
+
+pub(super) fn of_recent(page: &RecentView, writing: &Writing) -> Vec<Key> {
+    let lines = shown(&page.lines);
+    lines
+        .map(|(nth, frequency)| {
+            let row = row(ROWS, page.lines.len(), nth);
+            let place = Rect::centred(row.centre(), 172.0, row.h);
+            Key::words(place, writing.frequency(frequency), Touch::Line(nth))
+        })
+        .collect()
+}
+
+pub(super) fn recent(canvas: &mut Canvas<'_>, page: &RecentView) {
+    title(canvas, page.title());
+}
+
+/// The key at the end of an entry: its frequency, or the way to its several ones.
+fn leads(entry: &EntryLine, writing: &Writing) -> String {
+    entry.frequency().map_or_else(
+        || in_lines(EntryLine::SEVERAL),
+        |frequency| writing.frequency(frequency),
+    )
+}
+
+pub(super) fn of_nearest(page: &NearestView, writing: &Writing) -> Vec<Key> {
+    let lines = shown(&page.lines);
+    lines
+        .map(|(nth, entry)| {
+            let [_, key] = parts(row(ROWS, page.lines.len(), nth));
+            Key::words(key, leads(&entry, writing), Touch::Line(nth))
+        })
+        .collect()
+}
+
+pub(super) fn nearest(canvas: &mut Canvas<'_>, page: &NearestView, writing: &Writing) {
+    let kind = page.filter.as_str();
+    let radio = side(page.filter.side());
+    title(canvas, &format!("Nearest {kind} {radio} FREQs"));
+    for (nth, EntryLine(entry)) in shown(&page.lines) {
+        let row = row(ROWS, page.lines.len(), nth);
+        frame(canvas, row);
+        let [room, _] = parts(row);
+        station(canvas, room, &entry, writing);
+    }
+}
+
+const fn side(side: Side) -> &'static str {
+    match side {
+        Side::Com => "COM",
+        Side::Nav => "NAV",
+    }
+}
+
+/// A station with its name, and the way to it.
+fn station(canvas: &mut Canvas<'_>, room: Rect, entry: &Entry, writing: &Writing) {
+    /// How wide the part with the way is.
+    const WAY: f32 = 96.0;
+    let rule = room.right() - WAY;
+    let left = room.x + 7.0;
+    let [upper, lower] = [room.y + 20.0, room.y + 49.0];
+    let large = bold(PageCaps::VALUE, Theme::WHITE);
+    let wide = rule - left - 6.0;
+    canvas.text_fitted(pt(left, upper), large.left(), wide, entry.station.as_str());
+    let small = bold(PageCaps::LABEL, Theme::WHITE);
+    canvas.text_fitted(pt(left, lower), small.left(), wide, entry.name.as_str());
+    let ends = [pt(rule, room.y + 5.0), pt(rule, room.bottom() - 5.0)];
+    canvas.path(&ends, EDGE, Theme::RULE);
+    let right = room.right() - 8.0;
+    let distance = writing.distance(entry.distance);
+    canvas.text_fitted(pt(right, upper), small.right(), WAY - 14.0, &distance);
+    // The bearing is a magnetic one whatever is chosen: the unit does not know the variation.
+    let bearing = degrees(Some(entry.bearing));
+    canvas.text_fitted(pt(right, lower), small.right(), 50.0, &bearing);
+    if let Some(ahead) = entry.ahead {
+        needle(canvas, pt(rule + 20.0, lower), ahead.get() as f32);
+    }
+}
+
+/// An arrow that points where a station lies, `ahead_deg` clockwise from the flight.
+fn needle(canvas: &mut Canvas<'_>, centre: Point, ahead_deg: f32) {
+    const LONG: f32 = 11.0;
+    let towards = |turned_deg: f32| (ahead_deg + turned_deg).to_radians();
+    let tip = polar(centre, LONG, towards(0.0));
+    let foot = polar(centre, LONG, towards(180.0));
+    canvas.path(&[foot, tip], 2.0, Theme::CYAN);
+    let barbs = [-35.0, 35.0].map(|deg| polar(centre, 4.0, towards(deg)));
+    let [left, right] = barbs;
+    canvas.polygon(&[tip, right, left], Theme::CYAN);
+}
+
+pub(super) fn of_station(page: &StationView, writing: &Writing) -> Vec<Key> {
+    let mut keys = Vec::new();
+    for (nth, entry) in shown(&page.lines) {
+        let [room, key] = parts(row(ROWS, page.lines.len(), nth));
+        if entry.has_more() {
+            let name = entry.0.name.as_str().to_owned();
+            let look = Look::Titled(name, EntryLine::MORE);
+            keys.push(Key::new(room.inset(1.0), look, Touch::MoreInformation(nth)));
+        }
+        keys.push(Key::words(key, leads(&entry, writing), Touch::Line(nth)));
+    }
+    keys
+}
+
+pub(super) fn of_details(page: &DetailsView, writing: &Writing) -> Vec<Key> {
+    let place = Rect::new(330.0, 40.0, 130.0, 64.0);
+    let value = writing.frequency(page.frequency);
+    let look = Look::Value("Frequency".to_owned(), value);
+    vec![Key::new(place, look, Touch::DetailedFrequency)]
+}
+
+pub(super) fn station_page(canvas: &mut Canvas<'_>, page: &StationView) {
+    title(canvas, &format!("{} Frequencies", page.station.as_str()));
+    for (nth, entry) in shown(&page.lines) {
+        let row = row(ROWS, page.lines.len(), nth);
+        frame(canvas, row);
+        if !entry.has_more() {
+            let [room, _] = parts(row);
+            let at = pt(room.x + 7.0, room.centre().y);
+            let style = bold(PageCaps::TITLE, Theme::WHITE).left();
+            canvas.text_fitted(at, style, room.w - 14.0, entry.0.name.as_str());
+        }
+    }
+}
+
+pub(super) fn details(canvas: &mut Canvas<'_>, page: &DetailsView) {
+    title(canvas, page.station.as_str());
+    let label = bold(PageCaps::LABEL, Theme::LABEL).left();
+    canvas.text(pt(90.0, 130.0), label, "Narrative");
+    let words = page
+        .details
+        .map_or("None".to_owned(), |details| details.as_str().to_owned());
+    let style = bold(PageCaps::ROW, Theme::WHITE).left();
+    for (nth, line) in wrapped(canvas, style, 370.0, &words).iter().enumerate() {
+        canvas.text_fitted(pt(90.0, 154.0 + 22.0 * nth as f32), style, 370.0, line);
+    }
+}
+
+pub(super) fn plan(canvas: &mut Canvas<'_>, page: &PlanView) {
+    title(canvas, &format!("Flight Plan {} FREQs", side(page.side)));
+    canvas.text(MIDDLE, bold(PageCaps::ROW, Theme::WHITE), PlanView::EMPTY);
+}
+
+/// The frequency of a line of the crew's own, and the key 'Edit' beside it.
+fn own_keys(row: Rect) -> [Rect; 2] {
+    let inside = row.inset(3.0);
+    let (rest, edit) = inside.split_left(inside.w - 66.0);
+    let (_, frequency) = rest.split_left(rest.w - 110.0);
+    [frequency.inset(1.0), edit.inset(1.0)]
+}
+
+pub(super) fn of_owns(page: &OwnsView, writing: &Writing) -> Vec<Key> {
+    let mut keys = vec![Key::words(ADD, OwnsView::ADD, Touch::AddOwn)];
+    for (nth, own) in shown(&page.lines) {
+        let [frequency, edit] = own_keys(row(OWN, page.lines.len(), nth));
+        let written = writing.frequency(own.frequency);
+        keys.push(Key::words(frequency, written, Touch::Line(nth)));
+        keys.push(Key::words(edit, "Edit", Touch::EditOwn(nth)));
+    }
+    keys
+}
+
+pub(super) fn owns(canvas: &mut Canvas<'_>, page: &OwnsView) {
+    title(canvas, page.title());
+    for (nth, own) in shown(&page.lines) {
+        let row = row(OWN, page.lines.len(), nth);
+        frame(canvas, row);
+        let at = pt(row.x + 10.0, row.centre().y);
+        let style = bold(PageCaps::ROW, Theme::WHITE).left();
+        canvas.text_fitted(at, style, 180.0, own.name.as_str());
+    }
+    if page.lines.iter().all(Option::is_none) {
+        let style = bold(PageCaps::ROW, Theme::WHITE);
+        canvas.text(OWN.centre(), style, OwnsView::EMPTY);
+    }
+}
+
+pub(super) fn of_own(page: &OwnView, side: Side, writing: &Writing) -> Vec<Key> {
+    let places =
+        [0, 1].map(|column| Rect::new(80.0, 82.0, 388.0, 64.0).cell([2, 1], [column, 0], 16.0));
+    let [name, frequency] = places;
+    let written = if page.name.is_empty() {
+        "________"
+    } else {
+        page.name.as_str()
+    };
+    let named = Look::Value("Name".to_owned(), written.to_owned());
+    let value = writing.frequency_or_dashes(side, page.frequency);
+    let tuned = Look::Value("Frequency".to_owned(), value);
+    vec![
+        Key::new(name, named, Touch::OwnName),
+        Key::new(frequency, tuned, Touch::OwnFrequency),
+    ]
+}
+
+pub(super) fn own(canvas: &mut Canvas<'_>, page: &OwnView) {
+    if page.is_stored {
+        title(canvas, &format!("Edit User FREQ: {}", page.name.as_str()));
+    } else {
+        title(canvas, OwnsView::ADD);
+    }
+}
+
+pub(super) fn of_choice(page: &ChoiceView) -> Vec<Key> {
+    let mut keys = Vec::new();
+    let mut values = VALUES;
+    if let Setting::Field(shown) = page.setting {
+        values = UNDER_TABS;
+        for (nth, tab) in FieldTab::ALL.iter().enumerate() {
+            let place = TABS.cell([FieldTab::ALL.len(), 1], [nth, 0], 4.0);
+            let look = Look::Words(tab.as_str().to_owned(), *tab == shown);
+            keys.push(Key::new(place, look, Touch::Tab(*tab)));
+        }
+    }
+    for (nth, (place, words, is_chosen)) in shown(&page.lines) {
+        let look = Look::Words(words.to_owned(), is_chosen);
+        let row = row(values, page.lines.len(), nth);
+        keys.push(Key::new(row, look, Touch::Choice(place)));
+    }
+    keys
+}
+
+/// The words of the figures where they have the list, and words like them for the others.
+pub(super) fn choice(canvas: &mut Canvas<'_>, page: &ChoiceView) {
+    let of = match page.setting {
+        Setting::Scale => "CDI Scale",
+        Setting::TimeFormat => "Time Format",
+        Setting::Surface => "Runway Surface",
+        Setting::Altitude => "Altitude/Vertical Speed Units",
+        Setting::Distance => "Distance/Speed Units",
+        Setting::Fuel => "Fuel Units",
+        Setting::NavAngle => "NAV Angle Units",
+        Setting::Position => "Position Format",
+        Setting::Pressure => "Pressure Units",
+        Setting::Temperature => "Temperature Units",
+        Setting::Field(_) => "User Field",
+    };
+    title(canvas, &format!("Select {of}"));
+}

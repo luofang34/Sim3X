@@ -4,6 +4,11 @@ use sim_avionics_bay::PanelControl;
 
 use super::*;
 
+/// An aircraft that has no units beside the display.
+fn named() -> Vec<PanelControl> {
+    super::named(&Fitting::default())
+}
+
 /// How all of them stand, from what is moved alone.
 fn standing(moved: &[(&str, f64)]) -> Vec<Option<f64>> {
     let stands = |control: &PanelControl| {
@@ -37,7 +42,11 @@ fn they_have_the_names_that_aircraft_call_them_by() {
     assert_eq!(of("mode_controller"), modes.split(' ').collect::<Vec<_>>());
     let yoke = "disconnect trim_up trim_down go_around";
     assert_eq!(of("yoke"), yoke.split(' ').collect::<Vec<_>>());
-    assert_eq!(named.len(), 31);
+    let audio = "audio_large audio_small audio_push mic_com1 mic_com2 hear_com1 hear_com2 \
+                 hear_nav1 hear_nav2 hear_auxiliary marker speaker intercom_pilot \
+                 intercom_copilot intercom_passengers telephone music1 music2 play squelch";
+    assert_eq!(of("audio_panel"), audio.split(' ').collect::<Vec<_>>());
+    assert_eq!(named.len(), 51);
 }
 
 /// The simulator takes the first of two with the same use, so the second would never be found.

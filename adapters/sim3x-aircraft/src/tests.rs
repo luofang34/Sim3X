@@ -36,6 +36,7 @@ mod distance;
 mod failing;
 mod localizers;
 mod modes;
+mod navigator;
 mod power;
 mod protection;
 mod radials;
@@ -45,7 +46,9 @@ mod sensing;
 mod shown;
 mod silence;
 mod standby;
+mod standby_display;
 mod trim;
+mod units;
 mod voice;
 mod which_way;
 

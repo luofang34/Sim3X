@@ -1,0 +1,253 @@
+//! The screen of the navigator: every page that a finger reaches is drawn, and what is drawn as a
+//! key is one.
+
+mod bench;
+mod walk;
+
+use sim_glass::{Theme, TouchPhase, UnitFrame, pt};
+use sim3x_navigator::{
+    Action, AltitudeUnit, DistanceUnit, FindKey, HomeKey, Key, Knob, PageView, Touch,
+};
+
+use super::faces;
+use super::ink::{Ink, Shape};
+use crate::navigator::{PLACE, touched};
+use crate::{NAVIGATOR, NavigatorFingers, UnitFaces};
+use bench::Bench;
+use walk::{pages, touches};
+
+/// The pictures of the album: every page, and what else the columns can show.
+pub(super) fn shots(faces: &mut UnitFaces) -> Vec<(String, UnitFrame)> {
+    let mut shown = pages();
+    let mut talking = Bench::new();
+    talking.inputs.talks = true;
+    talking.inputs.faults.fan = true;
+    talking.wait(0.25);
+    shown.push(("sends".to_owned(), talking));
+    let mut loud = Bench::new();
+    loud.act(Action::Turn(Knob::Volume, 3));
+    shown.push(("volume".to_owned(), loud));
+    let mut failed = Bench::new();
+    failed.inputs.faults.com.is_silent = true;
+    failed.wait(0.25);
+    shown.push(("radio_failed".to_owned(), failed));
+    let mut held = Bench::new();
+    held.act(Action::Down(Key::VolumeKnob));
+    shown.push(("knob_held".to_owned(), held));
+    let mut refused = Bench::new();
+    refused
+        .unit
+        .act(Action::Touch(Touch::Home(HomeKey::Map)))
+        .ok();
+    shown.push(("not_available".to_owned(), refused));
+    let mut told = Bench::new();
+    told.inputs.faults.fan = true;
+    told.inputs.faults.clock_battery = true;
+    told.wait(0.25);
+    told.act(Action::Touch(Touch::Messages));
+    shown.push(("told".to_owned(), told));
+    let shown = shown.into_iter();
+    shown
+        .map(|(name, bench)| (format!("navigator_{name}"), bench.picture(faces)))
+        .collect()
+}
+
+fn ink(bench: &Bench) -> Ink {
+    Ink::of(&bench.picture(&mut faces()))
+}
+
+/// The finger is never led to something that the unit refuses, unless it says why.
+#[test]
+fn each_key_of_each_page_does_something() {
+    let pages = pages();
+    assert!(pages.len() > 60, "only {} pages were reached", pages.len());
+    for (name, bench) in pages {
+        for (touch, _) in touches(&bench) {
+            let mut after = bench;
+            let taken = after.unit.act(Action::Touch(touch));
+            let is_told = after.unit.screen().is_some_and(|screen| {
+                matches!(screen, sim3x_navigator::Screen::Page(view) if view.notice.is_some())
+            });
+            assert!(taken.is_ok() || is_told, "{name}: {touch:?} {taken:?}");
+        }
+    }
+}
+
+/// What a key says and what it does cannot part, wherever it lies.
+#[test]
+fn a_finger_on_a_word_works_the_key_that_says_it() {
+    let mut bench = Bench::new();
+    let press = |bench: &mut Bench, word: &str, touch: Touch| {
+        let screen = bench.unit.screen().unwrap();
+        let at = ink(bench).word(word).over.centre();
+        assert_eq!(touched(&screen, [at.x, at.y]), Some(touch));
+        bench.act(Action::Touch(touch));
+        bench.wait(0.25);
+    };
+    press(&mut bench, "124.85", Touch::StandbyWindow);
+    press(&mut bench, "7", Touch::Digit(7));
+    press(&mut bench, "BKSP", Touch::Erase);
+    press(&mut bench, "Find", Touch::Find);
+    press(&mut bench, "Nearest", Touch::FindBy(FindKey::Nearest));
+    press(&mut bench, "122.50", Touch::Line(1));
+    let PageView::Home(_) = bench.page() else {
+        panic!(
+            "a frequency that is found closes the pages: {:?}",
+            bench.page()
+        );
+    };
+    let ink = ink(&bench);
+    assert_eq!(ink.word("122.50").colour, Theme::CYAN);
+    assert_eq!(ink.word("118.00").colour, Theme::GREEN);
+}
+
+/// A finger that leaves the key it came down on pulls the list along, and touches nothing.
+#[test]
+fn a_list_goes_with_the_finger_and_a_key_waits_until_it_lifts() {
+    let mut bench = Bench::new();
+    let mut fingers = NavigatorFingers::default();
+    let mut move_to = |bench: &mut Bench, phase, y| {
+        let screen = bench.unit.screen().unwrap();
+        let touch = fingers.touch(&screen, 1, phase, [150.0, y]);
+        if let Some(touch) = touch {
+            // A page that is not in the unit is refused; the finger was on its key all the same.
+            bench.unit.act(Action::Touch(touch)).ok();
+        }
+        touch
+    };
+    assert_eq!(move_to(&mut bench, TouchPhase::Down, 220.0), None);
+    assert_eq!(move_to(&mut bench, TouchPhase::Move, 160.0), None);
+    let up = move_to(&mut bench, TouchPhase::Move, 90.0);
+    assert_eq!(up, Some(Touch::Drag(1)));
+    assert_eq!(move_to(&mut bench, TouchPhase::Up, 90.0), None);
+    assert!(ink(&bench).says("Services"), "the last row came up");
+    assert_eq!(move_to(&mut bench, TouchPhase::Down, 80.0), None);
+    let key = move_to(&mut bench, TouchPhase::Up, 80.0);
+    assert_eq!(key, Some(Touch::Home(HomeKey::DefaultNavigation)));
+}
+
+#[test]
+fn the_picture_is_as_light_as_the_unit_makes_it() {
+    let mut bench = Bench::new();
+    let light = |bench: &Bench| {
+        let frame = faces().of_navigator(&bench.unit).unwrap();
+        frame.unwrap().brightness
+    };
+    assert_eq!(light(&bench), 1.0);
+    bench.inputs.cockpit_light = Some(0.25);
+    bench.wait(0.25);
+    assert_eq!(light(&bench), 0.25);
+}
+
+#[test]
+fn the_margins_of_the_screen_take_no_finger() {
+    let bench = Bench::new();
+    let screen = bench.unit.screen().unwrap();
+    let [wide, high] = NAVIGATOR.map(|size| size as f32);
+    assert_eq!(bench.picture(&mut faces()).size, NAVIGATOR);
+    assert!(
+        (PLACE.centre().y - high / 2.0).abs() < 0.01,
+        "it is in the middle"
+    );
+    for x in 0..wide as u32 {
+        for y in [PLACE.y - 1.0, PLACE.bottom() + 1.0] {
+            assert_eq!(touched(&screen, [x as f32, y]), None);
+        }
+    }
+}
+
+/// The start picture goes on wherever it is touched.
+#[test]
+fn the_start_picture_is_one_key() {
+    let bench = Bench::starting();
+    let screen = bench.unit.screen().unwrap();
+    for at in [pt(5.0, 15.0), pt(300.0, 140.0), pt(595.0, 270.0)] {
+        assert_eq!(touched(&screen, [at.x, at.y]), Some(Touch::Anywhere));
+    }
+    assert!(ink(&bench).says("Navigator"));
+}
+
+#[test]
+fn a_dark_unit_has_no_picture() {
+    let mut bench = Bench::new();
+    assert!(faces().of_navigator(&bench.unit).unwrap().is_some());
+    bench.inputs.is_fed = false;
+    bench.wait(1.0);
+    assert_eq!(faces().of_navigator(&bench.unit).unwrap(), None);
+}
+
+/// The units that the crew has chosen are those of the values, not only their names.
+#[test]
+fn distances_and_heights_are_written_in_the_units_that_are_chosen() {
+    let mut bench = Bench::new();
+    let steps = [
+        Touch::StandbyWindow,
+        Touch::Find,
+        Touch::FindBy(FindKey::Nearest),
+    ];
+    for touch in steps {
+        bench.act(Action::Touch(touch));
+        bench.wait(0.25);
+    }
+    let of = |bench: &Bench, units: DistanceUnit| {
+        let sim3x_navigator::Screen::Page(mut view) = bench.unit.screen().unwrap() else {
+            panic!("it shows a page");
+        };
+        view.units.distance = units;
+        view.units.altitude = AltitudeUnit::Metres;
+        let frame = faces().navigator(&sim3x_navigator::Screen::Page(view));
+        Ink::of(&frame.unwrap())
+    };
+    assert!(of(&bench, DistanceUnit::Nautical).says("4.5 NM"));
+    assert!(of(&bench, DistanceUnit::Kilometres).says("8.3 KM"));
+    assert!(of(&bench, DistanceUnit::Statute).says("5.2 SM"));
+}
+
+/// The needle of a station shows where to turn: up is ahead.
+#[test]
+fn the_needle_of_a_station_points_where_it_lies() {
+    let mut bench = Bench::new();
+    for touch in [
+        Touch::StandbyWindow,
+        Touch::Find,
+        Touch::FindBy(FindKey::Nearest),
+    ] {
+        bench.act(Action::Touch(touch));
+        bench.wait(0.25);
+    }
+    let ink = ink(&bench);
+    let cyan = |shapes: &[Shape]| -> Vec<_> {
+        let cyan = shapes.iter().filter(|shape| shape.colour == Theme::CYAN);
+        cyan.map(|shape| shape.over.centre()).collect()
+    };
+    let [shafts, heads] = [cyan(&ink.strokes), cyan(&ink.fills)];
+    let ways = heads.iter().zip(&shafts);
+    let ways: Vec<_> = ways
+        .map(|(head, shaft)| [head.x - shaft.x, head.y - shaft.y])
+        .collect();
+    // The stations lie ahead, 100 degrees and 200 degrees to the right.
+    let [ahead, right, behind] = ways[..] else {
+        panic!("{ways:?}");
+    };
+    assert!(ahead[0].abs() < 0.1 && ahead[1] < -5.0, "{ahead:?}");
+    assert!(right[0] > 5.0 && right[1] > 0.0, "{right:?}");
+    assert!(behind[0] < 0.0 && behind[1] > 5.0, "{behind:?}");
+}
+
+#[test]
+fn a_radio_that_has_failed_is_crossed_out_and_cannot_be_touched() {
+    let mut bench = Bench::new();
+    let red = |bench: &Bench| {
+        let ink = ink(bench);
+        let crosses = ink.strokes.iter().filter(|line| line.colour == Theme::RED);
+        crosses.count()
+    };
+    assert_eq!(red(&bench), 0);
+    bench.inputs.faults.com.is_silent = true;
+    bench.wait(0.25);
+    assert_eq!(red(&bench), 2);
+    let touches = touches(&bench);
+    let leads = |touch| touches.iter().any(|(known, _)| *known == touch);
+    assert!(!leads(Touch::StandbyWindow) && !leads(Touch::ActiveWindow));
+    assert!(leads(Touch::Home(HomeKey::Map)), "the page goes on");
+}

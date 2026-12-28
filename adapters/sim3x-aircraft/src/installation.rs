@@ -1,6 +1,8 @@
 //! The avionics and the units wired to them.
 
+mod standby;
 mod supplied;
+mod units;
 
 use std::time::Duration;
 
@@ -17,18 +19,19 @@ use sim3x_avionics::earth::{FEET_PER_METRE, LatLon};
 use sim3x_avionics::navdata::NavDb;
 use sim3x_avionics::sensed::failures::Failures;
 use sim3x_avionics::sensed::power::{Power, Supply};
-use sim3x_avionics::sensed::units::{RadioUnits, TransponderFault};
+use sim3x_avionics::sensed::units::RadioUnits;
 use sim3x_avionics::sensed::{
-    Ages, AirData, Attitude, Fault, FaultKind, GpsFix, Navigator, Sensed, Servos, Standby, Traffic,
-    Unit, Weather, Yoke,
+    Ages, AirData, Attitude, Fault, FaultKind, GpsFix, Navigator, Sensed, Servos, Traffic, Unit,
+    Weather, Yoke,
 };
 use sim3x_avionics::step::Clock;
 use sim3x_avionics::suite::afcs::ServoCommands;
 use sim3x_avionics::suite::engine::EngineCommand;
 use sim3x_avionics::time::Time;
+use sim3x_stack::{Stack, Stations, ToStandby, Told};
 use sim3x_stations::{Ground, on_the_panel_lux};
 
-use crate::alignment::{ALIGN_S, Alignment};
+use crate::alignment::Alignment;
 use crate::data_link::{self, DataLink};
 use crate::failing::taken_in;
 use crate::radio::Receivers;
@@ -73,6 +76,10 @@ pub struct Installation {
     units: Option<Sensors>,
     alignment: Alignment,
     standby: StandbyInstrument,
+    /// The units beside the display that the aircraft has.
+    stack: Stack,
+    /// What the databases last told the navigator.
+    stations: Stations,
     receivers: Receivers,
     answering: Answering,
     data_link: DataLink,
@@ -99,6 +106,8 @@ impl Installation {
             units: measured::units(),
             alignment: Alignment::new(uptime_s),
             standby: StandbyInstrument::default(),
+            stack: Stack::default(),
+            stations: Stations::default(),
             receivers: Receivers::default(),
             answering: Answering::default(),
             data_link: DataLink::default(),
@@ -118,11 +127,13 @@ impl Installation {
     pub fn step(&mut self, readings: Readings<'_>, db: &dyn NavDb, dt_s: f64) -> ServoCommands {
         self.standby_on_s += dt_s;
         self.has_started = false;
+        let standby = self.stand_by(&readings, db);
         // All units are taken to be on this one bus: which breaker feeds which is not known.
         let volts = readings.electrics.avionics_bus.map(|volts| volts.0);
         let supply = self.power.follow(volts, dt_s);
         match supply {
             Supply::Fails => {
+                self.starve(units::feeds(volts), standby, &readings, dt_s);
                 self.darken(is_on_ground(&readings.sensors), db);
                 return supplied::nothing();
             }
@@ -132,14 +143,19 @@ impl Installation {
         self.uptime_s += dt_s;
         // Airports read out their weather on the radio, whatever has failed of the data link.
         let field = readings.ground_weather;
-        let readings = taken_in(&self.failures, self.uptime_s, readings);
-        let mut sensed = self.sense(readings, field, db, dt_s);
+        let readings = self.received(taken_in(&self.failures, self.uptime_s, readings));
+        let (mut sensed, heard) = self.sense(readings, standby, field, db, dt_s);
         self.failures.apply(&mut sensed);
+        let told = Told {
+            feeds: units::feeds(volts),
+            ..heard
+        };
+        self.stack.step(&told, &self.failures, &mut sensed, dt_s);
         sensed.servos.available &= supply != Supply::Dips;
         self.fuelled(&sensed, db);
         self.go_on(sensed, db, dt_s);
         if let Some(inhg) = self.suite.baro_sync.asked() {
-            self.standby.set_baro(inhg);
+            self.set_standby_baro(inhg);
         }
         let mut asked = if supply == Supply::Dips {
             supplied::nothing()
@@ -169,16 +185,10 @@ impl Installation {
         let gone_by = Duration::try_from_secs_f64(dt_s).unwrap_or_default();
         self.now = self.now.after(gone_by);
         match self.clock.tick(self.now) {
-            Ok(tick) => self.suite.tick(sensed, &tick, db),
+            Ok(tick) => self.suite.tick_with(sensed, &tick, db, &mut self.stack),
             // No time has gone by: they only look again.
-            Err(_) => self.suite.step(sensed, 0.0, db),
+            Err(_) => self.suite.step_with(sensed, 0.0, db, &mut self.stack),
         }
-    }
-
-    /// Turns the altimeter setting of the standby instrument to `inhg` inches of mercury, as
-    /// its own knob does.
-    pub fn set_standby_baro(&mut self, inhg: f64) {
-        self.standby.set_baro(inhg);
     }
 
     /// Tells a fuel computer that was never set what is in the tanks, as whoever filled them
@@ -188,7 +198,7 @@ impl Installation {
         let tanks = engine.fuel_left_gal.zip(engine.fuel_right_gal);
         if let (false, Some((left, right))) = (self.suite.engine.fuel_set, tanks) {
             let filled = EngineCommand::FuelRemaining(left + right);
-            self.suite.command(Command::Engine(filled), db).ok();
+            self.command(Command::Engine(filled), db).ok();
         }
     }
 
@@ -220,16 +230,6 @@ impl Installation {
                 .map(|heard| data_link::transponding(heard, utc_s, readings.ground_weather)),
             weather: self.data_link.listen(place, utc_s, air, db),
         }
-    }
-
-    /// Whether the transponder begins to answer a radar.
-    fn replying(&mut self, readings: &Readings<'_>, on_ground: bool) -> bool {
-        let operation = self.suite.radios.transponder.operation(on_ground);
-        self.answering.begins(
-            operation,
-            &readings.sensors.antenna,
-            readings.sensors.around,
-        )
     }
 
     /// What the primary units say at the step `now` is of.
@@ -269,36 +269,21 @@ impl Installation {
         }
     }
 
-    /// What the standby instrument shows, if it gives anything.
-    fn stand_by(
-        &mut self,
-        sensors: &sim_avionics_bay::Readings<'_>,
-        db: &dyn NavDb,
-    ) -> Option<Standby> {
-        let level = self.standby_on_s >= ALIGN_S;
-        let given = sensors.standby.first().and_then(Option::as_ref)?;
-        self.standby.step(given, level, db)
-    }
-
+    /// What the sensors and the receivers give, with that of the `standby`, and what else of it
+    /// reaches the units beside the display.
     fn sense(
         &mut self,
         readings: Readings<'_>,
+        standby: ToStandby,
         field: Option<&dyn AtmosphereField>,
         db: &dyn NavDb,
         dt_s: f64,
-    ) -> Sensed {
+    ) -> (Sensed, Told) {
         let sensors = &readings.sensors;
-        let Primary {
-            attitude: reference,
-            air,
-            speaks,
-            fix,
-            utc_s,
-            ages,
-        } = self.primary(sensors, db);
+        let primary = self.primary(sensors, db);
+        let (reference, fix, utc_s) = (primary.attitude, primary.fix, primary.utc_s);
         let on_ground = is_on_ground(sensors);
-        let antenna = sensors.antenna.position;
-        let place = LatLon::new(antenna.lat_rad.to_degrees(), antenna.lon_rad.to_degrees());
+        let (antenna, place) = (sensors.antenna.position, place_of(sensors));
         let height = (place, above_the_sea_ft(&antenna));
         let link = self.receive(&readings, fix.is_some(), height, db);
         // The sun, the satellites and the stations go by the world's time, whatever the aircraft
@@ -310,38 +295,43 @@ impl Installation {
             field,
             db,
         };
+        let tuned = self.tuned();
         let voices = self
             .voice
-            .step(&readings.cockpit, &self.suite, &outside, dt_s);
+            .step(&readings.cockpit, (&self.suite, tuned), &outside, dt_s);
+        let satellites = satellites::in_view(antenna, world_utc_s, fix.is_some());
+        let told = Told {
+            standby,
+            ..self.told(&readings, voices.talk, &satellites, db)
+        };
         let (attitude, aligning) = self.alignment.step(reference, dt_s);
-        let standby = self.stand_by(sensors, db);
         let units = RadioUnits {
             com: voices.faults,
-            // The transponder is wired to the air data and attitude unit, which speaks for it.
-            transponder: (!speaks).then_some(TransponderFault::Silent),
-            replying: self.replying(&readings, on_ground),
-            ..RadioUnits::default()
+            ..self.transponder(&readings, on_ground, primary.speaks)
         };
-        Sensed {
+        let sensed = Sensed {
             uptime_s: self.uptime_s,
             utc_s,
-            air,
+            air: primary.air,
             attitude,
             aligning,
-            standby,
             gps: fix,
-            satellites: satellites::in_view(antenna, world_utc_s, fix.is_some()),
+            standby: standby.measured,
+            satellites,
             engine: engine::sense(sensors.airframe, &readings.electrics),
             cabin: cabin::sense(&self.suite.aircraft, &sensors.around, &antenna),
             lights_controller: self.suite.aircraft.fitted.lights_controller,
             gear_down: sensors.airframe.gear_pos_norm >= GEAR_LOCKED,
             navigator: navigator(fix),
-            nav: self
-                .receivers
-                .receive(&self.suite, &sensors.antenna, sensors.around),
+            nav: self.receivers.receive(
+                tuned.map(|tuned| tuned.listening.nav_khz),
+                &sensors.antenna,
+                sensors.around,
+            ),
             com_receiving: voices.receiving,
             broadcasts: voices.broadcasts,
             com_transmitting: voices.transmitting,
+            audio: [None, None],
             data_link: link.receiver,
             units,
             traffic: link.traffic,
@@ -357,8 +347,9 @@ impl Installation {
             display_unpowered: false,
             databases_expired: false,
             demonstration: false,
-            ages,
-        }
+            ages: primary.ages,
+        };
+        (sensed, told)
     }
 }
 
@@ -377,6 +368,12 @@ struct Primary {
     fix: Option<GpsFix>,
     utc_s: Option<f64>,
     ages: Ages,
+}
+
+/// Where its antennas are.
+fn place_of(sensors: &sim_avionics_bay::Readings<'_>) -> LatLon {
+    let antenna = sensors.antenna.position;
+    LatLon::new(antenna.lat_rad.to_degrees(), antenna.lon_rad.to_degrees())
 }
 
 /// How old what the other units measured is. The radio receivers listen at the step itself.

@@ -3,6 +3,8 @@
 #[cfg(test)]
 mod tests;
 
+use serde::{Deserialize, Serialize};
+
 use crate::Refused;
 
 macro_rules! quantity {
@@ -98,7 +100,8 @@ impl Seconds {
 }
 
 /// A volume, from zero to one.
-#[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Serialize, Deserialize)]
+#[serde(try_from = "f32", into = "f32")]
 pub struct Volume(f32);
 
 impl Volume {

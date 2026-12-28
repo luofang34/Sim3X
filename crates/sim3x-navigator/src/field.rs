@@ -1,5 +1,6 @@
 //! The field at the right under the windows of the radios (NUN-025, NSY-033).
 
+use serde::{Deserialize, Serialize};
 use sim3x_lines::{Direction, GroundSpeed, Height};
 
 use crate::choices::choices;
@@ -140,7 +141,7 @@ choices!(
 );
 
 /// What the field holds.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Field {
     /// A value.
     Data(FieldData),

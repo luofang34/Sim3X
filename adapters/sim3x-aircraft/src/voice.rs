@@ -12,6 +12,7 @@ use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::navdata::NavDb;
 use sim3x_avionics::sensed::Broadcasts;
 use sim3x_avionics::sensed::units::ComFault;
+use sim3x_stack::Listening;
 
 use broadcast::Receivers;
 
@@ -27,6 +28,10 @@ pub struct Cockpit {
     pub light_bus: Option<f32>,
     /// The crew's own devices whose radio link can be heard, by name, such as a tablet.
     pub devices: Vec<String>,
+    /// The key of a transponder in the panel that takes figures back is held.
+    pub clear_is_held: bool,
+    /// The key of a standby display in the panel is held.
+    pub standby_power_is_held: bool,
 }
 
 /// Seconds after which a key that is held has got stuck.
@@ -41,6 +46,14 @@ pub(crate) struct Outside<'a> {
     /// The weather that the airports observe.
     pub(crate) field: Option<&'a dyn AtmosphereField>,
     pub(crate) db: &'a dyn NavDb,
+}
+
+/// What a radio is on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Tuned {
+    pub(crate) listening: Listening,
+    /// The radio is a unit of its own, which says itself when it sends.
+    pub(crate) says_itself: bool,
 }
 
 /// The radios.
@@ -58,14 +71,17 @@ pub(crate) struct Voices {
     pub(crate) receiving: [bool; 2],
     pub(crate) transmitting: [bool; 2],
     pub(crate) faults: [Option<ComFault>; 2],
+    /// The talk keys of the pilot and the copilot that are held and lead to each radio.
+    pub(crate) talk: [[bool; 2]; 2],
 }
 
 impl VoiceRadios {
-    /// What the radios of `suite` do with `cockpit` as it is and what comes from `outside`.
+    /// What the radios of `suite`, which are `tuned` so, do with `cockpit` as it is and what
+    /// comes from `outside`.
     pub(crate) fn step(
         &mut self,
         cockpit: &Cockpit,
-        suite: &Suite,
+        (suite, tuned): (&Suite, [Tuned; 2]),
         outside: &Outside<'_>,
         dt_s: f64,
     ) -> Voices {
@@ -77,10 +93,10 @@ impl VoiceRadios {
         let mut voices = Voices::default();
         let parts = voices.transmitting.iter_mut().zip(&mut voices.faults);
         let parts = parts.zip(voices.receiving.iter_mut().zip(&mut voices.broadcasts));
-        let fitted = suite.radios.com.iter();
-        let fitted = fitted.take(suite.aircraft.com_radios.into());
+        let parts = parts.zip(&mut voices.talk);
+        let fitted = tuned.iter().take(suite.aircraft.com_radios.into());
         let radios = fitted.zip(cockpit.others_send);
-        for (n, (((sends, fault), (receives, said)), (tuner, others))) in
+        for (n, ((((sends, fault), (receives, said)), talk), (tuned, others))) in
             (0_u8..).zip(parts.zip(radios))
         {
             let mut keys = self.held_s.iter().zip(&mix.headsets);
@@ -89,6 +105,9 @@ impl VoiceRadios {
                 (headset.talks_on == Some(n)).then_some(*held_s)
             };
             let keys = [key(), key()].map(Option::unwrap_or_default);
+            *talk = keys.map(|held_s| held_s > 0.0);
+            // A unit of its own hears its keys itself.
+            let keys = if tuned.says_itself { [0.0; 2] } else { keys };
             let [pilot, copilot] = keys.map(|held_s| held_s >= STUCK_S);
             *fault = match (pilot, copilot) {
                 (true, true) => Some(ComFault::BothKeysStuck),
@@ -103,11 +122,13 @@ impl VoiceRadios {
             if *sends {
                 continue;
             }
-            let active = self.receivers.receive(tuner.active_khz, outside);
+            let active = self.receivers.receive(tuned.listening.com_khz, outside);
             *receives = others || active.is_some();
             // Somebody nearer than the airport is heard over it.
             said.active = active.filter(|_| !others).unwrap_or_default();
-            let standby = self.receivers.receive(tuner.standby_khz, outside);
+            let standby = self
+                .receivers
+                .receive(tuned.listening.com_standby_khz, outside);
             said.standby = standby.unwrap_or_default();
         }
         voices

@@ -176,9 +176,9 @@ fn held(suite: &Suite) -> Held {
         .marker
         .filter(|_| headset.level(AudioSource::Marker) > 0.0);
     let station = |receiver: u8| {
-        let signal = suite.sensed.nav.get(usize::from(receiver))?.as_ref()?;
+        let ident = suite.sensed.identified(receiver)?;
         let volume = headset.level(AudioSource::Nav(receiver));
-        (volume > 0.0).then(|| Station::new(&signal.ident, volume))
+        (volume > 0.0).then(|| Station::new(ident, volume))
     };
     // The radios have their own way to the headset; the other tones the display makes.
     let sounds = suite.status.display.is_on();

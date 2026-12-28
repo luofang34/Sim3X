@@ -21,6 +21,8 @@ pub enum ComFault {
     LowSupply,
     /// Nothing comes from the unit: it has no power, or its line is broken.
     Silent,
+    /// Nothing has come from the unit since the display came on, which does not know of it yet.
+    Unheard,
 }
 
 impl ComFault {
@@ -34,13 +36,18 @@ impl ComFault {
             Self::Transmitter => "TX HARDWARE FAULT",
             Self::Hot => "TEMP TOO HIGH",
             Self::LowSupply => "SUPPLY VOLTAGE LOW",
-            Self::Silent => "COM",
+            Self::Silent | Self::Unheard => "COM",
         }
     }
 
     /// Whether nothing goes out from the radio.
     pub(crate) const fn silences(self) -> bool {
-        matches!(self, Self::BothKeysStuck | Self::Transmitter | Self::Silent)
+        matches!(self, Self::BothKeysStuck | Self::Transmitter) || self.is_silence()
+    }
+
+    /// Whether nothing comes from the radio.
+    pub(crate) const fn is_silence(self) -> bool {
+        matches!(self, Self::Silent | Self::Unheard)
     }
 }
 
@@ -59,6 +66,8 @@ pub enum NavFault {
     TransferKeyStuck,
     /// Nothing comes from the unit: it has no power, or its line is broken.
     Silent,
+    /// Nothing has come from the unit since the display came on, which does not know of it yet.
+    Unheard,
 }
 
 impl NavFault {
@@ -71,8 +80,13 @@ impl NavFault {
             Self::GlideslopeNeedsService => "GS NEEDS SERVICE",
             Self::GlideslopeFailed => "GS FAIL",
             Self::TransferKeyStuck => "RMT TRANSFER STUCK",
-            Self::Silent => "NAV",
+            Self::Silent | Self::Unheard => "NAV",
         }
+    }
+
+    /// Whether nothing comes from the receiver.
+    pub(crate) const fn is_silence(self) -> bool {
+        matches!(self, Self::Silent | Self::Unheard)
     }
 }
 
@@ -106,6 +120,11 @@ pub struct RadioUnits {
     pub com: [Option<ComFault>; 2],
     /// What is wrong with each navigation receiver.
     pub nav: [Option<NavFault>; 2],
+    /// The communication radios without power, of which nothing is heard. The display knows no
+    /// more of one than that it is silent, as it is with a broken line too.
+    pub com_unpowered: [bool; 2],
+    /// The navigation receivers without power, likewise.
+    pub nav_unpowered: [bool; 2],
     /// What is wrong with the transponder.
     pub transponder: Option<TransponderFault>,
     /// Nothing comes from the audio panel. No message tells of it.
@@ -126,8 +145,23 @@ impl RadioUnits {
     #[must_use]
     pub fn is_silent(&self, id: TunerId) -> bool {
         match id {
-            TunerId::Com(n) => self.com.get(usize::from(n)) == Some(&Some(ComFault::Silent)),
-            TunerId::Nav(n) => self.nav.get(usize::from(n)) == Some(&Some(NavFault::Silent)),
+            TunerId::Com(n) => of(&self.com, n).is_some_and(ComFault::is_silence),
+            TunerId::Nav(n) => of(&self.nav, n).is_some_and(NavFault::is_silence),
         }
     }
+
+    /// Whether the display does not know that there is a radio `id`, since nothing has come from
+    /// it yet.
+    #[must_use]
+    pub fn is_unheard(&self, id: TunerId) -> bool {
+        match id {
+            TunerId::Com(n) => of(&self.com, n) == Some(ComFault::Unheard),
+            TunerId::Nav(n) => of(&self.nav, n) == Some(NavFault::Unheard),
+        }
+    }
+}
+
+/// What is wrong with the radio at the index.
+fn of<T: Copy>(faults: &[Option<T>; 2], index: u8) -> Option<T> {
+    faults.get(usize::from(index)).copied().flatten()
 }
