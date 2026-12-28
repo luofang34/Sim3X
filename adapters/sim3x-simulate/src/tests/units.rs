@@ -106,6 +106,36 @@ fn the_units_go_back_with_the_flight() {
     assert_eq!(code(&bench), code(&begun));
 }
 
+/// All of them, bit for bit, with a key that is held while the flight goes back.
+#[test]
+fn the_units_do_the_same_again_after_the_flight_went_back() {
+    let mut bench = n642sp(Options::default());
+    fly(&mut bench, 1.0);
+    assert!(bench.work("standby_display.power", PRESS));
+    turn(&mut bench, "standby_display.setting", 3);
+    turn(&mut bench, "second_radio.tuning_small", 2);
+    fly(&mut bench, 3.0);
+    bench.rewind(1.0).unwrap();
+    let flown = |bench: &mut Bench| {
+        turn(bench, "standby_display.setting", 2);
+        turn(bench, "navigator.tuning_large", 1);
+        dial(bench, "42");
+        fly(bench, 3.0);
+        *units(bench)
+    };
+    let begun = *units(&bench);
+    assert!(begun.standby().unwrap().view().is_some());
+    let first = flown(&mut bench);
+    assert_eq!(
+        first.standby().unwrap().view(),
+        None,
+        "held for long enough"
+    );
+    bench.rewind(3.6).unwrap();
+    assert_eq!(*units(&bench), begun);
+    assert_eq!(flown(&mut bench), first);
+}
+
 #[test]
 fn the_units_keep_what_they_were_set_to_when_the_flight_begins_again() {
     let folder = tempfile::tempdir().unwrap();
