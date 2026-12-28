@@ -7,9 +7,9 @@ use crate::sensed::{
 };
 
 use super::{
-    AirDataFailure, AttitudeFailure, CabinFailure, DataLinkFailure, DisplayFailure, Failure,
-    HeadingFailure, NavigatorFailure, NetworkFailure, Probe, SatelliteFailure, Servo, ServoFault,
-    StandbyFailure,
+    AirDataFailure, AttitudeFailure, AutopilotFailure, CabinFailure, DataLinkFailure,
+    DisplayFailure, Failure, HeadingFailure, NavigatorFailure, NetworkFailure, Probe,
+    SatelliteFailure, Servo, ServoFault, StandbyFailure,
 };
 
 /// How far a wrong attitude is off, degrees of pitch and bank.
@@ -61,7 +61,7 @@ impl Failure {
             Self::PitchServo => servo(sensed, Unit::PitchServo),
             Self::PitchTrim => sensed.servos.trim_failed = true,
             Self::ServoFault(servo, fault) => report(sensed, servo.unit(), fault.kind()),
-            Self::TrimInput => report(sensed, Unit::TrimServo, FaultKind::TrimInput),
+            Self::Autopilot(failure) => failure.apply(sensed),
             // What comes through the switch is for all its failures together to say.
             Self::DisconnectSwitch(_) => {}
             Self::Cabin(failure) => failure.apply(sensed),
@@ -150,6 +150,15 @@ impl ServoFault {
             Self::Temperature => FaultKind::Temperature,
             Self::Supply => FaultKind::PowerSupply,
             Self::Clutch => FaultKind::Clutch,
+        }
+    }
+}
+
+impl AutopilotFailure {
+    fn apply(self, sensed: &mut Sensed) {
+        match self {
+            Self::Power => (sensed.servos.available, sensed.servos.unpowered) = (false, true),
+            Self::TrimInput => report(sensed, Unit::TrimServo, FaultKind::TrimInput),
         }
     }
 }

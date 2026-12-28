@@ -195,6 +195,7 @@ impl Servos {
     pub fn report(&self, yoke: Yoke) -> Report {
         Report {
             available: true,
+            unpowered: false,
             disconnect_held: yoke.disconnect,
             pitch_effort: self.effort / self.gains.most,
             trim_switch: yoke.trim != 0,

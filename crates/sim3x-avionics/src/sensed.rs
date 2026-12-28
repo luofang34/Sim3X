@@ -193,6 +193,8 @@ pub struct Yoke {
 pub struct Servos {
     /// The servos are fitted, powered and able to engage.
     pub available: bool,
+    /// The autopilot has no power, by which neither its key nor the disconnect button is heard.
+    pub unpowered: bool,
     /// The pilot is holding the disconnect button.
     pub disconnect_held: bool,
     /// Steady effort of the pitch servo as a fraction of its limit, nose up positive.

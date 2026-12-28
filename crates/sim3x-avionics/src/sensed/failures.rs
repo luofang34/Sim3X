@@ -60,8 +60,8 @@ pub enum Failure {
     PitchTrim,
     /// A servo of the autopilot works on, and reports what is wrong with it.
     ServoFault(Servo, ServoFault),
-    /// What the trim system is given makes no sense.
-    TrimInput,
+    /// The supply of the autopilot, and what its trim system is given.
+    Autopilot(AutopilotFailure),
     /// The switch on the yoke that disconnects the autopilot.
     DisconnectSwitch(DisconnectFailure),
     /// What is measured of the air in the cabin.
@@ -250,6 +250,15 @@ pub enum ServoFault {
     Clutch,
 }
 
+/// What fails of the autopilot beside its servos.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum AutopilotFailure {
+    /// It has no power: its breaker is out.
+    Power,
+    /// What the trim system is given makes no sense.
+    TrimInput,
+}
+
 /// What is wrong in the cabin.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CabinFailure {
@@ -346,7 +355,7 @@ impl Failure {
             | Self::PitchServo
             | Self::PitchTrim
             | Self::ServoFault(..)
-            | Self::TrimInput
+            | Self::Autopilot(_)
             | Self::DisconnectSwitch(_) => aircraft.has_own_autopilot(),
             Self::Com(number, _) => number <= aircraft.com_radios,
             Self::Nav(number, _) | Self::RadioCourse(number) => number <= aircraft.nav_receivers,

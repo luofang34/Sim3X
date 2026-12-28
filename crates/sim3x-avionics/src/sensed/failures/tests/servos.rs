@@ -30,7 +30,10 @@ fn a_servo_that_reports_a_fault_goes_on_flying() {
             assert!(flies_on(failure, false), "{servo}: {trouble}");
         }
     }
-    assert!(flies_on(Failure::TrimInput, false));
+    assert!(flies_on(
+        Failure::Autopilot(AutopilotFailure::TrimInput),
+        false
+    ));
 }
 
 /// The message about a clutch names no servo.
@@ -72,6 +75,30 @@ fn a_shorted_disconnect_switch_keeps_the_autopilot_off() {
         assert!(!flier.suite.afcs.engaged, "{key:?}");
     }
     switch(&mut flier, "disconnect-shorted", false);
+    assert!(engage(&mut flier));
+}
+
+/// 190-02472-00, "AFCS Aural Alert": with the breaker out neither the switch on the yoke nor the
+/// autopilot's key is heard, and the annunciation on the display is what is left.
+#[test]
+fn without_power_the_alert_is_silenced_on_the_display_alone() {
+    let mut flier = healthy();
+    assert!(engage(&mut flier));
+    switch(&mut flier, "autopilot-power", true);
+    assert!(!flier.suite.afcs.engaged);
+    let alerts = |flier: &Flier| flier.suite.afcs.disconnect.is_some();
+    assert!(alerts(&flier));
+    flier.send(Command::Afcs(AfcsKey::Disconnect));
+    flier.fly(0.2);
+    assert!(alerts(&flier), "the switch on the yoke");
+    let refused = flier.ask(Command::Afcs(AfcsKey::Autopilot));
+    assert_eq!(refused, Err(Refusal::ServosUnavailable));
+    flier.fly(0.2);
+    assert!(alerts(&flier), "the autopilot's key");
+    flier.send(Command::Afcs(AfcsKey::Acknowledge));
+    flier.fly(0.2);
+    assert!(!alerts(&flier), "the annunciation");
+    switch(&mut flier, "autopilot-power", false);
     assert!(engage(&mut flier));
 }
 
