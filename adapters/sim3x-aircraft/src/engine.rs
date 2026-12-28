@@ -1,5 +1,6 @@
 //! The engine monitor's probes.
 
+use avionics_simulate::Electrics;
 use sim_core::AirframeArticulation;
 use sim3x_avionics::sensed::EngineSensors;
 
@@ -22,8 +23,9 @@ const EGT_SPREAD_F: [f64; 4] = [-9.0, 14.0, 6.0, -11.0];
 /// Full travel of the flight model's trim turns the tab nose down.
 const NOSE_UP: f64 = -1.0;
 
-/// What the probes of `airframe`'s first engine and its two front tanks read.
-pub(crate) fn sense(airframe: &AirframeArticulation) -> EngineSensors {
+/// What the probes of `airframe`'s first engine and its two front tanks read, and the meters of
+/// its `electrics`. Where it tells of no bus, one is made up from the speed of the engine.
+pub(crate) fn sense(airframe: &AirframeArticulation, electrics: &Electrics) -> EngineSensors {
     let [engine, ..] = airframe.gauges.engines;
     let [left, right, ..] = airframe.gauges.fuel_tanks_lbs;
     let gallons = |pounds: f64| pounds / POUNDS_PER_GALLON;
@@ -32,6 +34,11 @@ pub(crate) fn sense(airframe: &AirframeArticulation) -> EngineSensors {
     let warmth = (engine.rpm / FUEL_PUMP_RPM).clamp(0.0, 1.0);
     let each = |mean: f64, spread: [f64; 4]| spread.map(|off| Some(mean + off * warmth));
     let [_, elevator_trim, _] = airframe.cockpit.trim_norm;
+    let (volts, amps) = match electrics.main_bus {
+        Some(volts) => (volts.0, electrics.into_battery.map(|amps| amps.0)),
+        None if charging => (ALTERNATOR_VOLTS, Some(CHARGING_AMPS)),
+        None => (BATTERY_VOLTS, Some(BATTERY_AMPS)),
+    };
     EngineSensors {
         rpm: Some(engine.rpm),
         manifold_inhg: Some(engine.manifold_pressure_pa / PASCALS_PER_INHG),
@@ -43,16 +50,8 @@ pub(crate) fn sense(airframe: &AirframeArticulation) -> EngineSensors {
         egt_f: each(engine.egt_deg_f, EGT_SPREAD_F),
         fuel_left_gal: left.map(gallons),
         fuel_right_gal: right.map(gallons),
-        volts: Some(if charging {
-            ALTERNATOR_VOLTS
-        } else {
-            BATTERY_VOLTS
-        }),
-        amps: Some(if charging {
-            CHARGING_AMPS
-        } else {
-            BATTERY_AMPS
-        }),
+        volts: Some(volts),
+        amps,
         flaps_deg: Some(airframe.flap_deg),
         pitch_trim: Some(NOSE_UP * elevator_trim),
     }

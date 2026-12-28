@@ -14,7 +14,6 @@ mod alignment;
 mod course;
 mod hands;
 mod pace;
-mod power;
 mod satellites;
 
 use std::time::{Duration, Instant};
@@ -24,6 +23,7 @@ use sim3x_avionics::aircraft::n642sp;
 use sim3x_avionics::command::Command;
 use sim3x_avionics::navdata::NavDb;
 use sim3x_avionics::sensed::failures::{Failure, Failures, PlannedFailure};
+use sim3x_avionics::sensed::power::{Power, Supply};
 use sim3x_avionics::sensed::{Sensed, Yoke};
 use sim3x_avionics::suite::afcs::{AfcsKey, EnvelopePush, ServoCommands};
 use sim3x_avionics::suite::engine::EngineCommand;
@@ -39,7 +39,6 @@ use alignment::Alignment;
 use course::{Course, Moment};
 use hands::Hands;
 use pace::Pace;
-use power::{Power, Supply};
 
 /// A simulator may take this long over a frame, as when it loads scenery, without its sensors
 /// having failed. The avionics wait with it.
@@ -190,7 +189,7 @@ impl<E: Equipment> Deck<E> {
 
     /// Gives the avionics a command from outside the panel, such as from its card.
     pub fn command(&mut self, command: Command) {
-        if !self.failures.lets_through(&command, self.uptime_s) {
+        if !self.has_power() || !self.failures.lets_through(&command, self.uptime_s) {
             return;
         }
         if let Err(refusal) = self.suite.command(command, self.database.as_ref()) {
@@ -389,6 +388,7 @@ impl<E: Equipment> Deck<E> {
             }
             Supply::Returns => {
                 info!("the avionics have power again and start");
+                self.failures.start_again(self.uptime_s);
                 self.restart();
                 self.alignment = Some(Alignment::powered_up());
                 sensed = self.sense(record, grip.pressed, 0.0);

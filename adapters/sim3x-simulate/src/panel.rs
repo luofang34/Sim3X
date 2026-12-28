@@ -98,7 +98,7 @@ impl DeckPanel {
             .with_storage(|storage| storage.step_blocking(deck.suite()));
         if let Some(command) = asked.flatten() {
             // A card that is refused is told of on the panel.
-            deck.command(command).ok();
+            deck.ask(command);
         }
         self.elsewhere.step(deck, || self.aboard.directories());
     }

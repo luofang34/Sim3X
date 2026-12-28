@@ -2,6 +2,7 @@
 
 use sim3x_avionics::command::{RadioCommand, TunerId};
 use sim3x_avionics::suite::afcs::AutopilotStatus;
+use sim3x_avionics::suite::updates::{DatabaseCommand, DatabaseSlot};
 
 use super::*;
 
@@ -34,6 +35,7 @@ fn the_servos_let_go_at_once_and_the_panel_goes_dark() {
         Command::Afcs(AfcsKey::Autopilot),
         Command::Radio(RadioCommand::Active(TunerId::Com(0), 124_350)),
         Command::Select(Select::Baro(30.12)),
+        Command::Databases(DatabaseCommand::Slot(DatabaseSlot::Fixed)),
     ] {
         bench.command(command);
     }

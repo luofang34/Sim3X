@@ -169,7 +169,7 @@ fn the_tanks_and_the_probes_are_read_in_the_displays_units() {
         ..EngineReadout::default()
     };
     airframe.cockpit.trim_norm = [0.0, -0.25, 0.0];
-    let engine = crate::engine::sense(&airframe);
+    let engine = crate::engine::sense(&airframe, &Electrics::default());
     assert_eq!(engine.fuel_left_gal, Some(20.0));
     assert_eq!(engine.fuel_right_gal, Some(10.0));
     assert!((engine.manifold_inhg.unwrap() - 24.0).abs() < 1e-9);

@@ -6,6 +6,7 @@ mod route;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use avionics_simulate::ElectricSignals;
 use sim_avionics_bay::{
     Fault, Ground, InstalledAvionics, PanelKey, PowerOn, Readings, RoutePoint, ServoDemand,
 };
@@ -42,6 +43,8 @@ pub struct FlightDeck {
     knows_time: bool,
     /// The knobs and keys that the aircraft has built in.
     built_in: BuiltIn,
+    /// Where the aircraft tells of the buses they live on.
+    buses: ElectricSignals,
     /// Steps since it was switched on.
     steps: u64,
 }
@@ -64,6 +67,13 @@ impl FlightDeck {
             let from_s = on_for_s + planned.after_s;
             installation.failures.fail_at(planned.failure, from_s);
         }
+        let buses = ElectricSignals::new(&signals);
+        for untold in buses.untold() {
+            debug!(
+                ?untold,
+                "the aircraft does not tell of its electrical system in full"
+            );
+        }
         Self {
             installation,
             database,
@@ -71,6 +81,7 @@ impl FlightDeck {
             aboard,
             knows_time: false,
             built_in: BuiltIn::told(&signals),
+            buses,
             steps: 0,
         }
     }
@@ -154,8 +165,8 @@ impl FlightDeck {
         }
     }
 
-    /// Does `command`; the avionics tell the crew when they cannot.
-    fn ask(&mut self, command: Command) {
+    /// Does `command` if it reaches the avionics, which tell the crew when they cannot.
+    pub(crate) fn ask(&mut self, command: Command) {
         if !self.installation.lets_through(&command) {
             return;
         }
@@ -178,9 +189,12 @@ impl InstalledAvionics for FlightDeck {
         let pressed = both(self.built_in.yoke(), self.aboard.take_pressed());
         let pressed = self.installation.yoke(pressed);
         let traffic = readings::heard(readings.traffic);
-        let given = readings::of_the_simulator(readings, traffic, (pressed, self.aboard.talks()));
+        let electrics = self.buses.read(readings.signals);
+        let hands = (pressed, self.aboard.talks());
+        let given = readings::of_the_simulator(readings, traffic, electrics, hands);
         let database = self.database.as_ref();
         let asked = self.installation.step(given, database, PERIOD.as_seconds());
+        self.knows_time &= !self.installation.has_started();
         // The time comes from the satellites, so there is none before the first fix.
         let utc_s = self.suite().sensed.utc_s.filter(|_| !self.knows_time);
         if let Some(utc_s) = utc_s {

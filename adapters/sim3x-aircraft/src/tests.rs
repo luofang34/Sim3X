@@ -2,6 +2,7 @@
 //! controller and its servos. The bounds say that the modes are flown, as a passenger
 //! would see it; they are not the tuning's.
 
+use avionics_simulate::Electrics;
 use sim_atmosphere::GeoidStandardAtmosphere;
 use sim_avionics_bay::{AirData, Attitude, SatelliteFix, SatelliteReceiver, StandbyReadings};
 use sim_core::{
@@ -34,6 +35,7 @@ mod distance;
 mod failing;
 mod localizers;
 mod modes;
+mod power;
 mod protection;
 mod radials;
 mod receiver;
@@ -132,6 +134,8 @@ struct Flown {
     asked: ServoCommands,
     air: Option<AirDataSample>,
     broken: Broken,
+    /// What the aeroplane tells of its buses.
+    electrics: Electrics,
     /// The ground stations broadcast the weather.
     weather: bool,
     cockpit: Cockpit,
@@ -192,6 +196,7 @@ impl Flown {
             asked: ServoCommands::default(),
             air: None,
             broken: Broken::default(),
+            electrics: Electrics::default(),
             weather: false,
             cockpit: Cockpit::default(),
             gear_out: None,
@@ -255,6 +260,7 @@ impl Flown {
             ground_weather: self.weather.then_some(&sky),
             servos: servos_told(self.servos.report(&self.board), self.yoke),
             cockpit: self.cockpit.clone(),
+            electrics: self.electrics,
         };
         self.asked = self.deck.step(readings, &self.world, STEP_S);
     }
