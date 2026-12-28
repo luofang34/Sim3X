@@ -25,7 +25,7 @@ use sim3x_stack::{Fitting, Stack};
 use tracing::{debug, error, info};
 
 use crate::aboard::{Aboard, both};
-use crate::controls::{BuiltIn, OnUnits};
+use crate::controls::{BuiltIn, OnAudioPanel, OnUnits};
 
 /// The avionics' step.
 const PERIOD: TickSpan = TickSpan::from_ticks(TICKS_PER_SECOND / 50);
@@ -44,6 +44,8 @@ pub struct FlightDeck {
     knows_time: bool,
     /// The knobs and keys that the aircraft has built in.
     built_in: BuiltIn,
+    /// Those of the audio panel.
+    on_audio: OnAudioPanel,
     /// Those of the units beside the display.
     on_units: OnUnits,
     /// Where the aircraft tells of the buses they live on.
@@ -90,6 +92,7 @@ impl FlightDeck {
             aboard,
             knows_time: false,
             built_in: BuiltIn::told(&signals),
+            on_audio: OnAudioPanel::told(&signals),
             on_units: OnUnits::told(&beside, &signals),
             buses,
             steps: 0,
@@ -203,6 +206,10 @@ impl InstalledAvionics for FlightDeck {
         self.steps = self.steps.wrapping_add(1);
         if self.built_in.step(readings.signals) {
             self.ask(Command::Afcs(AfcsKey::TakeoffGoAround));
+        }
+        for key in self.on_audio.pressed(readings.signals) {
+            let asked = key.asks(&self.suite().radios.audio);
+            self.ask(Command::Radio(asked));
         }
         let units = self.installation.stack_mut();
         self.on_units.step(readings.signals, units);
