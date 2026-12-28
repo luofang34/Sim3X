@@ -30,7 +30,8 @@ pub struct Reference {
 /// When the state of the battery is shown (sec. 2.1.7).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum BatteryShown {
-    /// While the unit lives on it. That an installer leaves it at this is assumed.
+    /// While the unit lives on it or its key is pressed. That an installer leaves it at this is
+    /// assumed.
     #[default]
     OnBattery,
     /// At all times.

@@ -158,7 +158,7 @@ impl StandbyDisplay {
             air: self.air(inputs),
             ground: inputs.ground.filter(|_| self.setup.hears_navigator),
             setting: self.setting,
-            battery: self.battery_shown(inputs.is_fed),
+            battery: self.battery_shown(inputs),
             speeds: self.setup.speeds,
             references: self.setup.references,
         });
@@ -174,8 +174,12 @@ impl StandbyDisplay {
         })
     }
 
-    fn battery_shown(&self, is_fed: bool) -> Option<crate::BatteryView> {
-        let is_shown = !is_fed || self.setup.battery_shown == BatteryShown::Always;
+    /// On the bus its key calls for it (sec. 2.1.7). For how long that shows it is not said: here as
+    /// long as the key is held.
+    fn battery_shown(&self, inputs: &Inputs) -> Option<crate::BatteryView> {
+        let is_shown = !inputs.is_fed
+            || inputs.power_is_down
+            || self.setup.battery_shown == BatteryShown::Always;
         is_shown.then(|| self.battery.view(&self.setup.limits))
     }
 
