@@ -6,6 +6,7 @@ use super::table::{at_localizer, cruise, on_course, on_localizer, on_radial, pre
 use super::*;
 use crate::command::Setting;
 use crate::suite::afcs::MODE_LAMPS;
+use crate::suite::light::DIMMEST;
 use crate::suite::settings::{BacklightControl, DisplaySetup};
 
 use AfcsKey::{
@@ -208,10 +209,7 @@ fn the_lamps_are_dimmed_by_the_light_in_the_cockpit_alone() {
     let [dark, dusk, sun, unknown] = seen[..] else {
         panic!("{seen:?}");
     };
-    assert!(
-        (dark - DisplaySetup::DIMMEST).abs() < 1e-6,
-        "still seen: {dark}"
-    );
+    assert!((dark - DIMMEST).abs() < 1e-6, "still seen: {dark}");
     assert!(dusk > dark && dusk < sun, "{seen:?}");
     assert!((sun - 1.0).abs() < 1e-6 && (unknown - 1.0).abs() < 1e-6);
 }

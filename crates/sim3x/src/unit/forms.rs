@@ -12,7 +12,7 @@ use sim_glass::{ButtonLook, ListLook, PageCaps, Rect, Rgba8, Theme, Ui, pt};
 
 use sim3x_avionics::Suite;
 use sim3x_avionics::command::{Command, Setting};
-use sim3x_avionics::suite::settings::DisplaySetup;
+use sim3x_avionics::suite::light::DIMMEST;
 
 use super::act::{Act, Choices, Entry, ListId, Popup, Slider};
 use super::pad::keys::{Sign, key};
@@ -241,7 +241,7 @@ pub(crate) fn slid(slider: Slider, place: Rect, x: f32, suite: &Suite) -> Comman
         Slider::Volume(level) => level.slid(place, x),
         Slider::Backlight => {
             let mut display = settings.display;
-            display.backlight = part.max(DisplaySetup::DIMMEST);
+            display.backlight = part.max(DIMMEST);
             Command::Set(Setting::Display(display))
         }
         Slider::MessageVolume => {
