@@ -24,11 +24,13 @@ const EGT_SPREAD_F: [f64; 4] = [-9.0, 14.0, 6.0, -11.0];
 const NOSE_UP: f64 = -1.0;
 
 /// What the probes of `airframe`'s first engine and its two front tanks read, and the meters of
-/// its `electrics`. Where it tells of no bus, one is made up from the speed of the engine.
+/// its `electrics`. Where it tells of no bus, one is made up from the speed of the engine. Of five
+/// values the simulator says whether its aircraft has them, and gives a figure all the same.
 pub(crate) fn sense(airframe: &AirframeArticulation, electrics: &Electrics) -> EngineSensors {
     let [engine, ..] = airframe.gauges.engines;
     let [left, right, ..] = airframe.gauges.fuel_tanks_lbs;
     let gallons = |pounds: f64| pounds / POUNDS_PER_GALLON;
+    let there = engine.sources;
     let charging = engine.rpm >= ALTERNATOR_RPM;
     // A cold cylinder is as cold as its neighbours.
     let warmth = (engine.rpm / FUEL_PUMP_RPM).clamp(0.0, 1.0);
@@ -40,14 +42,18 @@ pub(crate) fn sense(airframe: &AirframeArticulation, electrics: &Electrics) -> E
         None => (BATTERY_VOLTS, Some(BATTERY_AMPS)),
     };
     EngineSensors {
-        rpm: Some(engine.rpm),
+        rpm: there.rpm.then_some(engine.rpm),
         manifold_inhg: Some(engine.manifold_pressure_pa / PASCALS_PER_INHG),
-        fuel_flow_gph: Some(engine.fuel_flow_gph),
+        fuel_flow_gph: there.flow.then_some(engine.fuel_flow_gph),
         fuel_psi: Some(FUEL_PUMP_PSI * warmth),
-        oil_psi: Some(engine.oil_pressure_psi),
-        oil_f: Some(engine.oil_temp_deg_f),
+        oil_psi: there.pressure.then_some(engine.oil_pressure_psi),
+        oil_f: there.temperature.then_some(engine.oil_temp_deg_f),
         cht_f: each(engine.cht_deg_f, CHT_SPREAD_F),
-        egt_f: each(engine.egt_deg_f, EGT_SPREAD_F),
+        egt_f: if there.egt {
+            each(engine.egt_deg_f, EGT_SPREAD_F)
+        } else {
+            [None; 4]
+        },
         fuel_left_gal: left.map(gallons),
         fuel_right_gal: right.map(gallons),
         volts: Some(volts),
