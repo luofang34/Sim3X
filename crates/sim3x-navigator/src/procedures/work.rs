@@ -264,8 +264,10 @@ impl Navigator {
                 break;
             }
         }
-        if !matches!(self.session.pages.shown, Page::Plan(_)) {
-            self.open_plan();
+        match self.session.pages.shown {
+            // The way to one that was asked for at a waypoint led over its options.
+            Page::Plan(_) => self.back_to_plan(),
+            _ => self.open_plan(),
         }
         Ok(())
     }
