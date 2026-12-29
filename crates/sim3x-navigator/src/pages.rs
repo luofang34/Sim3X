@@ -53,7 +53,7 @@ pub(crate) enum Page {
     /// All that is known of one of them.
     Details(Side, StationIdent, Frequency),
     /// Those of the flight plan.
-    PlanFrequencies(Side),
+    PlanFrequencies(Side, Scroll),
     /// Those of the crew.
     OwnList(Side, Scroll),
     /// One of them, or a new one.
@@ -81,7 +81,7 @@ impl Page {
             | Self::Recent(side, _)
             | Self::Station(side, ..)
             | Self::Details(side, ..)
-            | Self::PlanFrequencies(side)
+            | Self::PlanFrequencies(side, _)
             | Self::OwnList(side, _)
             | Self::Own(side, _)
             | Self::OwnName(side, _) => Some(side),

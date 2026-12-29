@@ -286,7 +286,7 @@ impl Bench {
 fn answer(query: Query) -> Answer {
     let side = match query {
         Query::Nearest(filter) => filter.side(),
-        Query::Station(side, _) => side,
+        Query::Plan(side) | Query::Station(side, _) => side,
     };
     let frequency = |nth: u32| match side {
         Side::Com => Frequency::Com(com(122_000 + 500 * nth)),
@@ -295,7 +295,7 @@ fn answer(query: Query) -> Answer {
     let more = Text::new("MON-SUN: 06:00-22:00, or by request at the desk").ok();
     let offers = [
         match query {
-            Query::Nearest(_) => Offer::Several,
+            Query::Nearest(_) | Query::Plan(_) => Offer::Several,
             Query::Station(..) => Offer::One(frequency(0), more),
         },
         Offer::One(frequency(1), None),

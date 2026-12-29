@@ -11,7 +11,7 @@ use sim3x_avionics::suite::fms::{
     CrewHold, LegKind, Navigation, NavigatorCommand, PlanCommand, PlanEdit,
 };
 use sim3x_navigator::{
-    Action as Work, HomeKey, LegMark, Notice, PageView, PlanKey, PlanLine, PlanListView,
+    Action as Work, FindKey, HomeKey, LegMark, Notice, PageView, PlanKey, PlanLine, PlanListView,
     PlanPageView, PlanTouch, PlanValue, PointLine, RowKind, Screen, Setup, Touch, View,
     WaypointKey, WaypointKind,
 };
@@ -371,4 +371,36 @@ fn the_nearest_of_several_waypoints_is_that_beside_the_plan() {
     assert_eq!(planning.idents(), ["KTST", "TWINS", "BRAVO", "ALPHA"]);
     let taken = planning.flown().plan.legs[1].point().unwrap().at;
     assert!(taken.distance_nm(close.at) < 1e-6);
+}
+
+/// 190-01004-03 Rev. P, sec. 3.3.1.3
+#[test]
+fn the_stations_of_the_plan_stand_in_the_list_of_frequencies_in_its_order() {
+    let mut planning = Planning::with(&["KTST", "BRAVO"]);
+    let stations = |planning: &Planning| {
+        let unit = planning.bench.stack.navigator().unwrap();
+        let plan = &planning.flown().plan;
+        let (answer, _) = planning
+            .stations
+            .clone()
+            .answer(unit, plan, &planning.world);
+        let entries = answer.unwrap().entries.into_iter().flatten();
+        entries
+            .map(|entry| entry.station.as_str().to_owned())
+            .collect::<Vec<_>>()
+    };
+    for key in [
+        Touch::StandbyWindow,
+        Touch::Find,
+        Touch::FindBy(FindKey::FlightPlan),
+    ] {
+        planning.touch(key);
+    }
+    assert_eq!(stations(&planning), ["KTST"], "nobody speaks at the other");
+    let range = planning.world.nearest(PointKind::Vor, FIELD, 1).remove(0);
+    for (place, point) in [(0, range.clone()), (3, range.clone())] {
+        let insert = PlanEdit::Insert(place, point.into());
+        planning.display(PlanCommand::Edit(insert)).unwrap();
+    }
+    assert_eq!(stations(&planning), ["KTST"], "a range has none for speech");
 }

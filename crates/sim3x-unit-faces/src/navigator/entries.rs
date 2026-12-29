@@ -140,11 +140,15 @@ fn leads(entry: &EntryLine, writing: &Writing) -> String {
     )
 }
 
-pub(super) fn of_nearest(page: &NearestView, writing: &Writing) -> Vec<Key> {
-    let lines = shown(&page.lines);
+/// The keys of stations that stand in a list.
+pub(super) fn of_stations<const N: usize>(
+    entries: &[Option<EntryLine>; N],
+    writing: &Writing,
+) -> Vec<Key> {
+    let lines = shown(entries);
     lines
         .map(|(nth, entry)| {
-            let [_, key] = parts(row(ROWS, page.lines.len(), nth));
+            let [_, key] = parts(row(ROWS, N, nth));
             Key::words(key, leads(&entry, writing), Touch::Line(nth))
         })
         .collect()
@@ -154,8 +158,16 @@ pub(super) fn nearest(canvas: &mut Canvas<'_>, page: &NearestView, writing: &Wri
     let kind = page.filter.as_str();
     let radio = side(page.filter.side());
     title(canvas, &format!("Nearest {kind} {radio} FREQs"));
-    for (nth, entry) in shown(&page.lines) {
-        let row = row(ROWS, page.lines.len(), nth);
+    stations(canvas, &page.lines, writing);
+}
+
+fn stations<const N: usize>(
+    canvas: &mut Canvas<'_>,
+    entries: &[Option<EntryLine>; N],
+    writing: &Writing,
+) {
+    for (nth, entry) in shown(entries) {
+        let row = row(ROWS, N, nth);
         frame(canvas, row);
         let [room, _] = parts(row);
         station(canvas, room, &entry, writing);
@@ -253,9 +265,12 @@ pub(super) fn details(canvas: &mut Canvas<'_>, page: &DetailsView) {
     }
 }
 
-pub(super) fn plan(canvas: &mut Canvas<'_>, page: &PlanView) {
+pub(super) fn plan(canvas: &mut Canvas<'_>, page: &PlanView, writing: &Writing) {
     title(canvas, &format!("Flight Plan {} FREQs", side(page.side)));
-    canvas.text(MIDDLE, bold(PageCaps::ROW, Theme::WHITE), PlanView::EMPTY);
+    if !page.has_plan {
+        canvas.text(MIDDLE, bold(PageCaps::ROW, Theme::WHITE), PlanView::EMPTY);
+    }
+    stations(canvas, &page.lines, writing);
 }
 
 /// The frequency of a line of the crew's own, and the key 'Edit' beside it.

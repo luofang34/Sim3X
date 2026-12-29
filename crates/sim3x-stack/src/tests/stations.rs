@@ -48,7 +48,8 @@ fn asked(
     bench: &Bench,
     db: &dyn NavDb,
 ) -> (Option<Answer>, [Option<Found>; 4]) {
-    stations.answer(bench.stack.navigator().unwrap(), db)
+    let plan = &bench.suite.fms.navigator.flown.plan;
+    stations.answer(bench.stack.navigator().unwrap(), plan, db)
 }
 
 fn entries(bench: &Bench) -> Vec<Entry> {

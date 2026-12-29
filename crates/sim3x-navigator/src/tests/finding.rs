@@ -39,6 +39,7 @@ fn near(bench: &Bench) -> Vec<String> {
     let lines = match bench.page() {
         PageView::Nearest(view) => view.lines,
         PageView::Station(view) => view.lines,
+        PageView::Plan(view) => view.lines,
         other => panic!("{other:?}"),
     };
     let lines = lines.into_iter().flatten();
@@ -203,9 +204,37 @@ fn more_information_opens_a_page_with_the_frequency_as_a_key() {
 #[test]
 fn without_a_plan_its_list_is_empty_and_says_so() {
     let mut bench = finding(FindKey::FlightPlan);
-    assert_eq!(bench.page(), PageView::Plan(PlanView { side: Side::Com }));
+    let PageView::Plan(page) = bench.page() else {
+        panic!("{:?}", bench.page());
+    };
+    assert_eq!((page.side, page.has_plan), (Side::Com, false));
+    assert!(near(&bench).is_empty());
     assert_eq!(PlanView::EMPTY, "No active flight plan");
     assert_eq!(bench.touch(Touch::Line(0)), Err(Refused::KeyInhibited));
+}
+
+/// 190-01004-03 Rev. P, sec. 3.3.1.3
+#[test]
+fn the_stations_of_the_plan_lead_to_their_frequencies() {
+    let mut bench = finding(FindKey::FlightPlan);
+    let of_plan = Query::Plan(Side::Com);
+    assert_eq!(bench.unit.query(), Some(of_plan));
+    let stations = [
+        entry("KAAA", Offer::Several),
+        entry("KBBB", one(122_800)),
+        None,
+        None,
+    ];
+    bench.inputs.answer = answer(of_plan, stations);
+    bench.wait(STEP_S);
+    assert_eq!(near(&bench), ["KAAA", "KBBB"]);
+    let mut several = bench;
+    several.touch(Touch::Line(0)).unwrap();
+    let station = Query::Station(Side::Com, ident("KAAA"));
+    assert_eq!(several.unit.query(), Some(station));
+    bench.touch(Touch::Line(1)).unwrap();
+    assert_eq!(bench.khz(Side::Com)[1], 122_800);
+    assert!(bench.is_home());
 }
 
 // NTN-035

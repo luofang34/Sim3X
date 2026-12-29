@@ -21,7 +21,8 @@ pub(super) fn keys(view: &View) -> Vec<Key> {
         PageView::Dial(page) => pads::of_frequency(page),
         PageView::Find(page) => entries::of_finding(page),
         PageView::Recent(page) => entries::of_recent(page, writing),
-        PageView::Nearest(page) => entries::of_nearest(page, writing),
+        PageView::Nearest(page) => entries::of_stations(&page.lines, writing),
+        PageView::Plan(page) => entries::of_stations(&page.lines, writing),
         PageView::Station(page) => entries::of_station(page, writing),
         PageView::Details(page) => entries::of_details(page, writing),
         PageView::Owns(page) => entries::of_owns(page, writing),
@@ -32,10 +33,7 @@ pub(super) fn keys(view: &View) -> Vec<Key> {
         PageView::Choice(page) => entries::of_choice(page),
         PageView::Amount(page) => pads::of_amount(page),
         PageView::Planning(page) => plan::keys(page),
-        PageView::Databases(_)
-        | PageView::Messages(_)
-        | PageView::Plan(_)
-        | PageView::GpsStatus(_) => Vec::new(),
+        PageView::Databases(_) | PageView::Messages(_) | PageView::GpsStatus(_) => Vec::new(),
     }
 }
 
@@ -53,7 +51,8 @@ pub(super) fn pitch(view: &View) -> Option<f32> {
         PageView::Messages(_)
         | PageView::Recent(_)
         | PageView::Nearest(_)
-        | PageView::Station(_) => Some(entries::ROW_PITCH),
+        | PageView::Station(_)
+        | PageView::Plan(_) => Some(entries::ROW_PITCH),
         PageView::Databases(_)
         | PageView::Updates(_)
         | PageView::SelfTest(_)
@@ -62,7 +61,6 @@ pub(super) fn pitch(view: &View) -> Option<f32> {
         | PageView::Dial(_)
         | PageView::Find(_)
         | PageView::Details(_)
-        | PageView::Plan(_)
         | PageView::Own(_)
         | PageView::OwnName(_)
         | PageView::Settings(_)
@@ -89,7 +87,7 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, view: &View) {
         PageView::Nearest(page) => entries::nearest(canvas, page, writing),
         PageView::Station(page) => entries::station_page(canvas, page),
         PageView::Details(page) => entries::details(canvas, page),
-        PageView::Plan(page) => entries::plan(canvas, page),
+        PageView::Plan(page) => entries::plan(canvas, page, writing),
         PageView::Owns(page) => entries::owns(canvas, page),
         PageView::Own(page) => entries::own(canvas, page),
         PageView::OwnName(page) => pads::name(canvas, page),

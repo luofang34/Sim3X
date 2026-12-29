@@ -65,6 +65,8 @@ impl Filter {
 pub enum Query {
     /// The nearest stations, the nearest first.
     Nearest(Filter),
+    /// The stations of the flight plan for one of the radios, in its order.
+    Plan(Side),
     /// Every frequency of a station for one of the radios.
     Station(Side, StationIdent),
 }
@@ -122,6 +124,7 @@ impl Navigator {
     pub fn query(&self) -> Option<Query> {
         let query = match self.session.pages.shown {
             Page::Nearest(filter, _) => Query::Nearest(filter),
+            Page::PlanFrequencies(side, _) => Query::Plan(side),
             Page::Station(side, station, _) | Page::Details(side, station, _) => {
                 Query::Station(side, station)
             }
