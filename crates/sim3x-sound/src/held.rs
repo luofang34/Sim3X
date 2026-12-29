@@ -93,7 +93,7 @@ pub struct Held {
     pub stations: [Option<Station>; 2],
     /// The two communication radios.
     pub radios: [Radio; 2],
-    /// The one of them that is talked on, whose voices the audio panel records.
+    /// The one of them that is talked on, with which the beeps of the recorder come.
     pub talked_on: Option<u8>,
 }
 

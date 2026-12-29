@@ -8,6 +8,7 @@ use super::mix::Seat;
 use super::panel::{AudioPanel, turn};
 use crate::command::TunerId;
 use crate::refusal::Refusal;
+use crate::sensed::Sensed;
 
 /// A key of the panel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -108,7 +109,7 @@ impl HeldKeys {
 }
 
 impl AudioPanel {
-    /// Follows `key`, which is pressed or let go, while the beacon `marker` is received.
+    /// Follows `key`, which is pressed or let go while this is `sensed`.
     ///
     /// One that does something else when it is held waits until it is let go, or it would do the
     /// one thing before the other. The guide does not say when it acts.
@@ -116,7 +117,7 @@ impl AudioPanel {
         &mut self,
         key: AudioKey,
         is_in: bool,
-        marker: Option<u8>,
+        sensed: &Sensed,
     ) -> Result<(), Refusal> {
         let was_held = self.held.let_go(key);
         if is_in && self.distribute(key) {
@@ -131,7 +132,7 @@ impl AudioPanel {
             is_in
         };
         if acts {
-            self.press(key, marker)
+            self.press(key, sensed)
         } else {
             Ok(())
         }
@@ -169,13 +170,13 @@ impl AudioPanel {
         }
     }
 
-    fn press(&mut self, key: AudioKey, marker: Option<u8>) -> Result<(), Refusal> {
+    fn press(&mut self, key: AudioKey, sensed: &Sensed) -> Result<(), Refusal> {
         match key {
             // The keys of both microphones are held in ("Split-COM Mode").
             AudioKey::Microphone(n) if self.held.has_other_microphone(n) => self.split = true,
             AudioKey::Microphone(n) => self.talk_on(n)?,
             AudioKey::Radio(id) => self.hear(id, !self.hears(id))?,
-            AudioKey::Marker => self.select_or_mute_marker(marker),
+            AudioKey::Marker => self.select_or_mute_marker(sensed.marker),
             AudioKey::Speaker => turn(&mut self.speaker),
             // The key has no use then ("Copilot Configured as Crew or Passenger").
             AudioKey::Intercom(Seat::Copilot) if self.copilot_is_passenger => {}
@@ -192,7 +193,7 @@ impl AudioPanel {
                 let heard = self.music_heard.get_mut(usize::from(n));
                 turn(heard.ok_or(Refusal::NoSuchItem)?);
             }
-            AudioKey::Play => self.played = self.played.wrapping_add(1),
+            AudioKey::Play => self.recorder.play(sensed.uptime_s),
             AudioKey::Squelch => turn(&mut self.manual_squelch),
             AudioKey::Auxiliary => {}
         }

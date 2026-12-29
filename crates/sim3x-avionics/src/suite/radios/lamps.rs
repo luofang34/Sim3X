@@ -28,8 +28,7 @@ pub enum AudioLamp {
     Telephone,
     /// A source of music, 0 or 1, lit likewise.
     Music(u8),
-    /// The recording of what was received, of which the avionics know when it begins and not
-    /// whether it still plays.
+    /// What was received before is played.
     Recording,
     /// The squelch of the intercom is set by hand.
     Squelch,
@@ -102,7 +101,8 @@ impl Radios {
             AudioLamp::Music(n) => is_on(audio.music_heard, n),
             AudioLamp::Squelch => audio.manual_squelch,
             AudioLamp::Scale(n) => audio.has_bar(n),
-            AudioLamp::Auxiliary | AudioLamp::Recording => false,
+            AudioLamp::Recording => audio.recorder.playing.is_some(),
+            AudioLamp::Auxiliary => false,
         }
     }
 }

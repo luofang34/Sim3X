@@ -6,6 +6,7 @@ mod keys;
 mod knob;
 mod lamps;
 mod mix;
+mod recorder;
 mod speaker;
 mod transponder;
 mod wireless;

@@ -7,6 +7,7 @@ mod knob;
 mod lamps;
 mod mix;
 mod panel;
+mod recorder;
 mod transponder;
 mod tuner;
 mod view;
@@ -24,6 +25,7 @@ pub use knob::{AudioKnob, Cursor, Distribution, PanelVolumes};
 pub use lamps::{AUDIO_LAMPS, AudioLamp, AudioLamps};
 pub use mix::{AudioMix, AudioSource, Headset, Heard, MutedBy, Seat};
 pub use panel::{AudioPanel, Isolation};
+pub use recorder::{Playing, Recorder};
 pub use transponder::{Broadcast, Operation, Reply, Transponder, TransponderMode, VFR_CODE};
 pub use tuner::{
     Band, Tuner, USER_FREQUENCIES, USER_NAME, UserFrequency, UserFrequencyCommand, written,
@@ -33,8 +35,9 @@ pub use wireless::{DEVICE_NAME, DeviceLink, LinkCommand, LinkStage, PairedDevice
 
 use crate::aircraft::Aircraft;
 use crate::sensed::units::{ComFault, NavFault};
-use crate::sensed::{Broadcasts, NavGuidance, Sensed};
+use crate::sensed::{Broadcasts, NavGuidance, Sensed, Word};
 use crate::suite::beside::Beside;
+use recorder::Received;
 
 /// Emergency frequency, kilohertz.
 pub const GUARD_KHZ: u32 = 121_500;
@@ -115,10 +118,37 @@ impl Radios {
         if sensed.audio_panel_works() {
             self.audio.hold_keys(dt_s);
             self.audio.rest_knob(dt_s);
+            self.record(sensed, dt_s);
         } else {
             self.audio.lose_power();
         }
         beside.listen(&mut self.view(), sensed, dt_s);
         self.wireless.step(&sensed.devices, sensed.uptime_s);
+    }
+
+    /// Has the recorder follow what is received in the `dt_s` seconds of this step.
+    fn record(&mut self, sensed: &Sensed, dt_s: f64) {
+        let radio = self.audio.recorded_radio();
+        let received = Received {
+            radio,
+            words: self.said_on(sensed, radio),
+        };
+        let recorder = &mut self.audio.recorder;
+        recorder.step(received, sensed.uptime_s, dt_s);
+    }
+
+    /// The broadcast that communication radio `n` gives now, word by word: that on its active
+    /// frequency, or else that on the standby frequency while it listens to that.
+    #[must_use]
+    pub fn said_on<'a>(&self, sensed: &'a Sensed, n: u8) -> &'a [Word] {
+        let Some(broadcasts) = sensed.broadcasts.get(usize::from(n)) else {
+            return &[];
+        };
+        let monitors = || self.speech(sensed, n).is_some_and(|speech| speech.monitors);
+        if broadcasts.active.is_empty() && monitors() {
+            &broadcasts.standby
+        } else {
+            &broadcasts.active
+        }
     }
 }

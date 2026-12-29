@@ -48,7 +48,7 @@ fn its_keys_select_what_the_display_has_selected() {
         ("marker", |panel| panel.marker_heard = false),
         ("speaker", |panel| panel.speaker = true),
         ("speaker", |panel| panel.speaker = false),
-        ("play", |panel| panel.played = 1),
+        ("play", |panel| panel.recorder.beeps = 1),
         ("telephone", |panel| panel.telephone_heard = true),
         ("music1", |panel| panel.music_heard = [true, false]),
         ("music2", |panel| panel.music_heard = [true; 2]),
@@ -131,6 +131,18 @@ fn the_key_of_the_auxiliary_receiver_moves_and_does_nothing() {
     let before = set(&bench);
     press(&mut bench, "hear_auxiliary");
     assert_eq!(set(&bench), before);
+}
+
+/// What was received and played is taken back with the flight: here that there was nothing to play.
+#[test]
+fn the_recorder_goes_back_with_the_flight() {
+    let mut bench = n642sp(Options::default());
+    fly(&mut bench, 2.0);
+    press(&mut bench, "play");
+    fly(&mut bench, 1.0);
+    assert_eq!(audio(&bench).recorder.beeps, 1);
+    bench.rewind(2.0).unwrap();
+    assert_eq!(audio(&bench).recorder.beeps, 0);
 }
 
 /// 190-01134-12, "Intercom Volume and Squelch" and "Blue-Select Mode", by the two rings and the push

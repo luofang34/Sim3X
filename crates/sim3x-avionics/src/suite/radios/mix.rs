@@ -34,6 +34,8 @@ pub enum AudioSource {
     Monitored(u8),
     /// The noise of a communication radio whose squelch is off and that receives nobody.
     Noise(u8),
+    /// What was received before on the radio that is talked on, once more.
+    Recording,
     /// The identification of a navigation receiver's station.
     Nav(u8),
     /// The marker beacon.
@@ -55,6 +57,8 @@ pub enum MutedBy {
     Crew,
     /// Somebody talks, into whose microphone it would come back.
     TalkKey,
+    /// The recording of the same radio is heard in its place.
+    Recording,
 }
 
 /// A source as one listener hears it.
@@ -319,16 +323,29 @@ impl Radios {
         let in_use = talks_on.unwrap_or(audio.mic);
         let busy = self.receives(sensed, in_use);
         for (n, chosen) in (0_u8..).zip(selected) {
-            let Some(speech) = self.speech(sensed, n).filter(|_| chosen) else {
+            if !chosen {
                 continue;
-            };
+            }
             let from_deg = audio.radio_3d.then(|| {
                 let both = selected == [true; 2];
                 let side = BOTH_DEG.get(usize::from(n)).filter(|_| both);
                 side.copied().unwrap_or(0.0)
             });
+            let plays = audio.recorder.playing.is_some() && audio.recorded_radio() == n;
+            if let Some(tuner) = self.com.get(usize::from(n)).filter(|_| plays) {
+                hears.push(Heard {
+                    source: AudioSource::Recording,
+                    volume: tuner.volume,
+                    muted: None,
+                    from_deg,
+                });
+            }
+            let Some(speech) = self.speech(sensed, n) else {
+                continue;
+            };
             let held = audio.monitor_mute && busy && in_use != n;
             let muted = held.then_some(MutedBy::RadioInUse);
+            let muted = plays.then_some(MutedBy::Recording).or(muted);
             let heard = |source, muted| Heard {
                 source,
                 volume: speech.volume,

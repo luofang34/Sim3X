@@ -480,7 +480,10 @@
         false,
         false
       ],
-      "played": 0,
+      "recorder": {
+        "playing": null,
+        "beeps": 0
+      },
       "volumes": {
         "marker": 0.7,
         "speaker": 1.0,

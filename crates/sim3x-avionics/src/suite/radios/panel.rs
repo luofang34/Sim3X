@@ -6,6 +6,7 @@ use super::intercom::is_on;
 use super::keys::HeldKeys;
 use super::knob::{Cursor, Distribution, PanelVolumes};
 use super::mix::Seat;
+use super::recorder::Recorder;
 use crate::aircraft::AudioPanelKind;
 use crate::command::{AudioSwitch, TunerId};
 use crate::refusal::Refusal;
@@ -77,9 +78,9 @@ pub struct AudioPanel {
     /// Each source of music falls silent likewise.
     #[serde(default)]
     pub music_gives_way: [bool; 2],
-    /// How often the crew has asked for the recording of the radio that is talked on. The
-    /// recording itself is with whoever makes the sound.
-    pub played: u32,
+    /// The recorder of the radio that is talked on.
+    #[serde(default)]
+    pub recorder: Recorder,
     /// The volumes that only the knob of the panel sets.
     #[serde(default)]
     pub volumes: PanelVolumes,
@@ -128,7 +129,7 @@ impl Default for AudioPanel {
             music_heard: [false; 2],
             telephone_gives_way: false,
             music_gives_way: [false; 2],
-            played: 0,
+            recorder: Recorder::default(),
             volumes: PanelVolumes::default(),
             distribution: Distribution::default(),
             manual_squelch: false,
@@ -159,13 +160,22 @@ impl AudioPanel {
         }
     }
 
-    /// Forgets what does not outlast the power: the hands on its keys and its knob, and that the
-    /// crew spoke to the passengers. The guide has most of what is set come back and does not list it
-    /// ("Power-Up"); that nobody finds the radios cut off is assumed.
+    /// The communication radio that is recorded: the one that is talked on, in a split that of the
+    /// pilot, which is assumed.
+    #[must_use]
+    pub const fn recorded_radio(&self) -> u8 {
+        if self.split { 0 } else { self.mic }
+    }
+
+    /// Forgets what does not outlast the power: the hands on its keys and its knob, what it has
+    /// recorded ("Clearance Recorder and Player"), and that the crew spoke to the passengers. The
+    /// guide has most of what is set come back and does not list that address ("Power-Up"); that
+    /// nobody finds the radios cut off is assumed.
     pub(super) fn lose_power(&mut self) {
         self.held = HeldKeys::default();
         self.cursor = Cursor::Off;
         self.passenger_address = false;
+        self.recorder.erase();
     }
 
     /// It as its power comes on again.
