@@ -8,7 +8,7 @@ use sim3x_avionics::Suite;
 use sim3x_avionics::earth::{LatLon, wrap_360};
 use sim3x_avionics::legs::Segment;
 use sim3x_avionics::navdata::NavDb;
-use sim3x_avionics::suite::fms::{LegLine, Navigation, Phase, PlanLeg};
+use sim3x_avionics::suite::fms::{Navigation, Phase, PlanLeg, PlanLines};
 use sim3x_lines::Direction;
 use sim3x_navigator::{
     MapRange, Navigator, PointName, Preview, PreviewAsked, PreviewCorner, PreviewMap, PreviewMark,
@@ -183,7 +183,7 @@ fn marks(way: &Navigation, suite: &Suite, sheet: &Sheet) -> Vec<PreviewMark> {
 }
 
 /// The places along everything that is drawn, what is flown now first, and whether it is that.
-fn strokes(lines: &[LegLine]) -> impl Iterator<Item = (bool, Vec<LatLon>)> + '_ {
+fn strokes(lines: &PlanLines) -> impl Iterator<Item = (bool, Vec<LatLon>)> + '_ {
     let of = |is_active: bool| {
         let strokes = lines.iter().flat_map(|line| &line.strokes);
         let strokes = strokes.filter(move |stroke| (stroke.phase == Phase::Active) == is_active);
@@ -208,7 +208,7 @@ fn bends(piece: &Segment) -> impl Iterator<Item = LatLon> + '_ {
 
 /// What of the lines can be seen. When there are more than the unit has room for, the last are
 /// missing.
-fn corners(lines: &[LegLine], sheet: &Sheet, window: [f32; 2]) -> Vec<PreviewCorner> {
+fn corners(lines: &PlanLines, sheet: &Sheet, window: [f32; 2]) -> Vec<PreviewCorner> {
     let mut corners = Vec::new();
     for (is_active, places) in strokes(lines) {
         let mut kept: Vec<[f32; 2]> = Vec::new();

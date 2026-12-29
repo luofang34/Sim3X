@@ -10,6 +10,7 @@ use crate::earth::LatLon;
 use crate::legs::{End, Flown, Path};
 use crate::navdata::{ApproachGuidance, FixRole, NavPoint, ProcedureKind};
 
+use super::lines::KeptLines;
 use super::plan::is_at;
 use super::{
     ActiveLeg, FinalPath, FlightPlan, GlidepathSignal, GpsGuidance, LegKind, LoadedProcedure,
@@ -58,6 +59,9 @@ pub struct Navigation {
     pub(super) service: ApproachService,
     /// Full-scale deviation that is held whatever the phase of flight is, nautical miles.
     pub scale_nm: Option<f64>,
+    /// The lines of its legs, which are worked out again by whoever is sent it.
+    #[serde(skip)]
+    pub(super) kept: KeptLines,
 }
 
 impl Navigation {

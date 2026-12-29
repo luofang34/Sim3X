@@ -19,6 +19,11 @@ pub(super) fn is_near(a: LatLon, b: LatLon) -> bool {
     a.distance_nm(b) < 0.001
 }
 
+/// The lines of the plan that steers, one after the other.
+pub(super) fn drawn(flier: &Flier) -> Vec<LegLine> {
+    flier.suite.plan_lines().iter().cloned().collect()
+}
+
 /// The way flown along a row of lines: of a hold entered otherwise than round its pattern,
 /// the way into it.
 fn pieces(lines: &[LegLine]) -> Vec<Segment> {
@@ -69,15 +74,15 @@ fn a_whole_approach_is_one_line_from_piece_to_piece() {
             };
             flier.ask(at_navigator(approach)).unwrap();
             flier.fly(0.1);
-            let lines = flier.suite.plan_lines();
+            let lines = drawn(&flier);
             assert_joined(&lines, &told);
             // Every leg of the plan has its line, and only the first is flown.
             let legs = &flier.suite.fms.plan.legs;
-            let drawn: Vec<_> = lines.iter().map(|line| line.index.unwrap()).collect();
+            let indices: Vec<_> = lines.iter().map(|line| line.index.unwrap()).collect();
             let turns_back = |index: &usize| legs[*index].is_hold() || *index == 0;
             assert!(
-                (0..legs.len()).all(|leg| drawn.contains(&leg)),
-                "{told} {drawn:?}"
+                (0..legs.len()).all(|leg| indices.contains(&leg)),
+                "{told} {indices:?}"
             );
             assert!(turns_back(&0) && lines[0].is_active);
             assert!(lines.iter().skip(1).all(|line| !line.is_active));
@@ -100,7 +105,7 @@ fn legs_behind_the_active_one_are_drawn_and_a_point_outside_the_plan_too() {
     };
     let mut flier = before(legs(), 1);
     let numbers = |flier: &Flier| -> Vec<_> {
-        let lines = flier.suite.plan_lines();
+        let lines = drawn(flier);
         lines
             .iter()
             .map(|line| (line.index, line.is_active))
@@ -115,7 +120,7 @@ fn legs_behind_the_active_one_are_drawn_and_a_point_outside_the_plan_too() {
     let expected = [(Some(1), false), (Some(2), false), (Some(3), true)];
     assert_eq!(numbers(&flier), expected);
     // Behind and ahead of the active leg the turns at the points are cut.
-    let lines = flier.suite.plan_lines();
+    let lines = drawn(&flier);
     assert!(
         lines[0]
             .pieces
@@ -129,15 +134,7 @@ fn legs_behind_the_active_one_are_drawn_and_a_point_outside_the_plan_too() {
     let mut expected: Vec<_> = (1..4).map(|leg| (Some(leg), false)).collect();
     expected.push((None, true));
     assert_eq!(numbers(&flier), expected);
-    let to = flier
-        .suite
-        .plan_lines()
-        .last()
-        .unwrap()
-        .pieces
-        .last()
-        .unwrap()
-        .end();
+    let to = drawn(&flier).last().unwrap().pieces.last().unwrap().end();
     assert!(is_near(to, aside.at));
 }
 
@@ -164,7 +161,7 @@ fn the_way_to_the_missed_approach_point_cuts_no_corner() {
         along("POINT", point, FixRole::MissedApproachPoint),
         along("ASIDE", at(0.0, 10.0), FixRole::Missed),
     ];
-    let lines = before(legs.into(), 0).suite.plan_lines();
+    let lines = drawn(&before(legs.into(), 0));
     let ends = lines[1].pieces.last().unwrap().end();
     assert!(is_near(ends, point), "{:?}", lines[1]);
 }
@@ -198,7 +195,7 @@ fn a_held_course_runs_through_its_point_to_both_sides() {
         .ask(at_navigator(PlanCommand::Obs(Some(56.0))))
         .unwrap();
     flier.fly(0.1);
-    let lines = flier.suite.plan_lines();
+    let lines = drawn(&flier);
     let [to_point, beyond] = &lines[0].pieces[..] else {
         panic!("{lines:?}");
     };
@@ -230,7 +227,7 @@ fn the_display_draws_its_own_plan_from_place_to_place() {
     flier.fly(0.1);
     flier.send(plan(PlanCommand::Source(PlanSource::Internal)));
     flier.fly(0.1);
-    let lines = flier.suite.plan_lines();
+    let lines = drawn(&flier);
     assert_eq!(lines.len(), flier.suite.fms.plan.legs.len());
     let is_straight = |line: &LegLine| matches!(line.pieces[..], [Segment::Line { .. }]);
     assert!(lines.iter().all(is_straight));
@@ -238,7 +235,7 @@ fn the_display_draws_its_own_plan_from_place_to_place() {
 
 /// A leg along the track to `place` that no place ends, which no database gives. There is no
 /// way along it where it begins at that place: a track of no length has no course.
-fn without_way(place: LatLon) -> PlanLeg {
+pub(super) fn without_way(place: LatLon) -> PlanLeg {
     const CREW: u8 = 6;
     let ident = called("NOWAY");
     let mut leg = postcard::to_allocvec(&Leg::track(Fix { ident, at: place })).unwrap();
@@ -262,7 +259,7 @@ fn a_leg_that_cannot_be_flown_is_told_and_never_drawn() {
     let unflown = |flier: &Flier| flier.suite.unflown_legs(&flier.suite.fms);
     // Nobody knows either where the leg behind it begins. The one after that begins at a place.
     assert_eq!(unflown(&flier), [1, 2]);
-    let lines = flier.suite.plan_lines();
+    let lines = drawn(&flier);
     let numbers: Vec<_> = lines.iter().map(|line| line.index).collect();
     assert_eq!(numbers, [Some(0), Some(1), Some(2), Some(3)]);
     for line in &lines {
@@ -277,7 +274,7 @@ fn a_leg_that_cannot_be_flown_is_told_and_never_drawn() {
         .unwrap();
     flier.fly(0.1);
     assert_eq!(unflown(&flier), [1, 2]);
-    let lines = flier.suite.plan_lines();
+    let lines = drawn(&flier);
     let active = lines.iter().find(|line| line.is_active).unwrap();
     assert!(active.is_unflown && active.pieces.is_empty(), "{active:?}");
     assert_eq!(flier.suite.fms.guidance, None);
@@ -310,7 +307,7 @@ fn a_place_on_a_line_is_found_from_its_end() {
     };
     flier.ask(at_navigator(approach)).unwrap();
     flier.fly(0.1);
-    let lines = flier.suite.plan_lines();
+    let lines = drawn(&flier);
     let arc = lines.iter().find(|line| line.index == Some(1)).unwrap();
     let whole_nm = arc.length_nm();
     // Along the arc, twelve miles from the field, the course is square to the way there.

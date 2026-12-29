@@ -4,7 +4,7 @@ use alloc::vec::Vec;
 
 use crate::suite::Suite;
 use crate::suite::beside::Beside;
-use crate::suite::fms::{Aboard, LegLine, Navigation};
+use crate::suite::fms::{Aboard, Navigation, PlanLines};
 
 impl Suite {
     /// Goes on along the plan.
@@ -16,6 +16,8 @@ impl Suite {
         self.fms.navigator.airport = self.nearest_airport.as_ref().map(|airport| airport.at);
         self.fms.step(&self.sensed, aboard, beside);
         self.show_missed(on_approach, beside);
+        let aboard = Aboard::of(&self.flight, &self.aircraft.autopilot, attitude);
+        self.fms.keep_lines(self.flight.last_fix.as_ref(), aboard);
         if self.fms.source != steered {
             self.check_descent();
         }
@@ -24,21 +26,21 @@ impl Suite {
     /// The lines of the flight plan as they are drawn, for an aircraft that flies as this
     /// one does now.
     #[must_use]
-    pub fn plan_lines(&self) -> Vec<LegLine> {
+    pub fn plan_lines(&self) -> PlanLines {
         self.lines_along(&self.fms)
     }
 
     /// Where in the plan that is `flown` the legs stand that are neither drawn nor flown.
     #[must_use]
     pub fn unflown_legs(&self, flown: &Navigation) -> Vec<usize> {
-        let lines = self.lines_along(flown).into_iter();
-        let unflown = lines.filter(|line| line.is_unflown);
+        let lines = self.lines_along(flown);
+        let unflown = lines.iter().filter(|line| line.is_unflown);
         unflown.filter_map(|line| line.index).collect()
     }
 
     /// The lines of the plan that is `flown`, in the same way.
     #[must_use]
-    pub fn lines_along(&self, flown: &Navigation) -> Vec<LegLine> {
+    pub fn lines_along(&self, flown: &Navigation) -> PlanLines {
         let attitude = self.sensed.attitude;
         let aboard = Aboard::of(&self.flight, &self.aircraft.autopilot, attitude);
         flown.lines(self.flight.last_fix.as_ref(), aboard)
