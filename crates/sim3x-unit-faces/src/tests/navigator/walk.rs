@@ -6,7 +6,7 @@ use sim3x_navigator::{
     Action, AirwayRows, DescentView, DirectList, DirectView, FuelView, GuidanceView, Head,
     InfoView, Key, NearestList, NearestView, PageView, PlanLine, PlanListView, PlanPageView,
     PreviewOf, ProcedureList, ProceduresView, Right, RowKind, Screen, StretchList, StretchMode,
-    StretchView, TimerDirection, Touch, UtilitiesView, WaypointKind, WindowView,
+    StretchView, TimerDirection, Touch, TripPlanView, UtilitiesView, WaypointKind, WindowView,
 };
 
 use super::Shots;
@@ -203,6 +203,14 @@ fn kind_of_utilities(page: &UtilitiesView) -> String {
             },
         ),
         UtilitiesView::Time(_) => "time".to_owned(),
+        UtilitiesView::TripPlan(TripPlanView::Shown(page)) => {
+            let source = if page.uses_sensors { "told" } else { "entered" };
+            format!("trip_{source}_{}", kind_of_stretch(page.stretch))
+        }
+        UtilitiesView::TripPlan(TripPlanView::GroundSpeed(_)) => "trip_ground_speed".to_owned(),
+        UtilitiesView::TripPlan(TripPlanView::Results(page)) => {
+            format!("trip_results_{}", kind_of_stretch(page.stretch))
+        }
     };
     let signs = name
         .chars()

@@ -1,17 +1,77 @@
-//! The stretch for which the crew plans at the navigator (190-01004-03 Rev. P, sec. 14.5).
+//! The stretch for which the crew plans at the navigator (190-01004-03 Rev. P, sec. 14.4 and
+//! 14.5).
+
+use alloc::vec::Vec;
 
 use sim3x_avionics::Suite;
 use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::navdata::FixRole;
 use sim3x_avionics::suite::fms::{Navigation, PlanLeg};
-use sim3x_lines::Miles;
-use sim3x_navigator::{PlanPart, PlanPoint, Stretch, StretchEnd, StretchFacts, Text, Waypoint};
+use sim3x_avionics::sun;
+use sim3x_lines::{Direction, Miles, Seconds};
+use sim3x_navigator::{
+    Day, PlanPart, PlanPoint, Stretch, StretchEnd, StretchFacts, SunTimes, Text, Waypoint,
+};
 
 use super::{goal, ident_at, place_again};
 use crate::stations::waypoint;
 
-/// What `suite` knows of `stretch`.
-pub(super) fn facts(stretch: Stretch, suite: &Suite) -> StretchFacts {
+const DAY_S: f64 = 86_400.0;
+
+/// What `suite` knows of `stretch`, with the sun of `day` where it ends.
+pub(super) fn facts(stretch: Stretch, day: Option<Day>, suite: &Suite) -> StretchFacts {
+    let known = without_sun(stretch, suite);
+    let end = way(&known, suite).last().copied();
+    StretchFacts {
+        sun: end.zip(day).and_then(|(end, day)| sun_at(end, day)),
+        ..known
+    }
+}
+
+/// The places over which the stretch leads of which this is `known`, to the one where it ends.
+pub(crate) fn way(known: &StretchFacts, suite: &Suite) -> Vec<LatLon> {
+    let flown = &suite.fms.navigator.flown;
+    let here = suite.sensed.navigator.fix.as_ref().map(|fix| fix.at);
+    if let Stretch::Between([begins, _]) = known.stretch {
+        let [from, to] = known.waypoints.map(|end| end.map(place_of));
+        let from = match begins {
+            StretchEnd::Aircraft => here,
+            StretchEnd::Leg | StretchEnd::Waypoint(_) => from,
+        };
+        return to.map_or_else(Vec::new, |to| from.into_iter().chain([to]).collect());
+    }
+    let active = flown.active_index();
+    let (first, last) = match known.part {
+        Some(PlanPart::Leg(point)) => (point.place, Some(point.place)),
+        // The point at the first place is where the plan begins.
+        Some(PlanPart::Whole) | None => (active.unwrap_or(1), end(flown)),
+    };
+    let legs = &flown.plan.legs;
+    let from = if active == Some(first) {
+        here
+    } else {
+        legs.iter().take(first).rev().find_map(PlanLeg::place)
+    };
+    let behind = last.map_or(0, |last| last.saturating_add(1));
+    let ends = legs.iter().take(behind).skip(first);
+    from.into_iter()
+        .chain(ends.filter_map(PlanLeg::place))
+        .collect()
+}
+
+/// When the sun rises and sets at `place` on `day`, which is that of the place.
+fn sun_at(place: LatLon, day: Day) -> Option<SunTimes> {
+    // While it is noon at Greenwich all places have the same day.
+    let noon_s = (f64::from(day.since_1970()) + 0.5) * DAY_S;
+    let [rises, sets] = sun::rise_and_set(place, noon_s)?.map(|utc_s| Seconds::new(utc_s).ok());
+    Some(SunTimes {
+        day,
+        rises: rises?,
+        sets: sets?,
+    })
+}
+
+fn without_sun(stretch: Stretch, suite: &Suite) -> StretchFacts {
     let flown = &suite.fms.navigator.flown;
     match stretch {
         Stretch::Between(ends) => {
@@ -34,6 +94,12 @@ pub(super) fn facts(stretch: Stretch, suite: &Suite) -> StretchFacts {
                 waypoints,
                 distance,
                 total: distance,
+                track: match places {
+                    [Some(from), Some(to)] => Direction::new(from.course_deg(to)).ok(),
+                    _ => None,
+                },
+                safe: None,
+                sun: None,
                 beside: [None; 2],
             }
         }
@@ -95,6 +161,9 @@ fn along(stretch: Stretch, part: PlanPart, suite: &Suite) -> StretchFacts {
             waypoints: [None; 2],
             distance: total,
             total,
+            track: None,
+            safe: None,
+            sun: None,
             beside: [None, places.clone().next().and_then(leg)],
         };
     };
@@ -108,6 +177,9 @@ fn along(stretch: Stretch, part: PlanPart, suite: &Suite) -> StretchFacts {
         waypoints: [None; 2],
         distance: miles(figures.nm),
         total: miles(figures.total_nm),
+        track: figures.course_deg.and_then(|deg| Direction::new(deg).ok()),
+        safe: None,
+        sun: None,
         beside: [
             if before == 0 {
                 Some(PlanPart::Whole)

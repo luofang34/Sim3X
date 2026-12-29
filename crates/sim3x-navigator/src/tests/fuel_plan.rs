@@ -87,6 +87,9 @@ fn answer(bench: &mut Bench, [own_nm, total_nm]: [Option<f64>; 2]) {
         waypoints: ["KBKE", "KPUC"].map(|ident| Some(place(ident, "").waypoint)),
         distance: own_nm.and_then(|nm| Miles::new(nm).ok()),
         total: total_nm.and_then(|nm| Miles::new(nm).ok()),
+        track: None,
+        safe: None,
+        sun: None,
         beside: [None; 2],
     });
     let plan = bench.inputs.plan.get_or_insert_with(|| plan(&[], None));

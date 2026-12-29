@@ -1,4 +1,4 @@
-//! How the crew chooses the stretch that it plans (190-01004-03 Rev. P, sec. 14.5.1 and 14.5.2):
+//! How the crew chooses the stretch that it plans (190-01004-03 Rev. P, sec. 14.4 and 14.5):
 //! between two places, or along the plan.
 //!
 //! Where the section leaves it open 190-02327-03 Rev. H, "Fuel Planning", tells how it begins:
@@ -14,7 +14,7 @@ use crate::plan::{PlanPart, PointName, Purpose, Stretch, StretchEnd, Waypoint};
 use crate::scroll::Scroll;
 use crate::view::LINES_IN_VIEW;
 
-use super::{FuelPage, UtilityPage};
+use super::{FuelPage, TripPlanPage, UtilityPage};
 
 choices!(
     /// What the crew chooses a stretch from.
@@ -25,6 +25,15 @@ choices!(
         Plan => "Flight Plan",
     }
 );
+
+/// The page for which a stretch is chosen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Planner {
+    /// That for the fuel.
+    Fuel,
+    /// That for a trip.
+    Trip,
+}
 
 /// An end of a stretch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -116,16 +125,26 @@ impl Navigator {
 
     /// What was chosen for the page that is open.
     pub(crate) fn stretch_plan(&self) -> Option<&StretchPlan> {
-        self.plans_fuel().then_some(&self.session.fuel.stretch)
+        Some(match self.planner()? {
+            Planner::Fuel => &self.session.fuel.stretch,
+            Planner::Trip => &self.session.trip_plan.stretch,
+        })
     }
 
     fn stretch_plan_mut(&mut self) -> Option<&mut StretchPlan> {
-        self.plans_fuel().then_some(&mut self.session.fuel.stretch)
+        Some(match self.planner()? {
+            Planner::Fuel => &mut self.session.fuel.stretch,
+            Planner::Trip => &mut self.session.trip_plan.stretch,
+        })
     }
 
-    fn plans_fuel(&self) -> bool {
-        let is_fuel = |page| matches!(page, Page::Utilities(UtilityPage::Fuel(_)));
-        self.session.pages.down().any(is_fuel)
+    /// The page that is open, or on which the pages stand that are.
+    pub(super) fn planner(&self) -> Option<Planner> {
+        self.session.pages.down().find_map(|page| match page {
+            Page::Utilities(UtilityPage::Fuel(_)) => Some(Planner::Fuel),
+            Page::Utilities(UtilityPage::TripPlan(_)) => Some(Planner::Trip),
+            _ => None,
+        })
     }
 
     pub(super) fn touch_stretch(
@@ -135,54 +154,64 @@ impl Navigator {
     ) -> Result<(), Refused> {
         let [before, behind] = self.stretch_facts().map_or([None; 2], |facts| facts.beside);
         let legs = self.plan_count();
+        let is_set = matches!(
+            page,
+            UtilityPage::Fuel(FuelPage::Shown) | UtilityPage::TripPlan(TripPlanPage::Shown)
+        );
+        let is_worked_out = matches!(
+            page,
+            UtilityPage::Fuel(FuelPage::Results) | UtilityPage::TripPlan(TripPlanPage::Results)
+        );
         let plan = self.stretch_plan_mut().ok_or(Refused::KeyInhibited)?;
-        match (page, touch, plan.mode) {
-            (UtilityPage::Fuel(FuelPage::Shown), StretchTouch::Mode, mode) => {
+        match (touch, plan.mode) {
+            (StretchTouch::Mode, mode) if is_set => {
                 plan.mode = match mode {
                     StretchMode::Points => StretchMode::Plan,
                     StretchMode::Plan => StretchMode::Points,
                 };
             }
-            (UtilityPage::Fuel(FuelPage::Shown), StretchTouch::Here, StretchMode::Points) => {
+            (StretchTouch::Here, StretchMode::Points) if is_set => {
                 plan.begins_here = !plan.begins_here;
             }
-            (UtilityPage::Fuel(FuelPage::Shown), StretchTouch::End(side), StretchMode::Points)
-                if side == StretchSide::To || !plan.begins_here =>
+            (StretchTouch::End(side), StretchMode::Points)
+                if is_set && (side == StretchSide::To || !plan.begins_here) =>
             {
                 return self.open_ident(Purpose::Stretch(side));
             }
-            (UtilityPage::Fuel(FuelPage::Shown), StretchTouch::Plan, StretchMode::Plan)
-                if legs > 0 =>
-            {
+            (StretchTouch::Plan, StretchMode::Plan) if is_set && legs > 0 => {
                 self.open_utility(UtilityPage::Stretch(StretchPage::Plans));
             }
-            (UtilityPage::Fuel(FuelPage::Shown), StretchTouch::Leg, StretchMode::Plan)
-                if legs > 1 =>
-            {
+            (StretchTouch::Leg, StretchMode::Plan) if is_set && legs > 1 => {
                 let list = StretchPage::Legs(Scroll::default());
                 self.open_utility(UtilityPage::Stretch(list));
             }
-            (UtilityPage::Fuel(FuelPage::Results), StretchTouch::Before, StretchMode::Plan) => {
+            (StretchTouch::Before, StretchMode::Plan) if is_worked_out => {
                 plan.part = before.ok_or(Refused::KeyInhibited)?;
             }
-            (UtilityPage::Fuel(FuelPage::Results), StretchTouch::Behind, StretchMode::Plan) => {
+            (StretchTouch::Behind, StretchMode::Plan) if is_worked_out => {
                 plan.part = behind.ok_or(Refused::KeyInhibited)?;
             }
+            (StretchTouch::Line(line), _) => return self.touch_stretch_line(page, line),
+            _ => return Err(Refused::KeyInhibited),
+        }
+        Ok(())
+    }
+
+    fn touch_stretch_line(&mut self, page: UtilityPage, line: usize) -> Result<(), Refused> {
+        match page {
             // The plan that is flown is the only one that the unit has.
-            (UtilityPage::Stretch(StretchPage::Plans), StretchTouch::Line(0), _) => {
-                self.session.pages.back();
-            }
-            (UtilityPage::Stretch(StretchPage::Legs(scroll)), StretchTouch::Line(line), _) => {
+            UtilityPage::Stretch(StretchPage::Plans) if line == 0 => {}
+            UtilityPage::Stretch(StretchPage::Legs(scroll)) => {
                 let (part, _) = self
                     .stretch_line(scroll, line)
                     .ok_or(Refused::KeyInhibited)?;
                 if let Some(plan) = self.stretch_plan_mut() {
                     plan.part = part;
                 }
-                self.session.pages.back();
             }
             _ => return Err(Refused::KeyInhibited),
         }
+        self.session.pages.back();
         Ok(())
     }
 

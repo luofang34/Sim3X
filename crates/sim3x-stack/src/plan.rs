@@ -10,7 +10,7 @@ mod fixes;
 mod guidance;
 mod holds;
 mod rows;
-mod stretch;
+pub(crate) mod stretch;
 
 use alloc::vec::Vec;
 
@@ -106,7 +106,9 @@ fn shown(suite: &Suite, unit: &Navigator) -> Plan {
             .messages
             .contains(&NavigatorMessage::HoldExpired),
         descent: descent::target(unit.descent_point(), flown, &figures, suite),
-        stretch: unit.stretch().map(|stretch| stretch::facts(stretch, suite)),
+        stretch: unit
+            .stretch()
+            .map(|stretch| stretch::facts(stretch, unit.trip_day(), suite)),
     }
 }
 

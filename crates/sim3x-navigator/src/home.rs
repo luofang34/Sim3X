@@ -8,6 +8,7 @@ mod prediction;
 mod stretch;
 mod timer;
 mod trip;
+mod trip_plan;
 mod utilities;
 
 pub(crate) use air::{AIR_INPUTS, AirPlan, atmosphere::wind};
@@ -26,6 +27,8 @@ pub(crate) use timer::Timer;
 pub use timer::{TimerDirection, TimerSettings, TimerTime};
 pub(crate) use trip::Trip;
 pub use trip::{TimerStart, TripSettings, TripTouch};
+pub use trip_plan::TripPlanTouch;
+pub(crate) use trip_plan::{TripPlan, TripPlanPage};
 pub use utilities::{UtilityKey, UtilityRow, UtilityTouch};
 pub(crate) use utilities::{UtilityPage, rows_in_view};
 

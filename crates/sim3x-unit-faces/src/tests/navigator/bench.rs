@@ -284,9 +284,9 @@ impl Bench {
             self.inputs.legs = asked.map_or([None; LegsAsked::COUNT], figures::told);
             let asked = self.unit.asks_procedures();
             self.inputs.procedure_answer = asked.map(procedures::answer);
-            let asked = self.unit.stretch();
+            let (asked, day) = (self.unit.stretch(), self.unit.trip_day());
             if let Some(plan) = &mut self.inputs.plan {
-                plan.stretch = asked.map(|stretch| stretch_of(plan, stretch));
+                plan.stretch = asked.map(|stretch| stretch_of(plan, stretch, day));
             }
             let asked = self.unit.asks_sky();
             let sky = asked.map(|asked| prediction::sky(asked, self.satellites_there));

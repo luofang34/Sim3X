@@ -22,7 +22,7 @@ use sim3x_navigator::{
 };
 
 use crate::preview::KeptMap;
-use heights::Heights;
+use heights::{Along, Heights};
 use kinds::{kind, notes};
 use legs::Cleared;
 pub use second::SecondStations;
@@ -98,6 +98,8 @@ pub struct Stations {
     facts: Option<Facts>,
     /// The safe heights.
     heights: Option<Heights>,
+    /// That along the stretch of a trip.
+    trip: Option<Along>,
     /// Those along the legs in the list of the plan.
     cleared: [Option<Cleared>; LegsAsked::COUNT],
     /// The procedures of the airport that was asked about last.

@@ -24,6 +24,7 @@ mod procedures;
 mod radio;
 mod stretch;
 mod system;
+mod trip_plan;
 mod utilities;
 
 pub use air::{AirResultsView, AirView};
@@ -69,6 +70,7 @@ pub use stretch::{StretchLine, StretchList, StretchView};
 pub use system::{
     AmountView, ChoiceView, FieldView, GpsStatusView, Line, SettingsView, SystemView,
 };
+pub use trip_plan::{TripPlanResults, TripPlanShown, TripPlanView};
 pub use utilities::{TimersView, TripView, UtilitiesView};
 
 // What is typed and moved is written by those who draw it.

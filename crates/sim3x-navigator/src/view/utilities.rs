@@ -13,6 +13,7 @@ use super::descent::DescentView;
 use super::fuel_plan::FuelView;
 use super::prediction::{DateView, PredictionView, TimeView};
 use super::stretch::StretchList;
+use super::trip_plan::TripPlanView;
 
 /// One of the pages.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -44,6 +45,8 @@ pub enum UtilitiesView {
     Date(DateView),
     /// The keypad for its time.
     Time(TimeView),
+    /// The planning of a trip.
+    TripPlan(TripPlanView),
 }
 
 impl UtilitiesView {
@@ -135,6 +138,7 @@ impl Navigator {
             UtilityPage::Prediction => UtilitiesView::Prediction(self.prediction_view()),
             UtilityPage::Date(page) => UtilitiesView::Date(self.date_view(page)),
             UtilityPage::Time(page) => UtilitiesView::Time(self.time_view(page)),
+            UtilityPage::TripPlan(page) => UtilitiesView::TripPlan(self.trip_plan_view(page)),
             UtilityPage::Trip => {
                 let set = self.memory.trip;
                 UtilitiesView::Trip(TripView {

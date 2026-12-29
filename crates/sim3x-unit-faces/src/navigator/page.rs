@@ -3,7 +3,7 @@
 use sim_glass::{Canvas, Rect, Theme};
 use sim3x_navigator::{
     DescentView, FuelView, GuidanceView, HomeView, InfoView, NearestView, PageView, ProceduresView,
-    Right, UtilitiesView, View,
+    Right, TripPlanView, UtilitiesView, View,
 };
 
 use super::keys::Key;
@@ -151,7 +151,8 @@ const fn ground(page: &PageView) -> sim_glass::Rgba8 {
             | UtilitiesView::Fuel(FuelView::Number(..))
             | UtilitiesView::Stretch(_)
             | UtilitiesView::Date(_)
-            | UtilitiesView::Time(_),
+            | UtilitiesView::Time(_)
+            | UtilitiesView::TripPlan(TripPlanView::GroundSpeed(_)),
         ) => Theme::BLACK,
         PageView::Info(InfoView::Menu | InfoView::Point(_))
         | PageView::Nearest(NearestView::Menu(_))

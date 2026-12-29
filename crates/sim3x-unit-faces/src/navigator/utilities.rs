@@ -13,6 +13,7 @@ use super::pads;
 use super::planning;
 use super::prediction;
 use super::settings::{tiles, title};
+use super::trip_plan;
 use super::writing::{Writing, in_lines};
 use crate::faces::bold;
 
@@ -53,6 +54,7 @@ pub(super) fn keys(page: &UtilitiesView, writing: &Writing) -> Vec<Key> {
         UtilitiesView::Prediction(page) => prediction::keys(page),
         UtilitiesView::Date(page) => prediction::keys_of_date(page),
         UtilitiesView::Time(page) => prediction::keys_of_time(page),
+        UtilitiesView::TripPlan(page) => trip_plan::keys(page, writing),
     }
 }
 
@@ -130,6 +132,7 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, page: &UtilitiesView, writing: &Writ
         UtilitiesView::Prediction(page) => prediction::draw(canvas, page),
         UtilitiesView::Date(page) => prediction::draw_date(canvas, page),
         UtilitiesView::Time(page) => prediction::draw_time(canvas, page),
+        UtilitiesView::TripPlan(page) => trip_plan::draw(canvas, page, writing),
         UtilitiesView::Trip(page) => {
             title(canvas, TimersView::TITLE);
             let departure = page.departure.map(|time| time.to_string());

@@ -2,10 +2,10 @@
 
 use sim3x_lines::{ComChannel, Direction, Height, Latitude, Longitude, Miles, NavChannel, Seconds};
 use sim3x_navigator::{
-    ActiveRow, Apart, Beside, DescentTarget, Destination, FOUND, Frequency, Guidance, Leg,
+    ActiveRow, Apart, Beside, Day, DescentTarget, Destination, FOUND, Frequency, Guidance, Leg,
     LegBegin, LegPoint, Listed, PLAN_ROWS, Place, Places, Plan, PlanPart, PlanPoint, PlanRow,
-    RowKind, Search, Sequence, Stop, Stretch, StretchEnd, StretchFacts, Text, ToFrom, Waypoint,
-    WaypointKind,
+    RowKind, Search, Sequence, Stop, Stretch, StretchEnd, StretchFacts, SunTimes, Text, ToFrom,
+    Waypoint, WaypointKind,
 };
 
 pub(super) fn text<const N: usize>(words: &str) -> Text<N> {
@@ -101,9 +101,10 @@ pub(super) fn plan_of(legs: &[(&str, &str, RowKind)], active: usize) -> Plan {
     }
 }
 
-/// What the databases and `plan` tell of a stretch. Two places are as far from each other as in
-/// fig. 14-28, and the legs so far as `plan` has it.
-pub(super) fn stretch_of(plan: &Plan, stretch: Stretch) -> StretchFacts {
+/// What the databases and `plan` tell of a stretch, with the sun of the `day` on which a trip
+/// begins. Two places are as far from each other as in fig. 14-28, and the legs so far as `plan` has
+/// it.
+pub(super) fn stretch_of(plan: &Plan, stretch: Stretch, day: Option<Day>) -> StretchFacts {
     let far = Miles::new(443.9).ok();
     let known = StretchFacts {
         stretch,
@@ -112,6 +113,9 @@ pub(super) fn stretch_of(plan: &Plan, stretch: Stretch) -> StretchFacts {
         waypoints: [None; 2],
         distance: far,
         total: far,
+        track: Direction::new(148.0).ok(),
+        safe: Height::new(14_000.0).ok(),
+        sun: day.and_then(sun_of),
         beside: [None; 2],
     };
     let rows: Vec<PlanRow> = plan.rows.iter().flatten().copied().collect();
@@ -134,6 +138,7 @@ pub(super) fn stretch_of(plan: &Plan, stretch: Stretch) -> StretchFacts {
         Stretch::Plan(PlanPart::Whole) => StretchFacts {
             part: Some(PlanPart::Whole),
             names: plan.ends,
+            track: None,
             beside: [None, leg(1)],
             ..known
         },
@@ -153,6 +158,17 @@ pub(super) fn stretch_of(plan: &Plan, stretch: Stretch) -> StretchFacts {
             }
         }
     }
+}
+
+/// The sun of `day` as in fig. 14-21: it rises at 14:08 and sets after midnight.
+fn sun_of(day: Day) -> Option<SunTimes> {
+    let begins_s = f64::from(day.since_1970()) * 86_400.0;
+    let at = |minutes: f64| Seconds::new(begins_s + minutes * 60.0).ok();
+    Some(SunTimes {
+        day,
+        rises: at(848.0)?,
+        sets: at(1_553.0)?,
+    })
 }
 
 fn to(ident: &str) -> LegPoint {

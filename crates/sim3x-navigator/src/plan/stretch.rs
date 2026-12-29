@@ -1,7 +1,9 @@
 //! A stretch that the crew plans: from one place to another, a leg of the plan, or all of it
-//! (sec. 14.5).
+//! (sec. 14.4 and 14.5).
 
-use sim3x_lines::Miles;
+use sim3x_lines::{Direction, Height, Miles, Seconds};
+
+use crate::day::Day;
 
 use crate::navigator::Navigator;
 
@@ -55,9 +57,27 @@ pub struct StretchFacts {
     pub distance: Option<Miles>,
     /// How far it is to its end over all legs before it.
     pub total: Option<Miles>,
+    /// The true course of a single leg, or from one place to the other.
+    pub track: Option<Direction>,
+    /// The height that clears the ground along it. It is wanted while the crew
+    /// [plans a trip](Navigator::plans_trip).
+    pub safe: Option<Height>,
+    /// The sun where it ends, on [that day](Navigator::trip_day).
+    pub sun: Option<SunTimes>,
     /// The parts of the plan before it and behind it. All of the plan stands before its first
     /// leg (fig. 14-25 and 14-26).
     pub beside: [Option<PlanPart>; 2],
+}
+
+/// When the sun rises and sets.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SunTimes {
+    /// On which day.
+    pub day: Day,
+    /// Seconds since the beginning of 1970.
+    pub rises: Seconds,
+    /// The same.
+    pub sets: Seconds,
 }
 
 impl Navigator {

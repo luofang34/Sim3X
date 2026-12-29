@@ -26,6 +26,11 @@ impl Day {
         Self((utc.get() / DAY_S) as u32)
     }
 
+    /// How many days it is after the first of January 1970.
+    pub const fn since_1970(self) -> u32 {
+        self.0
+    }
+
     /// How many days it is after `earlier`. Zero if it is not after it.
     pub(crate) const fn since(self, earlier: Self) -> u32 {
         self.0.saturating_sub(earlier.0)
