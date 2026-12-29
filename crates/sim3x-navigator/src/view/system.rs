@@ -314,7 +314,7 @@ impl Navigator {
                     let is_on = settings.alerts.has_airspace(*airspace);
                     Line::Switch(Switch::Airspace(*airspace), airspace.as_str(), is_on)
                 });
-                let buffer = self.amount_line(Amount::AltitudeBuffer, "Airspace Altitude Buffer");
+                let buffer = self.amount_line(Amount::AltitudeBuffer, "Altitude Buffer");
                 filled(kinds.chain([buffer]))
             }
         }

@@ -268,7 +268,7 @@ pub enum Amount {
     RunwayLength,
     /// 'Proximity', nautical miles.
     Proximity,
-    /// 'Airspace Altitude Buffer', feet.
+    /// 'Altitude Buffer' of the alerts for airspace, feet.
     AltitudeBuffer,
     /// 'Magnetic Variation', degrees.
     Variation,

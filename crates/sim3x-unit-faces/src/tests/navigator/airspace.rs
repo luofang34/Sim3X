@@ -5,7 +5,7 @@ use sim3x_lines::ComChannel;
 use sim3x_navigator::{
     AIRSPACE_SERVICES, AIRSPACES, AirspaceFacts, AirspaceSector, AirspaceStatus, Airspaces,
     Frequency, HomeKey, InfoTouch, InfoView, NearAirspace, NearestKey, NearestTouch, NearestView,
-    PageView, Service, Text, Touch,
+    PageView, Service, SubKey, SystemKey, Text, Touch,
 };
 
 use super::bench::Bench;
@@ -182,4 +182,39 @@ fn a_floor_over_the_ground_is_written_as_a_height() {
     let page = ink(&bench);
     says_all(&page, &["MIAMI", "7000 FT", "1500 FT", "Ahead", "< 2 NM"]);
     assert!(!page.says("Surface"));
+}
+
+// Fig. 15-37.
+#[test]
+fn the_kinds_of_alerts_stand_in_two_rows_of_three_over_the_buffer() {
+    let mut bench = Bench::new();
+    for touch in [
+        Touch::Home(HomeKey::System),
+        Touch::System(SystemKey::Alerts),
+        Touch::Sub(SubKey::AirspaceOptions),
+    ] {
+        press(&mut bench, touch);
+    }
+    let page = ink(&bench);
+    assert!(page.says("System - Airspace Alerts"));
+    let at = |word: &str| page.word(word).over.centre();
+    let rows = [
+        ["Class B /", "Class C /", "Class D"],
+        ["Restricted", "MOA", "Other"],
+    ];
+    let [upper, lower] = rows.map(|row| row.map(at));
+    for ((above, below), next) in upper.iter().zip(&lower).zip(&upper[1..]) {
+        assert!((above.x - below.x).abs() < 1.0 && above.y < below.y);
+        assert!(above.x < next.x);
+    }
+    for (kind, name) in [
+        ("Class B /", "TMA"),
+        ("Class C /", "TCA"),
+        ("MOA", "(Military)"),
+    ] {
+        assert!(at(kind).y < at(name).y && (at(kind).x - at(name).x).abs() < 1.0);
+    }
+    let buffer = at("Altitude Buffer");
+    assert!((buffer.x - at("MOA").x).abs() < 1.0 && buffer.y > at("(Military)").y);
+    assert_eq!(page.word("200 FT").colour, Theme::CYAN);
 }
