@@ -17,7 +17,7 @@ const SELF_TEST_S: f64 = 2.0;
 /// A lamp of the panel: that of a key, or that of a marker beacon.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AudioLamp {
-    /// The communication radio that is talked on, 0 or 1.
+    /// The communication radio that is talked on, 0 or 1. It flashes while a talk key is held.
     Microphone(u8),
     /// A radio that is listened to.
     Radio(TunerId),
@@ -73,7 +73,7 @@ impl Radios {
         let audio = &self.audio;
         match lamp {
             AudioLamp::Microphone(n) => {
-                audio.keys(n) && (!is_on(sensed.com_transmitting, n) || flashes(sensed.uptime_s))
+                audio.keys(n) && (!sensed.is_talk_key_held(n) || flashes(sensed.uptime_s))
             }
             AudioLamp::Radio(TunerId::Com(n)) => is_on(audio.com_selected(), n),
             AudioLamp::Radio(TunerId::Nav(n)) => is_on(audio.nav_heard, n),

@@ -142,6 +142,31 @@ fn the_lamp_of_the_microphone_flashes_while_its_radio_transmits() {
     assert!(!seen(&mut flier, Microphone(0), 2).contains(&false));
 }
 
+/// 190-02177-03, section 4.7, "Stuck Microphone": it tells of the key and not of the radio, which
+/// no longer sends. In a split it is the lamp of the radio that the key leads to.
+#[test]
+fn the_lamp_of_the_microphone_flashes_for_as_long_as_a_talk_key_is_stuck() {
+    let faults = [
+        ComFault::PilotKeyStuck,
+        ComFault::CopilotKeyStuck,
+        ComFault::BothKeysStuck,
+    ];
+    let mut flier = level();
+    ask(&mut flier, RadioCommand::Audio(AudioSwitch::Split)).unwrap();
+    for fault in faults {
+        flier.failures.fail(Failure::Com(2, fault));
+        let lamps = [0, 1].map(|n| seen(&mut flier, Microphone(n), 5));
+        assert!(!lamps[0].contains(&false), "{fault:?}");
+        let turns = lamps[1].windows(2).filter(|two| two[0] != two[1]).count();
+        assert!((8..=10).contains(&turns), "{fault:?}: {turns}");
+        flier.failures.repair(Failure::Com(2, fault));
+        assert!(!seen(&mut flier, Microphone(1), 2).contains(&false));
+    }
+    // A radio that does not work for another reason says nothing of a key.
+    flier.failures.fail(Failure::Com(2, ComFault::Transmitter));
+    assert!(!seen(&mut flier, Microphone(1), 2).contains(&false));
+}
+
 /// 190-02177-03, "Marker Beacon Receiver": the lamps tell of a beacon whether it is heard or not.
 #[test]
 fn the_lamp_of_a_marker_is_lit_for_as_long_as_the_beacon_is_received() {
