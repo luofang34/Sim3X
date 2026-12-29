@@ -19,6 +19,7 @@ use sim3x_avionics::aircraft::GlideControl;
 use sim3x_avionics::navdata::NavDb;
 use sim3x_avionics::sensed::Yoke;
 use sim3x_avionics::suite::afcs::Afcs;
+use sim3x_avionics::suite::settings::DisplaySetup;
 use tracing::error;
 use web_time::Instant;
 
@@ -220,6 +221,7 @@ impl Panel {
             frame = self.display.draw(suite, database, now)?;
         }
         self.ground.tell(self.display.ground_view(&frame), now);
+        frame.brightness = DisplaySetup::seen(frame.brightness, suite.sensed.cockpit_lux);
         self.show(gpu, &frame)
     }
 
