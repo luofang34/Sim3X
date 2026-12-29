@@ -248,9 +248,11 @@ impl Navigation {
     }
 
     /// The missed approach point lies behind on the final course, however far: also where the
-    /// crew chose its leg from there.
+    /// crew chose its leg from there. A crew that has chosen the missed approach does not wait
+    /// for the course: the point can have been passed far beside it without a position.
     fn is_beyond_the_point(&self) -> bool {
-        self.waits_at_end() && self.is_on_course(false)
+        let is_behind = self.guidance.is_some_and(|guidance| !guidance.to);
+        self.waits_at_end() && (self.is_on_course(false) || (self.goes_missed && is_behind))
     }
 
     /// Starts the next leg when it is time to: when the active one is `over`, or before its
