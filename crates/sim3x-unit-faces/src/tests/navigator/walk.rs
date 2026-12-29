@@ -5,7 +5,7 @@ use std::collections::VecDeque;
 use sim3x_navigator::{
     Action, DirectList, DirectView, GuidanceView, InfoView, Key, NearestList, NearestView,
     PageView, PlanLine, PlanPageView, ProcedureList, ProceduresView, Right, RowKind, Screen, Touch,
-    WaypointKind,
+    WaypointKind, WindowView,
 };
 
 use super::bench::Bench;
@@ -40,8 +40,10 @@ fn kind(screen: &Screen) -> String {
     let Screen::Page(view) = screen else {
         return "start".to_owned();
     };
-    if view.window.is_some() {
-        return "procedures_missed".to_owned();
+    match view.window {
+        Some(WindowView::Missed) => return "procedures_missed".to_owned(),
+        Some(WindowView::Hold(_)) => return "procedures_hold".to_owned(),
+        None => {}
     }
     if let PageView::Planning(page) = view.page {
         return kind_of_plan(&page);
@@ -215,6 +217,7 @@ pub(super) fn pages() -> Vec<(String, Bench)> {
         direct_course(),
         procedures::loaded(),
         procedures::missed(),
+        procedures::hold(),
     ]);
     while let Some(bench) = waiting.pop_front() {
         let kind = kind(&bench.unit.screen().unwrap());

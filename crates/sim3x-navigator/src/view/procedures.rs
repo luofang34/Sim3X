@@ -99,27 +99,43 @@ pub struct OptionsView {
     pub keys: [Option<(OptionKey, bool)>; OptionKey::ALL.len()],
 }
 
-/// What is asked at the missed approach point, over whatever page there is (fig. 6-21).
+/// What is asked over whatever page there is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct MissedView {
-    /// Its keys, from the left.
-    pub keys: [WindowKey; WindowKey::ALL.len()],
+pub enum WindowView {
+    /// What is flown behind the missed approach point (fig. 6-21).
+    Missed,
+    /// Whether the hold at this fix is flown (sec. 6.7). The guide has no figure of that, so the
+    /// words are ours.
+    Hold(Text<8>),
 }
 
-impl MissedView {
-    /// Its title, in two lines.
-    pub const TITLE: &str = "Missed Approach\nWaypoint Reached";
-    /// What stands under it.
-    pub const TEXT: &str = "Automatic Waypoint Sequencing\nSuspended";
+impl WindowView {
+    /// Its keys, from the left.
+    pub const fn keys(&self) -> [WindowKey; 2] {
+        match self {
+            Self::Missed => [WindowKey::Remain, WindowKey::Missed],
+            Self::Hold(_) => [WindowKey::FlyHold, WindowKey::SkipHold],
+        }
+    }
+
+    /// The two lines of its title.
+    pub fn title(&self) -> [&str; 2] {
+        match self {
+            Self::Missed => ["Missed Approach", "Waypoint Reached"],
+            Self::Hold(fix) => ["Holding Pattern", fix.as_str()],
+        }
+    }
+
+    /// The two lines under that.
+    pub const fn text(&self) -> [&'static str; 2] {
+        match self {
+            Self::Missed => ["Automatic Waypoint Sequencing", "Suspended"],
+            Self::Hold(_) => ["The approach has a hold.", "Fly it or skip it?"],
+        }
+    }
 }
 
 impl Navigator {
-    pub(super) fn window(&self) -> Option<MissedView> {
-        self.asks_missed().then_some(MissedView {
-            keys: WindowKey::ALL,
-        })
-    }
-
     pub(super) fn procedures_view(&self, page: ProcedurePage) -> ProceduresView {
         match page {
             ProcedurePage::Overview => {

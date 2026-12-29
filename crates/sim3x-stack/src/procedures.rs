@@ -39,6 +39,7 @@ impl Stack {
             offers_vectors: flown.offers_vectors(),
             offers_missed: flown.offers_missed(),
             asks_missed: suite.fms.navigator.advice.asks_missed,
+            hold: flown.hold_ahead().map(|hold| cut(hold.ident())),
         })
     }
 }
@@ -126,6 +127,7 @@ pub(crate) fn command(request: ProcedureRequest) -> Command {
         ProcedureRequest::Fly(FlyKey::Approach) => PlanCommand::ActivateApproach,
         ProcedureRequest::Fly(FlyKey::Vectors) => PlanCommand::VectorsToFinal,
         ProcedureRequest::Fly(FlyKey::Missed) => PlanCommand::MissedApproach,
+        ProcedureRequest::SkipHold => PlanCommand::SkipHold,
         ProcedureRequest::Remove(kind) => {
             PlanCommand::Edit(PlanEdit::RemoveProcedure(kind_of(kind)))
         }

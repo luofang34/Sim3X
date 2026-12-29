@@ -3,6 +3,8 @@
 use super::plan::{REFUSED, place, plan, text};
 use super::*;
 
+mod window;
+
 /// The approaches of an airport, more than are told at once.
 const NUMBER: usize = 20;
 /// A channel that two of them have.
@@ -360,55 +362,6 @@ fn without_a_plan_the_crew_enters_the_airport() {
         let touch = ProcedureTouch::Selection(key);
         assert_eq!(bench.of_procedures(touch), REFUSED, "{key:?}");
     }
-}
-
-// Sec. 6.6, fig. 6-21: over whatever page there is, and before anything else on the screen.
-#[test]
-fn at_the_missed_approach_point_the_crew_is_asked() {
-    for (key, request) in [
-        (WindowKey::Remain, ProcedureRequest::RemainSuspended),
-        (WindowKey::Missed, ProcedureRequest::Fly(FlyKey::Missed)),
-    ] {
-        let mut told = nothing_loaded();
-        told.offers_missed = true;
-        let mut bench = opened(told);
-        assert_eq!(bench.view().window, None);
-        assert_eq!(bench.touch(Touch::Window(key)), REFUSED);
-        told.asks_missed = true;
-        bench.inputs.procedures = Some(told);
-        bench.wait(STEP_S);
-        let window = bench.view().window.unwrap();
-        assert_eq!(window.keys, WindowKey::ALL);
-        let page = bench.view().page;
-        assert_eq!(bench.touch(Touch::Back), REFUSED);
-        assert_eq!(bench.touch(Touch::Messages), REFUSED);
-        assert_eq!(bench.view().page, page);
-        // The radio does not wait for the answer.
-        bench.touch(Touch::ActiveWindow).unwrap();
-        bench.touch(Touch::Window(key)).unwrap();
-        assert_eq!(bench.requested(), Some(request));
-        told.asks_missed = false;
-        bench.inputs.procedures = Some(told);
-        bench.wait(STEP_S);
-        assert_eq!(bench.view().window, None);
-        bench.touch(Touch::Back).unwrap();
-    }
-}
-
-/// The small knob does not enter what stands under the window.
-#[test]
-fn no_knob_reaches_beneath_the_window() {
-    let mut told = nothing_loaded();
-    let mut bench = opened(told);
-    bench.touch(Touch::StandbyWindow).unwrap();
-    bench.touch(Touch::Digit(2)).unwrap();
-    let page = bench.view().page;
-    told.asks_missed = true;
-    bench.inputs.procedures = Some(told);
-    bench.wait(STEP_S);
-    bench.unit.act(Action::Down(Key::SmallKnob)).ok();
-    bench.unit.act(Action::Up(Key::SmallKnob)).ok();
-    assert_eq!(bench.view().page, page);
 }
 
 impl Bench {

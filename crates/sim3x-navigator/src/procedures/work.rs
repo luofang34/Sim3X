@@ -168,7 +168,9 @@ impl Navigator {
         if !self.can_fly(key) {
             return Err(Refused::KeyInhibited);
         }
-        self.ask_for(PlanRequest::Procedure(ProcedureRequest::Fly(key)))
+        self.ask_for(PlanRequest::Procedure(ProcedureRequest::Fly(key)))?;
+        self.session.asks_hold = key == FlyKey::Approach;
+        Ok(())
     }
 
     fn work_selection(&mut self, key: SelectionKey, selection: &Selection) -> Result<(), Refused> {
@@ -199,6 +201,7 @@ impl Navigator {
     fn load_procedure(&mut self, selection: &Selection, activates: bool) -> Result<(), Refused> {
         let request = selection.request(activates).ok_or(Refused::KeyInhibited)?;
         self.ask_for(PlanRequest::Procedure(request))?;
+        self.session.asks_hold = activates;
         while matches!(self.session.pages.shown, Page::Procedures(_)) {
             if !self.session.pages.back() {
                 break;
@@ -296,14 +299,22 @@ impl Navigator {
         }
     }
 
-    /// The window goes once the plan has done what it is told.
+    /// The window at the missed approach point goes once the plan has done what it is told.
     pub(crate) fn answer_window(&mut self, key: WindowKey) -> Result<(), Refused> {
-        if !self.asks_missed() {
+        let window = self.window().ok_or(Refused::KeyInhibited)?;
+        if !window.keys().contains(&key) {
             return Err(Refused::KeyInhibited);
         }
-        self.ask_for(PlanRequest::Procedure(match key {
-            WindowKey::Remain => ProcedureRequest::RemainSuspended,
-            WindowKey::Missed => ProcedureRequest::Fly(FlyKey::Missed),
-        }))
+        let request = match key {
+            WindowKey::Remain => Some(ProcedureRequest::RemainSuspended),
+            WindowKey::Missed => Some(ProcedureRequest::Fly(FlyKey::Missed)),
+            WindowKey::SkipHold => Some(ProcedureRequest::SkipHold),
+            WindowKey::FlyHold => None,
+        };
+        if let Some(request) = request {
+            self.ask_for(PlanRequest::Procedure(request))?;
+        }
+        self.session.asks_hold = false;
+        Ok(())
     }
 }

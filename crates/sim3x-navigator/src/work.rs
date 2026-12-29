@@ -67,7 +67,7 @@ impl Navigator {
                 Ok(())
             }
             // The same as 'Enter', where there is one (NUN-010), and nothing beneath a window.
-            Key::SmallKnob if self.asks_missed() => Err(Refused::KeyInhibited),
+            Key::SmallKnob if self.window().is_some() => Err(Refused::KeyInhibited),
             Key::SmallKnob if self.has_enter() => self.enter(),
             Key::SmallKnob if let Some(page) = self.direct_waypoint() => self.activate_direct(page),
             Key::SmallKnob => {
@@ -86,7 +86,7 @@ impl Navigator {
         match touch {
             Touch::Window(key) => self.answer_window(key),
             Touch::ActiveWindow => self.touch_system(touch),
-            _ if self.asks_missed() => Err(Refused::KeyInhibited),
+            _ if self.window().is_some() => Err(Refused::KeyInhibited),
             Touch::Anywhere => self.leave_copyright(),
             Touch::Continue => self.go_on(),
             Touch::Back => self.go_back(),

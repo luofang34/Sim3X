@@ -107,6 +107,19 @@ pub(super) fn missed() -> Bench {
     bench
 }
 
+/// The one that has just been told to fly an approach with a hold.
+pub(super) fn hold() -> Bench {
+    let mut bench = opened(Procedures {
+        hold: Some(text("HAZZL")),
+        ..with_approach()
+    });
+    press(
+        &mut bench,
+        Touch::Procedures(ProcedureTouch::Fly(FlyKey::Approach)),
+    );
+    bench
+}
+
 /// Does `touch` once it is seen that the word stands on the key for it. The same word can stand
 /// on another one too.
 fn press_word(bench: &mut Bench, word: &str, touch: Touch) {
@@ -275,4 +288,12 @@ fn what_has_the_channel_stands_under_its_field() {
     assert!(shown.says("56311") && shown.says("RNAV 26") && shown.says("LPV"));
     press_word(&mut bench, "Enter", Touch::Enter);
     assert_eq!(ink(&bench).word("56311   W26A").colour, Theme::CYAN);
+}
+
+#[test]
+fn the_question_about_a_hold_names_its_fix() {
+    let mut bench = hold();
+    let shown = ink(&bench);
+    assert!(shown.says("Holding Pattern") && shown.says("HAZZL"));
+    press_word(&mut bench, "Skip", Touch::Window(WindowKey::SkipHold));
 }

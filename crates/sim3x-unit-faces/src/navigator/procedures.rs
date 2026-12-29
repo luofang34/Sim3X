@@ -1,10 +1,10 @@
-//! The pages with procedures, and what is asked at the missed approach point (sec. 6).
+//! The pages with procedures, and what is asked over whatever page there is (sec. 6).
 
 use sim_glass::{Align, Canvas, PageCaps, Point, Rect, Rgba8, Text, Theme, Ui, pt};
 use sim3x_navigator::{
-    ChannelView, FlyKey, LoadedProcedure, MissedView, OptionKey, OptionsView, OverviewView,
-    Procedure, ProcedureKind, ProcedureList, ProcedureListView, ProcedureRow, ProcedureTouch,
-    ProceduresView, SelectionKey, SelectionView, Touch, WindowKey,
+    ChannelView, FlyKey, LoadedProcedure, OptionKey, OptionsView, OverviewView, Procedure,
+    ProcedureKind, ProcedureList, ProcedureListView, ProcedureRow, ProcedureTouch, ProceduresView,
+    SelectionKey, SelectionView, Touch, WindowKey, WindowView,
 };
 
 use super::entries::{ROWS, row, shown};
@@ -347,12 +347,12 @@ fn question(canvas: &mut Canvas<'_>, kind: ProcedureKind, loaded: Option<&Loaded
     }
 }
 
-pub(super) fn of_window(page: &MissedView) -> Vec<Key> {
-    let keys = page.keys.into_iter().enumerate();
+pub(super) fn of_window(page: &WindowView) -> Vec<Key> {
+    let keys = page.keys().into_iter().enumerate();
     let key = |(nth, key): (usize, WindowKey)| {
         let place = ANSWERS.cell([2, 1], [nth, 0], 2.0 * GAP);
         let words = match key {
-            WindowKey::Remain => in_lines(key.as_str()),
+            WindowKey::Remain | WindowKey::FlyHold | WindowKey::SkipHold => in_lines(key.as_str()),
             WindowKey::Missed => key.as_str().replacen(" Missed ", "\nMissed\n", 1),
         };
         in_rows(place, &words, Touch::Window(key))
@@ -361,16 +361,16 @@ pub(super) fn of_window(page: &MissedView) -> Vec<Key> {
 }
 
 /// It stands over whatever page there is.
-pub(super) fn window(canvas: &mut Canvas<'_>, page: &MissedView) {
+pub(super) fn window(canvas: &mut Canvas<'_>, page: &WindowView) {
     let edge = Some((2.0, Theme::EDGE));
     canvas.rounded(WINDOW, 6.0, Some(Theme::BLACK), edge);
     let lines = [
-        (MissedView::TITLE, PageCaps::TITLE, 30.0),
-        (MissedView::TEXT, PageCaps::ROW, 92.0),
+        (page.title(), PageCaps::TITLE, 30.0),
+        (page.text(), PageCaps::ROW, 92.0),
     ];
     for (words, size, y) in lines {
         let style = bold(size, Theme::WHITE);
-        for (nth, line) in words.lines().enumerate() {
+        for (nth, line) in words.into_iter().enumerate() {
             let y = WINDOW.y + y + 20.0 * nth as f32;
             canvas.text_fitted(pt(WINDOW.centre().x, y), style, WINDOW.w - 20.0, line);
         }
