@@ -89,8 +89,8 @@ fn of_page(page: &DescentShown, writing: &Writing) -> Vec<Key> {
     let from = value(cell(1, 0), reference, from, DescentTouch::Reference);
     keys.push(from.working(page.has_references));
     if page.has_sides {
-        let side = page.side.as_str();
-        keys.push(Key::words(cell(1, 1), side, touch(DescentTouch::Side)));
+        let side = Look::Choice(page.side.as_str());
+        keys.push(Key::new(cell(1, 1), side, touch(DescentTouch::Side)));
     }
     let target = target.to_owned();
     let to = match page.target {

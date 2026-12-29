@@ -155,6 +155,9 @@ fn a_key_that_leaves_no_choice_is_dead_and_the_other_side_has_one() {
     assert_eq!(touch_on("MSL"), None);
     let side = Touch::Utility(UtilityTouch::Descent(DescentTouch::Side));
     assert_eq!(touch_on("Before"), Some(side));
+    // Without a choice the word is no value any more.
+    assert_eq!(page.word("Before").colour, Theme::CYAN);
+    assert_eq!(ink(&begun()).word("Before").colour, Theme::WHITE);
     // 26 miles take 13 minutes, and 4,000 feet ten of them.
     assert!(page.says("Time to TOD 03:00"));
 }
