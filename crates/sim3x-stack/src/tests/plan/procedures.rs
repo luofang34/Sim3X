@@ -11,6 +11,8 @@ use sim3x_navigator::{
 
 use super::*;
 
+mod routes;
+
 /// How far the aircraft goes in a step, nautical miles: fast enough for a test, and slow enough
 /// to pass no point unseen.
 const STRIDE_NM: f64 = 0.02;
@@ -55,6 +57,7 @@ impl Planning {
         rows.map(|(row, _)| match row {
             ProcedureRow::Procedure(row) => row.name.as_str().to_owned(),
             ProcedureRow::Transition(row) => row.as_str().to_owned(),
+            ProcedureRow::Runway(row) => row.as_str().to_owned(),
         })
         .collect()
     }
@@ -228,4 +231,68 @@ fn an_approach_from_the_display_is_flown_at_the_navigator() {
     assert_eq!((loaded.name.as_str(), loaded.level), ("ILS 09", None));
     planning.procedure(ProcedureTouch::Fly(FlyKey::Vectors));
     assert!(planning.flown().on_vectors());
+}
+
+/// Sec. 6.4: the chart of an approach with satellites has a channel for it.
+#[test]
+fn an_approach_is_found_by_the_channel_of_its_chart() {
+    let mut planning = Planning::to_the_field();
+    planning.procedure(ProcedureTouch::Kind(ProcedureKind::Approach));
+    let typed = |planning: &mut Planning, digits: [u8; 5]| {
+        planning.select(SelectionKey::Channel);
+        for digit in digits {
+            planning.touch(Touch::Digit(digit));
+        }
+        match planning.page() {
+            PageView::Procedures(ProceduresView::Channel(view)) => (view.found, view.is_unknown),
+            page => panic!("{page:?}"),
+        }
+    };
+    assert_eq!(typed(&mut planning, [9, 0, 1, 1, 0]), (None, true));
+    planning.touch(Touch::Back);
+    assert!(typed(&mut planning, [9, 0, 1, 0, 9]).0.is_some());
+    planning.touch(Touch::Enter);
+    let PageView::Procedures(ProceduresView::Selection(view)) = planning.page() else {
+        panic!("{:?}", planning.page());
+    };
+    let chosen = view.chosen.unwrap();
+    assert_eq!(chosen.name.as_str(), "RNAV 09");
+    let channel = chosen.channel.unwrap();
+    assert_eq!((channel.number, channel.ident.as_str()), (90_109, "W09A"));
+}
+
+/// Sec. 6.7: whether a hold on the way in is flown the crew says as it activates the approach.
+#[test]
+fn a_hold_of_the_approach_is_flown_or_skipped_as_the_crew_says() {
+    let asked = || {
+        let mut planning = Planning::to_the_field();
+        let coded = World::coded().procedures.into_iter();
+        planning.world.procedures = coded.filter(|it| it.head.title == "RNAV X 09").collect();
+        planning.procedure(ProcedureTouch::Kind(ProcedureKind::Approach));
+        planning.select(SelectionKey::Procedure);
+        let names = planning.named_in_list();
+        let line = names.iter().position(|name| name == "RNAV X 09").unwrap();
+        planning.procedure(ProcedureTouch::Choose(line));
+        planning.select(SelectionKey::Transition);
+        planning.procedure(ProcedureTouch::Choose(1));
+        planning.select(SelectionKey::LoadAndActivate);
+        let window = planning.view().window.unwrap();
+        assert_eq!(window.title()[1], "FINAL");
+        planning
+    };
+    let mut planning = asked();
+    planning.touch(Touch::Window(WindowKey::FlyHold));
+    assert_eq!(planning.view().window, None);
+    // Once it is begun it is no longer ahead, and leads round to where it began.
+    planning.fly_until(|planning| planning.flown().hold_ahead().is_none());
+    for _ in 0..50 {
+        planning.step();
+        assert_eq!(planning.flies_to(), "FINAL");
+    }
+
+    let mut planning = asked();
+    planning.touch(Touch::Window(WindowKey::SkipHold));
+    assert_eq!(planning.view().window, None);
+    assert!(planning.flown().hold_ahead().is_none());
+    planning.fly_until(|planning| planning.flies_to() == "RW09");
 }

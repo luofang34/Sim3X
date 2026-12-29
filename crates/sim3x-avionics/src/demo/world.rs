@@ -23,7 +23,7 @@ use crate::navdata::{
     Airport, AirportFrequency, AirportMark, Airspace, AirwayLeg, AirwayLevel, AltitudeLimit,
     ApproachGuidance, Database, DirectoryEntry, Edition, FixRole, Holds, Ident, NavDb, NavPoint,
     NavaidMark, Obstacle, PathPoint, PointKind, ProcedureHead, ProcedureKind, ProcedureLeg,
-    StationFacts, SurfacePart, TerminalChart, UserSymbol, place_name, region,
+    SatelliteChannel, StationFacts, SurfacePart, TerminalChart, UserSymbol, place_name, region,
 };
 
 /// Height the final path crosses the threshold at, feet.
@@ -362,6 +362,12 @@ impl NavDb for World {
             crossing_ft: CROSSING_FT,
             angle_deg: Some(DESCENT_DEG),
             half_width_ft: 350.0,
+        })
+    }
+    fn satellite_channel(&self, ident: &str, key: &str) -> Option<SatelliteChannel> {
+        (ident == "KTST" && key == "R09").then(|| SatelliteChannel {
+            number: 90_109,
+            ident: "W09A".to_owned(),
         })
     }
     fn airway_through(&self, route: &str, _through: &str) -> Vec<NavPoint> {

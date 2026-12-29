@@ -98,10 +98,10 @@ impl Navigator {
             AirportKey::Info => InfoPage::Airport(airport),
             AirportKey::Runways => InfoPage::Runway(airport, 0),
             AirportKey::Services => InfoPage::Services(airport, Scroll::default()),
-            AirportKey::Procedures
-            | AirportKey::Preview
-            | AirportKey::Weather
-            | AirportKey::Notices => return self.not_available(),
+            AirportKey::Procedures => return self.open_every_procedure(airport),
+            AirportKey::Preview | AirportKey::Weather | AirportKey::Notices => {
+                return self.not_available();
+            }
         });
         Ok(())
     }

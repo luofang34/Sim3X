@@ -280,7 +280,10 @@ impl Navigator {
             WaypointKey::Info => self.show_info(waypoint.ok_or(Refused::KeyInhibited)?)?,
             WaypointKey::AlongTrack => self.open_along(point),
             WaypointKey::Hold => self.open_hold(point),
-            WaypointKey::LoadProcedure | WaypointKey::LoadAirway => {
+            WaypointKey::LoadProcedure => {
+                self.open_procedures_at(waypoint.ok_or(Refused::KeyInhibited)?)?;
+            }
+            WaypointKey::LoadAirway => {
                 return self.not_available();
             }
         }

@@ -24,12 +24,31 @@ pub enum ProcedureList {
         /// What they are.
         kind: ProcedureKind,
     },
+    /// Those of every kind (sec. 7.2.3).
+    Every {
+        /// Their airport.
+        airport: Text<8>,
+    },
     /// Where one of them can be joined or left.
     Transitions {
         /// Its airport.
         airport: Text<8>,
         /// The name that the databases have for it.
         key: Text<KEY_PLACES>,
+    },
+    /// The runways that a departure or an arrival is for.
+    Runways {
+        /// Its airport.
+        airport: Text<8>,
+        /// The name that the databases have for it.
+        key: Text<KEY_PLACES>,
+    },
+    /// The approaches with a channel. There is one mostly (sec. 6.4).
+    Channel {
+        /// Their airport.
+        airport: Text<8>,
+        /// The channel.
+        number: u32,
     },
 }
 
@@ -60,6 +79,8 @@ pub enum ProcedureRow {
     Procedure(Procedure),
     /// A place where it is joined or left.
     Transition(Transition),
+    /// A runway that it is for.
+    Runway(ForRunway),
 }
 
 /// A procedure of an airport.
@@ -73,6 +94,22 @@ pub struct Procedure {
     pub name: Text<24>,
     /// How well satellites lead along an approach. None if they do not lead at all.
     pub level: Option<Text<12>>,
+    /// Its channel, if it has one.
+    pub channel: Option<Channel>,
+    /// Where it is joined or left as long as the crew chooses nothing else: an approach from
+    /// vectors (fig. 6-18), and another where there is no choice.
+    pub transition: Option<Transition>,
+    /// The runway that a departure or an arrival is for, where there is no choice.
+    pub runway: Option<ForRunway>,
+}
+
+/// By what the chart of an approach with satellites calls it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Channel {
+    /// Five figures.
+    pub number: u32,
+    /// The name of its path: `W26A`.
+    pub ident: Text<4>,
 }
 
 /// Where a procedure is joined or left.
@@ -82,6 +119,27 @@ pub enum Transition {
     Vectors,
     /// The fix that is called so.
     Fix(Text<8>),
+    /// Nowhere else than it begins or ends itself.
+    None,
+}
+
+/// The runways that a departure or an arrival is flown for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ForRunway {
+    /// It is the same for all.
+    All,
+    /// The one that is called so, as in `RW25`. `RW10B` are both runways 10 (sec. 6.2).
+    One(Text<8>),
+}
+
+impl ForRunway {
+    /// What it is called.
+    pub fn as_str(&self) -> &str {
+        match self {
+            Self::All => "ALL",
+            Self::One(ident) => ident.as_str(),
+        }
+    }
 }
 
 impl Transition {
@@ -90,6 +148,8 @@ impl Transition {
         match self {
             Self::Vectors => "Vectors",
             Self::Fix(ident) => ident.as_str(),
+            // The word is ours.
+            Self::None => "NONE",
         }
     }
 }
@@ -104,7 +164,7 @@ impl ProcedureAnswer {
 
 impl Navigator {
     /// The list that is shown, or that a key of the page leads to, and where it stands.
-    fn procedure_list(&self) -> Option<(ProcedureList, Scroll)> {
+    pub(super) fn procedure_list(&self) -> Option<(ProcedureList, Scroll)> {
         match self.session.pages.shown {
             Page::Procedures(ProcedurePage::List(list, scroll)) => Some((list, scroll)),
             Page::Procedures(ProcedurePage::Selection(Selection {
@@ -115,6 +175,13 @@ impl Navigator {
             })) => {
                 let list = ProcedureList::Procedures { airport, kind };
                 Some((list, Scroll::default()))
+            }
+            Page::Procedures(ProcedurePage::Channel(airport, entry)) => {
+                let number = entry.value()? as u32;
+                Some((
+                    ProcedureList::Channel { airport, number },
+                    Scroll::default(),
+                ))
             }
             _ => None,
         }
@@ -133,7 +200,7 @@ impl Navigator {
     }
 
     /// What is known of that list.
-    fn procedure_answer(&self) -> Option<&ProcedureAnswer> {
+    pub(crate) fn procedure_answer(&self) -> Option<&ProcedureAnswer> {
         let (list, _) = self.procedure_list()?;
         let answer = self.inputs.procedure_answer.as_ref();
         answer.filter(|answer| answer.query.list == list)

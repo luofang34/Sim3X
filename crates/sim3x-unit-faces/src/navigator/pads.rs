@@ -26,6 +26,8 @@ const ERASE: Rect = Rect::new(402.0, 10.0, 66.0, 62.0);
 /// The title and the field with what is entered.
 const TITLE: Point = pt(317.0, 16.0);
 const ENTRY: Rect = Rect::new(236.0, 30.0, 160.0, 42.0);
+/// Under that field, over the figures.
+pub(super) const BELOW: Point = pt(317.0, 80.0);
 /// The question whether a frequency is meant, with its two answers. The place is assumed.
 const QUESTION: Rect = Rect::new(102.0, 100.0, 350.0, 130.0);
 const ANSWERS: [Rect; 2] = [
@@ -204,7 +206,7 @@ pub(super) fn of_plan(canvas: &mut Canvas<'_>, number: PlanNumber, entered: &Num
 }
 
 /// The title and the field under it. What nobody has changed yet is highlighted as a whole.
-fn entry(canvas: &mut Canvas<'_>, title: &str, value: &str, is_changed: bool) {
+pub(super) fn entry(canvas: &mut Canvas<'_>, title: &str, value: &str, is_changed: bool) {
     let style = bold(PageCaps::ROW, Theme::WHITE);
     canvas.text_fitted(TITLE, style, ENTRY.w, title);
     field(canvas, ENTRY, value, is_changed);

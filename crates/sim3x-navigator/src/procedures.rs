@@ -9,10 +9,11 @@ mod work;
 
 use crate::navigator::Navigator;
 use crate::text::Text;
+use crate::view::WindowView;
 
 pub use lists::{
-    KEY_PLACES, PROCEDURE_ROWS, Procedure, ProcedureAnswer, ProcedureList, ProcedureQuery,
-    ProcedureRow, Transition,
+    Channel, ForRunway, KEY_PLACES, PROCEDURE_ROWS, Procedure, ProcedureAnswer, ProcedureList,
+    ProcedureQuery, ProcedureRow, Transition,
 };
 pub(crate) use work::{ProcedurePage, Selection};
 
@@ -57,6 +58,9 @@ pub struct Procedures {
     /// The aircraft has passed the missed approach point, and the plan waits for what the crew
     /// says.
     pub asks_missed: bool,
+    /// The fix of the hold ahead, on the way in to the approach that is flown, if the crew may
+    /// leave it out.
+    pub hold: Option<Text<8>>,
 }
 
 /// A procedure in the plan.
@@ -105,6 +109,10 @@ pub enum SelectionKey {
     Procedure,
     /// Where it is joined or left.
     Transition,
+    /// The runway that a departure or an arrival is for.
+    Runway,
+    /// The channel by which an approach with satellites is found.
+    Channel,
     /// It on a map.
     Preview,
     /// Puts it into the plan.
@@ -115,14 +123,26 @@ pub enum SelectionKey {
 
 impl SelectionKey {
     /// Every key, row by row.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 8] = [
         Self::Airport,
         Self::Procedure,
         Self::Transition,
+        Self::Runway,
+        Self::Channel,
         Self::Preview,
         Self::Load,
         Self::LoadAndActivate,
     ];
+
+    /// Whether the page of a procedure of `kind` has it.
+    pub const fn is_for(self, kind: ProcedureKind) -> bool {
+        let is_approach = matches!(kind, ProcedureKind::Approach);
+        match self {
+            Self::Runway => !is_approach,
+            Self::Channel | Self::LoadAndActivate => is_approach,
+            _ => true,
+        }
+    }
 }
 
 /// A key of the options of a procedure in the plan (fig. 6-22).
@@ -147,24 +167,27 @@ impl OptionKey {
     ];
 }
 
-/// An answer to what the unit asks at the missed approach point (fig. 6-21).
+/// An answer to what the unit asks over a page.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum WindowKey {
     /// The plan goes on waiting.
     Remain,
     /// The missed approach is flown.
     Missed,
+    /// The hold is flown.
+    FlyHold,
+    /// It is left out.
+    SkipHold,
 }
 
 impl WindowKey {
-    /// Both keys, from the left.
-    pub const ALL: [Self; 2] = [Self::Remain, Self::Missed];
-
     /// Its words.
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Remain => "Remain Suspended",
             Self::Missed => "Activate GPS Missed Approach",
+            Self::FlyHold => "Fly Hold",
+            Self::SkipHold => "Skip Hold",
         }
     }
 }
@@ -197,6 +220,8 @@ pub enum ProcedureRequest {
         key: Text<KEY_PLACES>,
         /// Where it is joined or left. An approach without one is flown from vectors.
         transition: Option<Text<8>>,
+        /// The runway that a departure or an arrival is for, if it is not the same for all.
+        runway: Option<Text<8>>,
         /// Flies it at once.
         activates: bool,
     },
@@ -204,6 +229,8 @@ pub enum ProcedureRequest {
     Fly(FlyKey),
     /// Leaves the plan waiting behind the missed approach point.
     RemainSuspended,
+    /// Leaves out the hold ahead.
+    SkipHold,
     /// Takes the one of a kind out.
     Remove(ProcedureKind),
 }
@@ -234,10 +261,25 @@ impl Navigator {
         told.unwrap_or_default()
     }
 
-    /// The crew has to say what is flown behind the missed approach point, before it does anything
-    /// else on the screen.
-    pub(crate) fn asks_missed(&self) -> bool {
-        self.procedures().asks_missed
+    /// What the crew has to answer before it does anything else on the screen. About a hold it is
+    /// asked once, as it activates the approach (sec. 6.7).
+    pub(crate) fn window(&self) -> Option<WindowView> {
+        let told = self.procedures();
+        if told.asks_missed {
+            return Some(WindowView::Missed);
+        }
+        let is_done = self.session.request.is_none();
+        let hold = told.hold.filter(|_| self.session.asks_hold && is_done);
+        hold.map(WindowView::Hold)
+    }
+
+    /// Without a hold ahead once the approach is activated nothing is left to ask, whoever
+    /// activates another later.
+    pub(crate) fn follow_hold(&mut self) {
+        let is_done = self.session.request.is_none();
+        if is_done && self.procedures().hold.is_none() {
+            self.session.asks_hold = false;
+        }
     }
 
     /// Whether `key` does something now.

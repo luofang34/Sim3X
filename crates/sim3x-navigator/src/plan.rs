@@ -301,5 +301,6 @@ impl Navigator {
     /// What was asked last could not be done.
     pub const fn refuse_request(&mut self) {
         self.session.notice = Some(Notice::NotPossible);
+        self.session.asks_hold = false;
     }
 }

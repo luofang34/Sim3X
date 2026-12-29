@@ -16,6 +16,8 @@ use std::collections::HashMap;
 use avionics_base::earth::LatLon;
 use avionics_base::navdata::{PathPoint, ProcedureKind};
 
+use sim3x_avionics::navdata::SatelliteChannel;
+
 use super::{COMMON_PHASE, ENROUTE_PHASE, RUNWAY_PHASE};
 use crate::error::NavDataError;
 
@@ -98,6 +100,12 @@ impl PublishedLegs {
     pub(super) fn path_point(&self, airport: &str, ident: &str) -> Option<PathPoint> {
         let approach = ProcedureName::new(airport, ProcedureKind::Approach, ident)?;
         self.path_points.of(approach)
+    }
+
+    /// The channel of the approach `ident` of `airport`.
+    pub(super) fn satellite_channel(&self, airport: &str, ident: &str) -> Option<SatelliteChannel> {
+        let approach = ProcedureName::new(airport, ProcedureKind::Approach, ident)?;
+        self.path_points.channel(approach)
     }
 
     /// The legs of the procedure `ident` of `airport` on one way through it.

@@ -2,9 +2,9 @@
 
 use sim_glass::{Rect, Theme};
 use sim3x_navigator::{
-    FlyKey, HomeKey, LoadedProcedure, OptionKey, PROCEDURE_ROWS, Procedure, ProcedureAnswer,
-    ProcedureKind, ProcedureList, ProcedureQuery, ProcedureRow, ProcedureTouch, Procedures,
-    ProceduresView, SelectionKey, Text, Touch, Transition, WindowKey,
+    Channel, FlyKey, ForRunway, HomeKey, LoadedProcedure, OptionKey, PROCEDURE_ROWS, Procedure,
+    ProcedureAnswer, ProcedureKind, ProcedureList, ProcedureQuery, ProcedureRow, ProcedureTouch,
+    Procedures, ProceduresView, SelectionKey, Text, Touch, Transition, WindowKey,
 };
 
 use super::super::ink::{Ink, Word};
@@ -46,9 +46,48 @@ pub(super) fn answer(query: ProcedureQuery) -> ProcedureAnswer {
             kind: ProcedureKind::Approach,
             name: text(name),
             level: level.map(text),
+            channel: level.map(|_| Channel {
+                number: 56_311,
+                ident: text("W26A"),
+            }),
+            transition: Some(Transition::Vectors),
+            runway: None,
+        })
+    };
+    let route = |kind, name: &str| {
+        ProcedureRow::Procedure(Procedure {
+            key: text(name),
+            kind,
+            name: text(name),
+            level: None,
+            channel: None,
+            transition: None,
+            runway: (kind == ProcedureKind::Arrival).then_some(ForRunway::All),
         })
     };
     let rows = match query.list {
+        ProcedureList::Channel { number: 56_311, .. } => {
+            vec![approach(("RNAV 26", Some("LPV")))]
+        }
+        ProcedureList::Channel { .. } => Vec::new(),
+        ProcedureList::Procedures {
+            kind: ProcedureKind::Departure,
+            ..
+        } => vec![route(ProcedureKind::Departure, "SNAKO1")],
+        ProcedureList::Procedures {
+            kind: ProcedureKind::Arrival,
+            ..
+        } => ["FISSK1", "GSH4", "MOTIF3"]
+            .map(|name| route(ProcedureKind::Arrival, name))
+            .to_vec(),
+        ProcedureList::Every { .. } => vec![
+            approach(("ILS 26", None)),
+            approach(("RNAV 08", Some("LPV"))),
+            route(ProcedureKind::Departure, "SNAKO1"),
+        ],
+        ProcedureList::Runways { .. } => ["RW07", "RW25"]
+            .map(|ident| ProcedureRow::Runway(ForRunway::One(text(ident))))
+            .to_vec(),
         ProcedureList::Procedures { .. } => [
             ("ILS 26", None),
             ("RNAV 08", Some("LPV")),
@@ -96,6 +135,19 @@ pub(super) fn missed() -> Bench {
     };
     bench.inputs.procedures = Some(told);
     bench.wait(0.25);
+    bench
+}
+
+/// The one that has just been told to fly an approach with a hold.
+pub(super) fn hold() -> Bench {
+    let mut bench = opened(Procedures {
+        hold: Some(text("HAZZL")),
+        ..with_approach()
+    });
+    press(
+        &mut bench,
+        Touch::Procedures(ProcedureTouch::Fly(FlyKey::Approach)),
+    );
     bench
 }
 
@@ -153,7 +205,7 @@ fn an_approach_is_chosen_and_loaded_with_the_finger() {
     let shown = ink(&bench);
     let [_, _, level] = written_together(&shown, ["RNAV 08", " GPS ", "LPV"]);
     assert_eq!(level.colour, Theme::CYAN);
-    for word in ["RNAV 08", "Vectors"] {
+    for word in ["RNAV 08", "Vectors", "56311   W26A"] {
         assert_eq!(shown.word(word).colour, Theme::CYAN, "{word}");
     }
     let transition = ProcedureTouch::Selection(SelectionKey::Transition);
@@ -249,4 +301,75 @@ fn a_key_with_three_lines_has_room_for_them() {
     has_room(&bench, Touch::Procedures(vectors), &["Vectors", "to Final"]);
     let lines = ["Activate GPS", "Missed", "Approach"];
     has_room(&missed(), Touch::Window(WindowKey::Missed), &lines);
+}
+
+#[test]
+fn what_has_the_channel_stands_under_its_field() {
+    let mut bench = opened(procedures());
+    let approach = ProcedureTouch::Kind(ProcedureKind::Approach);
+    work(&mut bench, "Approach", approach);
+    let channel = ProcedureTouch::Selection(SelectionKey::Channel);
+    work(&mut bench, "Channel / ID", channel);
+    for digit in [5, 6, 3, 1] {
+        press_word(&mut bench, &digit.to_string(), Touch::Digit(digit));
+    }
+    assert!(ink(&bench).says("Not found"));
+    press_word(&mut bench, "1", Touch::Digit(1));
+    let shown = ink(&bench);
+    assert!(shown.says("56311") && shown.says("RNAV 26") && shown.says("LPV"));
+    press_word(&mut bench, "Enter", Touch::Enter);
+    assert_eq!(ink(&bench).word("56311   W26A").colour, Theme::CYAN);
+}
+
+#[test]
+fn the_question_about_a_hold_names_its_fix() {
+    let mut bench = hold();
+    let shown = ink(&bench);
+    assert!(shown.says("Holding Pattern") && shown.says("HAZZL"));
+    press_word(&mut bench, "Skip", Touch::Window(WindowKey::SkipHold));
+}
+
+// Fig. 6-2 to 6-5.
+#[test]
+fn a_departure_is_put_together_with_the_finger() {
+    let mut bench = opened(procedures());
+    let departure = ProcedureTouch::Kind(ProcedureKind::Departure);
+    work(&mut bench, "Departure", departure);
+    assert!(ink(&bench).says("Select Departure - KSLE"));
+    work(&mut bench, "SNAKO1", ProcedureTouch::Choose(0));
+    assert!(ink(&bench).says("Select Transition - KSLE SNAKO1"));
+    work(&mut bench, "DRYAD", ProcedureTouch::Choose(1));
+    assert!(ink(&bench).says("Select Runway - KSLE SNAKO1"));
+    work(&mut bench, "RW25", ProcedureTouch::Choose(1));
+    let shown = ink(&bench);
+    assert!(shown.says("PROC - Departure"));
+    let [runway, transition] = ["RW25", "DRYAD"].map(|word| shown.word(word));
+    assert_eq!([runway.colour, transition.colour], [Theme::CYAN; 2]);
+    assert!(runway.over.x < transition.over.x);
+    let load = ProcedureTouch::Selection(SelectionKey::Load);
+    work(&mut bench, "Load", load);
+    assert!(matches!(bench.page(), PageView::Planning(_)));
+}
+
+// Fig. 6-9 to 6-12.
+#[test]
+fn an_arrival_has_its_transition_before_its_runway() {
+    let mut bench = opened(procedures());
+    work(
+        &mut bench,
+        "Arrival",
+        ProcedureTouch::Kind(ProcedureKind::Arrival),
+    );
+    let shown = ink(&bench);
+    for dead in ["Transition", "Runway", "Preview", "Load"] {
+        assert_eq!(shown.word(dead).colour, Theme::DISABLED, "{dead}");
+    }
+    let arrival = ProcedureTouch::Selection(SelectionKey::Procedure);
+    work(&mut bench, "Arrival", arrival);
+    work(&mut bench, "MOTIF3", ProcedureTouch::Choose(2));
+    let transition = ProcedureTouch::Selection(SelectionKey::Transition);
+    work(&mut bench, "Transition", transition);
+    work(&mut bench, "DRYAD", ProcedureTouch::Choose(1));
+    let shown = ink(&bench);
+    assert!(shown.word("DRYAD").over.x < shown.word("ALL").over.x);
 }

@@ -5,14 +5,17 @@
 
 use alloc::borrow::ToOwned;
 use alloc::string::String;
+use alloc::vec::Vec;
 
 use sim3x_avionics::Suite;
 use sim3x_avionics::command::Command;
-use sim3x_avionics::navdata::{ApproachGuidance, PointKind, ProcedureKind as Kind};
+use sim3x_avionics::navdata::{ApproachGuidance, PointKind, ProcedureKind as Kind, PublishedRoute};
 use sim3x_avionics::suite::fms::{
     LoadedProcedure as Loaded, Navigation, NavigatorCommand, PlanCommand, PlanEdit,
 };
-use sim3x_navigator::{FlyKey, LoadedProcedure, ProcedureKind, ProcedureRequest, Procedures, Text};
+use sim3x_navigator::{
+    FlyKey, ForRunway, LoadedProcedure, ProcedureKind, ProcedureRequest, Procedures, Text,
+};
 
 use crate::Stack;
 use crate::stations::cut;
@@ -39,6 +42,7 @@ impl Stack {
             offers_vectors: flown.offers_vectors(),
             offers_missed: flown.offers_missed(),
             asks_missed: suite.fms.navigator.advice.asks_missed,
+            hold: flown.hold_ahead().map(|hold| cut(hold.ident())),
         })
     }
 }
@@ -65,11 +69,31 @@ fn is_airport(point: &sim3x_avionics::navdata::NavPoint) -> bool {
 }
 
 fn loaded(loaded: &Loaded) -> LoadedProcedure {
+    let is_approach = loaded.kind == Kind::Approach;
     LoadedProcedure {
         airport: cut(&loaded.airport),
-        name: name(&loaded.title),
-        level: level(loaded.guidance),
+        name: if is_approach {
+            name(&loaded.title)
+        } else {
+            way(loaded)
+        },
+        level: level(loaded.guidance).filter(|_| is_approach),
     }
+}
+
+/// A departure and an arrival are called by the whole way that is flown, from where it begins to
+/// where it ends (fig. 6-7 and 6-14).
+fn way(loaded: &Loaded) -> Text<24> {
+    let (ident, runway) = PublishedRoute::parts(&loaded.key);
+    let runway = Some(runway.unwrap_or(ForRunway::All.as_str()));
+    let transition = loaded.transition.as_deref();
+    let [first, last] = match loaded.kind {
+        Kind::Arrival => [transition, runway],
+        Kind::Departure | Kind::Approach => [runway, transition],
+    };
+    let parts = [first, Some(ident), last].into_iter().flatten();
+    let parts: Vec<&str> = parts.collect();
+    cut(&parts.join("."))
 }
 
 /// What the unit calls the procedure that the databases call `title`.
@@ -116,16 +140,18 @@ pub(crate) fn command(request: ProcedureRequest) -> Command {
             airport,
             key,
             transition,
+            runway,
             activates,
         } => PlanCommand::Load {
             airport: owned(airport.as_str()),
-            key: owned(key.as_str()),
+            key: PublishedRoute::key(key.as_str(), runway.as_ref().map(|it| it.as_str())),
             transition: transition.map(|ident| owned(ident.as_str())),
             activate: activates,
         },
         ProcedureRequest::Fly(FlyKey::Approach) => PlanCommand::ActivateApproach,
         ProcedureRequest::Fly(FlyKey::Vectors) => PlanCommand::VectorsToFinal,
         ProcedureRequest::Fly(FlyKey::Missed) => PlanCommand::MissedApproach,
+        ProcedureRequest::SkipHold => PlanCommand::SkipHold,
         ProcedureRequest::Remove(kind) => {
             PlanCommand::Edit(PlanEdit::RemoveProcedure(kind_of(kind)))
         }

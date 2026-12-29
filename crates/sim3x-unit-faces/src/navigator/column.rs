@@ -4,8 +4,8 @@ use sim_glass::{Canvas, PageCaps, Point, Rect, Rgba8, Theme, pt};
 use sim3x_navigator::{
     Annunciations, DirectTouch, Field, FieldFunction, FieldPage, Filter, Found, GuidanceTouch,
     GuidanceView, HoldTouch, Ink, KnobWords, LeftKey, MessageKey, PageView, ParallelTouch,
-    PlanPageView, PlanTouch, RadioWindow, Right, Side, SubKey, SystemKey, SystemPage, Touch, View,
-    Written,
+    PlanPageView, PlanTouch, ProceduresView, RadioWindow, Right, Side, SubKey, SystemKey,
+    SystemPage, Touch, View, Written,
 };
 
 use super::keys::{Key, Look, Sign, Way};
@@ -137,6 +137,7 @@ fn can_enter(page: &PageView) -> bool {
         PageView::Planning(PlanPageView::Ident(page)) => page.found.is_some(),
         PageView::Planning(PlanPageView::Number(_, entry)) => entry.value().is_some(),
         PageView::Guidance(GuidanceView::Course(entry)) => entry.value().is_some(),
+        PageView::Procedures(ProceduresView::Channel(page)) => page.found.is_some(),
         _ => false,
     }
 }

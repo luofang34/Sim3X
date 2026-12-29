@@ -218,7 +218,8 @@ impl Navigator {
             | Page::Dial(_)
             | Page::Own(..)
             | Page::OwnName(..)
-            | Page::Guidance(GuidancePage::Course(_)) => Right::Enter,
+            | Page::Guidance(GuidancePage::Course(_))
+            | Page::Procedures(ProcedurePage::Channel(..)) => Right::Enter,
             Page::Recent(..)
             | Page::NearestFrequencies(..)
             | Page::Station(..)

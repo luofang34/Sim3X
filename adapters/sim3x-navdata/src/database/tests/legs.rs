@@ -1,7 +1,11 @@
 //! The legs of a procedure, as they are published for the cycle of the pack.
 
+use sim3x_avionics::Suite;
+use sim3x_avionics::aircraft::c172s;
+use sim3x_avionics::command::Command;
 use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::navdata::{NavDb, PointKind, ProcedureLeg};
+use sim3x_avionics::suite::fms::PlanCommand;
 
 use super::parts;
 use crate::database::Sim3xNavDb;
@@ -102,4 +106,29 @@ fn the_antenna_of_a_localizer_stands_where_the_text_has_it() {
     assert_eq!(db.localizer("A NAME TOO LONG", MEDFORD), None);
     let db = Sim3xNavDb::new(parts()).expect("every part is sound");
     assert_eq!(db.localizer("IILG", WILMINGTON), None);
+}
+
+/// The list of procedures names a route once for all runways that share its ways, and the flight
+/// plan can still take it for any of them.
+#[test]
+fn a_departure_is_loaded_for_a_runway_that_the_list_does_not_name() {
+    const OF_ONE: &str = "JOINN1.RW32";
+    let db = Sim3xNavDb::new(parts()).expect("every part is sound");
+    let listed = db.procedures("KILG");
+    assert!(listed.iter().all(|head| head.key != OF_ONE), "{listed:?}");
+    let mut suite = Suite::new(c172s("N12345"));
+    let load = PlanCommand::Load {
+        airport: "KILG".to_owned(),
+        key: OF_ONE.to_owned(),
+        transition: None,
+        activate: false,
+    };
+    assert_eq!(suite.command(Command::Plan(load), &db), Ok(()));
+    let legs = suite.fms.plan.legs.iter();
+    let named = legs.filter_map(|leg| leg.point()).map(|point| &point.ident);
+    assert!(
+        named.clone().any(|ident| ident == "NORTH"),
+        "{:?}",
+        suite.fms.plan.legs
+    );
 }

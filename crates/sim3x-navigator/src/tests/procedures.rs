@@ -3,8 +3,14 @@
 use super::plan::{REFUSED, place, plan, text};
 use super::*;
 
+mod reached;
+mod routes;
+mod window;
+
 /// The approaches of an airport, more than are told at once.
 const NUMBER: usize = 20;
+/// A channel that two of them have.
+const BOTH: u32 = 77_777;
 
 fn approach(nth: usize) -> Procedure {
     Procedure {
@@ -12,6 +18,12 @@ fn approach(nth: usize) -> Procedure {
         kind: ProcedureKind::Approach,
         name: text(&format!("RNAV {nth:02}")),
         level: Some(text("LPV")),
+        channel: Some(Channel {
+            number: 90_000 + nth as u32,
+            ident: text("W26A"),
+        }),
+        transition: Some(Transition::Vectors),
+        runway: None,
     }
 }
 
@@ -19,11 +31,32 @@ fn approach(nth: usize) -> Procedure {
 /// from vectors and from two fixes.
 fn answer(query: ProcedureQuery) -> ProcedureAnswer {
     let rows: Vec<ProcedureRow> = match query.list {
-        ProcedureList::Procedures { airport, .. } if airport == text("KTWF") => {
+        ProcedureList::Procedures {
+            airport,
+            kind: ProcedureKind::Approach,
+        } if airport == text("KTWF") => {
             let all = (1..=NUMBER).map(approach);
             all.map(ProcedureRow::Procedure).collect()
         }
-        ProcedureList::Procedures { .. } => Vec::new(),
+        ProcedureList::Procedures { airport, kind } => routes::of(airport, kind),
+        ProcedureList::Every { airport } => {
+            let approaches = [1, 2].map(approach).map(ProcedureRow::Procedure);
+            let arrivals = routes::of(airport, ProcedureKind::Arrival);
+            let departures = routes::of(airport, ProcedureKind::Departure);
+            let all = approaches.into_iter().chain(departures).chain(arrivals);
+            all.collect()
+        }
+        ProcedureList::Runways { .. } => ["RW07", "RW25"]
+            .map(|ident| ProcedureRow::Runway(ForRunway::One(text(ident))))
+            .to_vec(),
+        ProcedureList::Channel { number: BOTH, .. } => {
+            [3, 4].map(approach).map(ProcedureRow::Procedure).to_vec()
+        }
+        ProcedureList::Channel { number, .. } => {
+            let all = (1..=NUMBER).map(approach);
+            let such = all.filter(|it| it.channel.unwrap().number == number);
+            such.map(ProcedureRow::Procedure).collect()
+        }
         ProcedureList::Transitions { .. } => [
             Transition::Vectors,
             Transition::Fix(text("DRYAD")),
@@ -118,7 +151,7 @@ fn selection(bench: &Bench) -> SelectionView {
 
 /// The keys of the page that do something.
 fn keys(bench: &Bench) -> Vec<SelectionKey> {
-    let keys = selection(bench).keys.into_iter();
+    let keys = selection(bench).keys.into_iter().flatten();
     keys.filter_map(|(key, works)| works.then_some(key))
         .collect()
 }
@@ -132,6 +165,7 @@ fn rows(bench: &Bench) -> (Vec<String>, Option<usize>) {
     let named = lines.map(|(row, _)| match row {
         ProcedureRow::Procedure(row) => row.name.as_str().to_owned(),
         ProcedureRow::Transition(row) => row.as_str().to_owned(),
+        ProcedureRow::Runway(row) => row.as_str().to_owned(),
     });
     let is_chosen = |line: &Option<(ProcedureRow, bool)>| line.is_some_and(|(_, chosen)| chosen);
     (named.collect(), view.lines.iter().position(is_chosen))
@@ -162,7 +196,11 @@ fn an_approach_is_chosen_from_the_lists_of_the_destination() {
     let view = selection(&bench);
     assert_eq!(view.airport, Some(text("KTWF")));
     assert_eq!((view.chosen, view.transition), (None, None));
-    let first = [SelectionKey::Airport, SelectionKey::Procedure];
+    let first = [
+        SelectionKey::Airport,
+        SelectionKey::Procedure,
+        SelectionKey::Channel,
+    ];
     assert_eq!(keys(&bench), first);
     assert_eq!(bench.view().left.back, Some(BackKey::Cancel));
     assert_eq!(
@@ -184,7 +222,9 @@ fn an_approach_is_chosen_from_the_lists_of_the_destination() {
     let view = selection(&bench);
     assert_eq!(view.chosen, Some(approach(2)));
     assert_eq!(view.transition, Some(Transition::Vectors));
-    assert_eq!(keys(&bench), SelectionKey::ALL);
+    let shown = SelectionKey::ALL.into_iter();
+    let shown: Vec<_> = shown.filter(|key| *key != SelectionKey::Runway).collect();
+    assert_eq!(keys(&bench), shown);
 
     bench.select(SelectionKey::Transition);
     assert_eq!(
@@ -221,6 +261,7 @@ fn it_is_loaded_or_loaded_and_flown() {
                 airport: text("KTWF"),
                 key: text("R01"),
                 transition,
+                runway: None,
                 activates,
             };
             assert_eq!(bench.requested(), Some(load));
@@ -245,7 +286,7 @@ fn another_airport_has_other_approaches() {
     assert_eq!(view.airport, Some(text("KGNG")));
     assert_eq!((view.chosen, view.transition), (None, None));
     // It has none.
-    assert_eq!(keys(&bench), [SelectionKey::Airport]);
+    assert_eq!(keys(&bench), [SelectionKey::Airport, SelectionKey::Channel]);
     let list = ProcedureTouch::Selection(SelectionKey::Procedure);
     assert_eq!(bench.of_procedures(list), REFUSED);
 }
@@ -344,51 +385,56 @@ fn without_a_plan_the_crew_enters_the_airport() {
     }
 }
 
-// Sec. 6.6, fig. 6-21: over whatever page there is, and before anything else on the screen.
-#[test]
-fn at_the_missed_approach_point_the_crew_is_asked() {
-    for (key, request) in [
-        (WindowKey::Remain, ProcedureRequest::RemainSuspended),
-        (WindowKey::Missed, ProcedureRequest::Fly(FlyKey::Missed)),
-    ] {
-        let mut told = nothing_loaded();
-        told.offers_missed = true;
-        let mut bench = opened(told);
-        assert_eq!(bench.view().window, None);
-        assert_eq!(bench.touch(Touch::Window(key)), REFUSED);
-        told.asks_missed = true;
-        bench.inputs.procedures = Some(told);
-        bench.wait(STEP_S);
-        let window = bench.view().window.unwrap();
-        assert_eq!(window.keys, WindowKey::ALL);
-        let page = bench.view().page;
-        assert_eq!(bench.touch(Touch::Back), REFUSED);
-        assert_eq!(bench.touch(Touch::Messages), REFUSED);
-        assert_eq!(bench.view().page, page);
-        // The radio does not wait for the answer.
-        bench.touch(Touch::ActiveWindow).unwrap();
-        bench.touch(Touch::Window(key)).unwrap();
-        assert_eq!(bench.requested(), Some(request));
-        told.asks_missed = false;
-        bench.inputs.procedures = Some(told);
-        bench.wait(STEP_S);
-        assert_eq!(bench.view().window, None);
-        bench.touch(Touch::Back).unwrap();
+impl Bench {
+    /// On the keypad for a channel, with `number` in its field.
+    fn type_channel(&mut self, number: u32) -> ChannelView {
+        self.select(SelectionKey::Channel);
+        for digit in number.to_string().bytes() {
+            self.touch(Touch::Digit(digit - b'0')).unwrap();
+            self.look_up_procedures();
+        }
+        match shown(self) {
+            ProceduresView::Channel(view) => view,
+            page => panic!("{page:?}"),
+        }
     }
 }
 
-/// The small knob does not enter what stands under the window.
+// Sec. 6.4, step 6.
 #[test]
-fn no_knob_reaches_beneath_the_window() {
-    let mut told = nothing_loaded();
-    let mut bench = opened(told);
-    bench.touch(Touch::StandbyWindow).unwrap();
-    bench.touch(Touch::Digit(2)).unwrap();
-    let page = bench.view().page;
-    told.asks_missed = true;
-    bench.inputs.procedures = Some(told);
-    bench.wait(STEP_S);
-    bench.unit.act(Action::Down(Key::SmallKnob)).ok();
-    bench.unit.act(Action::Up(Key::SmallKnob)).ok();
-    assert_eq!(bench.view().page, page);
+fn an_approach_is_found_by_its_channel() {
+    let mut bench = selecting();
+    let typed = bench.type_channel(90_007);
+    assert_eq!((typed.found, typed.is_unknown), (Some(approach(7)), false));
+    assert_eq!(bench.view().left.back, Some(BackKey::Cancel));
+    assert_eq!(bench.view().right, Right::Enter);
+    bench.touch(Touch::Enter).unwrap();
+    let view = selection(&bench);
+    assert_eq!(view.chosen, Some(approach(7)));
+    assert_eq!(view.transition, Some(Transition::Vectors));
+    // The keypad begins with that of the approach on the page.
+    bench.select(SelectionKey::Channel);
+    let ProceduresView::Channel(view) = shown(&bench) else {
+        panic!("{:?}", shown(&bench));
+    };
+    assert_eq!(view.entry.value(), Some(90_007.0));
+    bench.touch(Touch::Back).unwrap();
+    assert_eq!(selection(&bench).chosen, Some(approach(7)));
+
+    let typed = bench.type_channel(12_345);
+    assert_eq!((typed.found, typed.is_unknown), (None, true));
+    assert_eq!(bench.touch(Touch::Enter), REFUSED);
+}
+
+#[test]
+fn of_several_approaches_on_a_channel_the_crew_chooses() {
+    let mut bench = selecting();
+    bench.type_channel(BOTH);
+    bench.touch(Touch::Enter).unwrap();
+    bench.look_up_procedures();
+    assert_eq!(rows(&bench).0, ["RNAV 03", "RNAV 04"]);
+    bench.do_it(ProcedureTouch::Choose(1));
+    assert_eq!(selection(&bench).chosen, Some(approach(4)));
+    bench.touch(Touch::Back).unwrap();
+    assert!(matches!(shown(&bench), ProceduresView::Overview(_)));
 }

@@ -1,14 +1,15 @@
-//! The pages with procedures, and what is asked at the missed approach point (sec. 6).
+//! The pages with procedures, and what is asked over whatever page there is (sec. 6).
 
 use sim_glass::{Align, Canvas, PageCaps, Point, Rect, Rgba8, Text, Theme, Ui, pt};
 use sim3x_navigator::{
-    FlyKey, LoadedProcedure, MissedView, OptionKey, OptionsView, OverviewView, Procedure,
+    ChannelView, FlyKey, LoadedProcedure, OptionKey, OptionsView, OverviewView, Procedure,
     ProcedureKind, ProcedureList, ProcedureListView, ProcedureRow, ProcedureTouch, ProceduresView,
-    SelectionKey, SelectionView, Touch, WindowKey,
+    SelectionKey, SelectionView, Touch, WindowKey, WindowView,
 };
 
 use super::entries::{ROWS, row, shown};
 use super::keys::{Key, Look};
+use super::pads;
 use super::settings::{TITLE, title};
 use super::writing::in_lines;
 use crate::faces::bold;
@@ -40,8 +41,11 @@ pub(super) fn keys(page: &ProceduresView) -> Vec<Key> {
         ProceduresView::Selection(page) => of_selection(page),
         ProceduresView::List(page) => {
             let lines = shown(&page.lines);
-            lines.map(|(nth, line)| of_line(nth, line)).collect()
+            lines
+                .map(|(nth, line)| of_line(page.list, nth, line))
+                .collect()
         }
+        ProceduresView::Channel(_) => pads::digits(),
         ProceduresView::Options(page) => of_options(page),
         ProceduresView::Removes(..) => vec![Key::words(ACCEPT, "OK", did(ProcedureTouch::Accept))],
     }
@@ -55,6 +59,7 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, page: &ProceduresView) {
             title(canvas, &format!("PROC - {}", page.kind.as_str()));
         }
         ProceduresView::List(page) => list_title(canvas, page),
+        ProceduresView::Channel(page) => channel(canvas, page),
         ProceduresView::Options(page) => {
             title(canvas, &format!("{} Options", page.kind.as_str()));
         }
@@ -75,7 +80,8 @@ pub(super) fn over(canvas: &mut Canvas<'_>, page: &ProceduresView) {
         }
         ProceduresView::Selection(page) => {
             if let Some(chosen) = &page.chosen {
-                let [_, value] = Ui::<Touch>::name_and_value(place(SelectionKey::Procedure));
+                let [_, value] =
+                    Ui::<Touch>::name_and_value(place(page.kind, SelectionKey::Procedure));
                 let words = Named::of(chosen);
                 words.draw(canvas, value.centre(), value.w, Theme::CYAN);
             }
@@ -83,13 +89,16 @@ pub(super) fn over(canvas: &mut Canvas<'_>, page: &ProceduresView) {
         ProceduresView::List(page) => {
             for (nth, (line, _)) in shown(&page.lines) {
                 if let ProcedureRow::Procedure(line) = line {
-                    let place = row(ROWS, page.lines.len(), nth);
+                    let mut place = row(ROWS, page.lines.len(), nth);
+                    if matches!(page.list, ProcedureList::Every { .. }) {
+                        [_, place] = Ui::<Touch>::name_and_value(place);
+                    }
                     let words = Named::of(&line);
                     words.draw(canvas, place.centre(), place.w - 20.0, Theme::WHITE);
                 }
             }
         }
-        ProceduresView::Options(_) | ProceduresView::Removes(..) => {}
+        ProceduresView::Channel(_) | ProceduresView::Options(_) | ProceduresView::Removes(..) => {}
     }
 }
 
@@ -194,9 +203,15 @@ fn in_plan(canvas: &mut Canvas<'_>, key: Rect, kind: ProcedureKind, loaded: &Loa
     canvas.text_fitted(row(0.78), style, room, level.as_str());
 }
 
-/// Where a key of the page stands on which a procedure is put together.
-fn place(key: SelectionKey) -> Rect {
+/// Where a key of the page stands on which a procedure of `kind` is put together. What is flown
+/// first stands before the other: of a departure the runway, and of an arrival the transition
+/// (fig. 6-5 and 6-12).
+fn place(kind: ProcedureKind, key: SelectionKey) -> Rect {
+    let is_approach = kind == ProcedureKind::Approach;
     let half = |nth, column| {
+        if !is_approach {
+            return third(SELECTION, nth).cell([2, 1], [column, 0], GAP);
+        }
         let (left, right) = third(SELECTION, nth).split_left(LEFT);
         if column == 0 {
             left
@@ -208,7 +223,9 @@ fn place(key: SelectionKey) -> Rect {
     match key {
         SelectionKey::Airport => half(0, 0),
         SelectionKey::Procedure => half(0, 1),
-        SelectionKey::Transition => half(1, 0),
+        SelectionKey::Transition => half(1, usize::from(kind == ProcedureKind::Departure)),
+        SelectionKey::Runway => half(1, usize::from(kind == ProcedureKind::Arrival)),
+        SelectionKey::Channel => half(1, 1),
         SelectionKey::Preview => foot(0),
         SelectionKey::Load => foot(1),
         SelectionKey::LoadAndActivate => foot(2),
@@ -216,7 +233,7 @@ fn place(key: SelectionKey) -> Rect {
 }
 
 fn of_selection(page: &SelectionView) -> Vec<Key> {
-    let keys = page.keys.iter();
+    let keys = page.keys.iter().flatten();
     let key = |(key, works): &(SelectionKey, bool)| {
         let value = |name: &str, value: Option<&str>| {
             Look::Value(name.to_owned(), value.unwrap_or("______").to_owned())
@@ -228,24 +245,55 @@ fn of_selection(page: &SelectionView) -> Vec<Key> {
             SelectionKey::Transition => {
                 value("Transition", page.transition.as_ref().map(|it| it.as_str()))
             }
+            SelectionKey::Runway => value("Runway", page.runway.as_ref().map(|it| it.as_str())),
+            SelectionKey::Channel => {
+                let channel = page.chosen.and_then(|chosen| chosen.channel);
+                let written = channel.map_or_else(
+                    || "_____   _____".to_owned(),
+                    |channel| format!("{:05}   {}", channel.number, channel.ident.as_str()),
+                );
+                value("Channel / ID", Some(&written))
+            }
             SelectionKey::Preview => words("Preview"),
             SelectionKey::Load => words(&format!("Load\n{}", page.kind.as_str())),
             SelectionKey::LoadAndActivate => words("Load APPR\n& Activate"),
         };
         let touch = did(ProcedureTouch::Selection(*key));
-        Key::new(place(*key), look, touch).working(*works)
+        Key::new(place(page.kind, *key), look, touch).working(*works)
     };
     keys.map(key).collect()
 }
 
-/// The chosen one is lit. What a procedure is called is written over its key.
-fn of_line(nth: usize, (line, is_chosen): (ProcedureRow, bool)) -> Key {
+/// The chosen one is lit. What a procedure is called is written over its key, and in the list of
+/// all what it is stands over that.
+fn of_line(list: ProcedureList, nth: usize, (line, is_chosen): (ProcedureRow, bool)) -> Key {
+    let touch = did(ProcedureTouch::Choose(nth));
     let words = match line {
+        ProcedureRow::Procedure(line) if matches!(list, ProcedureList::Every { .. }) => {
+            let look = Look::Value(line.kind.as_str().to_owned(), String::new());
+            return Key::new(row(ROWS, 3, nth), look, touch);
+        }
         ProcedureRow::Procedure(_) => String::new(),
         ProcedureRow::Transition(line) => line.as_str().to_owned(),
+        ProcedureRow::Runway(line) => line.as_str().to_owned(),
     };
-    let touch = did(ProcedureTouch::Choose(nth));
     Key::new(row(ROWS, 3, nth), Look::Words(words, is_chosen), touch)
+}
+
+/// What has the channel stands under the field, which is assumed.
+fn channel(canvas: &mut Canvas<'_>, page: &ChannelView) {
+    let number = page.entry.value();
+    let value = number.map_or_else(|| "_____".to_owned(), |number| format!("{number:.0}"));
+    pads::entry(canvas, ChannelView::TITLE, &value, page.entry.is_changed());
+    let at = pads::BELOW;
+    match &page.found {
+        Some(found) => Named::of(found).draw(canvas, at, 300.0, Theme::WHITE),
+        None if page.is_unknown => {
+            let style = bold(PageCaps::LABEL, Theme::WHITE);
+            canvas.text(at, style, ChannelView::NONE);
+        }
+        None => {}
+    }
 }
 
 fn list_title(canvas: &mut Canvas<'_>, page: &ProcedureListView) {
@@ -253,8 +301,15 @@ fn list_title(canvas: &mut Canvas<'_>, page: &ProcedureListView) {
         ProcedureList::Procedures { airport, kind } => {
             format!("Select {} - {}", kind.as_str(), airport.as_str())
         }
+        ProcedureList::Every { airport } => format!("{} Procedures", airport.as_str()),
+        ProcedureList::Channel { airport, number } => {
+            format!("Select Approach - {} {number:05}", airport.as_str())
+        }
         ProcedureList::Transitions { airport, .. } => {
             format!("Select Transition - {}", airport.as_str())
+        }
+        ProcedureList::Runways { airport, .. } => {
+            format!("Select Runway - {}", airport.as_str())
         }
     };
     let words = match page.of.as_ref().map(Named::of) {
@@ -316,12 +371,12 @@ fn question(canvas: &mut Canvas<'_>, kind: ProcedureKind, loaded: Option<&Loaded
     }
 }
 
-pub(super) fn of_window(page: &MissedView) -> Vec<Key> {
-    let keys = page.keys.into_iter().enumerate();
+pub(super) fn of_window(page: &WindowView) -> Vec<Key> {
+    let keys = page.keys().into_iter().enumerate();
     let key = |(nth, key): (usize, WindowKey)| {
         let place = ANSWERS.cell([2, 1], [nth, 0], 2.0 * GAP);
         let words = match key {
-            WindowKey::Remain => in_lines(key.as_str()),
+            WindowKey::Remain | WindowKey::FlyHold | WindowKey::SkipHold => in_lines(key.as_str()),
             WindowKey::Missed => key.as_str().replacen(" Missed ", "\nMissed\n", 1),
         };
         in_rows(place, &words, Touch::Window(key))
@@ -330,16 +385,16 @@ pub(super) fn of_window(page: &MissedView) -> Vec<Key> {
 }
 
 /// It stands over whatever page there is.
-pub(super) fn window(canvas: &mut Canvas<'_>, page: &MissedView) {
+pub(super) fn window(canvas: &mut Canvas<'_>, page: &WindowView) {
     let edge = Some((2.0, Theme::EDGE));
     canvas.rounded(WINDOW, 6.0, Some(Theme::BLACK), edge);
     let lines = [
-        (MissedView::TITLE, PageCaps::TITLE, 30.0),
-        (MissedView::TEXT, PageCaps::ROW, 92.0),
+        (page.title(), PageCaps::TITLE, 30.0),
+        (page.text(), PageCaps::ROW, 92.0),
     ];
     for (words, size, y) in lines {
         let style = bold(size, Theme::WHITE);
-        for (nth, line) in words.lines().enumerate() {
+        for (nth, line) in words.into_iter().enumerate() {
             let y = WINDOW.y + y + 20.0 * nth as f32;
             canvas.text_fitted(pt(WINDOW.centre().x, y), style, WINDOW.w - 20.0, line);
         }

@@ -39,7 +39,8 @@ pub use plan::{
     PointLine, QuestionView, SeveralView, WaypointView,
 };
 pub use procedures::{
-    MissedView, OptionsView, OverviewView, ProcedureListView, ProceduresView, SelectionView,
+    ChannelView, OptionsView, OverviewView, ProcedureListView, ProceduresView, SelectionView,
+    WindowView,
 };
 pub use radio::{RadioSign, RadioWindow};
 pub use system::{
@@ -104,7 +105,7 @@ pub struct View {
     /// The page.
     pub page: PageView,
     /// What is asked over the page, before anything else can be done there.
-    pub window: Option<MissedView>,
+    pub window: Option<WindowView>,
     /// The windows of the radio that is selected, at the top of the right side (NTN-001).
     pub radio: RadioWindow,
     /// What the knobs do now.

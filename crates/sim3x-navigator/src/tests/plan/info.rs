@@ -255,7 +255,6 @@ fn an_airport_has_its_keys_and_a_page_with_more() {
     assert_eq!(keys.map(|(key, _)| key), AirportKey::ALL);
     assert!(keys.into_iter().all(|(_, works)| works));
     for key in [
-        AirportKey::Procedures,
         AirportKey::Preview,
         AirportKey::Weather,
         AirportKey::Notices,

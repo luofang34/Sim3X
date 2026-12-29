@@ -66,6 +66,8 @@ pub(crate) struct Session {
     pub(crate) key_set: usize,
     /// What is asked to be done to the plan, until somebody takes it.
     pub(crate) request: Option<PlanRequest>,
+    /// The crew has had an approach activated, and is asked about a hold in it.
+    pub(crate) asks_hold: bool,
 }
 
 impl Session {
@@ -91,6 +93,7 @@ impl Session {
             tuner: Tuner::default(),
             key_set: 0,
             request: None,
+            asks_hold: false,
         }
     }
 }
@@ -163,6 +166,7 @@ impl Navigator {
         self.pass_radios(step_s);
         self.hold_keys();
         self.follow_messages();
+        self.follow_hold();
     }
 
     fn lose_power(&mut self) {

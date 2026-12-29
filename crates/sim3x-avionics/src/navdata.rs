@@ -25,8 +25,8 @@ pub use avionics_base::navdata::{
 pub use airport::{Airport, AirportFrequency, Runway, RunwayEnd};
 pub use questions::{EmptyNavDb, NavDb};
 pub use records::{
-    Airspace, AirwayLeg, ChartScale, DirectoryEntry, Edition, ProcedureHead, StationFacts,
-    SurfacePart, TerminalChart, Voice,
+    Airspace, AirwayLeg, ChartScale, DirectoryEntry, Edition, ProcedureHead, PublishedRoute,
+    SatelliteChannel, StationFacts, SurfacePart, TerminalChart, Voice,
 };
 
 /// `text` as the name of a point. A longer one is cut: it is only read by people, and a point
