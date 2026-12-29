@@ -36,12 +36,14 @@ pub enum AudioLamp {
     Recording,
     /// The squelch of the intercom set by hand, which the avionics have not.
     Squelch,
+    /// The marker beacons are listened to, also while the one that is received is silenced.
+    MarkerAudio,
     /// The marker beacon being received: 0 outer, 1 middle, 2 inner.
     Marker(u8),
 }
 
 /// The lamps of the panel.
-pub const AUDIO_LAMPS: [AudioLamp; 19] = [
+pub const AUDIO_LAMPS: [AudioLamp; 20] = [
     AudioLamp::Microphone(0),
     AudioLamp::Microphone(1),
     AudioLamp::Radio(TunerId::Com(0)),
@@ -58,6 +60,7 @@ pub const AUDIO_LAMPS: [AudioLamp; 19] = [
     AudioLamp::Music(1),
     AudioLamp::Recording,
     AudioLamp::Squelch,
+    AudioLamp::MarkerAudio,
     AudioLamp::Marker(0),
     AudioLamp::Marker(1),
     AudioLamp::Marker(2),
@@ -79,6 +82,7 @@ impl Radios {
             AudioLamp::Radio(TunerId::Nav(n)) => is_on(audio.nav_heard, n),
             AudioLamp::Speaker => audio.speaker,
             AudioLamp::Intercom(seat) => audio.is_on_intercom(seat),
+            AudioLamp::MarkerAudio => audio.marker_heard,
             AudioLamp::Marker(beacon) => sensed.marker == Some(beacon),
             AudioLamp::Telephone => audio.telephone_heard,
             AudioLamp::Music(n) => is_on(audio.music_heard, n),

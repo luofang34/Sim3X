@@ -44,7 +44,8 @@ fn names<const N: usize>(names: [&str; N]) -> BTreeSet<String> {
     names.map(str::to_owned).into()
 }
 
-/// Whatever the deck has for a hand or for the eye stands somewhere on N642SP's panel.
+/// Whatever the deck has for a hand or for the eye stands somewhere on N642SP's panel, but for a
+/// lamp that its model has not got: that one is named to the simulator and seen by nobody.
 #[test]
 fn every_control_and_every_lamp_of_the_deck_has_a_place_in_the_cockpit() {
     let named = lamps::named();
@@ -53,7 +54,7 @@ fn every_control_and_every_lamp_of_the_deck_has_a_place_in_the_cockpit() {
     let bench = n642sp(Options::default());
     let unplaced = bench.unplaced();
     assert_eq!(unplaced.controls, [""; 0]);
-    assert_eq!(unplaced.lamps, [""; 0]);
+    assert_eq!(unplaced.lamps, ["audio_panel.marker"]);
     // A lamp is beside the key of the same name; the markers have none.
     for lamp in named {
         let has_key = bench.standing(&lamp.id()).is_some();
@@ -145,9 +146,11 @@ fn the_keys_of_the_audio_panel_light_their_lamps() {
         "hear_com2",
         "hear_nav1",
         "hear_nav2",
+        "marker",
         "speaker",
         "intercom_passengers",
         "intercom_passengers",
+        "marker",
         "hear_com2",
         "telephone",
         "music1",
@@ -164,8 +167,8 @@ fn the_keys_of_the_audio_panel_light_their_lamps() {
     for (off, on) in [("mic_com1", "mic_com2"), ("hear_com1", "hear_com2")] {
         assert!(expected.remove(off) && expected.insert(on.to_owned()));
     }
-    // Those that have no light, or none for want of what they select.
-    for key in ["mic_com2", "marker", "hear_auxiliary", "play", "squelch"] {
+    // Those that have no light for want of what they select, and the radio that is talked on.
+    for key in ["mic_com2", "hear_auxiliary", "play", "squelch"] {
         press_in_cockpit(&mut bench, key);
         assert_eq!(lit_beside(&bench), expected, "{key}");
     }

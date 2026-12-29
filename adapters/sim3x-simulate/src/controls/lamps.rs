@@ -29,8 +29,8 @@ const MODE_CONTROLLER_LAMPS: [FittedLamp<AfcsKey>; MODE_LAMPS.len()] = [
 
 const AUDIO_PANEL_LAMPS: [FittedLamp<AudioLamp>; AUDIO_LAMPS.len()] = {
     use AudioLamp::{
-        Auxiliary, Intercom, Marker, Microphone, Music, Radio, Recording, Speaker, Squelch,
-        Telephone,
+        Auxiliary, Intercom, Marker, MarkerAudio, Microphone, Music, Radio, Recording, Speaker,
+        Squelch, Telephone,
     };
     use TunerId::{Com, Nav};
     [
@@ -62,6 +62,7 @@ const AUDIO_PANEL_LAMPS: [FittedLamp<AudioLamp>; AUDIO_LAMPS.len()] = {
         FittedLamp::beside(Music(1), Key::Music2, "Music 2 lamp"),
         FittedLamp::beside(Recording, Key::Play, "Play lamp"),
         FittedLamp::beside(Squelch, Key::Squelch, "Squelch lamp"),
+        FittedLamp::beside(MarkerAudio, Key::Marker, "Marker lamp"),
         FittedLamp::called(Marker(0), "marker_outer", "Outer marker lamp"),
         FittedLamp::called(Marker(1), "marker_middle", "Middle marker lamp"),
         FittedLamp::called(Marker(2), "marker_inner", "Inner marker lamp"),
