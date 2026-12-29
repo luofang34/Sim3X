@@ -2,11 +2,14 @@
 //! 2.4).
 
 use sim_glass::{Rect, Theme, TouchPhase};
-use sim3x_navigator::{HomeKey, Line, PageView, PlanPageView, Right, Screen, SystemKey, Touch};
+use sim3x_navigator::{
+    Action, HomeKey, Line, PageView, PlanPageView, Right, Screen, SystemKey, Touch,
+};
 
 use super::bench::Bench;
 use super::ink;
 use super::planning::{press, then};
+use super::preview::of_plan;
 use super::walk::pages;
 use crate::NavigatorFingers;
 use crate::navigator::touched;
@@ -121,4 +124,31 @@ fn a_finger_takes_the_slider_along_and_the_list_the_other_way() {
         "Position Format",
         "the last three are in view"
     );
+}
+
+/// The keys beside the picture of a plan are for its scale, so nothing but a finger moves its list.
+#[test]
+fn a_finger_moves_the_list_beside_a_picture() {
+    let mut bench = of_plan();
+    assert_eq!(slider(&bench), None, "all of it is in view");
+    let mut told = bench.inputs.preview.unwrap();
+    let rows: Vec<_> = told.rows.iter().flatten().copied().collect();
+    let mut twice = rows.iter().chain(&rows).copied();
+    told.count = rows.len() * 2;
+    told.rows = std::array::from_fn(|_| twice.next());
+    bench.inputs.preview = Some(told);
+    bench.unit.step(&bench.inputs, 0.0);
+
+    let slider = slider(&bench).unwrap();
+    let screen = bench.unit.screen().unwrap();
+    let mut fingers = NavigatorFingers::default();
+    let from = [slider.x - 40.0, slider.y + 120.0];
+    let to = [from[0], from[1] - 60.0];
+    assert_eq!(fingers.touch(&screen, 1, TouchPhase::Down, from), None);
+    let moved = fingers.touch(&screen, 1, TouchPhase::Move, to).unwrap();
+    bench.unit.act(Action::Touch(moved)).unwrap();
+    let PageView::Planning(PlanPageView::Preview(page)) = bench.page() else {
+        panic!("{:?}", bench.page());
+    };
+    assert!(page.scroll.first > 0, "{moved:?}");
 }
