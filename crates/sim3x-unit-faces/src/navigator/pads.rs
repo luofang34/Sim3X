@@ -8,6 +8,7 @@ use sim3x_navigator::{
 
 use super::hold;
 use super::keys::{Key, Look, Way};
+use super::measured::measured;
 use super::writing::{Writing, fuel};
 use crate::faces::bold;
 
@@ -222,7 +223,7 @@ fn field(canvas: &mut Canvas<'_>, place: Rect, value: &str, is_changed: bool) {
         Theme::BLACK
     };
     let style = bold(PageCaps::VALUE, ink);
-    canvas.text_fitted(within.centre(), style, within.w - 8.0, value);
+    measured(canvas, within.centre(), style, within.w - 8.0, value);
 }
 
 pub(super) fn of_name(page: &NameView) -> Vec<Key> {

@@ -7,6 +7,7 @@ use sim3x_navigator::{
 
 use super::entries::{self, ROWS, TITLE, WAY, frame, leads, row, shown, way};
 use super::keys::{Key, Look};
+use super::measured::measured;
 use super::settings::{tiles, title};
 use super::signs::{body, waypoint};
 use super::writing::Writing;
@@ -120,7 +121,13 @@ fn besides(canvas: &mut Canvas<'_>, place: Rect, line: &PlaceLine, writing: &Wri
             let right = place.right() - 8.0;
             let long = runway_ft.map_or_else(String::new, |feet| writing.height(feet));
             for (down, words) in [(20.0, approach.as_str()), (49.0, long.as_str())] {
-                canvas.text_fitted(pt(right, place.y + down), style.right(), room, words);
+                measured(
+                    canvas,
+                    pt(right, place.y + down),
+                    style.right(),
+                    room,
+                    words,
+                );
             }
         }
     }

@@ -7,6 +7,7 @@ use sim3x_navigator::{ColumnTouch, LegAltitude, PlanColumn, PlanTouch, PlanValue
 
 use super::entries::title;
 use super::keys::{Key, Look};
+use super::measured::measured;
 use super::writing::{Writing, angle, duration, in_lines, time_of_day};
 use crate::faces::bold;
 
@@ -79,7 +80,7 @@ pub(super) fn figures(
             PlanValue::Altitude(None) => writing.height_or_dashes(None),
         };
         let style = bold(PageCaps::TITLE, colour).right();
-        canvas.text_fitted(at, style, wide - 6.0, &written);
+        measured(canvas, at, style, wide - 6.0, &written);
     }
 }
 
@@ -90,7 +91,8 @@ fn altitude(canvas: &mut Canvas<'_>, at: Point, value: &LegAltitude, writing: &W
     let room = wide - 6.0;
     let write = |canvas: &mut Canvas<'_>, size, y, height: Height| {
         let style = bold(size, Theme::WHITE).right();
-        canvas.text_fitted(pt(at.x, y), style, room, &writing.height(height.get()));
+        let written = writing.height(height.get());
+        measured(canvas, pt(at.x, y), style, room, &written);
     };
     match *value {
         LegAltitude::At(height)

@@ -25,7 +25,7 @@ fn begun() -> Bench {
 }
 
 /// From 21:33 on at 135 knots (fig. 14-21 and 14-22).
-fn entered() -> Bench {
+pub(super) fn entered() -> Bench {
     let typed =
         |digits: &[u8]| -> Vec<Touch> { digits.iter().copied().map(Touch::Digit).collect() };
     let mut bench = begun();

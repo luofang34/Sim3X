@@ -8,6 +8,7 @@ use sim3x_navigator::{
 
 use super::entries::frame;
 use super::keys::{Key, Look};
+use super::measured::{leg_end, measured};
 use super::pads;
 use super::settings::title;
 use super::signs::{FIX_DISC, arrow, direct, fix_disc};
@@ -124,7 +125,7 @@ fn value(canvas: &mut Canvas<'_>, place: Rect, shown: &FieldView, writing: &Writ
     canvas.text_fitted(pt(x, place.y + NAME), name, place.w, shown.field.as_str());
     let value = bold(PageCaps::DIALLED, Theme::WHITE);
     let at = pt(x, place.y + VALUE);
-    canvas.text_fitted(at, value, place.w - 4.0, &writing.field(shown));
+    measured(canvas, at, value, place.w - 4.0, &writing.field(shown));
 }
 
 /// The point that is flown to is magenta, and so is what leads there.
@@ -163,7 +164,7 @@ fn point(canvas: &mut Canvas<'_>, centre: Point, shown: &EndView, (room, colour)
     let (ident, fix) = match shown {
         EndView::At(ident, Some(fix)) => (ident.as_str(), *fix),
         EndView::At(ident, None) => {
-            return canvas.text_fitted(centre, style, room, ident.as_str());
+            return leg_end(canvas, centre, style, room, ident.as_str());
         }
         EndView::Turn(flown) => return canvas.text_fitted(centre, style, room, &course(flown)),
     };

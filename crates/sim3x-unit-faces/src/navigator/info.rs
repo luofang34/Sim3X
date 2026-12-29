@@ -8,6 +8,7 @@ use sim3x_navigator::{
 
 use super::entries::{self, ROWS, VALUES, frame, needle, parts, row, shown};
 use super::keys::{Key, Look};
+use super::measured::measured;
 use super::settings::{tiles, title};
 use super::signs::{body, symbol, waypoint};
 use super::writing::{Writing, angle};
@@ -242,7 +243,7 @@ fn way(canvas: &mut Canvas<'_>, page: &PointView, writing: &Writing) {
         let row = WAY.cell([1, 2], [0, nth], 0.0);
         let y = row.centre().y;
         canvas.text(pt(row.x + 4.0, y), label, name);
-        canvas.text_fitted(pt(row.right() - 4.0, y), value, 100.0, written);
+        measured(canvas, pt(row.right() - 4.0, y), value, 100.0, written);
     }
     if let Some(ahead) = page.ahead {
         let y = WAY.cell([1, 2], [0, 1], 0.0).centre().y;
@@ -265,7 +266,7 @@ fn nearest(canvas: &mut Canvas<'_>, page: &PointView, writing: &Writing) {
     let last = row(2);
     let y = last.centre().y;
     let far = writing.distance_or_dashes(beside.distance);
-    canvas.text_fitted(pt(last.x + 4.0, y), style.left(), 84.0, &far);
+    measured(canvas, pt(last.x + 4.0, y), style.left(), 84.0, &far);
     let bearing = angle(beside.bearing);
     canvas.text_fitted(pt(last.right() - 4.0, y), style.right(), 60.0, &bearing);
 }
@@ -332,7 +333,7 @@ fn airport(canvas: &mut Canvas<'_>, page: &AirportView, writing: &Writing) {
         let label = bold(PageCaps::LABEL, Theme::LABEL).left();
         canvas.text(pt(row.x + 4.0, y), label, name);
         let value = value.unwrap_or_else(|| "____".to_owned());
-        canvas.text_fitted(pt(row.right(), y), style.right(), 120.0, &value);
+        measured(canvas, pt(row.right(), y), style.right(), 120.0, &value);
     }
     let [latitude, longitude] = &page.position;
     let written = [latitude.to_string(), longitude.to_string()];
@@ -384,7 +385,7 @@ fn runway(canvas: &mut Canvas<'_>, page: &RunwayView, writing: &Writing) {
     for (nth, words) in words.iter().enumerate() {
         let row = RUNWAY_WORDS.cell([1, 3], [0, nth], 0.0);
         let style = bold(PageCaps::LABEL, Theme::WHITE);
-        canvas.text_fitted(row.centre(), style, row.w, words);
+        measured(canvas, row.centre(), style, row.w, words);
     }
     let lights = match lights {
         Lights::Piloted(_) => return,

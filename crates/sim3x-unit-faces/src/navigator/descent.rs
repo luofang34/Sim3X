@@ -9,6 +9,7 @@ use sim3x_navigator::{
 use super::direct::of_plan;
 use super::entries::{ROWS, row, shown};
 use super::keys::{Key, Look};
+use super::measured::measured;
 use super::pads;
 use super::settings::title;
 use super::writing::{DASHES, Writing, duration, in_lines};
@@ -145,7 +146,7 @@ fn results(canvas: &mut Canvas<'_>, page: &DescentShown, writing: &Writing) {
     canvas.text(pt(right, NAMES), small.right(), required);
     canvas.text_fitted(pt(left, VALUES), large.left(), 270.0, &status);
     let speed = writing.rate_or_dashes(page.required_fpm);
-    canvas.text_fitted(pt(right, VALUES), large.right(), 110.0, &speed);
+    measured(canvas, pt(right, VALUES), large.right(), 110.0, &speed);
 }
 
 /// The keypad for a number (fig. 14-6 to 14-8).

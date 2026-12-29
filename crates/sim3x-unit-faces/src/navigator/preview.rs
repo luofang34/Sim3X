@@ -8,6 +8,7 @@ use sim3x_navigator::{
 };
 
 use super::entries::shown;
+use super::measured::{leg_end, measured};
 use super::signs::symbol;
 use super::writing::course;
 use crate::faces::bold;
@@ -64,18 +65,27 @@ fn rows(canvas: &mut Canvas<'_>, page: &PreviewView, list: Rect) {
         inside = below;
     }
     for (nth, PreviewLine { row, course: flown }) in shown(&page.lines) {
-        let place = inside.cell([1, page.lines.len()], [0, nth], 0.0);
-        let mut y = place.centre().y;
-        let (left, room) = (place.x + 5.0, place.w - 34.0);
+        let place = inside.cell([1, page.of.rows_in_view()], [0, nth], 0.0);
+        let (at, room) = (pt(place.x + 5.0, place.centre().y), place.w - 34.0);
         if let Some(flown) = &flown {
-            let small = bold(PageCaps::SMALL, Theme::WHITE).left();
-            canvas.text_fitted(pt(left, y - 7.5), small, room, &course(flown));
-            y += 5.0;
+            // Smaller than the name of a waypoint, so that there is a gap between the two lines.
+            let [upper, lower] = [PageCaps::SMALL, PageCaps::LABEL];
+            let style = bold(upper, Theme::WHITE).left();
+            canvas.text_fitted(pt(at.x, at.y - 7.6), style, room, &course(flown));
+            let style = bold(lower, colour(&row)).left();
+            leg_end(
+                canvas,
+                pt(at.x, at.y + 6.6),
+                style,
+                room,
+                row.ident.as_str(),
+            );
+            continue;
         }
         let style = bold(PageCaps::ROW, colour(&row)).left();
-        canvas.text_fitted(pt(left, y), style, room, row.ident.as_str());
+        leg_end(canvas, at, style, room, row.ident.as_str());
         if let RowKind::Waypoint(kind) = row.kind {
-            symbol(canvas, pt(place.right() - 14.0, y), kind);
+            symbol(canvas, pt(place.right() - 14.0, at.y), kind);
         }
     }
 }
@@ -244,7 +254,7 @@ fn length(canvas: &mut Canvas<'_>, map: Rect, scale: f32, shown: &PreviewMap) ->
     canvas.path(&ends, 2.0, Theme::WHITE);
     let style = bold(PageCaps::SMALL, Theme::WHITE);
     let at = pt(place.centre().x, foot - 9.0);
-    canvas.text_fitted(at, style, 2.0 * scale, shown.range.as_str());
+    measured(canvas, at, style, 2.0 * scale, shown.range.as_str());
     place.inset(-3.0)
 }
 

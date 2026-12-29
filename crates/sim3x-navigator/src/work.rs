@@ -12,9 +12,7 @@ use crate::navigator::Navigator;
 use crate::nearest::{NearestKey, NearestPage};
 use crate::number::NumberEntry;
 use crate::pages::{Page, Pages, Pending};
-use crate::plan::{
-    CatalogPage, DirectTab, GuidancePage, PLAN_IN_VIEW, PREVIEW_IN_VIEW, Places, PlanPage,
-};
+use crate::plan::{CatalogPage, DirectTab, GuidancePage, PLAN_IN_VIEW, Places, PlanPage};
 use crate::procedures::ProcedurePage;
 use crate::scroll::Scroll;
 use crate::system::SystemKey;
@@ -294,7 +292,10 @@ impl Navigator {
             Page::Plan(PlanPage::Several(_, scroll))
             | Page::Nearest(NearestPage::Waypoints(_, scroll)) => how(scroll, found, LINES_IN_VIEW),
             Page::Plan(PlanPage::AirwayList(.., scroll)) => how(scroll, airways, LINES_IN_VIEW),
-            Page::Plan(PlanPage::Preview(page)) => how(&mut page.scroll, preview, PREVIEW_IN_VIEW),
+            Page::Plan(PlanPage::Preview(page)) => {
+                let in_view = page.rows_in_view();
+                how(&mut page.scroll, preview, in_view)
+            }
             Page::Plan(PlanPage::Catalog(CatalogPage::List(moved))) => {
                 how(moved.get_or_insert(stored_top), stored, PLAN_IN_VIEW)
             }

@@ -219,10 +219,13 @@ fn what_is_flown_stands_over_what_ends_a_leg_without_a_waypoint() {
     });
     bench.unit.step(&bench.inputs, 0.25);
     let page = in_list(&ink(&bench));
-    let [heading, end] = ["HDG 103\u{b0}", "540FT"].map(|word| page.word(word).over);
-    assert!(heading.bottom() <= end.y + 1.0, "{heading:?} {end:?}");
+    let [before, heading, end, after] =
+        ["KSLE", "HDG 103\u{b0}", "540FT", "NOONS"].map(|word| page.word(word).over);
     assert!((heading.x - end.x).abs() < 2.0);
-    // The point before it is not in the way.
-    let before = page.word("KSLE").over;
-    assert!(before.bottom() <= heading.y + 1.0, "{before:?} {heading:?}");
+    assert!(end.h < before.h, "smaller than the name of a waypoint");
+    let gap = end.y - heading.bottom();
+    assert!(gap > 2.5, "{heading:?} {end:?}");
+    // The two lines stand closer together than two legs.
+    assert!(heading.y - before.bottom() > gap, "{before:?} {heading:?}");
+    assert!(after.y - end.bottom() > gap, "{end:?} {after:?}");
 }

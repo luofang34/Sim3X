@@ -12,6 +12,7 @@ use super::catalog;
 use super::columns::{self, VALUES};
 use super::entries::{EDGE, ROWS, TITLE, frame, row, shown, title};
 use super::keys::Key;
+use super::measured::{leg_end, measured};
 use super::pads;
 use super::preview;
 use super::procedures;
@@ -245,7 +246,7 @@ fn leg_course(canvas: &mut Canvas<'_>, place: Rect, flown: &str, (end, colour): 
     let small = bold(PageCaps::LABEL, Theme::WHITE).left();
     canvas.text_fitted(pt(left, place.y + place.h * 0.26), small, room, flown);
     let large = bold(PageCaps::VALUE, colour).left();
-    canvas.text_fitted(pt(left, place.y + place.h * 0.68), large, room, end);
+    leg_end(canvas, pt(left, place.y + place.h * 0.68), large, room, end);
 }
 
 /// The leg that is flown, from the point where it begins to the one where it ends. The list
@@ -460,6 +461,12 @@ fn several(canvas: &mut Canvas<'_>, page: &SeveralView, writing: &Writing) {
         waypoint(canvas, left, words, kind, [Theme::WHITE; 2]);
         let style = bold(PageCaps::ROW, Theme::WHITE).right();
         let far = writing.distance_or_dashes(place.distance);
-        canvas.text_fitted(pt(right.right() - 10.0, key.centre().y), style, 100.0, &far);
+        measured(
+            canvas,
+            pt(right.right() - 10.0, key.centre().y),
+            style,
+            100.0,
+            &far,
+        );
     }
 }

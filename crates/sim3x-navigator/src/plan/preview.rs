@@ -15,7 +15,7 @@ pub const PREVIEW_MARKS: usize = 32;
 /// Corners of the lines on the map that it is told.
 pub const PREVIEW_CORNERS: usize = 128;
 
-/// Rows in view beside the map (fig. 4-26 and 4-70).
+/// Rows in view beside the map at most.
 pub(crate) const PREVIEW_IN_VIEW: usize = 8;
 
 /// The lengths that the scale of a map has: in nautical miles, and as they are written
@@ -182,6 +182,14 @@ impl PreviewOf {
             Self::Airway { .. } => [6.0, 4.8],
         }
     }
+
+    /// Rows in view beside it (fig. 4-26 and 4-82).
+    pub const fn rows_in_view(self) -> usize {
+        match self {
+            Self::Plan | Self::Stored(_) => 7,
+            Self::Airway { .. } => PREVIEW_IN_VIEW,
+        }
+    }
 }
 
 impl MapRange {
@@ -225,6 +233,10 @@ impl PreviewPage {
         }
     }
 
+    pub(crate) fn rows_in_view(&self) -> usize {
+        self.of().unwrap_or(PreviewOf::Plan).rows_in_view()
+    }
+
     pub(crate) fn of(&self) -> Option<PreviewOf> {
         let page = match self.way {
             PreviewWay::Plan => return Some(PreviewOf::Plan),
@@ -246,7 +258,7 @@ impl Navigator {
         let Page::Plan(PlanPage::Preview(page)) = self.session.pages.shown else {
             return None;
         };
-        let first = page.scroll.first(self.preview_count(), PREVIEW_IN_VIEW);
+        let first = page.scroll.first(self.preview_count(), page.rows_in_view());
         Some(PreviewAsked {
             of: page.of()?,
             range: page.range,

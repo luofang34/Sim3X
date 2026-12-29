@@ -39,8 +39,10 @@ impl PreviewView {
 impl Navigator {
     pub(super) fn preview_view(&self, page: PreviewPage) -> PreviewView {
         let shown = self.previewed();
-        let first = page.scroll.first(self.preview_count(), PREVIEW_IN_VIEW);
+        let in_view = page.rows_in_view();
+        let first = page.scroll.first(self.preview_count(), in_view);
         let line = |line: usize| {
+            let line = Some(line).filter(|line| *line < in_view)?;
             let nth = first.checked_add(line)?.checked_sub(shown?.from)?;
             let mut row = shown?.rows.get(nth).copied().flatten()?;
             if row.course.is_some_and(|course| course.is_all) {

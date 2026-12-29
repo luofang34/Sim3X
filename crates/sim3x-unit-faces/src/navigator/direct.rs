@@ -8,6 +8,7 @@ use sim3x_navigator::{
 
 use super::entries::{needle, shown};
 use super::keys::{Key, Look};
+use super::measured::measured;
 use super::signs::{bare, body, direct, waypoint};
 use super::writing::{Writing, angle};
 use crate::faces::bold;
@@ -162,7 +163,7 @@ fn way(canvas: &mut Canvas<'_>, page: &DirectView, writing: &Writing) {
         (DISTANCE, "DIS:", writing.distance_or_dashes(distance)),
     ] {
         canvas.text(pt(left, y), label, name);
-        canvas.text_fitted(pt(right, y), value.right(), 100.0, &written);
+        measured(canvas, pt(right, y), value.right(), 100.0, &written);
     }
     if let Some(ahead) = place.and_then(|place| place.ahead) {
         needle(canvas, pt(left + 66.0, BEARING), ahead.get() as f32);
@@ -197,7 +198,7 @@ fn nearest(canvas: &mut Canvas<'_>, key: Rect, shown: &NearestLine, writing: &Wr
     let y = key.y + key.h * 0.32;
     let style = bold(PageCaps::ROW, Theme::WHITE).right();
     let far = writing.distance_or_dashes(shown.distance);
-    canvas.text_fitted(pt(key.right() - 10.0, y), style, 90.0, &far);
+    measured(canvas, pt(key.right() - 10.0, y), style, 90.0, &far);
     if let Some(ahead) = shown.ahead {
         needle(canvas, pt(key.right() - 118.0, y), ahead.get() as f32);
     }

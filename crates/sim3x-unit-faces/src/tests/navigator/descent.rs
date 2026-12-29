@@ -31,7 +31,7 @@ fn at(altitude_ft: f64, ahead_nm: f64) -> Bench {
 }
 
 /// As in fig. 14-5: the descent has begun.
-fn begun() -> Bench {
+pub(super) fn begun() -> Bench {
     at(1_247.0 + 404.0 * 8.0, 20.0)
 }
 
