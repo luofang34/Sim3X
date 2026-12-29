@@ -123,10 +123,12 @@ fn the_crew_chooses_what_stands_beside_the_points() {
         list_of(&bench),
         [PlanColumn::DesiredTrack, PlanColumn::Total]
     );
-    let Some(PlanLine::Point(second)) = list(&bench).lines[1] else {
-        panic!("{:?}", list(&bench));
-    };
-    assert_eq!(second.values[1], PlanValue::Distance(miles(10.0)));
+    let totals = list(&bench).lines.map(|line| match line {
+        Some(PlanLine::Point(point)) => point.values[1],
+        line => panic!("{line:?}"),
+    });
+    let wanted = [None, miles(10.0), miles(20.0)].map(PlanValue::Distance);
+    assert_eq!(totals, wanted);
     assert_eq!(
         bench.unit.memory().settings.plan_columns[1],
         PlanColumn::Total

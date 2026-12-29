@@ -4,7 +4,7 @@ use super::steering::at_navigator;
 use super::{eastbound, insert};
 use crate::demo::{FIELD, Flier};
 use crate::navdata::PointKind;
-use crate::suite::fms::{PlanCommand, PlanEdit, Reckoned, Steering};
+use crate::suite::fms::{PlanCommand, PlanEdit, Reckoned, Steering, enroute_s};
 use alloc::boxed::Box;
 
 fn lose(flier: &mut Flier, is_lost: bool) {
@@ -14,6 +14,17 @@ fn lose(flier: &mut Flier, is_lost: bool) {
 
 fn reckoned(flier: &Flier) -> Option<Reckoned> {
     flier.suite.fms.navigator.advice.reckoned
+}
+
+/// As the guidance of the plan has it, for whoever works out a time beside it.
+#[test]
+fn a_way_takes_no_time_for_an_aircraft_that_is_hardly_under_way() {
+    let times = [0.0, 15.0, 15.1, 120.0].map(|kt| enroute_s(6.0, kt));
+    let [None, None, Some(slow), Some(fast)] = times else {
+        panic!("{times:?}");
+    };
+    assert!((slow - 6.0 / 15.1 * 3_600.0).abs() < 1e-9);
+    assert!((fast - 180.0).abs() < 1e-9);
 }
 
 #[test]
