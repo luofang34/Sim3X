@@ -6,6 +6,7 @@ use crate::database::Card;
 use crate::home::DescentPhase;
 use crate::inputs::InnerCardFault;
 use crate::navigator::Navigator;
+use crate::nearest::AirspaceStatus;
 use crate::plan::ParallelLimit;
 use crate::position::{Loss, Navigation};
 use crate::times::STUCK_S;
@@ -60,10 +61,19 @@ impl Navigator {
             Message::ParallelLeg => self.parallel_limit() == Some(ParallelLimit::Leg),
             Message::ParallelTurn => self.parallel_limit() == Some(ParallelLimit::Turn),
             Message::ParallelApproach => self.parallel_limit() == Some(ParallelLimit::Approach),
+            Message::AirspaceInside => self.has_airspace(AirspaceStatus::Inside),
+            Message::AirspaceAheadAndNear => self.has_airspace(AirspaceStatus::AheadAndNear),
+            Message::AirspaceAhead => self.has_airspace(AirspaceStatus::Ahead),
+            Message::AirspaceNear => self.has_airspace(AirspaceStatus::Near),
             Message::HoldExpired => self.plan().is_some_and(|plan| plan.is_hold_expired),
             Message::TimerExpired => self.session.timer.has_expired(),
             Message::DescentNear => self.tells_descent(DescentPhase::Near),
             Message::TargetAltitude => self.tells_descent(DescentPhase::Arrived),
         }
+    }
+
+    /// Whether one of the airspaces of which the crew has to know stands to the aircraft so.
+    fn has_airspace(&self, status: AirspaceStatus) -> bool {
+        self.airspaces().any(|near| near.status == status)
     }
 }

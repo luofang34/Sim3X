@@ -96,6 +96,14 @@ pub enum Message {
     DescentNear,
     /// The aircraft is near the altitude at which that ends (sec. 14.1.7).
     TargetAltitude,
+    /// The aircraft is in an airspace whose alerts are on (190-01004-03 Rev. P, sec. 12.8).
+    AirspaceInside,
+    /// It enters one within ten minutes and is near it (190-01004-03 Rev. P, sec. 12.8).
+    AirspaceAheadAndNear,
+    /// It enters one within ten minutes (190-01004-03 Rev. P, sec. 12.8).
+    AirspaceAhead,
+    /// It is near one (190-01004-03 Rev. P, sec. 12.8).
+    AirspaceNear,
 }
 
 /// Words with a place for the short name of the unit.
@@ -119,7 +127,7 @@ impl fmt::Display for Named {
 
 impl Message {
     /// Every message.
-    pub const ALL: [Self; 42] = [
+    pub const ALL: [Self; 46] = [
         Self::TalkKeyStuck,
         Self::Flag,
         Self::ComWeak,
@@ -162,6 +170,10 @@ impl Message {
         Self::TimerExpired,
         Self::DescentNear,
         Self::TargetAltitude,
+        Self::AirspaceInside,
+        Self::AirspaceAheadAndNear,
+        Self::AirspaceAhead,
+        Self::AirspaceNear,
     ];
 
     /// Its title, for a unit that is called `name` (NMS-005).
@@ -197,6 +209,10 @@ impl Message {
             Self::HoldExpired => "HOLD EXPIRED",
             Self::TimerExpired => "TIMER",
             Self::DescentNear | Self::TargetAltitude => "VERTICAL CALCULATOR",
+            Self::AirspaceInside
+            | Self::AirspaceAheadAndNear
+            | Self::AirspaceAhead
+            | Self::AirspaceNear => "AIRSPACE ALERT",
         };
         Named { words, name }
     }
@@ -253,6 +269,12 @@ impl Message {
             Self::TimerExpired => "The generic timer has counted down.",
             Self::DescentNear => "The descent has to begin within a minute.",
             Self::TargetAltitude => "The target altitude is near.",
+            Self::AirspaceInside => "The aircraft is in an airspace.",
+            Self::AirspaceAheadAndNear => {
+                "An airspace is less than 2 NM away and entered within 10 minutes."
+            }
+            Self::AirspaceAhead => "An airspace is entered within 10 minutes.",
+            Self::AirspaceNear => "An airspace is less than 2 NM away.",
         };
         Named { words, name }
     }

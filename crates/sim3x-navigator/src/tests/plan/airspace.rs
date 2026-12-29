@@ -209,6 +209,28 @@ fn an_answer_about_another_airspace_is_not_shown() {
     assert_eq!((told.contact, told.has_frequencies), (Text::EMPTY, false));
 }
 
+// Sec. 12.8 and 16: each of the four ways has its message, from when it comes until it goes.
+#[test]
+fn the_crew_is_told_how_the_airspaces_stand_on_every_page() {
+    let messages = [
+        (AirspaceStatus::Inside, Message::AirspaceInside),
+        (AirspaceStatus::Ahead, Message::AirspaceAhead),
+        (AirspaceStatus::AheadAndNear, Message::AirspaceAheadAndNear),
+        (AirspaceStatus::Near, Message::AirspaceNear),
+    ];
+    for (status, message) in messages {
+        let mut bench = Bench::new();
+        bench.tell_airspaces(&[near(perry(), status)], None);
+        assert_eq!(bench.messages(), [message]);
+        assert_eq!(message.title("NAV").to_string(), "AIRSPACE ALERT");
+        bench.tell_airspaces(&[], None);
+        assert_eq!(bench.messages(), []);
+    }
+    let mut bench = Bench::new();
+    bench.tell_airspaces(&four(), None);
+    assert_eq!(bench.messages().len(), 4);
+}
+
 // Sec. 7.2.5: a frequency goes to the radio from here as from the page of an airport.
 #[test]
 fn its_frequencies_are_listed_and_tuned() {
