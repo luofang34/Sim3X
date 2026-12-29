@@ -15,6 +15,7 @@ use crate::text::Text;
 use crate::units::NavAngle;
 use crate::view::LINES_IN_VIEW;
 use crate::view::direct::DirectView;
+use crate::view::hold::HoldView;
 use crate::view::parallel::ParallelView;
 
 /// A page that has to do with the plan.
@@ -36,6 +37,8 @@ pub enum PlanPageView {
     Direct(DirectView),
     /// The page for a course beside the plan.
     Parallel(ParallelView),
+    /// The page for a hold.
+    Hold(HoldView),
     /// The keypad for a number.
     Number(PlanNumber, NumberEntry),
 }
@@ -233,6 +236,7 @@ impl Navigator {
             PlanPage::List(moved) => PlanPageView::List(self.plan_list(self.list_scroll(moved))),
             PlanPage::Direct(page) => PlanPageView::Direct(self.direct_view(page)),
             PlanPage::Parallel(track) => PlanPageView::Parallel(self.parallel_view(track)),
+            PlanPage::Hold(at, page) => PlanPageView::Hold(HoldView { at, page }),
             PlanPage::Number(number, entry) => PlanPageView::Number(number, entry),
             PlanPage::Options(point, kind, _) => PlanPageView::Options(WaypointView {
                 point,

@@ -14,6 +14,7 @@ mod direct;
 mod entries;
 mod finger;
 mod guidance;
+mod hold;
 mod info;
 mod keys;
 mod nearest;

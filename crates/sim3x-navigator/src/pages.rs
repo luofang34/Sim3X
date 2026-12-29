@@ -174,6 +174,12 @@ impl Pages {
         self.shown = page;
     }
 
+    /// The page to which the way back leads.
+    pub(crate) const fn under(&self) -> Option<Page> {
+        let [last, ..] = self.before;
+        last
+    }
+
     pub(crate) const fn has_way_back(&self) -> bool {
         matches!(self.before, [Some(_), ..])
     }

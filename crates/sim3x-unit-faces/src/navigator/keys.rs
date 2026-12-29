@@ -33,6 +33,8 @@ pub(super) enum Look {
 pub(super) enum Sign {
     /// A direct course.
     Direct,
+    /// One that ends in a hold.
+    DirectHold,
     /// A course beside the plan.
     Parallel,
 }
@@ -125,6 +127,12 @@ impl Key {
                 let colour = if works { Theme::FOCUS } else { Theme::DISABLED };
                 match sign {
                     Sign::Direct => direct(ui.canvas, above.centre(), colour),
+                    Sign::DirectHold => {
+                        let Point { x, y } = above.centre();
+                        direct(ui.canvas, pt(x - 34.0, y), colour);
+                        let words = text.coloured(ink).left();
+                        ui.canvas.text_fitted(pt(x - 10.0, y), words, 60.0, "Hold");
+                    }
                     Sign::Parallel => parallel::sign(ui.canvas, above.centre()),
                 }
                 let style = text.coloured(ink);

@@ -163,6 +163,7 @@ fn kind_of_plan(page: &PlanPageView) -> String {
         }
         .to_owned(),
         PlanPageView::Parallel(_) => "parallel".to_owned(),
+        PlanPageView::Hold(_) => "hold".to_owned(),
         PlanPageView::Number(number, _) => format!("number_{}", number.as_str()),
     };
     let signs = name

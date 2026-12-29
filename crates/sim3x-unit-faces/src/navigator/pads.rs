@@ -6,6 +6,7 @@ use sim3x_navigator::{
     PlanNumber, PlanTouch, Touch,
 };
 
+use super::hold;
 use super::keys::{Key, Look, Way};
 use super::writing::{Writing, fuel};
 use crate::faces::bold;
@@ -172,6 +173,9 @@ pub(super) fn keys_of_plan(number: PlanNumber) -> Vec<Key> {
         let look = Look::Value(AlongTrack::MODE.to_owned(), along.mode().to_owned());
         keys.push(Key::new(WIDE, look, Touch::Plan(PlanTouch::Mode)));
     }
+    if number.has_point() {
+        keys.push(point());
+    }
     keys
 }
 
@@ -183,6 +187,10 @@ pub(super) fn of_plan(canvas: &mut Canvas<'_>, number: PlanNumber, entered: &Num
         PlanNumber::Offset => {
             let miles = entered.value();
             let value = miles.map_or_else(|| "__ NM".to_owned(), |miles| format!("{miles:.0} NM"));
+            entry(canvas, title, &value, entered.is_changed());
+        }
+        PlanNumber::Hold(_, number) => {
+            let value = hold::value_of(number, entered.value());
             entry(canvas, title, &value, entered.is_changed());
         }
         PlanNumber::AlongTrack(along) => {

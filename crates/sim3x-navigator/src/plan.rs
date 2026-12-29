@@ -7,6 +7,7 @@
 mod along;
 mod direct;
 mod guidance;
+mod hold;
 mod keys;
 mod parallel;
 mod places;
@@ -28,6 +29,7 @@ pub(crate) use guidance::GuidancePage;
 pub use guidance::{
     CourseSource, Destination, Guidance, GuidanceTouch, Leg, LegBegin, Sequence, Stop,
 };
+pub use hold::{Hold, HoldAt, HoldLegs, HoldLength, HoldNumber, HoldPage, HoldTouch, HoldWay};
 pub use keys::{PlanKey, WaypointKey};
 pub use parallel::{Beside, Hand, ParallelTouch, ParallelTrack};
 pub use places::{Around, FOUND, NEAREST_NM, Place, Places, Search};
@@ -66,6 +68,8 @@ pub struct Plan {
     pub airport: Option<Apart>,
     /// What there is of a course beside it.
     pub beside: Beside,
+    /// The time is over at which the crew expected to be cleared on from a hold it has made.
+    pub is_hold_expired: bool,
 }
 
 /// Where the aircraft is from a place, straight over the ground.
@@ -187,6 +191,8 @@ pub enum PlanRequest {
     /// Puts a point so many nautical miles behind another on the way, or before it where that is
     /// negative (sec. 4.2.1.4).
     AlongTrack(PlanPoint, i16),
+    /// Holds at a point of the plan, or changes how (sec. 4.2.3.1).
+    HoldAt(PlanPoint, Hold),
     /// Takes a row out (sec. 4.2.1.5).
     Remove(PlanPoint),
     /// Flies the leg to a row (sec. 4.2.1.1).
@@ -195,8 +201,9 @@ pub enum PlanRequest {
     Invert,
     /// Takes the plan away (sec. 4.3.8).
     Delete,
-    /// Flies direct to a waypoint, on the true course if one is given (sec. 5.1).
-    DirectTo(Waypoint, Option<Direction>),
+    /// Flies direct to a waypoint, on the true course if one is given (sec. 5.1), and holds there
+    /// if a hold is (sec. 5.8).
+    DirectTo(Waypoint, Option<Direction>, Option<Hold>),
     /// Ends that, and flies on along the plan (sec. 5.4).
     LeaveDirect,
     /// Holds a true course through the end of the leg (sec. 8.5).

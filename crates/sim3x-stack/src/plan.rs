@@ -6,25 +6,28 @@
 //! other.
 
 mod guidance;
+mod holds;
 
 use alloc::vec::Vec;
 
 use sim3x_avionics::Suite;
 use sim3x_avionics::command::{Command, NavCommand};
 use sim3x_avionics::earth::wrap_360;
-use sim3x_avionics::legs::{Path, Side};
+use sim3x_avionics::legs::Path;
 use sim3x_avionics::navdata::{NavDb, NavPoint};
 use sim3x_avionics::refusal::Refusal;
 use sim3x_avionics::suite::fms::{
-    self, LegKind, Navigation, NavigatorCommand, PlanCommand, PlanEdit, PlanLeg, leg_name,
+    self, LegKind, Navigation, NavigatorCommand, NavigatorMessage, PlanCommand, PlanEdit, PlanLeg,
+    leg_name,
 };
 use sim3x_avionics::suite::nav::{NAVIGATOR_RECEIVER, NavSource};
 use sim3x_lines::{Direction, Miles, Seconds};
 use sim3x_navigator::{
-    ActiveRow, Apart, Beside, CourseSource, Hand, PLAN_ROWS, ParallelTrack, Plan, PlanPoint,
-    PlanRequest, PlanRow, PointName, RowKind, Text, Waypoint,
+    ActiveRow, Apart, Beside, CourseSource, PLAN_ROWS, ParallelTrack, Plan, PlanPoint, PlanRequest,
+    PlanRow, PointName, RowKind, Text, Waypoint,
 };
 
+use self::holds::{crew_hold, side};
 use crate::Stack;
 use crate::stations::{cut, find, waypoint, waypoint_kind};
 
@@ -106,6 +109,11 @@ fn shown(suite: &Suite, from: usize, track: Option<ParallelTrack>) -> Plan {
         direct: direct.and_then(waypoint),
         airport: from_airport(flown, suite),
         beside: beside(suite, track),
+        is_hold_expired: suite
+            .fms
+            .navigator
+            .messages
+            .contains(&NavigatorMessage::HoldExpired),
     }
 }
 
@@ -127,10 +135,7 @@ fn beside(suite: &Suite, track: Option<ParallelTrack>) -> Beside {
 /// `track` in the terms of the display.
 fn course_of(track: ParallelTrack) -> fms::ParallelTrack {
     fms::ParallelTrack {
-        side: match track.side {
-            Hand::Left => Side::Left,
-            Hand::Right => Side::Right,
-        },
+        side: side(track.side),
         nm: f64::from(track.miles),
     }
 }
@@ -210,8 +215,23 @@ fn command(request: PlanRequest, suite: &Suite, db: &dyn NavDb) -> Result<Comman
         PlanRequest::Activate(point) => PlanCommand::ActivateLeg(place(point)?),
         PlanRequest::Invert => PlanCommand::Edit(PlanEdit::Invert),
         PlanRequest::Delete => PlanCommand::Clear,
-        PlanRequest::DirectTo(waypoint, course) => {
-            PlanCommand::DirectTo(known(waypoint)?.into(), course.map(magnetic))
+        PlanRequest::HoldAt(point, hold) => {
+            let place = place(point)?;
+            let leg = flown.plan.legs.get(place);
+            let at = leg.and_then(PlanLeg::ends_at).map(|point| point.at);
+            let hold = crew_hold(hold, at.ok_or(Refusal::NoSuchWaypoint)?, suite, db)?;
+            PlanCommand::Edit(PlanEdit::Hold(place, hold))
+        }
+        PlanRequest::DirectTo(waypoint, course, hold) => {
+            let point = known(waypoint)?;
+            let course = course.map(magnetic);
+            match hold {
+                Some(hold) => {
+                    let hold = crew_hold(hold, point.at, suite, db)?;
+                    PlanCommand::DirectToHold(point.into(), course, hold)
+                }
+                None => PlanCommand::DirectTo(point.into(), course),
+            }
         }
         PlanRequest::LeaveDirect => PlanCommand::CancelDirect,
         PlanRequest::Hold(course) => PlanCommand::Obs(Some(magnetic(course))),

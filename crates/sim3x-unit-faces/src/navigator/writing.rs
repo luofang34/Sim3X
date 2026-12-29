@@ -185,6 +185,14 @@ fn beside<const PLACES: usize>(right: f64, unit: &str) -> String {
     format!("{figures}{unit}{side}")
 }
 
+/// Two numbers with a colon, from their figures in a row.
+pub(super) fn sixties(in_a_row: Option<f64>) -> String {
+    in_a_row.map_or_else(
+        || "__:__".to_owned(),
+        |value| format!("{:02}:{:02}", value as u32 / 100, value as u32 % 100),
+    )
+}
+
 /// Minutes and seconds, and from an hour on hours and minutes (fig. 1-22 and 8-48).
 fn duration(time: Seconds) -> String {
     let seconds = time.get().max(0.0).round() as u64;
