@@ -105,6 +105,7 @@ impl Radios {
         }
         let faint = units.faint_marker.filter(|_| self.audio.marker_high);
         sensed.marker = sensed.marker.or(faint);
+        self.audio.follow_marker(sensed.marker);
         beside.listen(&mut self.view(), sensed, dt_s);
         self.wireless.step(&sensed.devices, sensed.uptime_s);
     }

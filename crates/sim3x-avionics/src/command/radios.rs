@@ -108,4 +108,12 @@ pub enum AudioSwitch {
     Intercom3d,
     /// Somebody on the intercom, at a panel with a key for each.
     OnIntercom(Seat),
+    /// The marker beacon's audio, at a panel whose key silences the beacon that is received first.
+    MarkerOrMute,
+    /// The telephone, at a panel with a key for it.
+    Telephone,
+    /// The first source of music, at a panel with a key for it.
+    Music1,
+    /// The second source of music.
+    Music2,
 }

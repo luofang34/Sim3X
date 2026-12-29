@@ -142,9 +142,11 @@ fn the_files_of_a_flight_long_ago_are_read_whole_and_written_alike() {
         include_str!("kept/memory.json"),
         include_str!("kept/units.json"),
     ];
-    // Who is on the intercom is not in this file, and joins the others where it is written.
+    // Who is on the intercom, and what the keys of the audio panel beside the display select, is not
+    // in this file and joins the others where it is written.
     let before = "\"intercom_3d\":false,";
-    let joined = format!("{before}\"on_intercom\":[true,true,false],");
+    let by_key = "\"marker_muted\":null,\"telephone_heard\":false,\"music_heard\":[false,false],";
+    let joined = format!("{before}\"on_intercom\":[true,true,false],{by_key}");
     assert_eq!(memory.matches(before).count(), 1);
     read_and_written::<Memory>("memory", memory, &memory.replace(before, &joined));
     // Nor is there what is set on the pages of the transponder.
