@@ -1,5 +1,7 @@
 //! The fuel as the crew enters it.
 
+mod work;
+
 use serde::{Deserialize, Serialize};
 use sim3x_lines::Refused;
 
