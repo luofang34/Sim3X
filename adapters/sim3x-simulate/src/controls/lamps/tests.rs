@@ -1,5 +1,6 @@
 use std::fmt::Debug;
 
+use cockpit_link::Control;
 use sim3x_avionics::command::AudioSwitch;
 
 use super::super::audio::{self, AudioKey};
@@ -7,16 +8,13 @@ use super::super::{LINES, mode};
 use super::*;
 
 /// The key beside `lamp`, if there is one.
-fn key_beside<L: Copy + PartialEq + Debug>(lines: &[Line<L>], lamp: L) -> Option<Part> {
-    let of_lamp = lines.iter().filter(|(of, ..)| *of == lamp);
-    let names: Vec<Name> = of_lamp.map(|(_, name, _)| *name).collect();
-    let [name] = names[..] else {
-        panic!("{lamp:?}: {names:?}");
+fn key_beside<L: Copy + PartialEq + Debug>(fitted: &[FittedLamp<L>], lamp: L) -> Option<Key> {
+    let of_lamp = fitted.iter().filter(|it| it.lamp() == lamp);
+    let keys: Vec<Option<Key>> = of_lamp.map(FittedLamp::key).collect();
+    let [key] = keys[..] else {
+        panic!("{lamp:?}: {keys:?}");
     };
-    match name {
-        Name::Key(part) => Some(part),
-        Name::Own(_) => None,
-    }
+    key
 }
 
 /// A lamp shows what the key beside it selects.
@@ -61,10 +59,10 @@ fn each_lamp_of_the_audio_panel_shows_what_the_key_beside_it_selects() {
         Control::Key(part) => Some(part),
         _ => None,
     });
-    let has_lamp = |part: &Part| {
-        let mut names = AUDIO_PANEL_LAMPS.iter().map(|line| line.1);
-        names.any(|name| name == Name::Key(*part))
+    let has_lamp = |part: &Key| {
+        let mut keys = AUDIO_PANEL_LAMPS.iter().map(FittedLamp::key);
+        keys.any(|key| key == Some(*part))
     };
-    let without: Vec<Part> = keys.filter(|part| !has_lamp(part)).collect();
-    assert_eq!(without, [Part::Marker]);
+    let without: Vec<Key> = keys.filter(|part| !has_lamp(part)).collect();
+    assert_eq!(without, [Key::Marker]);
 }
