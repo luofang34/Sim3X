@@ -4,6 +4,7 @@ use super::{eastbound, idents, insert_airport};
 use crate::aircraft::{GlideControl, Navigators, OwnProcedures};
 use crate::command::Command;
 use crate::demo::{FIELD, Flier, Procedure, point};
+use crate::legs::{Code, Fix, Given, Leg, Path};
 use crate::navdata::{
     ApproachGuidance, FixRole, PointKind, ProcedureHead, ProcedureKind, ProcedureLeg,
 };
@@ -80,35 +81,35 @@ fn an_approach_follows_the_destination_of_the_navigators_plan() {
     assert_eq!(idents(&flier), ["ALPHA", "BRAVO", "CHARL", "KTST"]);
 }
 
+/// The arrival `IN1`, which ends with `more` behind its two fixes.
+fn arrival(more: Option<ProcedureLeg>) -> Procedure {
+    let place = |ident, nm| point(ident, PointKind::Fix, 300.0, nm);
+    let legs = [place("INA", 18.0), place("INB", 12.0)];
+    let legs = legs.map(|at| ProcedureLeg::to(at, FixRole::Enroute));
+    Procedure {
+        airport: "KTST".to_owned(),
+        head: ProcedureHead {
+            key: "IN1".to_owned(),
+            title: "IN1".to_owned(),
+            kind: ProcedureKind::Arrival,
+            runway: None,
+            guidance: ApproachGuidance::Visual,
+            also: Vec::new(),
+            transitions: Vec::new(),
+        },
+        ways: vec![(None, legs.into_iter().chain(more).collect())],
+    }
+}
+
 /// An arrival leads to its approach, and nobody flies over the airport between the two.
 #[test]
 fn between_an_arrival_and_its_approach_the_destination_gives_way() {
-    let arrival = || {
-        let place = |ident, nm| point(ident, PointKind::Fix, 300.0, nm);
-        let legs = [place("INA", 18.0), place("INB", 12.0)];
-        Procedure {
-            airport: "KTST".to_owned(),
-            head: ProcedureHead {
-                key: "IN1".to_owned(),
-                title: "IN1".to_owned(),
-                kind: ProcedureKind::Arrival,
-                runway: None,
-                guidance: ApproachGuidance::Visual,
-                also: Vec::new(),
-                transitions: Vec::new(),
-            },
-            ways: vec![(
-                None,
-                legs.map(|at| ProcedureLeg::to(at, FixRole::Enroute)).into(),
-            )],
-        }
-    };
     let whole = [
         "ALPHA", "BRAVO", "CHARL", "INA", "INB", "INTER", "FINAL", "RW09", "MISSD",
     ];
     for order in [["IN1", "R09"], ["R09", "IN1"]] {
         let mut flier = arriving();
-        flier.world.procedures.push(arrival());
+        flier.world.procedures.push(arrival(None));
         for key in order {
             flier.ask(load(key, None, false)).unwrap();
         }
@@ -127,6 +128,49 @@ fn between_an_arrival_and_its_approach_the_destination_gives_way() {
         let left = ["ALPHA", "BRAVO", "CHARL", "INA", "INB", "KTST"];
         assert_eq!(idents(&flier), left, "{order:?}");
     }
+}
+
+/// An arrival can end with a heading, and its record can name the airport. Nothing ends there: in a
+/// plan without a destination the approach stands behind the heading, not in its place.
+#[test]
+fn the_last_heading_of_an_arrival_stays_before_the_approach() {
+    let airport = point("KTST", PointKind::Airport, 0.0, 0.0);
+    let fix = Fix {
+        ident: airport.ident,
+        at: airport.at,
+    };
+    let given = Given {
+        fix: Some(fix),
+        course_deg: Some(120.0),
+        ..Given::default()
+    };
+    let heading = ProcedureLeg {
+        leg: Leg::coded(Code::Vm, &given).unwrap(),
+        point: Some(airport),
+    };
+    let mut flier = eastbound();
+    flier.world.procedures.push(arrival(Some(heading)));
+    for key in ["IN1", "R09"] {
+        flier.ask(load(key, None, false)).unwrap();
+    }
+    let legs = flier.suite.fms.plan.legs.iter();
+    let flown = legs.map(|leg| match leg.leg().path() {
+        Path::Heading { .. } => "a heading",
+        _ => leg.ident(),
+    });
+    let whole = [
+        "ALPHA",
+        "BRAVO",
+        "CHARL",
+        "INA",
+        "INB",
+        "a heading",
+        "INTER",
+        "FINAL",
+        "RW09",
+        "MISSD",
+    ];
+    assert_eq!(flown.collect::<Vec<_>>(), whole);
 }
 
 /// Navigator's guide, "Points to Remember for All Procedures".
