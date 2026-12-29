@@ -326,6 +326,9 @@ fn the_question_about_a_hold_names_its_fix() {
     let mut bench = hold();
     let shown = ink(&bench);
     assert!(shown.says("Holding Pattern") && shown.says("HAZZL"));
+    // The words of both keys stand in the same lines.
+    let (fly, skip) = (shown.word("Fly").over, shown.word("Skip").over);
+    assert!((fly.y - skip.y).abs() < 0.1, "{fly:?} {skip:?}");
     press_word(&mut bench, "Skip", Touch::Window(WindowKey::SkipHold));
 }
 

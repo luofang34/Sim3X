@@ -376,7 +376,9 @@ pub(super) fn of_window(page: &WindowView) -> Vec<Key> {
     let key = |(nth, key): (usize, WindowKey)| {
         let place = ANSWERS.cell([2, 1], [nth, 0], 2.0 * GAP);
         let words = match key {
-            WindowKey::Remain | WindowKey::FlyHold | WindowKey::SkipHold => in_lines(key.as_str()),
+            WindowKey::Remain => in_lines(key.as_str()),
+            // The keys of one window have their words in the same lines, however long they are.
+            WindowKey::FlyHold | WindowKey::SkipHold => key.as_str().replace(' ', "\n"),
             WindowKey::Missed => key.as_str().replacen(" Missed ", "\nMissed\n", 1),
         };
         in_rows(place, &words, Touch::Window(key))
@@ -395,7 +397,7 @@ pub(super) fn window(canvas: &mut Canvas<'_>, page: &WindowView) {
     for (words, size, y) in lines {
         let style = bold(size, Theme::WHITE);
         for (nth, line) in words.into_iter().enumerate() {
-            let y = WINDOW.y + y + 20.0 * nth as f32;
+            let y = WINDOW.y + y + 1.5 * size * nth as f32;
             canvas.text_fitted(pt(WINDOW.centre().x, y), style, WINDOW.w - 20.0, line);
         }
     }
