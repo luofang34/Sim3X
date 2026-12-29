@@ -8,7 +8,9 @@ use crate::navigator::Navigator;
 use crate::number::NumberEntry;
 use crate::pages::Page;
 
-use super::{DirectPage, Hand, PlanNumber, PlanPage, PlanPoint, PlanRequest, PointName};
+use super::{
+    DirectPage, Hand, PlanNumber, PlanPage, PlanPoint, PlanRequest, PointName, PreviewWay, Waypoint,
+};
 
 choices!(
     /// Which way the course goes that the crew enters for a hold.
@@ -45,12 +47,12 @@ choices!(
 );
 
 /// Whose waypoint has the hold.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum HoldAt {
     /// That of the plan.
     Point(PlanPoint),
     /// That on the page for a direct course.
-    Direct(PointName),
+    Direct(Waypoint),
 }
 
 impl HoldAt {
@@ -58,7 +60,7 @@ impl HoldAt {
     pub const fn name(self) -> PointName {
         match self {
             Self::Point(point) => point.ident,
-            Self::Direct(name) => name,
+            Self::Direct(waypoint) => waypoint.ident,
         }
     }
 }
@@ -211,7 +213,7 @@ impl Navigator {
     /// Opens it for the waypoint on the page for a direct course, with the course to it
     /// (fig. 5-12) or with what was loaded there.
     pub(super) fn open_direct_hold(&mut self, direct: DirectPage) -> Result<(), Refused> {
-        let at = HoldAt::Direct(direct.chosen.ok_or(Refused::KeyInhibited)?.ident);
+        let at = HoldAt::Direct(direct.chosen.ok_or(Refused::KeyInhibited)?);
         let first = || HoldPage::first(self.direct_course(direct));
         let page = direct.hold.unwrap_or_else(first);
         self.open(PlanPage::Hold(at, page));
@@ -249,7 +251,11 @@ impl Navigator {
                 self.open_number(PlanNumber::Hold(at, number), page.number(number));
                 return Ok(());
             }
-            HoldTouch::Preview => return self.not_available(),
+            HoldTouch::Preview => {
+                let hold = self.hold_of(&page).ok_or(Refused::KeyInhibited)?;
+                self.open_preview(PreviewWay::Hold(at, hold));
+                return Ok(());
+            }
             HoldTouch::Load => return self.load_hold(at, page),
         };
         self.session.pages.shown = Page::Plan(PlanPage::Hold(at, turned));
@@ -258,6 +264,22 @@ impl Navigator {
 
     pub(super) fn hold_of(&self, page: &HoldPage) -> Option<Hold> {
         page.hold(self.north_elsewhere())
+    }
+
+    /// 'Load Hold' beside its picture does what it does on its page. On a direct course nobody is
+    /// asked for anything: the page of the course takes the hold.
+    pub(super) fn load_previewed_hold(&mut self, way: PreviewWay) -> Result<(), Refused> {
+        let PreviewWay::Hold(at, hold) = way else {
+            return Err(Refused::KeyInhibited);
+        };
+        if let HoldAt::Point(point) = at {
+            return self.request(PlanRequest::HoldAt(point, hold));
+        }
+        self.session.pages.back();
+        match self.session.pages.shown {
+            Page::Plan(PlanPage::Hold(at, page)) => self.load_hold(at, page),
+            _ => Err(Refused::KeyInhibited),
+        }
     }
 
     fn load_hold(&mut self, at: HoldAt, page: HoldPage) -> Result<(), Refused> {

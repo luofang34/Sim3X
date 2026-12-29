@@ -3,8 +3,8 @@
 
 use sim_glass::{Canvas, PageCaps, Point, Rect, Theme, pt};
 use sim3x_navigator::{
-    CourseView, PreviewCorner, PreviewLine, PreviewMap, PreviewMark, PreviewOf, PreviewRow,
-    PreviewView, ProcedureKind, RowKind, SelectionView,
+    CourseView, HoldView, PreviewCorner, PreviewLine, PreviewMap, PreviewMark, PreviewOf,
+    PreviewRow, PreviewView, ProcedureKind, RowKind, SelectionView,
 };
 
 use super::entries::shown;
@@ -15,7 +15,7 @@ use super::slider::Window;
 use super::writing::course;
 use crate::faces::bold;
 
-/// The list and the map of the plan, and those of an airway and of a procedure.
+/// The list and the map of the plan, and those of an airway, of a procedure and of a hold.
 pub(crate) const PLAN: [Rect; 2] = [
     Rect::new(74.0, 29.0, 168.0, 220.8),
     Rect::new(248.0, 29.0, 230.0, 220.8),
@@ -48,13 +48,13 @@ const PLACE: f32 = 3.0;
 const fn parts(of: &PreviewOf) -> [Rect; 2] {
     match of {
         PreviewOf::Plan | PreviewOf::Stored(_) => PLAN,
-        PreviewOf::Airway { .. } | PreviewOf::Procedure(_) => AIRWAY,
+        PreviewOf::Airway { .. } | PreviewOf::Procedure(_) | PreviewOf::Hold(..) => AIRWAY,
     }
 }
 
 /// The list has the legs in their order, under a title that says so.
 const fn is_sequence(of: &PreviewOf) -> bool {
-    matches!(of, PreviewOf::Airway { .. } | PreviewOf::Procedure(_))
+    !matches!(of, PreviewOf::Plan | PreviewOf::Stored(_))
 }
 
 /// The window of the list, whose slider stands between it and the map. No figure has a list that is
@@ -77,6 +77,7 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, page: &PreviewView) {
     let title = match &page.of {
         PreviewOf::Plan | PreviewOf::Stored(_) => PreviewView::TITLE.to_owned(),
         PreviewOf::Procedure(_) => String::new(),
+        PreviewOf::Hold(..) => HoldView::TITLE.to_owned(),
         PreviewOf::Airway {
             airway,
             entry,

@@ -7,7 +7,9 @@ use crate::pages::Page;
 use crate::procedures::{ApproachFix, LoadedProcedure, ProcedureKind, ProcedureWay, Selection};
 use crate::scroll::Scroll;
 
-use super::{AirwayName, AirwayPage, LegCourse, PlanPage, PointName, RowKind, Waypoint};
+use super::{
+    AirwayName, AirwayPage, Hold, HoldAt, LegCourse, PlanPage, PointName, RowKind, Waypoint,
+};
 
 /// Rows of the list beside the map that the unit is told at once.
 pub const PREVIEW_ROWS: usize = 16;
@@ -69,6 +71,8 @@ pub enum PreviewOf {
     },
     /// A procedure of an airport (sec. 6.2 to 6.4).
     Procedure(ProcedureWay),
+    /// A hold that the crew makes at a waypoint (sec. 4.2.3.1 and 5.8).
+    Hold(HoldAt, Hold),
 }
 
 /// How long the scale of a map is.
@@ -179,6 +183,8 @@ pub(crate) enum PreviewWay {
     Airway(AirwayPage),
     /// A procedure.
     Procedure(Selection),
+    /// A hold.
+    Hold(HoldAt, Hold),
 }
 
 /// A touch of a key at its right (fig. 4-70).
@@ -195,7 +201,7 @@ impl PreviewOf {
     pub const fn window(self) -> [f32; 2] {
         match self {
             Self::Plan | Self::Stored(_) => [5.0, 4.8],
-            Self::Airway { .. } | Self::Procedure(_) => [6.0, 4.8],
+            Self::Airway { .. } | Self::Procedure(_) | Self::Hold(..) => [6.0, 4.8],
         }
     }
 
@@ -203,7 +209,7 @@ impl PreviewOf {
     pub const fn rows_in_view(self) -> usize {
         match self {
             Self::Plan | Self::Stored(_) => 7,
-            Self::Airway { .. } | Self::Procedure(_) => PREVIEW_IN_VIEW,
+            Self::Airway { .. } | Self::Procedure(_) | Self::Hold(..) => PREVIEW_IN_VIEW,
         }
     }
 }
@@ -258,6 +264,7 @@ impl PreviewPage {
             PreviewWay::Plan => return Some(PreviewOf::Plan),
             PreviewWay::Stored(number) => return Some(PreviewOf::Stored(number)),
             PreviewWay::Procedure(selection) => return selection.way().map(PreviewOf::Procedure),
+            PreviewWay::Hold(at, hold) => return Some(PreviewOf::Hold(at, hold)),
             PreviewWay::Airway(page) => page,
         };
         Some(PreviewOf::Airway {

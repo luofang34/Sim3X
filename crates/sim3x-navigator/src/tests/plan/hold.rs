@@ -184,11 +184,61 @@ fn the_first_point_has_no_course_of_its_own() {
     assert_eq!(bench.view().right, Right::LoadHold(true));
 }
 
+/// What the crew sees of it, and the key at the right, which loads it as that of its page does.
 #[test]
-fn a_preview_is_not_available() {
+fn a_hold_is_looked_at_before_it_is_loaded() {
     let mut bench = opened();
-    assert_eq!(bench.hold(HoldTouch::Preview), REFUSED);
-    assert_eq!(bench.view().notice, Some(Notice::NotAvailable));
+    bench.hold(HoldTouch::Turn).unwrap();
+    bench.hold(HoldTouch::Preview).unwrap();
+    let asked = bench.unit.preview().unwrap();
+    let PreviewOf::Hold(at, seen) = asked.of else {
+        panic!("{asked:?}");
+    };
+    assert_eq!((at, seen.turn), (HoldAt::Point(point(1, "KB")), Hand::Left));
+    assert_eq!(bench.view().right, Right::LoadHold(true));
+    assert_eq!(
+        bench.hold(HoldTouch::Turn),
+        REFUSED,
+        "that key is on its page"
+    );
+    assert_eq!(bench.loaded(), seen);
+    assert_eq!(idents(&bench), ["KA", "KB", "KC"]);
+
+    let mut bench = opened();
+    bench.hold(HoldTouch::Legs).unwrap();
+    assert_eq!(bench.hold(HoldTouch::Preview), REFUSED, "it has no length");
+    bench.hold(HoldTouch::Legs).unwrap();
+    bench.hold(HoldTouch::Preview).unwrap();
+    bench.touch(Touch::Back).unwrap();
+    assert_eq!(hold(&bench).page.legs, HoldLegs::Time);
+}
+
+#[test]
+fn a_picture_stays_when_its_hold_cannot_be_loaded() {
+    let mut bench = opened();
+    bench.hold(HoldTouch::Load).unwrap();
+    bench.plan(PlanTouch::Point(1)).unwrap();
+    bench.of_point(WaypointKey::Hold).unwrap();
+    bench.hold(HoldTouch::Turn).unwrap();
+    bench.hold(HoldTouch::Preview).unwrap();
+    let shown = bench.view().page;
+    assert_eq!(bench.hold(HoldTouch::Load), REFUSED, "the first waits");
+    assert_eq!(bench.view().page, shown);
+    let waiting = bench.unit.take_request();
+    let turn = |asked| match asked {
+        Some(PlanRequest::HoldAt(_, hold)) => hold.turn,
+        asked => panic!("{asked:?}"),
+    };
+    assert_eq!(turn(waiting), Hand::Right);
+    bench.hold(HoldTouch::Load).unwrap();
+    assert_eq!(turn(bench.unit.take_request()), Hand::Left);
+
+    // That of the plan has no hold to load.
+    bench.plan(PlanTouch::Menu).unwrap();
+    bench.plan(PlanTouch::Key(PlanKey::Preview)).unwrap();
+    let shown = bench.view().page;
+    assert_eq!(bench.hold(HoldTouch::Load), REFUSED);
+    assert_eq!(bench.view().page, shown);
 }
 
 // Sec. 5.8, fig. 5-11 to 5-13.
@@ -205,6 +255,12 @@ fn a_direct_course_ends_in_one() {
     assert_eq!(view.page.course, Some(degrees(41.0)), "straight on");
     assert_eq!(view.at.name(), text("KFRG"));
     bench.number(HoldNumber::Course, &[1, 0]).unwrap();
+    bench.hold(HoldTouch::Preview).unwrap();
+    let at = match bench.unit.preview().unwrap().of {
+        PreviewOf::Hold(HoldAt::Direct(waypoint), _) => waypoint.ident,
+        of => panic!("{of:?}"),
+    };
+    assert_eq!(at, text("KFRG"));
     bench.hold(HoldTouch::Load).unwrap();
     assert_eq!(bench.unit.take_request(), None);
     assert_eq!(course(&bench), Some(magnetic(190.0)));
@@ -227,14 +283,15 @@ fn a_direct_course_ends_in_one() {
 
 #[test]
 fn the_key_for_a_direct_course_leaves_its_page() {
-    let mut bench = with_waypoint();
-    bench.direct(DirectTouch::Hold).unwrap();
-    let number = HoldTouch::Number(HoldNumber::Course);
-    bench.hold(number).unwrap();
-    bench.press(Key::DirectTo).unwrap();
-    assert!(matches!(direct(&bench), DirectView::Waypoint { .. }));
-    bench.touch(Touch::Back).unwrap();
-    assert!(bench.is_home());
+    for touch in [HoldTouch::Number(HoldNumber::Course), HoldTouch::Preview] {
+        let mut bench = with_waypoint();
+        bench.direct(DirectTouch::Hold).unwrap();
+        bench.hold(touch).unwrap();
+        bench.press(Key::DirectTo).unwrap();
+        assert!(matches!(direct(&bench), DirectView::Waypoint { .. }));
+        bench.touch(Touch::Back).unwrap();
+        assert!(bench.is_home());
+    }
 }
 
 #[test]

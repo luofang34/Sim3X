@@ -13,10 +13,10 @@ use sim3x_avionics::Suite;
 use sim3x_avionics::legs::{About, Path};
 use sim3x_avionics::navdata::{NavDb, ProcedureKind};
 use sim3x_avionics::suite::fms::{Catalog, FlightPlan, Navigation, PlanLeg, PlanLines};
-use sim3x_navigator::{PointName, Preview, PreviewOf, PreviewRow, RowKind, Text};
+use sim3x_navigator::{Hold, PointName, Preview, PreviewOf, PreviewRow, RowKind, Text};
 
 use crate::Stack;
-use crate::plan::{begins, course, fix_in_row, ident_at, row_kind};
+use crate::plan::{begins, course, fix_in_row, hold_at, ident_at, row_kind};
 use crate::procedures::{self, key_of};
 use crate::stations::{Here, Stations};
 
@@ -37,7 +37,7 @@ impl Stations {
             let plans = own.stored.plans();
             let kept = self.way.take();
             let kept = kept.filter(|kept| kept.is_still(asked.of, plans));
-            let looked = kept.or_else(|| Looked::at(asked.of, plans, flown, db))?;
+            let looked = kept.or_else(|| Looked::at(asked.of, plans, suite, db))?;
             let looked = self.way.insert(looked);
             for way in once(&mut looked.way).chain(&mut looked.asides) {
                 suite.keep_lines_along(way);
@@ -87,8 +87,10 @@ pub(crate) struct Looked {
 
 impl Looked {
     /// What `of` is, with the plans in `catalog`. A procedure leads as the navigator would load it
-    /// that has `flown`. None for a plan that is not there.
-    fn at(of: PreviewOf, catalog: &Catalog, flown: &Navigation, db: &dyn NavDb) -> Option<Self> {
+    /// that flies the plan of `suite`, and a hold as it would fly it. None for a plan or a waypoint
+    /// that is not there.
+    fn at(of: PreviewOf, catalog: &Catalog, suite: &Suite, db: &dyn NavDb) -> Option<Self> {
+        let flown = &suite.fms.navigator.flown;
         let mut asides = Vec::new();
         let way = match of {
             PreviewOf::Plan => return None,
@@ -113,6 +115,15 @@ impl Looked {
                 let way = way.unwrap_or_default();
                 asides = asides_of(&way, (airport, &key), transition, (flown, db));
                 way
+            }
+            PreviewOf::Hold(at, hold) => {
+                // The picture has no reminder, so it needs no clock.
+                let hold = Hold {
+                    cleared_min: None,
+                    ..hold
+                };
+                let (point, how) = hold_at((at, hold), &flown.plan, suite, db).ok()?;
+                flown.round_hold(point, how, db).ok()?
             }
         };
         Some(Self { of, way, asides })

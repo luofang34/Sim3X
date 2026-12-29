@@ -12,7 +12,7 @@ use crate::view::{Right, ScrollKeys};
 use super::course::CourseView;
 use super::procedures::SelectionView;
 
-/// The picture of a plan, of an airway or of a procedure (fig. 4-26, 4-70 and 6-20).
+/// The picture of a plan, of an airway, of a procedure (fig. 4-26, 4-70 and 6-20) or of a hold.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PreviewView {
     /// What it shows.
@@ -39,10 +39,10 @@ pub struct PreviewLine {
 }
 
 impl PreviewView {
-    /// The title of that of the plan. That of an airway has its ends and its name, and that of a
-    /// procedure all that was chosen.
+    /// The title of that of the plan. That of an airway has its ends and its name, that of a
+    /// procedure all that was chosen, and that of a hold is that of its page.
     pub const TITLE: &str = "Flight Plan Preview";
-    /// What stands over the points of an airway and of a procedure.
+    /// What stands over the points of an airway, of a procedure and of a hold.
     pub const SEQUENCE: &str = "Sequence";
     /// The row of a hold there (fig. 6-20).
     pub const HOLD: &str = "Hold";
@@ -87,6 +87,7 @@ impl Navigator {
         match page.way {
             PreviewWay::Plan | PreviewWay::Stored(_) => {}
             PreviewWay::Airway(_) => return Right::LoadAirway,
+            PreviewWay::Hold(..) => return Right::LoadHold(true),
             PreviewWay::Procedure(Selection { kind, .. }) => {
                 return Right::LoadProcedure(kind, self.key_of_preview(kind));
             }

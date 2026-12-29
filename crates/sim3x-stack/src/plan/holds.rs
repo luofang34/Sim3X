@@ -3,12 +3,34 @@
 use sim3x_avionics::Suite;
 use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::legs::{Length, Side};
-use sim3x_avionics::navdata::NavDb;
+use sim3x_avionics::navdata::{NavDb, NavPoint};
 use sim3x_avionics::refusal::Refusal;
-use sim3x_avionics::suite::fms::CrewHold;
-use sim3x_navigator::{Hand, Hold, HoldLength};
+use sim3x_avionics::suite::fms::{CrewHold, FlightPlan, PlanLeg};
+use sim3x_navigator::{Hand, Hold, HoldAt, HoldLength};
+
+use super::place;
+use crate::stations::find;
 
 const DAY_S: f64 = 86_400.0;
+
+/// The waypoint `at` which the crew makes the hold `asked`, and that in the terms of the display.
+pub(crate) fn hold_at(
+    (at, asked): (HoldAt, Hold),
+    plan: &FlightPlan,
+    suite: &Suite,
+    db: &dyn NavDb,
+) -> Result<(NavPoint, CrewHold), Refusal> {
+    let point = match at {
+        HoldAt::Point(point) => {
+            let leg = plan.legs.get(place(point, plan, suite)?);
+            leg.and_then(PlanLeg::ends_at).cloned()
+        }
+        HoldAt::Direct(waypoint) => find(waypoint, plan, &suite.fms, db),
+    };
+    let point = point.ok_or(Refusal::NoSuchWaypoint)?;
+    let hold = crew_hold(asked, point.at, suite, db)?;
+    Ok((point, hold))
+}
 
 /// The hold `asked` at the waypoint that lies `at`. One with a reminder is refused while no clock
 /// is known, for the crew would wait for it in vain.
