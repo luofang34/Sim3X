@@ -241,8 +241,12 @@ fn between(ends: [&str; 2]) -> FlightPlan {
 
 /// The display flies a plan between these `ends`, and the crew has the navigator store it.
 fn store(bench: &mut Bench, ends: [&str; 2]) {
-    let plan = Box::new(between(ends));
-    let fly_it = NavigatorCommand::Plan(PlanCommand::Replace(plan));
+    store_plan(bench, between(ends));
+}
+
+/// The same with a `plan`.
+fn store_plan(bench: &mut Bench, plan: FlightPlan) {
+    let fly_it = NavigatorCommand::Plan(PlanCommand::Replace(Box::new(plan)));
     let command = Command::Navigator(fly_it);
     deck_mut(bench).command(command).unwrap();
     fly(bench, 0.2);
@@ -273,7 +277,7 @@ fn what_the_units_keep_is_written_while_they_have_power() {
     let mut plans = Catalog::default();
     plans.store(&between(["ALPHA", "BRAVO"])).unwrap();
     let units_beside = deck_mut(&mut bench).units_mut();
-    units_beside.remember_plans(plans);
+    units_beside.remember_plans(plans, &[]);
     bench.attend();
     let kept = units(&bench).kept();
     assert_eq!(kept.transponder.unwrap().code.get(), 0o4271);

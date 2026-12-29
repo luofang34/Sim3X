@@ -61,10 +61,11 @@ impl Planning {
             ..Fitting::default()
         };
         let stack = &self.bench.stack;
-        let (kept, plans) = (stack.kept(), stack.stored_plans().unwrap().clone());
+        let crew = &self.bench.suite.fms.user_points;
+        let (kept, plans) = (stack.kept(), stack.stored_plans().unwrap().beside(crew));
         let radios = &self.bench.suite.radios;
         self.bench.stack = Stack::new(&fitting, &kept, radios).unwrap();
-        self.bench.stack.remember_plans(plans);
+        self.bench.stack.remember_plans(plans, crew);
         self.step();
         self.touch(Touch::Home(HomeKey::FlightPlan));
     }
@@ -162,7 +163,7 @@ fn the_navigator_shows_that_a_plan_cannot_be_flown() {
     // Somebody else has taken it out meanwhile.
     planning.stored(CatalogTouch::Plan(0));
     planning.stored(CatalogTouch::Route(RouteKey::Activate));
-    planning.bench.stack.remember_plans(Catalog::default());
+    planning.bench.stack.remember_plans(Catalog::default(), &[]);
     planning.stored(CatalogTouch::Accept);
     assert_eq!(planning.view().notice, Some(Notice::NotPossible));
     assert_eq!(planning.idents(), ["KTST", "BRAVO"]);
@@ -217,6 +218,32 @@ fn a_waypoint_of_the_crew_moves_in_these_plans_too() {
         .unwrap();
     planning.step();
     assert_eq!(planning.plans(), ["KTST / PIER"]);
+}
+
+/// What the display keeps and these plans are in two files, and can be of different moments. An
+/// aircraft without this unit changes only the one.
+#[test]
+fn a_waypoint_that_the_crew_moved_while_the_unit_was_away_has_moved_in_these_plans() {
+    let mut planning = Planning::with(&["KTST"]);
+    let user = |command| PlanCommand::User(command);
+    let own = point("DOCK", PointKind::User, 90.0, 10.0);
+    planning
+        .display(user(UserCommand::Store(own.clone().into())))
+        .unwrap();
+    let end = PlanEdit::Insert(1, own.into());
+    planning.display(PlanCommand::Edit(end)).unwrap();
+    planning.step();
+    planning.store();
+    let crew = &planning.bench.suite.fms.user_points;
+    let earlier = planning.bench.stack.stored_plans().unwrap().beside(crew);
+    let moved = point("DOCK", PointKind::User, 90.0, 12.0);
+    let change = UserCommand::Change("DOCK".into(), moved.clone().into());
+    planning.display(user(change)).unwrap();
+    let crew = &planning.bench.suite.fms.user_points;
+    planning.bench.stack.remember_plans(earlier, crew);
+    let plans = planning.bench.stack.stored_plans().unwrap();
+    let end = plans.plans()[0].plan().points().next_back();
+    assert_eq!(end, Some(&moved));
 }
 
 /// Sec. 4.3.9.2. The picture goes along with a waypoint that the crew moves at the display.

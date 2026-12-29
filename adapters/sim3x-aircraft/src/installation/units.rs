@@ -5,6 +5,7 @@ use sim3x_avionics::navdata::NavDb;
 use sim3x_avionics::refusal::Refusal;
 use sim3x_avionics::sensed::units::{RadioUnits, TransponderFault};
 use sim3x_avionics::sensed::{Satellite, Sensed};
+use sim3x_avionics::suite::fms::Catalog;
 use sim3x_avionics::suite::radios::Operation;
 use sim3x_lines::{Radio, Refused, SupplyInput};
 use sim3x_stack::{Feeds, Fitting, Kept, Stack, ToNavigator, ToStandby, Told};
@@ -28,6 +29,13 @@ impl Installation {
     pub fn fit_units(&mut self, fitting: &Fitting, kept: &Kept) -> Result<(), Refused> {
         self.stack = Stack::new(fitting, kept, &self.suite.radios)?;
         Ok(())
+    }
+
+    /// The navigator among them has these `plans` in its memory, with the waypoints of the crew as
+    /// the display has them. Nothing happens without the unit.
+    pub fn remember_plans(&mut self, plans: Catalog) {
+        let crew = &self.suite.fms.user_points;
+        self.stack.remember_plans(plans, crew);
     }
 
     /// The units beside the display.

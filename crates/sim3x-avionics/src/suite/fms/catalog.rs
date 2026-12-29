@@ -1,17 +1,19 @@
 //! The plans in the external navigator's own memory (190-01004-03 Rev. P, sec. 4.3.7). They are
 //! others than those the display keeps: each of the two units has a list of its own.
 
+use alloc::collections::BTreeSet;
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
 use serde::{Deserialize, Serialize};
 
-use crate::navdata::{Ident, NavDb, NavPoint};
+use crate::navdata::{Ident, NavDb, NavPoint, PointKind};
 use crate::refusal::{PlanRefusal, Refusal};
 
 use super::command::PlanEdit;
 use super::procedure::Chosen;
+use super::user::what_became_of;
 use super::{FlightPlan, Navigation, PointOrigin};
 
 /// Plans it holds.
@@ -36,6 +38,8 @@ pub struct Catalog {
     plans: Vec<CatalogPlan>,
     /// The number of the one that came in last.
     last: u32,
+    /// Waypoints of the crew as they were when this was written down. Empty while the unit is on.
+    crew: Vec<NavPoint>,
 }
 
 impl CatalogPlan {
@@ -274,11 +278,38 @@ impl Catalog {
         self.change_all(|plan| plan.move_point(before, point));
     }
 
+    /// It as it is kept while the unit is off, with the waypoints of the `crew` that its plans have
+    /// by name. Without them [`Self::follow`] could not tell a waypoint that was changed from
+    /// another one with the name of a deleted one.
+    #[must_use]
+    pub fn beside(&self, crew: &[NavPoint]) -> Self {
+        let points = self.plans.iter().flat_map(|kept| kept.plan.points());
+        let own = points.filter(|point| point.kind == PointKind::User);
+        let names: BTreeSet<Ident> = own.map(|point| point.ident).collect();
+        let crew = crew.iter().filter(|point| names.contains(&point.ident));
+        Self {
+            crew: crew.cloned().collect(),
+            ..self.clone()
+        }
+    }
+
+    /// These are the waypoints of the `crew` now. The display can have changed one while nobody
+    /// was there to tell these plans of it.
+    pub fn follow(&mut self, crew: &[NavPoint]) {
+        for before in core::mem::take(&mut self.crew) {
+            let now = what_became_of(&before, crew);
+            if let Some(now) = now.filter(|now| **now != before) {
+                self.move_point(&before, now);
+            }
+        }
+    }
+
     /// Without what no unit has written: the memory is a file that anything may have happened
     /// to.
     #[must_use]
     pub fn sound(mut self) -> Self {
         let read = core::mem::take(&mut self.plans).into_iter();
+        self.crew.retain(|point| point.at.is_on_earth());
         self.last = Some(self.last).filter(|last| *last <= HIGHEST).unwrap_or(0);
         for kept in read.filter(|kept| kept.plan.is_sound()).take(MAX_CATALOG) {
             let is_alike = |other: &CatalogPlan| {

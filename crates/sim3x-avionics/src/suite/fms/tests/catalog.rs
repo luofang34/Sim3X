@@ -6,7 +6,7 @@ use super::steering::{at_navigator, silent};
 use super::{eastbound, idents, insert, insert_airport};
 use crate::command::Command;
 use crate::demo::{Flier, point};
-use crate::navdata::{AltitudeLimit, EmptyNavDb, PointKind, ProcedureKind};
+use crate::navdata::{AltitudeLimit, EmptyNavDb, NavPoint, PointKind, ProcedureKind};
 use crate::refusal::{PlanRefusal, Refusal};
 use crate::suite::beside::BuiltIn;
 use crate::suite::fms::{Catalog, FlightPlan, PlanCommand, PlanEdit};
@@ -202,6 +202,49 @@ fn a_waypoint_of_the_crew_that_moves_does_so_in_its_plans() {
     assert_eq!(end, Some(dock));
 }
 
+/// The display can have done something to them while the unit was away.
+#[test]
+fn its_plans_follow_what_became_of_a_waypoint_of_the_crew() {
+    let own = |ident, nm| point(ident, PointKind::User, 90.0, nm);
+    let fix = || point("DOCK", PointKind::Fix, 90.0, 20.0);
+    let mut catalog = Catalog::default();
+    let plan = [own("DOCK", 10.0), fix(), own("GONE", 30.0)];
+    catalog.store(&FlightPlan::through(plan)).unwrap();
+    // The third was deleted before.
+    let kept = catalog.beside(&[own("PIER", 1.0), own("DOCK", 10.0)]);
+    let after = |crew: &[NavPoint]| {
+        let mut catalog = kept.clone();
+        catalog.follow(crew);
+        let plan = catalog.plans()[0].plan();
+        let points: Vec<_> = plan.points().cloned().collect();
+        assert_eq!(points[1..], [fix(), own("GONE", 30.0)]);
+        let ends = plan.legs.iter().filter_map(|leg| leg.leg().fix());
+        let places = points.iter().map(|point| point.at);
+        assert!(ends.map(|fix| fix.at).eq(places), "they lead there");
+        points[0].clone()
+    };
+    let mut higher = own("DOCK", 10.0);
+    higher.elevation_ft = Some(320.0);
+    let cases: [(&[NavPoint], NavPoint); 7] = [
+        (&[own("PIER", 1.0), own("DOCK", 10.0)], own("DOCK", 10.0)),
+        (&[higher.clone(), own("QUAY", 10.0)], higher),
+        (&[own("DOCK", 12.0)], own("DOCK", 12.0)),
+        // It has a new name, and a waypoint has the name of the one that was deleted before.
+        (&[own("QUAY", 10.0), own("GONE", 5.0)], own("QUAY", 10.0)),
+        // Nobody can say what it is now.
+        (&[own("QUAY", 10.0), own("DOCK", 12.0)], own("DOCK", 10.0)),
+        (&[own("QUAY", 10.0), own("MOLE", 10.0)], own("DOCK", 10.0)),
+        (&[own("PIER", 1.0)], own("DOCK", 10.0)),
+    ];
+    for (crew, now) in cases {
+        assert_eq!(after(crew), now, "{crew:?}");
+    }
+    // It was found out once, and what the crew does after that it does before the unit's eyes.
+    let mut on = kept.clone();
+    on.follow(&[own("DOCK", 10.0)]);
+    assert_eq!(on, catalog);
+}
+
 /// The memory is a file.
 #[test]
 fn what_no_unit_has_written_is_put_right() {
@@ -210,10 +253,13 @@ fn what_no_unit_has_written_is_put_right() {
     catalog.copy(number).unwrap();
     let [first, second] = [0, 1].map(|place| catalog.plans()[place].clone());
     assert_eq!(catalog.clone().sound(), catalog);
+    let mut crew = [point("DOCK", PointKind::User, 90.0, 10.0)];
+    crew[0].at.lat_deg = 900.0;
     let written = |plans: &[&crate::suite::fms::CatalogPlan], last: u32| {
-        let bytes = postcard::to_stdvec(&(plans, last)).unwrap();
+        let bytes = postcard::to_stdvec(&(plans, last, &crew[..])).unwrap();
         postcard::from_bytes::<Catalog>(&bytes).unwrap().sound()
     };
+    assert_eq!(written(&[&first, &second], second.number()), catalog);
     // Alike in number and name, or in the wrong order.
     let twice = written(&[&first, &first, &second], 0);
     let all = ["ALPHA / CHARL", "ALPHA / CHARL 2", "ALPHA / CHARL 3"];

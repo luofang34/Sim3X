@@ -213,7 +213,7 @@ impl Aboard {
         let kept = units.kept().or(self.kept.get());
         self.kept.set(kept);
         if let Some(plans) = units.stored_plans() {
-            *self.plans.borrow_mut() = plans.clone();
+            *self.plans.borrow_mut() = plans.beside(&suite.fms.user_points);
         }
         let memory = suite.memory();
         #[cfg(not(target_arch = "wasm32"))]
@@ -231,9 +231,9 @@ impl Aboard {
         *self.memory.borrow_mut() = Some(Box::new(memory));
     }
 
-    /// Writes down now and then what the `units` beside the display keep.
+    /// Writes down now and then what the `units` beside the display with this `suite` keep.
     #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) fn keep_units_blocking(&self, units: &Stack) {
+    pub(crate) fn keep_units_blocking(&self, suite: &Suite, units: &Stack) {
         let now = Instant::now();
         if let Some(file) = self.units.borrow_mut().as_mut() {
             tell(file.step_blocking(now, || units.kept().or(self.kept.get())));
@@ -241,7 +241,8 @@ impl Aboard {
         if let (Some(file), Some(plans)) =
             (self.plans_file.borrow_mut().as_mut(), units.stored_plans())
         {
-            tell(file.step_blocking(now, || plans.clone()));
+            let crew = &suite.fms.user_points;
+            tell(file.step_blocking(now, || plans.beside(crew)));
         }
     }
 

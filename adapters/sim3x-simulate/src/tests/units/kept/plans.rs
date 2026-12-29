@@ -1,5 +1,6 @@
 //! The plans that the navigator keeps beside those of the display.
 
+use sim3x_avionics::suite::fms::{StoredCommand, UserCommand};
 use sim3x_navigator::{CatalogTouch, RouteKey, WaypointKey};
 
 use super::*;
@@ -117,4 +118,130 @@ fn the_plans_and_what_else_the_units_keep_can_be_of_different_moments() {
             assert!(!file.with_extension("unusable.json").exists());
         }
     }
+}
+
+/// A waypoint that the crew marks at this latitude. It gets the first free name.
+fn mark(bench: &mut Bench, latitude: f64) -> NavPoint {
+    let (ident, at) = (suite(bench).fms.free_name(), LatLon::new(latitude, -75.0));
+    let point = NavPoint::new(ident, PointKind::User, at);
+    display(bench, user(UserCommand::Store(Box::new(point.clone()))));
+    point
+}
+
+const fn user(command: UserCommand) -> PlanCommand {
+    PlanCommand::User(command)
+}
+
+fn display(bench: &mut Bench, command: PlanCommand) {
+    deck_mut(bench).command(Command::Plan(command)).unwrap();
+}
+
+/// A plan that ends at `point`.
+fn ending_at(point: &NavPoint) -> FlightPlan {
+    let begins = between(["ALPHA", "BRAVO"]).points().next().cloned();
+    FlightPlan::through(begins.into_iter().chain([point.clone()]))
+}
+
+/// Where the plan ends that the navigator keeps.
+fn end(bench: &Bench) -> &NavPoint {
+    let plans = units(bench).stored_plans().unwrap().plans();
+    plans[0].plan().points().next_back().unwrap()
+}
+
+/// The first free name is that of the waypoint which was deleted last.
+#[test]
+fn a_plan_leads_to_the_place_of_a_deleted_waypoint_whatever_has_its_name_since() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut bench = n642sp(in_folder(folder.path()));
+    fly(&mut bench, 0.2);
+    let old = mark(&mut bench, 40.0);
+    store_plan(&mut bench, ending_at(&old));
+    display(&mut bench, PlanCommand::Stored(StoredCommand::Save(None)));
+    let is_so = |bench: &Bench, step: &str| {
+        let fms = &suite(bench).fms;
+        let displayed = [&fms.stored[0], &fms.navigator.flown.plan];
+        let ends = displayed.map(|plan| plan.points().next_back().unwrap());
+        assert_eq!(ends, [&old; 2], "{step}");
+        assert_eq!(end(bench), &old, "{step}");
+    };
+    is_so(&bench, "stored");
+    display(&mut bench, user(UserCommand::Delete("USR001".to_owned())));
+    fly(&mut bench, 0.2);
+    is_so(&bench, "deleted");
+    let new = mark(&mut bench, 41.0);
+    assert_eq!(new.ident, old.ident);
+    fly(&mut bench, 0.2);
+    is_so(&bench, "marked");
+    bench.restart().unwrap();
+    fly(&mut bench, 0.2);
+    is_so(&bench, "on again");
+    let moved = NavPoint {
+        at: LatLon::new(42.0, -75.0),
+        ..new
+    };
+    let change = UserCommand::Change("USR001".to_owned(), Box::new(moved.clone()));
+    display(&mut bench, user(change));
+    fly(&mut bench, 0.2);
+    is_so(&bench, "changed");
+    bench.close();
+    let mut again = n642sp(in_folder(folder.path()));
+    fly(&mut again, 0.2);
+    assert_eq!(suite(&again).fms.user_points, [moved]);
+    is_so(&again, "the next run");
+}
+
+/// The program can be stopped after the memory of the display was written and before these plans
+/// were.
+#[test]
+fn plans_of_an_earlier_moment_follow_a_waypoint_that_the_crew_has_moved_since() {
+    for is_closed in [true, false] {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("navigator_plans.json");
+        let mut bench = n642sp(in_folder(folder.path()));
+        let old = mark(&mut bench, 40.0);
+        let mut plans = Catalog::default();
+        plans.store(&ending_at(&old)).unwrap();
+        let units_beside = deck_mut(&mut bench).units_mut();
+        units_beside.remember_plans(plans, &[]);
+        if is_closed {
+            bench.close();
+        } else {
+            bench.attend();
+        }
+        let earlier = std::fs::read(&file).unwrap();
+        let mut bench = n642sp(in_folder(folder.path()));
+        assert_eq!(end(&bench), &old);
+        let moved = NavPoint {
+            at: LatLon::new(41.0, -75.0),
+            ..old
+        };
+        let change = UserCommand::Change("USR001".to_owned(), Box::new(moved.clone()));
+        display(&mut bench, user(change));
+        bench.close();
+        std::fs::write(&file, earlier).unwrap();
+        assert_eq!(end(&n642sp(in_folder(folder.path()))), &moved);
+    }
+}
+
+/// What was written last stays whole, and it is tried again.
+#[test]
+fn a_disk_that_refuses_loses_nothing_while_the_program_runs() {
+    let folder = tempfile::tempdir().unwrap();
+    let on_disk = || stored(&n642sp(in_folder(folder.path())));
+    let mut bench = n642sp(in_folder(folder.path()));
+    fly(&mut bench, 0.2);
+    store(&mut bench, ["ALPHA", "BRAVO"]);
+    bench.restart().unwrap();
+    assert_eq!(on_disk(), ["ALPHA / BRAVO"]);
+    // Where the next file is to be written nothing can be written.
+    let in_the_way = folder.path().join("navigator_plans.new");
+    std::fs::create_dir(&in_the_way).unwrap();
+    fly(&mut bench, 0.2);
+    store(&mut bench, ["ALPHA", "DELTA"]);
+    bench.restart().unwrap();
+    assert_eq!(on_disk(), ["ALPHA / BRAVO"]);
+    assert_eq!(stored(&bench), ["ALPHA / BRAVO", "ALPHA / DELTA"]);
+    std::fs::remove_dir(&in_the_way).unwrap();
+    bench.restart().unwrap();
+    assert_eq!(on_disk(), ["ALPHA / BRAVO", "ALPHA / DELTA"]);
 }

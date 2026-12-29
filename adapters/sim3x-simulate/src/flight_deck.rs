@@ -77,7 +77,7 @@ impl FlightDeck {
                 "the units beside the display cannot begin with what it remembers of them"
             );
         }
-        installation.stack_mut().remember_plans(aboard.plans());
+        installation.remember_plans(aboard.plans());
         for planned in &aboard.options.failures {
             let from_s = on_for_s + planned.after_s;
             installation.failures.fail_at(planned.failure, from_s);

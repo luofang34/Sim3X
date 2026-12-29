@@ -3,7 +3,7 @@
 
 use sim3x_avionics::Suite;
 use sim3x_avionics::command::Command;
-use sim3x_avionics::navdata::{NavDb, ProcedureKind};
+use sim3x_avionics::navdata::{NavDb, NavPoint, ProcedureKind};
 use sim3x_avionics::refusal::{PlanRefusal, Refusal};
 use sim3x_avionics::suite::fms::{
     Catalog as StoredPlans, CatalogPlan, FlightPlan, Navigation, NavigatorCommand, PlanCommand,
@@ -20,10 +20,12 @@ use crate::stations::{cut, waypoint};
 
 impl Stack {
     /// The navigator has these `plans` in its memory as it comes on: those that
-    /// [`Self::stored_plans`] gave when it had power last. Nothing happens without the unit.
-    pub fn remember_plans(&mut self, plans: StoredPlans) {
+    /// [`Self::stored_plans`] gave when it had power last, [beside](StoredPlans::beside) the
+    /// waypoints of the crew. They follow what the `crew` has now. Nothing happens without the unit.
+    pub fn remember_plans(&mut self, plans: StoredPlans, crew: &[NavPoint]) {
         if let Some(own) = &mut self.navigator {
             own.stored = Stored::new(plans);
+            own.stored.plans_mut().follow(crew);
         }
     }
 

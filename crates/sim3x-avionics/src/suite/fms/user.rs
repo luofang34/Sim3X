@@ -43,6 +43,22 @@ impl FlightPlan {
     }
 }
 
+/// What the waypoint `before` of the crew is now among its waypoints, if that is sure. One without
+/// its name that stands alone in its place has a new name.
+pub(super) fn what_became_of<'a>(before: &NavPoint, crew: &'a [NavPoint]) -> Option<&'a NavPoint> {
+    let named = crew.iter().find(|point| point.ident == before.ident);
+    if named.is_some_and(|named| is_it(named, before)) {
+        return named;
+    }
+    let is_there = |point: &&NavPoint| point.at.distance_nm(before.at) < SAME_NM;
+    let mut there = crew.iter().filter(is_there);
+    match (named, there.next(), there.next()) {
+        (Some(moved), None, _) => Some(moved),
+        (None, Some(renamed), None) => Some(renamed),
+        _ => None,
+    }
+}
+
 impl Fms {
     pub(super) fn user_command(
         &mut self,
