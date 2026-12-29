@@ -2,7 +2,7 @@
 //!
 //! A [`Supply`] says whether a unit is fed, and a [`Unit`] whether it is off, starting,
 //! working or failed. A [`Line`] is judged where it is received, and a [`Key`] tells a press
-//! from a key that is held.
+//! from a key that is held. [`Notices`] are what a unit has to say, and what of that was read.
 //!
 //! Each of them is a small value that is stepped by its owner. It reads no clock: the length
 //! of a step is given in seconds, and one that is negative or not finite counts as no time. Its
@@ -18,6 +18,7 @@
 mod elapsed;
 mod key;
 mod line;
+mod notices;
 mod supply;
 mod unit;
 
@@ -26,5 +27,6 @@ mod tests;
 
 pub use key::Key;
 pub use line::{Line, LineLimits};
+pub use notices::Notices;
 pub use supply::{Supply, SupplyLimits};
 pub use unit::{Cause, Condition, Unit, UnitLimits, UnitState};

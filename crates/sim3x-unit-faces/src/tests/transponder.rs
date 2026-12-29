@@ -1,19 +1,53 @@
 //! The screen of the transponder.
 
 use sim_glass::{Theme, UnitFrame};
-use sim3x_lines::{Code, FlightId, TransponderMode};
-use sim3x_transponder::{Inputs, Key, Memory, Order, Setup, Transponder};
+use sim3x_lines::{
+    Code, FlightId, Latitude, Longitude, PositionKind, PositionReport, PressureAltitude,
+    ToTransponder, TransponderMode,
+};
+use sim3x_transponder::{Inputs, Key, Memory, Order, PageSetup, Setup, Transponder};
 
 use super::ink::Ink;
 use super::{faces, words};
 use crate::{TRANSPONDER, UnitFaces};
 
+mod pages;
+
+/// What all its lines bring at an altitude of so many `feet`.
+fn told(feet: f64) -> Inputs {
+    let position = PositionReport {
+        latitude: Latitude::new(39.0).unwrap(),
+        longitude: Longitude::new(-75.5).unwrap(),
+        height: None,
+        ground_speed: None,
+        track: None,
+        kind: Some(PositionKind::Differential),
+        accuracy: None,
+        utc: None,
+    };
+    Inputs {
+        display: Some(ToTransponder {
+            pressure_altitude: PressureAltitude::new(feet).ok(),
+        }),
+        position: Some(position),
+        cockpit_light: Some(0.5),
+        ..Inputs::only(true)
+    }
+}
+
 /// A unit that is on, in an aircraft with this name.
 fn unit() -> Transponder {
-    let setup = Setup::default();
+    let setup = Setup {
+        pages: PageSetup {
+            edits_flight_id: true,
+            switches_broadcast: true,
+            ..PageSetup::default()
+        },
+        ..Setup::default()
+    };
     let kept = Memory::new(&setup, FlightId::new("TEST12").unwrap());
     let mut unit = Transponder::new(setup, kept);
-    unit.step(&Inputs::only(true), 0.02);
+    unit.step(&told(5_500.0), 0.02);
     unit
 }
 
@@ -38,7 +72,7 @@ pub(super) fn shots(faces: &mut UnitFaces) -> Vec<(&'static str, UnitFrame)> {
     };
     answering.step(&answered, 0.02);
     let coded = |digits: [u8; 4]| pressed(&digits.map(Key::Digit));
-    [
+    let units = [
         ("transponder", unit()),
         ("transponder_identifies", answering),
         (
@@ -51,9 +85,11 @@ pub(super) fn shots(faces: &mut UnitFaces) -> Vec<(&'static str, UnitFrame)> {
             "transponder_standby",
             pressed(&[Key::Mode(TransponderMode::Standby)]),
         ),
-    ]
-    .map(|(name, unit)| (name, picture(faces, &unit)))
-    .into()
+    ];
+    let units = units.into_iter().chain(pages::units());
+    units
+        .map(|(name, unit)| (name, picture(faces, &unit)))
+        .collect()
 }
 
 /// 190-01499-00 sec. 2.1: the mode, the code at its right, and the page beside both.

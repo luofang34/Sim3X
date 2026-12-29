@@ -12,6 +12,7 @@ workspace = true
 [dependencies]
 serde = { version = "1", default-features = false, features = ["derive"] }
 sim3x-lines = { workspace = true }
+sim3x-units = { workspace = true }
 
 [dev-dependencies]
 # The transponder in the display, which this one has to match where no requirement says otherwise.

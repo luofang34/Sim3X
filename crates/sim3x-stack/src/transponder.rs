@@ -5,11 +5,12 @@ use sim3x_avionics::sensed::failures::Failure;
 use sim3x_avionics::sensed::units::TransponderFault;
 use sim3x_avionics::suite::radios::{RadioView, Radios};
 use sim3x_lines::{Code, FlightId, PressureAltitude, Refused, ToTransponder, TransponderRequest};
-use sim3x_transponder::{FlightSigns, Inputs, Memory, Order, Place, Transponder};
+use sim3x_transponder::{FlightSigns, Inputs, Memory, Order, PageMemory, Place, Transponder};
 
 use crate::Told;
 use crate::broken::{Broken, silence};
 use crate::heard;
+use crate::light::light;
 use crate::stack::Fed;
 
 /// What it is taken to have kept where the display last had it in `radios`.
@@ -22,6 +23,7 @@ pub(crate) fn as_heard(radios: &Radios) -> Result<Memory, Refused> {
         flight_id: FlightId::new(&last.flight_id)?,
         broadcasts: last.broadcasts,
         is_off_by_key: false,
+        pages: PageMemory::NEW,
     })
 }
 
@@ -60,6 +62,7 @@ pub(crate) fn step(
         },
         has_answered: sensed.units.replying && !broken.replies,
         hears_station: sensed.data_link.uplink,
+        cockpit_light: light(sensed),
         clear_is_down: told.clear_is_down,
     };
     own.unit.step(&inputs, dt_s);

@@ -154,9 +154,12 @@ const ON_TRANSPONDER: [Line; 20] = [
     ),
     ("off", "OFF key", Part::Transponder(TransponderKey::Off)),
     ("vfr", "VFR key", Part::Transponder(TransponderKey::Visual)),
-    // Its pages are not in the unit yet, nor what this key would enter there.
-    ("function", "FUNC key", Part::Idle),
-    ("enter", "ENT key", Part::Idle),
+    (
+        "function",
+        "FUNC key",
+        Part::Transponder(TransponderKey::Function),
+    ),
+    ("enter", "ENT key", Part::Transponder(TransponderKey::Enter)),
     (
         "cursor",
         "CRSR key",

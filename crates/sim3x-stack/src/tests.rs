@@ -5,6 +5,7 @@ mod one_truth;
 mod power;
 mod sound;
 mod stations;
+mod transponder;
 mod without;
 
 use sim3x_avionics::Suite;

@@ -7253,6 +7253,7 @@ dependencies = [
  "serde",
  "sim3x-avionics",
  "sim3x-lines",
+ "sim3x-units",
 ]
 
 [[package]]

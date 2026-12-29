@@ -7,6 +7,7 @@ mod entry;
 mod flight;
 mod lines;
 mod modes;
+mod pages;
 mod power;
 mod today;
 
@@ -150,7 +151,7 @@ fn assert_dead(unit: &Transponder) {
 }
 
 /// Everything a crew can do, on the unit and at the display.
-fn every_order() -> [Order; 16] {
+fn every_order() -> [Order; 18] {
     [
         Order::Key(Key::Off),
         Order::Key(Key::Mode(STANDBY)),
@@ -162,6 +163,8 @@ fn every_order() -> [Order; 16] {
         Order::Key(Key::Digit(8)),
         Order::Key(Key::Clear),
         Order::Key(Key::Cursor),
+        Order::Key(Key::Function),
+        Order::Key(Key::Enter),
         Order::Line(TransponderRequest::Code(code(0o4271))),
         Order::Line(TransponderRequest::VisualCode),
         Order::Line(TransponderRequest::Mode(ON)),
@@ -232,8 +235,8 @@ fn an_order_that_is_refused_changes_nothing() {
             }
         }
     }
-    // 5 in standby, 3 with altitude, 3 in an entry, 16 without supply, 13 when switched off.
-    assert_eq!(refusals, 40);
+    // 6 in standby, 4 with altitude, 4 in an entry, 18 without supply, 15 when switched off.
+    assert_eq!(refusals, 47);
 }
 
 // No row: a clock that stands still, runs back or breaks ends nothing.

@@ -3,6 +3,7 @@
 use sim3x_lines::ReceiverState;
 
 use super::*;
+use crate::Page;
 
 /// The line by which the display works the unit is broken: neither the pressure altitude nor
 /// a request arrives. Everything else does.
@@ -150,7 +151,7 @@ fn the_screen_has_the_signs_that_the_line_tells_of() {
         let state = state(unit);
         assert_eq!(screen.has_replied, state.replied);
         assert_eq!(screen.is_identifying, state.ident_left.get() > 0.0);
-        assert_eq!(screen.flight_id, state.flight_id);
+        assert_eq!(screen.page, Page::FlightId(state.flight_id));
         [screen.has_replied, screen.is_identifying]
     };
     assert_eq!(signs(&unit), [false, false]);

@@ -147,7 +147,12 @@ fn the_files_of_a_flight_long_ago_are_read_whole_and_written_alike() {
     let joined = format!("{before}\"on_intercom\":[true,true,false],");
     assert_eq!(memory.matches(before).count(), 1);
     read_and_written::<Memory>("memory", memory, &memory.replace(before, &joined));
-    let read = read_and_written::<Kept>("units", kept, kept);
+    // Nor is there what is set on the pages of the transponder.
+    let before = "\"is_off_by_key\":false";
+    let pages = "\"pages\":{\"flight_ids\":[null,null,null,null],\"trip_s\":0.0,\"light_offset\":0,\"contrast_offset\":0}";
+    assert_eq!(kept.matches(before).count(), 1);
+    let joined = format!("{before},{pages}");
+    let read = read_and_written::<Kept>("units", kept, &kept.replace(before, &joined));
     let folder = tempfile::tempdir().unwrap();
     for (name, text) in [("memory.json", memory), ("units.json", kept)] {
         std::fs::write(folder.path().join(name), text).unwrap();

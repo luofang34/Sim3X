@@ -13,13 +13,17 @@ pub enum Key {
     Visual,
     /// Sends the identification pulse.
     Ident,
-    /// A figure from 0 to 9.
+    /// A figure from 0 to 9. Where none is entered, 8 goes up and 9 goes down.
     Digit(u8),
-    /// Takes back the last figure. Whether it is still held is told by
+    /// Takes back what was entered last. Whether it is still held is told by
     /// [`Inputs::clear_is_down`](crate::Inputs::clear_is_down).
     Clear,
-    /// The cursor key.
+    /// The cursor key: puts the cursor on what can be set on a page, and takes it away.
     Cursor,
+    /// The key FUNC, which goes round the four groups of pages.
+    Function,
+    /// The key ENT, which takes what was chosen or entered.
+    Enter,
 }
 
 /// Something the unit is to do, from its own keys or from the display.
