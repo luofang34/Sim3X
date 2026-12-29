@@ -58,7 +58,8 @@ pub enum Line {
     Light(Option<u8>),
     /// Date and time, or dashes (NSY-020).
     Clock(Option<Clock>),
-    /// A name with words.
+    /// A name with words. On the page about the unit the first two are its own, and the others
+    /// the versions of what works in it (fig. 15-5).
     Words(&'static str, &'static str),
     /// A connected unit, with a green check mark while it answers and a red cross while it does
     /// not (NSY-005).
@@ -240,7 +241,7 @@ impl Navigator {
             SystemKey::Audio => {
                 let click = settings.click;
                 let arrows = [click > 0, click < 100];
-                filled([Line::Level("Key Click Volume", i16::from(click), arrows)])
+                filled([Line::Level("Click Volume", i16::from(click), arrows)])
             }
             SystemKey::Backlight => {
                 let (offset, light) = (settings.light_offset, self.light());
@@ -315,6 +316,8 @@ impl Navigator {
                 let own = [
                     ("Serial Number", product.serial),
                     ("System ID", product.system),
+                    ("Main Software Version", product.software),
+                    ("GPS / WAAS Software Version", product.receiver_software),
                 ];
                 let all = own.into_iter().chain(product.parts.iter().copied());
                 filled(all.map(|(name, words)| Line::Words(name, words)))

@@ -1,7 +1,7 @@
 //! The pages of the system against the figures of the guide, 190-01004-03 Rev. P.
 
 use sim_glass::{Point, Rect, Theme};
-use sim3x_navigator::{HomeKey, Provider, Setting, SubKey, Switch, SystemKey, Touch};
+use sim3x_navigator::{Action, HomeKey, Provider, Setting, SubKey, Switch, SystemKey, Touch};
 
 use super::bench::Bench;
 use super::planning::press;
@@ -96,4 +96,95 @@ fn each_connected_unit_has_a_row_with_its_state_behind_a_line() {
         let mut lines = page.strokes.iter().filter(|it| is_line(&it.over));
         assert!(lines.any(|it| (row.right()..sign.over.x).contains(&it.over.x)));
     }
+}
+
+// Fig. 15-35.
+#[test]
+fn the_alert_for_the_arrival_has_a_part_of_its_page() {
+    let page = ink(&on(SystemKey::Alerts));
+    let [arrival, proximity] = ["Arrival", "Proximity"].map(|word| middle(&page, word));
+    let distance = middle(&page, "0.0 NM");
+    let (name, options) = (middle(&page, "Arrival Alert"), middle(&page, "Options"));
+    assert!(arrival.x < proximity.x && (proximity.x - distance.x).abs() < 0.6);
+    assert!(name.y < proximity.y && proximity.y < arrival.y && arrival.y < distance.y);
+    assert!(options.y > distance.y + 40.0);
+    let between = (arrival.x + proximity.x) / 2.0;
+    assert!((options.x - between).abs() < 0.6);
+}
+
+// Fig. 15-5.
+#[test]
+fn the_numbers_of_the_unit_stand_over_the_versions_of_its_software() {
+    let mut bench = on(SystemKey::SystemStatus);
+    press(&mut bench, Touch::Sub(SubKey::SystemInfo));
+    let page = ink(&bench);
+    let lines = [
+        ("Serial Number:", "12345"),
+        ("System ID:", "ABCDE"),
+        ("Main Software Version:", "6.73"),
+        ("GPS / WAAS Software Version:", "5.2"),
+        ("COM Software Version:", "2.1"),
+        ("NAV Software Version:", "6.0"),
+    ];
+    let at = lines.map(|(name, value)| {
+        let [name, value] = [name, value].map(|word| page.word(word).over);
+        assert!((name.centre().y - value.centre().y).abs() < 0.6 && name.right() < value.x);
+        name
+    });
+    let gaps: Vec<f32> = at.windows(2).map(|two| two[1].y - two[0].y).collect();
+    for (nth, gap) in gaps.iter().enumerate() {
+        let is_between_the_parts = nth == 1;
+        assert_eq!(*gap > 1.2 * gaps[0], is_between_the_parts, "{gaps:?}");
+        assert!((at[nth].x - at[nth + 1].x).abs() < 0.1);
+    }
+}
+
+// Fig. 15-52.
+#[test]
+fn the_volume_of_the_click_is_a_wedge_between_its_arrows() {
+    let mut bench = on(SystemKey::Audio);
+    let wide = |bench: &Bench, colour| {
+        let fills = ink(bench).fills;
+        let mut wedge = fills
+            .into_iter()
+            .filter(|it| it.colour == colour && it.over.w > 40.0);
+        let found = wedge.next().map_or(0.0, |it| it.over.w);
+        assert!(wedge.next().is_none());
+        found
+    };
+    for percent in [50, 60] {
+        let page = ink(&bench);
+        assert_eq!(page.word(&format!("{percent}%")).colour, Theme::CYAN);
+        assert!(middle(&page, "Click Volume").y < middle(&page, &format!("{percent}%")).y);
+        let [lit, dark] = [Theme::FOCUS, Theme::DISABLED_BUTTON].map(|ink| wide(&bench, ink));
+        let part = 100.0 * lit / (lit + dark);
+        assert!((part - percent as f32).abs() < 0.5, "{part}");
+        for _ in 0..2 {
+            press(&mut bench, Touch::Arrow { is_up: true });
+        }
+    }
+    for is_up in [true, false] {
+        let arrow = Action::Touch(Touch::Arrow { is_up });
+        while bench.unit.act(arrow).is_ok() {}
+        bench.wait(0.25);
+        assert!(ink(&bench).says(if is_up { "100%" } else { "0%" }));
+    }
+}
+
+// Fig. 15-54.
+#[test]
+fn the_offset_of_the_light_stands_between_its_arrows_under_the_level() {
+    let mut bench = on(SystemKey::Backlight);
+    let page = ink(&bench);
+    let [level, name, offset] = ["Level", "Manual Offset", "0.0%"].map(|it| middle(&page, it));
+    assert!(level.y < name.y && name.y < offset.y);
+    assert!((level.x - name.x).abs() < 0.6 && (name.x - offset.x).abs() < 0.6);
+    assert_eq!(page.word("0.0%").colour, Theme::CYAN);
+    let screen = bench.unit.screen().unwrap();
+    for (x, is_up) in [(name.x - 100.0, false), (name.x + 100.0, true)] {
+        let touch = touched(&screen, [x, (name.y + offset.y) / 2.0]);
+        assert_eq!(touch, Some(Touch::Arrow { is_up }));
+    }
+    press(&mut bench, Touch::Arrow { is_up: false });
+    assert_eq!(ink(&bench).word("-5.0%").colour, Theme::CYAN);
 }

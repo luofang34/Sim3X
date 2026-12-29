@@ -49,6 +49,8 @@ fn system_info_shows_the_numbers_and_versions_of_the_setup() {
     let expected = [
         Line::Words("Serial Number", "12345"),
         Line::Words("System ID", "ABCDE"),
+        Line::Words("Main Software Version", "6.73"),
+        Line::Words("GPS / WAAS Software Version", "5.2"),
         Line::Words("COM", "2.1"),
         Line::Words("NAV", "6.0"),
     ];

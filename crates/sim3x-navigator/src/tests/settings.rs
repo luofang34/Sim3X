@@ -399,7 +399,7 @@ fn the_click_is_set_in_percent_by_two_arrows() {
         while bench.touch(Touch::Arrow { is_up }).is_ok() {}
         assert_eq!(settings(&bench).click, end);
         let arrows = [end > 0, end < 100];
-        let line = Line::Level("Key Click Volume", i16::from(end), arrows);
+        let line = Line::Level("Click Volume", i16::from(end), arrows);
         assert_eq!(lines(&bench), [line]);
     }
 }
