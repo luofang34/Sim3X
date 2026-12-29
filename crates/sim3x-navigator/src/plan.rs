@@ -5,6 +5,7 @@
 //! ([`Navigator::take_request`]). So every screen that shows the plan shows the same one.
 
 mod direct;
+mod guidance;
 mod places;
 mod work;
 
@@ -19,6 +20,10 @@ use crate::view::Notice;
 
 pub(crate) use direct::DirectPage;
 pub use direct::{DirectTab, DirectTouch};
+pub(crate) use guidance::GuidancePage;
+pub use guidance::{
+    CourseSource, Destination, Guidance, GuidanceTouch, Leg, LegBegin, Sequence, Stop,
+};
 pub use places::{Around, FOUND, NEAREST_NM, Place, Places, Search};
 pub(crate) use work::{IdentPage, PlanPage, Purpose};
 pub use work::{PlanKey, PlanQuestion, PlanTouch, WaypointKey};
@@ -165,6 +170,16 @@ pub enum PlanRequest {
     DirectTo(Waypoint, Option<Direction>),
     /// Ends that, and flies on along the plan (sec. 5.4).
     LeaveDirect,
+    /// Holds a true course through the end of the leg (sec. 8.5).
+    Hold(Direction),
+    /// Lets it go.
+    Release,
+    /// Stops the plan on the leg that is flown.
+    Suspend,
+    /// Lets it go on.
+    Resume,
+    /// Shows the other source on the course indicator (sec. 8.4).
+    Follow(CourseSource),
 }
 
 choices!(

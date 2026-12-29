@@ -14,6 +14,9 @@ pub struct Setup {
     pub has_heading: bool,
     /// A pressure altitude is wired to it.
     pub has_pressure_altitude: bool,
+    /// It has the key that changes the source of the course indicator. Without it another unit does
+    /// that (190-01004-03 Rev. P, sec. 8.4).
+    pub has_course_key: bool,
     /// The names of the units that are connected.
     pub connected: [Option<&'static str>; CONNECTED],
     /// The weight of the fuel.
@@ -21,13 +24,14 @@ pub struct Setup {
 }
 
 /// The setup as it is taken where nobody knows it: that heading and altitude come over the
-/// display is assumed.
+/// display is assumed, and so is the key for the source, which the figures have.
 impl Default for Setup {
     fn default() -> Self {
         Self {
             product: Product::default(),
             has_heading: true,
             has_pressure_altitude: true,
+            has_course_key: true,
             connected: [None; CONNECTED],
             fuel_density: FuelDensity::GASOLINE,
         }

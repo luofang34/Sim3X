@@ -1,6 +1,7 @@
 //! The screen of the navigator, after the figures of 190-01004-03 Rev. P: sec. 1.7 for the parts
 //! of the screen, sec. 1.6 and 2 for the pages of the start and of the radios, sec. 4 for those of the
-//! flight plan, sec. 5 for that of a direct course, sec. 16 for those of the system.
+//! flight plan, sec. 5 for that of a direct course, sec. 1.11 for that with the guidance, sec. 16 for
+//! those of the system.
 //!
 //! The unit lays its screen out in a room of its own, which stands in the middle of the screen of
 //! the aircraft; the few pixels that are left above and below it stay dark. Where the figures have
@@ -12,6 +13,7 @@ mod column;
 mod direct;
 mod entries;
 mod finger;
+mod guidance;
 mod keys;
 mod pads;
 mod page;

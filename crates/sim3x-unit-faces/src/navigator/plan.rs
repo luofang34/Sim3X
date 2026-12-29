@@ -2,9 +2,9 @@
 
 use sim_glass::{Align, Canvas, PageCaps, Point, Rect, Text, Theme, pt};
 use sim3x_navigator::{
-    IdentView, LegMark, Place, PlanKey, PlanLine, PlanListView, PlanMenuView, PlanPageView,
-    PlanTouch, PlanValue, PointLine, QuestionView, RowKind, SeveralView, Touch, WaypointKey,
-    WaypointView,
+    CourseView, IdentView, LegMark, Place, PlanKey, PlanLine, PlanListView, PlanMenuView,
+    PlanPageView, PlanTouch, PlanValue, PointLine, QuestionView, RowKind, SeveralView, Touch,
+    WaypointKey, WaypointView,
 };
 
 use super::entries::{EDGE, ROWS, TITLE, frame, row, shown, title};
@@ -63,7 +63,7 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, page: &PlanPageView, writing: &Writi
         PlanPageView::Ident(page) => identifier(canvas, page),
         PlanPageView::Several(page) => several(canvas, page, writing),
         PlanPageView::Direct(page) => super::direct::draw(canvas, page, writing),
-        PlanPageView::Course(page) => pads::course(canvas, page),
+        PlanPageView::Course(page) => pads::course(canvas, CourseView::TITLE, &page.entry),
     }
 }
 

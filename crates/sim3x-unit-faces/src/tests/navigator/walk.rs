@@ -3,8 +3,8 @@
 use std::collections::VecDeque;
 
 use sim3x_navigator::{
-    Action, DirectList, DirectView, Key, PageView, PlanLine, PlanPageView, Right, RowKind, Screen,
-    Touch, WaypointKind,
+    Action, DirectList, DirectView, GuidanceView, Key, PageView, PlanLine, PlanPageView, Right,
+    RowKind, Screen, Touch, WaypointKind,
 };
 
 use super::bench::Bench;
@@ -40,6 +40,15 @@ fn kind(screen: &Screen) -> String {
     };
     if let PageView::Planning(page) = view.page {
         return kind_of_plan(&page);
+    }
+    if let PageView::Guidance(page) = view.page {
+        let name = match page {
+            GuidanceView::Shown(_) => "shown",
+            GuidanceView::Menu => "menu",
+            GuidanceView::Fields(_) => "fields",
+            GuidanceView::Course(_) => "course",
+        };
+        return format!("guidance_{name}");
     }
     let written = format!("{:?}", view.page);
     // What stands behind the name of the page and what it is for changes from day to day.

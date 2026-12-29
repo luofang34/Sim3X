@@ -4,7 +4,7 @@ use crate::fuel::FuelField;
 use crate::home::{COLUMNS, HomeKey, ROWS_IN_VIEW};
 use crate::navigator::Navigator;
 use crate::pages::Page;
-use crate::plan::{DirectTab, PLAN_IN_VIEW, Places, PlanPage};
+use crate::plan::{DirectTab, GuidancePage, PLAN_IN_VIEW, Places, PlanPage};
 use crate::scroll::ScrollKeys;
 use crate::system::{SystemKey, SystemPage};
 use crate::view::{CHOICES_IN_VIEW, LINES_IN_VIEW, MESSAGES_IN_VIEW};
@@ -18,6 +18,8 @@ pub enum Ink {
     Cyan,
     /// What is in use.
     Green,
+    /// What the aircraft flies by with its satellites (sec. 8.4).
+    Magenta,
     /// What needs attention, such as a database that is out of date (NPW-010).
     Amber,
     /// What does nothing now.
@@ -118,6 +120,8 @@ pub enum Right {
     /// 'Activate' with the sign of a direct course, and whether there is a waypoint for it
     /// (sec. 5.1).
     ActivateDirect(bool),
+    /// 'Map' (fig. 1-22).
+    Map,
 }
 
 impl Navigator {
@@ -130,6 +134,7 @@ impl Navigator {
             Page::OwnName(_, entry) => entry.is_changed(),
             Page::Own(_, draft) => draft.is_changed,
             Page::Plan(page) => page.is_cancelled(),
+            Page::Guidance(page) => matches!(page, GuidancePage::Course(_)),
             _ => false,
         };
         Left {
@@ -138,7 +143,9 @@ impl Navigator {
                 Page::Settings(SystemPage::Main(SystemKey::GpsStatus)) => Some(LeftKey::Providers),
                 Page::Dial(dial) if self.can_find(&dial) => Some(LeftKey::Find),
                 Page::Own(_, draft) => draft.place.map(|_| LeftKey::Delete),
-                Page::Plan(PlanPage::List(_)) => Some(LeftKey::Menu),
+                Page::Plan(PlanPage::List(_)) | Page::Guidance(GuidancePage::Shown) => {
+                    Some(LeftKey::Menu)
+                }
                 Page::Plan(PlanPage::Ident(_)) => Some(LeftKey::FindWaypoint),
                 Page::Plan(PlanPage::Direct(page)) if page.tab == DirectTab::Waypoint => {
                     Some(LeftKey::RemoveDirect {
@@ -165,9 +172,9 @@ impl Navigator {
             | Page::Find(_)
             | Page::Details(..)
             | Page::Settings(_)
-            | Page::Plan(PlanPage::Options(..) | PlanPage::Menu | PlanPage::Asks(_)) => {
-                Right::Empty
-            }
+            | Page::Plan(PlanPage::Options(..) | PlanPage::Menu | PlanPage::Asks(_))
+            | Page::Guidance(GuidancePage::Menu | GuidancePage::Fields) => Right::Empty,
+            Page::Guidance(GuidancePage::Shown) => Right::Map,
             Page::Plan(PlanPage::Direct(page)) => match page.tab {
                 DirectTab::Waypoint => Right::ActivateDirect(page.chosen.is_some()),
                 DirectTab::Plan | DirectTab::Nearest => {
@@ -201,7 +208,8 @@ impl Navigator {
             | Page::Dial(_)
             | Page::Own(..)
             | Page::OwnName(..)
-            | Page::Plan(PlanPage::Ident(_) | PlanPage::Course(_)) => Right::Enter,
+            | Page::Plan(PlanPage::Ident(_) | PlanPage::Course(_))
+            | Page::Guidance(GuidancePage::Course(_)) => Right::Enter,
             Page::Recent(..)
             | Page::Nearest(..)
             | Page::Station(..)

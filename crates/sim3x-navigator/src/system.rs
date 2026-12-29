@@ -2,8 +2,10 @@
 
 use crate::choices::choices;
 use crate::clock::TimeFormat;
-use crate::field::{Field, FieldData, FieldFunction, FieldPage, FieldTab};
+use crate::field::{Field, FieldData, FieldFunction, FieldPage, FieldPlace, FieldTab};
 use crate::fuel::FuelUnit;
+use crate::pages::Page;
+use crate::plan::GuidancePage;
 use crate::satellites::Provider;
 use crate::settings::{Airspace, CourseScale, Settings, SurfaceLimit};
 use crate::units::{
@@ -106,8 +108,8 @@ pub enum Setting {
     Pressure,
     /// Temperatures.
     Temperature,
-    /// The field at the right, from one of its lists.
-    Field(FieldTab),
+    /// What stands in a field, from one of the lists for it.
+    Field(FieldPlace, FieldTab),
 }
 
 impl Setting {
@@ -124,17 +126,28 @@ impl Setting {
             Self::Position => PositionFormat::WORDS,
             Self::Pressure => PressureUnit::WORDS,
             Self::Temperature => TemperatureUnit::WORDS,
-            Self::Field(tab) => tab.words(),
+            Self::Field(_, tab) => tab.words(),
         }
     }
 
+    /// That of the field in the `place` on the page with the guidance, whose values come first.
+    pub(crate) fn of_navigation(place: usize) -> Option<Self> {
+        let place = FieldPlace::Navigation(place);
+        place
+            .is_there()
+            .then_some(Self::Field(place, FieldTab::Data))
+    }
+
     /// The page on which its key stands.
-    pub(crate) const fn stands_on(self) -> SystemPage {
-        match self {
+    pub(crate) const fn stands_on(self) -> Page {
+        Page::Settings(match self {
+            Self::Field(FieldPlace::Navigation(_), _) => {
+                return Page::Guidance(GuidancePage::Fields);
+            }
             Self::Scale => SystemPage::Sub(SubKey::Course),
             Self::TimeFormat => SystemPage::Sub(SubKey::DateTime),
             Self::Surface => SystemPage::Sub(SubKey::NearestAirport),
-            Self::Field(_) => SystemPage::Main(SystemKey::UserFields),
+            Self::Field(FieldPlace::Side, _) => SystemPage::Main(SystemKey::UserFields),
             Self::Altitude
             | Self::Distance
             | Self::Fuel
@@ -142,7 +155,7 @@ impl Setting {
             | Self::Position
             | Self::Pressure
             | Self::Temperature => SystemPage::Main(SystemKey::Units),
-        }
+        })
     }
 
     /// The place in its list of the value that holds, if it is in it.
@@ -151,23 +164,25 @@ impl Setting {
             all.iter().position(|one| one == chosen)
         }
         let units = &settings.units;
-        match (self, settings.field) {
-            (Self::Scale, _) => place(CourseScale::ALL, &settings.scale),
-            (Self::TimeFormat, _) => place(TimeFormat::ALL, &settings.time_format),
-            (Self::Surface, _) => place(SurfaceLimit::ALL, &settings.nearest.surface),
-            (Self::Altitude, _) => place(AltitudeUnit::ALL, &units.altitude),
-            (Self::Distance, _) => place(DistanceUnit::ALL, &units.distance),
-            (Self::Fuel, _) => place(FuelUnit::ALL, &units.fuel),
-            (Self::NavAngle, _) => place(NavAngle::ALL, &units.angle),
-            (Self::Position, _) => place(PositionFormat::ALL, &units.position),
-            (Self::Pressure, _) => place(PressureUnit::ALL, &units.pressure),
-            (Self::Temperature, _) => place(TemperatureUnit::ALL, &units.temperature),
-            (Self::Field(FieldTab::Data), Field::Data(data)) => place(FieldData::ALL, &data),
-            (Self::Field(FieldTab::Function), Field::Function(function)) => {
-                place(FieldFunction::ALL, &function)
-            }
-            (Self::Field(FieldTab::Page), Field::Page(page)) => place(FieldPage::ALL, &page),
-            (Self::Field(_), _) => None,
+        match self {
+            Self::Scale => place(CourseScale::ALL, &settings.scale),
+            Self::TimeFormat => place(TimeFormat::ALL, &settings.time_format),
+            Self::Surface => place(SurfaceLimit::ALL, &settings.nearest.surface),
+            Self::Altitude => place(AltitudeUnit::ALL, &units.altitude),
+            Self::Distance => place(DistanceUnit::ALL, &units.distance),
+            Self::Fuel => place(FuelUnit::ALL, &units.fuel),
+            Self::NavAngle => place(NavAngle::ALL, &units.angle),
+            Self::Position => place(PositionFormat::ALL, &units.position),
+            Self::Pressure => place(PressureUnit::ALL, &units.pressure),
+            Self::Temperature => place(TemperatureUnit::ALL, &units.temperature),
+            Self::Field(of, tab) => match (tab, settings.field_at(of)?) {
+                (FieldTab::Data, Field::Data(data)) => place(FieldData::ALL, &data),
+                (FieldTab::Function, Field::Function(function)) => {
+                    place(FieldFunction::ALL, &function)
+                }
+                (FieldTab::Page, Field::Page(page)) => place(FieldPage::ALL, &page),
+                _ => None,
+            },
         }
     }
 
@@ -192,12 +207,12 @@ impl Setting {
             Self::Position => set(&mut units.position, PositionFormat::ALL, place),
             Self::Pressure => set(&mut units.pressure, PressureUnit::ALL, place),
             Self::Temperature => set(&mut units.temperature, TemperatureUnit::ALL, place),
-            Self::Field(tab) => match tab.field(place) {
-                Some(field) => {
-                    settings.field = field;
+            Self::Field(of, tab) => match (settings.field_at_mut(of), tab.field(place)) {
+                (Some(content), Some(field)) => {
+                    *content = field;
                     true
                 }
-                None => false,
+                _ => false,
             },
         }
     }

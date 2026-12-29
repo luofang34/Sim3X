@@ -1,11 +1,11 @@
 //! The page between the columns: each kind of page has its keys and what stands beneath them.
 
 use sim_glass::{Canvas, Rect, Theme};
-use sim3x_navigator::{HomeView, PageView, Right, View};
+use sim3x_navigator::{GuidanceView, HomeView, PageView, Right, View};
 
 use super::keys::Key;
 use super::writing::Writing;
-use super::{entries, pads, plan, settings, sky, start};
+use super::{entries, guidance, pads, plan, settings, sky, start};
 
 /// The page.
 const PAGE: Rect = Rect::new(68.0, 0.0, 412.0, 252.0);
@@ -33,6 +33,7 @@ pub(super) fn keys(view: &View) -> Vec<Key> {
         PageView::Choice(page) => entries::of_choice(page),
         PageView::Amount(page) => pads::of_amount(page),
         PageView::Planning(page) => plan::keys(page),
+        PageView::Guidance(page) => guidance::keys(page, writing),
         PageView::Databases(_) | PageView::Messages(_) | PageView::GpsStatus(_) => Vec::new(),
     }
 }
@@ -54,6 +55,7 @@ pub(super) fn pitch(view: &View) -> Option<f32> {
         | PageView::Station(_)
         | PageView::Plan(_) => Some(entries::ROW_PITCH),
         PageView::Databases(_)
+        | PageView::Guidance(_)
         | PageView::Updates(_)
         | PageView::SelfTest(_)
         | PageView::Number(_)
@@ -97,6 +99,7 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, view: &View) {
         PageView::Choice(page) => entries::choice(canvas, page),
         PageView::Amount(page) => pads::amount(canvas, page, writing),
         PageView::Planning(page) => plan::draw(canvas, page, writing),
+        PageView::Guidance(page) => guidance::draw(canvas, page, writing),
     }
 }
 
@@ -111,12 +114,14 @@ pub(super) fn over(canvas: &mut Canvas<'_>, view: &View) {
 /// the radios and the keypads a black one.
 const fn ground(page: &PageView) -> sim_glass::Rgba8 {
     match page {
+        PageView::Guidance(GuidanceView::Course(_)) => Theme::BLACK,
         PageView::Databases(_)
         | PageView::Updates(_)
         | PageView::SelfTest(_)
         | PageView::Home(_)
         | PageView::System(_)
         | PageView::Settings(_)
+        | PageView::Guidance(_)
         | PageView::GpsStatus(_) => Theme::BENEATH,
         PageView::Number(_)
         | PageView::Capacities(_)

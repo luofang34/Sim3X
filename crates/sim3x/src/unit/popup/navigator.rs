@@ -11,7 +11,7 @@ use sim3x_avionics::suite::fms::{
     Navigation, NavigatorCommand, NavigatorMessage, NavigatorUnit, PlanCommand, PlanSource,
     WidestScale,
 };
-use sim3x_avionics::suite::nav::NavSource;
+use sim3x_avionics::suite::nav::{NAVIGATOR_RECEIVER, NavSource};
 
 use super::super::View;
 use super::super::act::{Act, ListId, PlanWindow, Popup};
@@ -24,8 +24,6 @@ use super::menus::procedures_airport;
 
 /// Height of the band a message stands on.
 const MESSAGE_H: f32 = 38.0;
-/// The receiver that is part of the unit.
-const RECEIVER: NavSource = NavSource::Vloc(0);
 
 /// Draws the unit.
 pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
@@ -79,7 +77,7 @@ fn annunciations(ui: &mut Ui<'_, '_, Act>, area: Rect, suite: &Suite) {
         WidestScale::Auto => String::new(),
         set => format!("   {}", scale_name(set)),
     };
-    let given = if needle(suite) == Some(RECEIVER) {
+    let given = if suite.navigator_needle() == Some(NAVIGATOR_RECEIVER) {
         (bold(PageCaps::ROW, Theme::GREEN), "VLOC   ")
     } else {
         (style, "GPS   ")
@@ -237,18 +235,11 @@ fn keys(view: &View<'_>, flown: &Navigation) -> Vec<Tile> {
     ]
 }
 
-/// What the needle of the display follows of this unit: its plan, its receiver, or neither.
-fn needle(suite: &Suite) -> Option<NavSource> {
-    let leads = suite.fms.source == PlanSource::Navigator;
-    let source = suite.nav.source;
-    (leads && [NavSource::Gps, RECEIVER].contains(&source)).then_some(source)
-}
-
 /// The key that changes the needle of the display between the plan and the receiver of this
 /// unit. It does nothing for a needle that follows another one.
 fn needle_key(suite: &Suite) -> Tile {
-    let other = needle(suite).map(|source| match source {
-        NavSource::Gps => RECEIVER,
+    let other = suite.navigator_needle().map(|source| match source {
+        NavSource::Gps => NAVIGATOR_RECEIVER,
         NavSource::Vloc(_) => NavSource::Gps,
     });
     let act = other.map_or(Act::Nothing, |source| {

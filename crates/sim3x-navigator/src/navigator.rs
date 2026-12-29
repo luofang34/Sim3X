@@ -6,7 +6,6 @@ use sim3x_tuning::TalkKey;
 use crate::action::Key;
 use crate::database::{Databases, in_use};
 use crate::elapsed::counted;
-use crate::home::HomeKey;
 use crate::inputs::Inputs;
 use crate::keys::Keys;
 use crate::memory::Memory;
@@ -181,7 +180,7 @@ impl Navigator {
     fn hold_keys(&mut self) {
         let has_held_home = self.session.keys.takes_hold(Key::Home, HOME_HOLD_S);
         if has_held_home && self.session.is_started {
-            self.open_from_home(HomeKey::DefaultNavigation);
+            self.open_guidance();
         }
         self.session.keys.ignore_stuck();
     }

@@ -336,7 +336,7 @@ pub(super) fn own(canvas: &mut Canvas<'_>, page: &OwnView) {
 pub(super) fn of_choice(page: &ChoiceView) -> Vec<Key> {
     let mut keys = Vec::new();
     let mut values = VALUES;
-    if let Setting::Field(shown) = page.setting {
+    if let Setting::Field(_, shown) = page.setting {
         values = UNDER_TABS;
         for (nth, tab) in FieldTab::ALL.iter().enumerate() {
             let place = TABS.cell([FieldTab::ALL.len(), 1], [nth, 0], 4.0);
@@ -365,7 +365,7 @@ pub(super) fn choice(canvas: &mut Canvas<'_>, page: &ChoiceView) {
         Setting::Position => "Position Format",
         Setting::Pressure => "Pressure Units",
         Setting::Temperature => "Temperature Units",
-        Setting::Field(_) => "User Field",
+        Setting::Field(..) => "User Field",
     };
     title(canvas, &format!("Select {of}"));
 }

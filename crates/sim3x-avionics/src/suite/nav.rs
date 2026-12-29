@@ -42,6 +42,9 @@ pub enum NavSource {
     Vloc(u8),
 }
 
+/// The receiver that is part of the external navigator, which is the first.
+pub const NAVIGATOR_RECEIVER: NavSource = NavSource::Vloc(0);
+
 impl NavSource {
     /// The next source of the panel: satellite, then each receiver.
     #[must_use]

@@ -3,6 +3,7 @@
 
 mod bench;
 mod direct;
+mod guidance;
 mod planning;
 mod route;
 mod walk;
@@ -23,6 +24,7 @@ use walk::{pages, touches};
 pub(super) fn shots(faces: &mut UnitFaces) -> Vec<(String, UnitFrame)> {
     let mut shown = pages();
     shown.extend(planning::shots());
+    shown.extend(guidance::shots());
     let mut talking = Bench::new();
     talking.inputs.talks = true;
     talking.inputs.faults.fan = true;

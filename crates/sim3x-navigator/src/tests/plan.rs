@@ -1,8 +1,9 @@
 //! The pages with the flight plan.
 
 mod direct;
+mod guidance;
 
-use sim3x_lines::Miles;
+use sim3x_lines::{GroundSpeed, Miles};
 
 use super::*;
 

@@ -1,9 +1,9 @@
 //! The flight plan of the bench, and what its databases know of waypoints.
 
-use sim3x_lines::{Direction, Latitude, Longitude, Miles};
+use sim3x_lines::{Direction, Latitude, Longitude, Miles, Seconds};
 use sim3x_navigator::{
-    ActiveRow, FOUND, PLAN_ROWS, Place, Places, Plan, PlanRow, RowKind, Search, Text, Waypoint,
-    WaypointKind,
+    ActiveRow, Destination, FOUND, Guidance, Leg, LegBegin, PLAN_ROWS, Place, Places, Plan,
+    PlanRow, RowKind, Search, Sequence, Stop, Text, ToFrom, Waypoint, WaypointKind,
 };
 
 fn text<const N: usize>(words: &str) -> Text<N> {
@@ -67,6 +67,31 @@ pub(super) fn plan() -> Plan {
             is_direct: false,
         }),
         direct: None,
+    }
+}
+
+/// The leg of it that is flown, a little to the right of its line.
+pub(super) fn leg() -> Leg {
+    let course = |deg: f64| Direction::new(deg).ok();
+    let seconds = |seconds: f64| Seconds::new(seconds).ok();
+    Leg {
+        begin: LegBegin::At(text("KSLE")),
+        to: text("KTTD"),
+        next: Some(text("NOONS")),
+        sequence: Sequence::Runs(Some(Stop::Course)),
+        guidance: Some(Guidance {
+            phase: text("TERM"),
+            track: course(74.0).unwrap(),
+            needle: Some(-0.2),
+            to_from: Some(ToFrom::To),
+            bearing: course(76.0),
+            distance: Miles::new(6.8).ok(),
+            enroute: seconds(242.0),
+            destination: Some(Destination {
+                distance: Miles::new(187.0).unwrap(),
+                enroute: seconds(4_800.0),
+            }),
+        }),
     }
 }
 

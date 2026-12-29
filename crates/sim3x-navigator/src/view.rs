@@ -3,6 +3,7 @@
 mod direct;
 mod find;
 mod frame;
+mod guidance;
 mod knobs;
 mod page;
 mod plan;
@@ -15,6 +16,7 @@ pub use find::{
     RecentView, StationView,
 };
 pub use frame::{BackKey, Ink, Left, LeftKey, MessageKey, Right};
+pub use guidance::{Annunciations, BeginView, GuidanceShown, GuidanceView, LegView, NeedleView};
 pub use knobs::KnobWords;
 pub use page::{
     CapacitiesView, DatabaseLine, DatabasesView, FuelKey, HomeView, MessagesView, NumberView,
@@ -37,6 +39,7 @@ use crate::navigator::Navigator;
 use crate::pages::Page;
 use crate::position::{Loss, Navigation};
 use crate::setup::Product;
+use crate::text::Text;
 use crate::units::Units;
 
 /// Messages in view at once.
@@ -100,23 +103,28 @@ pub struct View {
 /// The line along the bottom.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Bar {
-    /// What stands at its left, where the phase of flight stands once there is a plan.
+    /// What stands at its left.
     pub state: Option<BarState>,
+    /// The state of the navigation.
+    pub navigation: Annunciations,
     /// The tests of the start are not over yet (NPW-002).
     pub is_testing: bool,
 }
 
-/// The state of the position in the line along the bottom.
+/// What stands at the left in the line along the bottom.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum BarState {
+    /// The phase of flight (sec. 6.1).
+    Phase(Text<8>),
     /// The integrity is not sure (NGP-017).
     WithoutIntegrity,
 }
 
 impl BarState {
     /// Its letters.
-    pub const fn as_str(self) -> &'static str {
+    pub fn as_str(&self) -> &str {
         match self {
+            Self::Phase(phase) => phase.as_str(),
             Self::WithoutIntegrity => "LOI",
         }
     }
@@ -124,6 +132,7 @@ impl BarState {
     /// Their colour.
     pub const fn ink(self) -> Ink {
         match self {
+            Self::Phase(_) => Ink::Green,
             Self::WithoutIntegrity => Ink::Amber,
         }
     }
@@ -173,6 +182,7 @@ impl Navigator {
                 right: self.right(),
                 bar: Bar {
                     state: self.bar_state(),
+                    navigation: self.annunciations(),
                     is_testing,
                 },
                 notice: self.session.notice,
@@ -182,11 +192,16 @@ impl Navigator {
         })
     }
 
+    /// That the integrity is not sure stands in the place of the phase; that is assumed.
     fn bar_state(&self) -> Option<BarState> {
         match self.session.fix.navigation {
             Navigation::WithoutIntegrity => Some(BarState::WithoutIntegrity),
-            Navigation::Acquiring
-            | Navigation::Working
+            Navigation::Working if self.session.is_started => {
+                let phase = self.guidance().map(|guidance| guidance.phase);
+                phase.filter(|phase| !phase.is_empty()).map(BarState::Phase)
+            }
+            Navigation::Working
+            | Navigation::Acquiring
             | Navigation::Lost(Loss::TooFewSatellites | Loss::Erroneous | Loss::Receiver) => None,
         }
     }
