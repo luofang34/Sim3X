@@ -5,7 +5,7 @@ use sim3x_avionics::sensed::{NavSignal, Satellite, Standby};
 use sim3x_lines::SupplyInput;
 use sim3x_navigator::{
     Airways, Answer, CourseSource, Facts, Found, Leg, LegMore, LegsAsked, Places, Plan, Preview,
-    ProcedureAnswer, Procedures, SATELLITES, SafeHeights, Sensors, Sight, SkyAsked, SkyTold,
+    ProcedureAnswer, SATELLITES, SafeHeights, Sensors, Sight, SkyAsked, SkyTold,
 };
 use sim3x_second_radio::KnownStation;
 
@@ -113,9 +113,6 @@ pub struct ToNavigator {
     pub preview: Option<Preview>,
     /// What they answer to [`Navigator::asks_about`](sim3x_navigator::Navigator::asks_about).
     pub facts: Option<Facts>,
-    /// What its plan has of procedures, which
-    /// [`Stack::procedures`](crate::Stack::procedures) gives.
-    pub procedures: Option<Procedures>,
     /// What its databases answer to
     /// [`Navigator::asks_procedures`](sim3x_navigator::Navigator::asks_procedures).
     pub procedure_answer: Option<ProcedureAnswer>,

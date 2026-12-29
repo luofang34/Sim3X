@@ -8,6 +8,8 @@ use sim3x_navigator::{
     Waypoint, WaypointKind,
 };
 
+use super::procedures::procedures;
+
 pub(super) fn text<const N: usize>(words: &str) -> Text<N> {
     Text::new(words).unwrap()
 }
@@ -98,6 +100,7 @@ pub(super) fn plan_of(legs: &[(&str, &str, RowKind)], active: usize) -> Plan {
                 is_final: false,
             }),
         stretch: None,
+        procedures: procedures(),
     }
 }
 

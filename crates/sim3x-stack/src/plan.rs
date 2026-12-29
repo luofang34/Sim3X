@@ -99,6 +99,7 @@ fn shown(suite: &Suite, unit: &Navigator) -> Plan {
         }),
         direct: direct.and_then(waypoint),
         airport: from_airport(flown, suite),
+        procedures: procedures::told(suite),
         beside: beside(suite, unit.parallel_track()),
         is_hold_expired: suite
             .fms

@@ -114,7 +114,6 @@ pub(crate) fn step(
         airways: given.airways,
         preview: given.preview,
         facts: given.facts,
-        procedures: given.procedures,
         procedure_answer: given.procedure_answer,
         variation_deg: given.variation_deg,
         sensors: given.sensors,

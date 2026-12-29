@@ -63,7 +63,7 @@ fn one_that_is_loaded_from_there_leads_to_the_plan() {
 fn the_options_of_what_is_loaded_are_those_of_its_airport() {
     for (row, is_loaded) in [(0, false), (1, true)] {
         let mut bench = options_at(row);
-        bench.inputs.procedures = Some(Procedures {
+        bench.has(Procedures {
             loaded: [None, None, Some(loaded("RNAV 26"))],
             ..nothing_loaded()
         });

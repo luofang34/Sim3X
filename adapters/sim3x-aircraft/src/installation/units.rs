@@ -115,7 +115,6 @@ impl Installation {
             plan: self.stack.plan(&self.suite),
             leg: self.stack.leg(&self.suite),
             course_source: self.stack.course_source(&self.suite),
-            procedures: self.stack.procedures(&self.suite),
             variation_deg: Some(self.suite.flight.variation_deg),
             sensors: self.stack.sensors(&self.suite),
             ..ToNavigator::default()

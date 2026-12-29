@@ -257,10 +257,9 @@ impl Procedures {
 }
 
 impl Navigator {
-    /// What the plan has of procedures, once the start pages are over.
+    /// What the plan has of procedures. Without a plan there are none.
     pub(crate) fn procedures(&self) -> Procedures {
-        let told = self.inputs.procedures.filter(|_| self.is_started());
-        told.unwrap_or_default()
+        self.plan().map(|plan| plan.procedures).unwrap_or_default()
     }
 
     /// What the crew has to answer before it does anything else on the screen. About a hold it is

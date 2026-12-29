@@ -94,7 +94,6 @@ impl Planning {
         bench.told.navigator.legs = self.stations.legs(unit, &bench.suite, world);
         let clock = bench.told.navigator.clock_utc_s;
         bench.told.navigator.facts = self.stations.facts(unit, flown, clock, world);
-        bench.told.navigator.procedures = bench.stack.procedures(&bench.suite);
         bench.told.navigator.procedure_answer = self.stations.procedures(unit, world);
         let mut plan = bench.stack.plan(&bench.suite);
         if let Some(plan) = &mut plan {

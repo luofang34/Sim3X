@@ -67,6 +67,7 @@ pub(super) fn plan(idents: &[&str], active: Option<usize>) -> Plan {
         is_hold_expired: false,
         descent: None,
         stretch: None,
+        procedures: Procedures::default(),
     }
 }
 

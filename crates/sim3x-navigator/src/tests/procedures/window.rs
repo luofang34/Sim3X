@@ -15,7 +15,7 @@ fn at_the_missed_approach_point_the_crew_is_asked() {
         assert_eq!(bench.view().window, None);
         assert_eq!(bench.touch(Touch::Window(key)), REFUSED);
         told.asks_missed = true;
-        bench.inputs.procedures = Some(told);
+        bench.has(told);
         bench.wait(STEP_S);
         assert_eq!(bench.view().window, Some(WindowView::Missed));
         assert_eq!(bench.touch(Touch::Window(WindowKey::SkipHold)), REFUSED);
@@ -28,7 +28,7 @@ fn at_the_missed_approach_point_the_crew_is_asked() {
         bench.touch(Touch::Window(key)).unwrap();
         assert_eq!(bench.requested(), Some(request));
         told.asks_missed = false;
-        bench.inputs.procedures = Some(told);
+        bench.has(told);
         bench.wait(STEP_S);
         assert_eq!(bench.view().window, None);
         bench.touch(Touch::Back).unwrap();
@@ -44,7 +44,7 @@ fn no_knob_reaches_beneath_the_window() {
     bench.touch(Touch::Digit(2)).unwrap();
     let page = bench.view().page;
     told.asks_missed = true;
-    bench.inputs.procedures = Some(told);
+    bench.has(told);
     bench.wait(STEP_S);
     bench.unit.act(Action::Down(Key::SmallKnob)).ok();
     bench.unit.act(Action::Up(Key::SmallKnob)).ok();
@@ -108,7 +108,7 @@ fn a_hold_is_asked_about_too_as_an_approach_is_loaded_and_activated() {
         bench.do_it(ProcedureTouch::Choose(1));
         bench.select(key);
         assert!(bench.requested().is_some());
-        bench.inputs.procedures = Some(with_hold);
+        bench.has(with_hold);
         bench.wait(STEP_S);
         assert_eq!(bench.view().window, asks, "{key:?}");
     }
@@ -133,7 +133,7 @@ fn nothing_is_asked_about_a_hold_that_another_brings_later() {
         } else {
             bench.wait(STEP_S);
         }
-        bench.inputs.procedures = Some(with_hold);
+        bench.has(with_hold);
         bench.wait(STEP_S);
         assert_eq!(bench.view().window, None, "{is_refused}");
     }

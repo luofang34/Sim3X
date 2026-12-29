@@ -114,7 +114,7 @@ pub(super) fn answer(query: ProcedureQuery) -> ProcedureAnswer {
 /// The bench with the page of the procedures on its screen.
 fn opened(procedures: Procedures) -> Bench {
     let mut bench = Bench::new();
-    bench.inputs.procedures = Some(procedures);
+    bench.has(procedures);
     bench.wait(0.25);
     press(&mut bench, Touch::Home(HomeKey::Procedures));
     bench
@@ -133,7 +133,7 @@ pub(super) fn missed() -> Bench {
         asks_missed: true,
         ..with_approach()
     };
-    bench.inputs.procedures = Some(told);
+    bench.has(told);
     bench.wait(0.25);
     bench
 }

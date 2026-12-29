@@ -37,16 +37,16 @@ fn with_procedures(active: usize) -> Bench {
             level: None,
         })
     };
-    let mut bench = Bench::new();
-    bench.inputs.plan = Some(plan);
-    bench.inputs.procedures = Some(Procedures {
+    plan.procedures = Procedures {
         loaded: [
             loaded("KTWF", "RW25.SNAKO1.JACKS"),
             loaded("KMDW", "BDF.MOTIF3.ALL"),
             loaded("KMDW", "ILS 13C"),
         ],
         ..Procedures::default()
-    });
+    };
+    let mut bench = Bench::new();
+    bench.inputs.plan = Some(plan);
     bench.wait(STEP_S);
     bench.touch(Touch::Home(HomeKey::FlightPlan)).unwrap();
     bench

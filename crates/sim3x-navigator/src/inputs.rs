@@ -6,7 +6,7 @@ use crate::database::{Card, DATABASES, Databases};
 use crate::info::Facts;
 use crate::plan::{Airways, CourseSource, Leg, LegMore, LegsAsked, Places, Plan, Preview};
 use crate::position::Satellites;
-use crate::procedures::{ProcedureAnswer, Procedures};
+use crate::procedures::ProcedureAnswer;
 use crate::setup::CONNECTED;
 use crate::stations::{Answer, Found};
 
@@ -72,8 +72,6 @@ pub struct Inputs {
     pub dimmer: Option<f64>,
     /// The answer to [`Navigator::asks_about`](crate::Navigator::asks_about).
     pub facts: Option<Facts>,
-    /// What the flight plan has of procedures. None while nobody flies by one.
-    pub procedures: Option<Procedures>,
     /// The answer to [`Navigator::asks_procedures`](crate::Navigator::asks_procedures).
     pub procedure_answer: Option<ProcedureAnswer>,
     /// The tables say that the variation is not to be relied on here.
@@ -106,7 +104,6 @@ impl Inputs {
             airways: None,
             preview: None,
             facts: None,
-            procedures: None,
             procedure_answer: None,
             variation_deg: None,
             sensors: Sensors::NONE,

@@ -24,7 +24,7 @@ use sim3x_lines::{Direction, Height, Latitude, Longitude, Miles};
 use crate::home::{DescentPage, StretchPage, UtilityPage};
 use crate::navigator::Navigator;
 use crate::pages::Page;
-use crate::procedures::{ApproachFix, ProcedureKind, ProcedureRequest};
+use crate::procedures::{ApproachFix, ProcedureKind, ProcedureRequest, Procedures};
 use crate::scroll::Scroll;
 use crate::text::Text;
 use crate::view::Notice;
@@ -90,6 +90,8 @@ pub struct Plan {
     pub direct: Option<Waypoint>,
     /// Where the aircraft is from the last airport of the plan.
     pub airport: Option<Apart>,
+    /// What it has of procedures.
+    pub procedures: Procedures,
     /// What there is of a course beside it.
     pub beside: Beside,
     /// The time is over at which the crew expected to be cleared on from a hold it has made.

@@ -17,33 +17,27 @@ use sim3x_navigator::{
     FlyKey, ForRunway, LoadedProcedure, ProcedureKind, ProcedureRequest, Procedures, Text,
 };
 
-use crate::Stack;
 use crate::stations::cut;
 
 /// What the databases put behind the kind of an approach by satellites. The unit has a sign of its
 /// own for it, behind the name (fig. 6-17).
 const BY_SATELLITES: &str = " (GPS)";
 
-impl Stack {
-    /// What the navigator is to be told of the procedures in its plan, which `suite` has. None
-    /// without the unit.
-    #[must_use]
-    pub fn procedures(&self, suite: &Suite) -> Option<Procedures> {
-        self.navigator()?;
-        let flown = &suite.fms.navigator.flown;
-        let of = |kind| flown.plan.procedure(kind_of(kind));
-        Some(Procedures {
-            loaded: ProcedureKind::ALL.map(|kind| of(kind).map(loaded)),
-            airports: ProcedureKind::ALL.map(|kind| {
-                let own = of(kind).map(|loaded| cut(&loaded.airport));
-                own.or_else(|| airport(kind, flown))
-            }),
-            offers_approach: flown.offers_approach(),
-            offers_vectors: flown.offers_vectors(),
-            offers_missed: flown.offers_missed(),
-            asks_missed: suite.fms.navigator.advice.asks_missed,
-            hold: flown.hold_ahead().map(|hold| cut(hold.ident())),
-        })
+/// What the navigator is to be told of the procedures in its plan, which `suite` has.
+pub(crate) fn told(suite: &Suite) -> Procedures {
+    let flown = &suite.fms.navigator.flown;
+    let of = |kind| flown.plan.procedure(kind_of(kind));
+    Procedures {
+        loaded: ProcedureKind::ALL.map(|kind| of(kind).map(loaded)),
+        airports: ProcedureKind::ALL.map(|kind| {
+            let own = of(kind).map(|loaded| cut(&loaded.airport));
+            own.or_else(|| airport(kind, flown))
+        }),
+        offers_approach: flown.offers_approach(),
+        offers_vectors: flown.offers_vectors(),
+        offers_missed: flown.offers_missed(),
+        asks_missed: suite.fms.navigator.advice.asks_missed,
+        hold: flown.hold_ahead().map(|hold| cut(hold.ident())),
     }
 }
 
