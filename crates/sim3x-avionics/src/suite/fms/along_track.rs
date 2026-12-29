@@ -22,8 +22,7 @@ impl PlanLeg {
             let (of, nm) = point.ident.split_at_checked(sign)?;
             Some(point.name == name(of, nm.parse().ok()?))
         };
-        let user = self.ends_at().filter(|point| point.kind == PointKind::User);
-        user.and_then(says_both).unwrap_or(false)
+        self.ends_at().and_then(says_both).unwrap_or(false)
     }
 }
 
