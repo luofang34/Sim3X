@@ -1,7 +1,6 @@
 //! What outlives the power, and what a crew and a person with a computer put on the card.
 
 mod memory;
-mod memory_file;
 mod pictures;
 
 use std::path::Path;

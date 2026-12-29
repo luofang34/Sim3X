@@ -2,7 +2,11 @@
 
 use std::path::Path;
 
+use avionics_memory::MemoryFile;
+use serde::Serialize;
+use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
+use sim3x_avionics::suite::memory::Memory;
 use sim3x_second_radio::VorInfo;
 use sim3x_stack::Kept;
 
@@ -109,6 +113,51 @@ fn a_damaged_entry_costs_that_unit_its_memory_and_nothing_else() {
             let is_kept = left[0][other] == kept[other];
             assert_eq!(is_kept, other != name, "{other} without {name}");
         }
+    }
+}
+
+/// What a file with `text` gives, which has to be all of it, and is written with the same bytes.
+fn read_and_written<T>(name: &str, text: &str) -> T
+where
+    T: Serialize + DeserializeOwned + Default + Clone + PartialEq,
+{
+    let [old, new] = [(); 2].map(|()| tempfile::tempdir().unwrap());
+    let path = |folder: &Path| folder.join(name).with_extension("json");
+    std::fs::write(path(old.path()), text).unwrap();
+    let read = MemoryFile::<T>::in_folder(old.path(), name).read_blocking();
+    let read = read.unwrap();
+    assert!(read.damage.is_none() && read.lost.is_empty(), "{name}");
+    let mut written = MemoryFile::in_folder(new.path(), name);
+    written.keep_blocking(read.memory.clone()).unwrap();
+    let written = std::fs::read_to_string(path(new.path())).unwrap();
+    assert_eq!(written, text, "{name}");
+    read.memory
+}
+
+/// Two files that a flight has left on a disk. When this fails, those of everybody who has flown
+/// would be read in part or written in another shape.
+#[test]
+fn the_files_of_a_flight_long_ago_are_read_whole_and_written_alike() {
+    let [memory, kept] = [
+        include_str!("kept/memory.json"),
+        include_str!("kept/units.json"),
+    ];
+    read_and_written::<Memory>("memory", memory);
+    let read = read_and_written::<Kept>("units", kept);
+    let folder = tempfile::tempdir().unwrap();
+    for (name, text) in [("memory.json", memory), ("units.json", kept)] {
+        std::fs::write(folder.path().join(name), text).unwrap();
+    }
+    let mut bench = n642sp(in_folder(folder.path()));
+    assert_eq!(units(&bench).kept(), read);
+    fly(&mut bench, 0.2);
+    assert_eq!(suite(&bench).radios.transponder.code, 0o0363);
+    let messages = suite(&bench).alerts.messages.iter();
+    let lost = messages.filter(|message| message.text.starts_with("Data Lost"));
+    assert_eq!(lost.count(), 0);
+    for name in ["memory", "units"] {
+        let aside = folder.path().join(name).with_extension("unusable.json");
+        assert!(!aside.exists(), "{name}");
     }
 }
 
