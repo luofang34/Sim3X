@@ -73,8 +73,23 @@ fn too_little() -> Bench {
 fn nowhere() -> Bench {
     let mut bench = along_the_plan();
     bench.inputs.plan = None;
+    bench.has_catalog = false;
     bench.wait(0.25);
     bench
+}
+
+/// The list of the plans, moved down so many times.
+fn plans(down: usize) -> Bench {
+    let mut bench = then(along_the_plan(), &[stretch(StretchTouch::Plan)]);
+    for _ in 0..down {
+        press(&mut bench, Touch::Down);
+    }
+    bench
+}
+
+/// Along the second plan of the catalogue.
+fn along_a_stored_one() -> Bench {
+    then(plans(1), &[stretch(StretchTouch::Line(1))])
 }
 
 pub(super) fn shots() -> Shots {
@@ -92,6 +107,13 @@ pub(super) fn shots() -> Shots {
             "legs",
             then(along_the_plan(), &[stretch(StretchTouch::Leg)]),
         ),
+        ("plans", plans(0)),
+        ("plans_end", plans(3)),
+        ("stored", along_a_stored_one()),
+        ("stored_legs", {
+            then(along_a_stored_one(), &[stretch(StretchTouch::Leg)])
+        }),
+        ("stored_results", then(along_a_stored_one(), &[COMPUTE])),
         ("typing", {
             let number = fuel(FuelTouch::Number(FuelNumber::Flow));
             then(entered(), &[number, Touch::Digit(8), Touch::Point])
@@ -236,11 +258,17 @@ fn what_the_sensors_tell_is_no_key() {
 // Fig. 14-34 and 14-35
 #[test]
 fn the_chosen_line_of_a_list_does_not_look_like_the_others() {
-    let plans = then(along_the_plan(), &[stretch(StretchTouch::Plan)]);
+    let line = |line| Some(stretch(StretchTouch::Line(line)));
     does(
-        &plans,
-        &[("KSLE / KDLS (Active)", Some(stretch(StretchTouch::Line(0))))],
+        &plans(0),
+        &[
+            ("Select Flight Plan", None),
+            ("KSLE / KDLS (Active)", line(0)),
+            ("KNQX / KBFM", line(1)),
+            ("KNQX / KBFM 2", line(2)),
+        ],
     );
+    does(&plans(3), &[("CAMP42 / KTTD-9999 99", line(2))]);
     let legs = then(along_the_plan(), &[stretch(StretchTouch::Leg)]);
     does(&legs, &[("(Cum)", Some(stretch(StretchTouch::Line(0))))]);
     let other = then(legs.clone(), &[stretch(StretchTouch::Line(1))]);
@@ -252,6 +280,32 @@ fn the_chosen_line_of_a_list_does_not_look_like_the_others() {
         of_first.map(|fill| fill.colour).collect()
     };
     assert_ne!(colours(&legs), colours(&other));
+}
+
+// Fig. 14-22, with a plan of the catalogue in the place of the active one.
+#[test]
+fn a_plan_of_the_catalogue_has_its_name_on_the_key() {
+    let bench = along_a_stored_one();
+    does(
+        &bench,
+        &[
+            ("KNQX / KBFM 2", Some(stretch(StretchTouch::Plan))),
+            ("KNQX", Some(stretch(StretchTouch::Leg))),
+            ("KBFM", Some(stretch(StretchTouch::Leg))),
+        ],
+    );
+    assert!(!ink(&bench).says("Active FPL"));
+    let legs = ink(&then(bench, &[stretch(StretchTouch::Leg)]));
+    assert!(legs.says("Select Leg") && legs.says("CRG"));
+    let mut unplanned = nowhere();
+    unplanned.has_catalog = true;
+    unplanned.wait(0.25);
+    let page = ink(&unplanned);
+    let unknown = page.words.iter().filter(|word| word.text == "______");
+    let colours: Vec<Rgba8> = unknown.map(|word| word.colour).collect();
+    assert_eq!(colours.len(), 2);
+    assert_ne!(colours[0], Theme::DISABLED, "there is one to choose");
+    assert_eq!(colours[1], Theme::DISABLED);
 }
 
 #[test]

@@ -9,7 +9,7 @@ const NEXT: u32 = 300;
 
 /// Puts plans that lead from KA to those `ends` into the memory, as far as the unit asks to be
 /// told of them.
-fn hold(bench: &mut Bench, ends: &[&str], newest: Option<usize>) {
+pub(in crate::tests) fn hold(bench: &mut Bench, ends: &[&str], newest: Option<usize>) {
     let from = bench.unit.catalog_from();
     let mut rows = ends.iter().enumerate().skip(from).map(|(nth, end)| {
         let ends = ["KA", end].map(|ident| Some(place(ident, "").waypoint));
@@ -26,7 +26,34 @@ fn hold(bench: &mut Bench, ends: &[&str], newest: Option<usize>) {
         newest,
         can_store: ends.len() < CATALOG_PLANS,
         next: NEXT,
-        changed: None,
+        listed: None,
+    });
+    bench.wait(STEP_S);
+}
+
+/// The same, and the list of the plan with this `number`, which has these `idents`.
+pub(in crate::tests) fn hold_and_list(
+    bench: &mut Bench,
+    ends: &[&str],
+    number: u32,
+    idents: &[&str],
+) {
+    // Of what it was told last, which the next line takes away.
+    let from = bench.unit.stored_from();
+    hold(bench, ends, None);
+    let catalog = bench.inputs.catalog.as_mut().unwrap();
+    let mut rows = catalog.rows.iter().flatten();
+    let kept = rows.find(|row| row.plan.number == number);
+    let mut told = plan(idents.get(from..).unwrap_or_default(), None).rows;
+    told.iter_mut().flatten().for_each(|row| row.place += from);
+    catalog.listed = Some(StoredRoute {
+        number,
+        name: kept.map_or(Text::EMPTY, |row| row.plan.name),
+        plan: Plan {
+            from,
+            rows: told,
+            ..plan(idents, None)
+        },
     });
     bench.wait(STEP_S);
 }

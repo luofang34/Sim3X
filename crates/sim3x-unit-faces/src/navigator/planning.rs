@@ -3,7 +3,8 @@
 
 use sim_glass::{Canvas, PageCaps, Point, Rect, Theme, pt};
 use sim3x_navigator::{
-    AirView, StretchList, StretchMode, StretchSide, StretchTouch, StretchView, Touch, UtilityTouch,
+    AirView, PlanChoice, StretchList, StretchMode, StretchSide, StretchTouch, StretchView, Touch,
+    UtilityTouch,
 };
 
 use super::entries::{ROWS, row, shown};
@@ -91,15 +92,15 @@ pub(super) fn keys(stretch: &StretchView, mode: Rect) -> Vec<Key> {
         }
         StretchMode::Plan => {
             let half = |nth| upper().cell([2, 1], [nth, 0], GAP);
-            let [has_plan, has_legs] = stretch.has;
-            let active = if has_plan {
-                StretchView::ACTIVE
-            } else {
-                NOWHERE
+            let [has_plans, has_legs] = stretch.has;
+            let name = match &stretch.plan {
+                Some(PlanChoice::Active(_)) => StretchView::ACTIVE,
+                Some(PlanChoice::Stored(name)) => name.as_str(),
+                None => NOWHERE,
             };
-            let plan = Look::Value(plan.to_owned(), active.to_owned());
-            keys.push(Key::new(half(0), plan, touch(StretchTouch::Plan)).working(has_plan));
-            let leg = if has_plan {
+            let plan = Look::Value(plan.to_owned(), name.to_owned());
+            keys.push(Key::new(half(0), plan, touch(StretchTouch::Plan)).working(has_plans));
+            let leg = if stretch.plan.is_some() {
                 Look::FromTo(leg, stretch.names, stretch.is_whole)
             } else {
                 Look::Value(leg.to_owned(), NOWHERE.to_owned())
@@ -190,18 +191,23 @@ pub(super) fn heading(canvas: &mut Canvas<'_>, stretch: &StretchView) {
     from_to(canvas, room, style, [from, to], "");
 }
 
-/// The rows from which a plan or a part of it is chosen (fig. 14-34 and 14-35).
+/// The rows from which a plan or a part of it is chosen (fig. 14-23, 14-24, 14-34 and 14-35).
 pub(super) fn keys_of_list(list: &StretchList) -> Vec<Key> {
     match list {
-        StretchList::Plans([from, to]) => {
-            let [from, to] = [from, to].map(|name| name.as_str());
-            let words = format!("{from} / {to} {}", StretchList::ACTIVE);
-            let look = Look::Words(words, true);
-            vec![Key::new(
-                row(ROWS, 3, 0),
-                look,
-                touch(StretchTouch::Line(0)),
-            )]
+        StretchList::Plans(lines) => {
+            let rows = shown(lines).map(|(nth, line)| {
+                let words = match line.plan {
+                    PlanChoice::Active([from, to]) => {
+                        let [from, to] = [&from, &to].map(|name| name.as_str());
+                        format!("{from} / {to} {}", StretchList::ACTIVE)
+                    }
+                    PlanChoice::Stored(name) => name.as_str().to_owned(),
+                };
+                let place = row(ROWS, lines.len(), nth);
+                let look = Look::Words(words, line.is_chosen);
+                Key::new(place, look, touch(StretchTouch::Line(nth)))
+            });
+            rows.collect()
         }
         StretchList::Legs(lines) => {
             let rows = shown(lines).map(|(nth, line)| {

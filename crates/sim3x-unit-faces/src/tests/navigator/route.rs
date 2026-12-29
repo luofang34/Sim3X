@@ -138,14 +138,14 @@ pub(super) fn stretch_of(plan: &Plan, stretch: Stretch, day: Option<Day>) -> Str
                 ..known
             }
         }
-        Stretch::Plan(PlanPart::Whole) => StretchFacts {
+        Stretch::Plan(_, PlanPart::Whole) => StretchFacts {
             part: Some(PlanPart::Whole),
             names: plan.ends,
             track: None,
             beside: [None, leg(1)],
             ..known
         },
-        Stretch::Plan(PlanPart::Leg(point)) => {
+        Stretch::Plan(_, PlanPart::Leg(point)) => {
             let place = point.place;
             let before = place - 1;
             StretchFacts {

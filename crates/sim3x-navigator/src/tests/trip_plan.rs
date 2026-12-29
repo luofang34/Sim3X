@@ -2,6 +2,7 @@
 
 use sim3x_lines::{GroundSpeed, Height, Miles};
 
+use super::plan::catalog::hold;
 use super::plan::{REFUSED, place, plan, text};
 use super::*;
 
@@ -165,6 +166,22 @@ fn along_the_plan_the_aircraft_has_departed_already() {
     assert_eq!(shown.distance, None);
 }
 
+/// One that nobody flies begins at the departure, and with the legs before the chosen one.
+#[test]
+fn along_a_plan_of_the_catalogue_the_arrival_counts_from_the_departure() {
+    let mut bench = planning();
+    enter_time(&mut bench, &[2, 1, 3, 3]);
+    enter_speed(&mut bench, &[1, 0, 0]);
+    stretch(&mut bench, StretchTouch::Mode).unwrap();
+    hold(&mut bench, &["KB"], None);
+    stretch(&mut bench, StretchTouch::Plan).unwrap();
+    stretch(&mut bench, StretchTouch::Line(1)).unwrap();
+    answer(&mut bench, [Some(150.0), Some(250.0)]);
+    let shown = compute(&bench);
+    assert_eq!(shown.enroute_s, Some(1.5 * HOUR_S));
+    assert_eq!(written(shown.arrives), "00:03 UTC");
+}
+
 #[test]
 fn what_cannot_be_worked_out_has_dashes() {
     let mut bench = planning();
@@ -326,11 +343,14 @@ fn the_stretch_of_a_trip_is_not_that_of_the_fuel() {
     assert_eq!(stretch(&mut bench, StretchTouch::Behind), REFUSED);
     work(&mut bench, UtilityTouch::Compute).unwrap();
     stretch(&mut bench, StretchTouch::Behind).unwrap();
-    assert_eq!(bench.unit.stretch(), Some(Stretch::Plan(first)));
+    assert_eq!(bench.unit.stretch(), Some(Stretch::Plan(None, first)));
     bench.touch(Touch::Back).unwrap();
     stretch(&mut bench, StretchTouch::Leg).unwrap();
     stretch(&mut bench, StretchTouch::Line(0)).unwrap();
-    assert_eq!(bench.unit.stretch(), Some(Stretch::Plan(PlanPart::Whole)));
+    assert_eq!(
+        bench.unit.stretch(),
+        Some(Stretch::Plan(None, PlanPart::Whole))
+    );
     bench.touch(Touch::Back).unwrap();
     work(&mut bench, UtilityTouch::Key(UtilityKey::FuelPlan)).unwrap();
     let between = Stretch::Between([StretchEnd::Leg; 2]);

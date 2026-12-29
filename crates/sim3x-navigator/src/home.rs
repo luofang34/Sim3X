@@ -26,7 +26,7 @@ pub use reminder::{
     REMINDER_PLACES, REMINDERS, Reminder, ReminderKey, ReminderKind, ReminderTouch, Reminders,
 };
 pub(crate) use reminder::{ReminderDraft, ReminderPage};
-pub use stretch::{StretchMode, StretchSide, StretchTouch};
+pub use stretch::{PlanChoice, StretchMode, StretchSide, StretchTouch};
 pub(crate) use stretch::{StretchPage, StretchPlan};
 pub(crate) use timer::Timer;
 pub use timer::{TimerDirection, TimerSettings, TimerTime};

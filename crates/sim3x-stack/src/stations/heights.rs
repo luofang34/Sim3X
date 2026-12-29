@@ -11,7 +11,7 @@ use sim3x_lines::Height;
 use sim3x_navigator::{Navigator, Plan, SafeHeights};
 
 use super::{Here, LIST_NM, Stations};
-use crate::plan::stretch;
+use crate::Stack;
 
 /// They, with where the aircraft was then and where the leg ended that it flew.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -47,16 +47,17 @@ impl Along {
 }
 
 impl Stations {
-    /// Puts the height that clears the ground along the stretch into the `plan` of `unit`, while
-    /// its crew plans a trip. `suite` has the plan.
-    pub fn clear_trip(&mut self, unit: &Navigator, suite: &Suite, plan: &mut Plan, db: &dyn NavDb) {
-        let known = plan.stretch.as_mut().filter(|_| unit.plans_trip());
+    /// Puts the height that clears the ground along the stretch into the `plan` that the navigator
+    /// of `stack` is told, while its crew plans a trip. `suite` flies.
+    pub fn clear_trip(&mut self, stack: &Stack, suite: &Suite, plan: &mut Plan, db: &dyn NavDb) {
+        let plans_trip = stack.navigator().is_some_and(Navigator::plans_trip);
+        let known = plan.stretch.as_mut().filter(|_| plans_trip);
         // A leg that was flown has no way any more.
         let Some(known) = known.filter(|known| known.distance.is_some()) else {
             self.trip = None;
             return;
         };
-        let way = stretch::way(known, suite);
+        let way = stack.way(known, suite);
         let still = self.trip.take().filter(|trip| trip.is_still(&way));
         let trip = still.unwrap_or_else(|| Along::of(way, db));
         known.safe = trip.height;

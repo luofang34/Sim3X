@@ -1,5 +1,6 @@
 //! The planning of the fuel (190-01004-03 Rev. P, sec. 14.5).
 
+mod plans;
 mod stretches;
 
 use sim3x_lines::{GroundSpeed, Miles};
@@ -81,7 +82,7 @@ fn answer(bench: &mut Bench, [own_nm, total_nm]: [Option<f64>; 2]) {
         stretch,
         part: match stretch {
             Stretch::Between(_) => None,
-            Stretch::Plan(part) => Some(part),
+            Stretch::Plan(_, part) => Some(part),
         },
         names: [text("KBKE"), text("KPUC")],
         waypoints: ["KBKE", "KPUC"].map(|ident| Some(place(ident, "").waypoint)),

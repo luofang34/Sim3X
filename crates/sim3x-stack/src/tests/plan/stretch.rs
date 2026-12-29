@@ -14,7 +14,7 @@ use super::procedures::coded;
 use super::*;
 
 impl Planning {
-    fn stretch(&mut self, touch: StretchTouch) {
+    pub(super) fn stretch(&mut self, touch: StretchTouch) {
         self.touch(Touch::Utility(UtilityTouch::Stretch(touch)));
     }
 
@@ -22,24 +22,29 @@ impl Planning {
     fn fuelling(idents: &[&str]) -> Self {
         let mut planning = Self::with(idents);
         planning.touch(Touch::Back);
-        planning.touch(Touch::Home(HomeKey::Utilities));
-        planning.touch(Touch::Utility(UtilityTouch::Key(UtilityKey::FuelPlan)));
+        planning.open_utility(UtilityKey::FuelPlan);
         planning
     }
 
+    /// Opens a page of the utilities from the Home page.
+    pub(super) fn open_utility(&mut self, key: UtilityKey) {
+        self.touch(Touch::Home(HomeKey::Utilities));
+        self.touch(Touch::Utility(UtilityTouch::Key(key)));
+    }
+
     /// What the unit is told of the stretch.
-    fn stretch_facts(&self) -> StretchFacts {
+    pub(super) fn stretch_facts(&self) -> StretchFacts {
         self.bench.told.navigator.plan.unwrap().stretch.unwrap()
     }
 
-    fn stretch_ends(&self) -> [String; 2] {
+    pub(super) fn stretch_ends(&self) -> [String; 2] {
         self.stretch_facts()
             .names
             .map(|name| name.as_str().to_owned())
     }
 
     /// How long it is, and how far to its end, miles.
-    fn miles(&self) -> [Option<f64>; 2] {
+    pub(super) fn miles(&self) -> [Option<f64>; 2] {
         let told = self.stretch_facts();
         [told.distance, told.total].map(|miles| miles.map(|miles| miles.get()))
     }
@@ -59,7 +64,7 @@ impl Planning {
     }
 }
 
-fn is_near(miles: Option<f64>, nm: f64) -> bool {
+pub(super) fn is_near(miles: Option<f64>, nm: f64) -> bool {
     miles.is_some_and(|miles| (miles - nm).abs() < 1e-6)
 }
 

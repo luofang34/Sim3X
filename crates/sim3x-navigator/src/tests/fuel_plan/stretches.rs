@@ -126,7 +126,7 @@ fn it_begins_at_the_aircraft_while_the_crew_wants_that() {
 fn along_the_plan_it_begins_with_all_of_it() {
     let mut bench = planning();
     stretch(&mut bench, StretchTouch::Mode).unwrap();
-    assert_eq!(asked(&bench), Some(Stretch::Plan(PlanPart::Whole)));
+    assert_eq!(asked(&bench), Some(Stretch::Plan(None, PlanPart::Whole)));
     answer(&mut bench, [Some(30.0); 2]);
     let shown = chosen(&bench);
     assert!(shown.is_whole);
@@ -140,10 +140,18 @@ fn along_the_plan_it_begins_with_all_of_it() {
         assert_eq!(stretch(&mut bench, touch), REFUSED, "{touch:?}");
     }
     stretch(&mut bench, StretchTouch::Plan).unwrap();
-    let list = StretchList::Plans([text("KSLE"), text("KPUC")]);
+    let active = PlanChoiceLine {
+        plan: PlanChoice::Active([text("KSLE"), text("KPUC")]),
+        is_chosen: true,
+    };
+    let list = StretchList::Plans([Some(active), None, None]);
     let shown = PageView::Utilities(UtilitiesView::Stretch(list));
     assert_eq!(bench.page(), shown);
-    assert_eq!(bench.view().right, Right::Empty);
+    let nowhere = ScrollKeys {
+        up: false,
+        down: false,
+    };
+    assert_eq!(bench.view().right, Right::Scroll(nowhere));
     assert_eq!(stretch(&mut bench, StretchTouch::Line(1)), REFUSED);
     stretch(&mut bench, StretchTouch::Line(0)).unwrap();
     assert!(chosen(&bench).is_whole);
@@ -173,7 +181,7 @@ fn a_leg_is_chosen_from_the_list() {
     assert_eq!(stretch(&mut bench, StretchTouch::Line(3)), REFUSED);
     bench.touch(Touch::Down).unwrap();
     stretch(&mut bench, StretchTouch::Line(1)).unwrap();
-    assert_eq!(asked(&bench), Some(Stretch::Plan(leg(2, "KTWF"))));
+    assert_eq!(asked(&bench), Some(Stretch::Plan(None, leg(2, "KTWF"))));
     answer(&mut bench, [Some(10.0), Some(20.0)]);
     assert!(!chosen(&bench).is_whole);
     stretch(&mut bench, StretchTouch::Leg).unwrap();
@@ -217,7 +225,7 @@ fn a_row_that_names_a_procedure_is_no_leg() {
     assert_eq!(stretch(&mut bench, StretchTouch::Line(2)), REFUSED);
     bench.touch(Touch::Down).unwrap();
     stretch(&mut bench, StretchTouch::Line(2)).unwrap();
-    assert_eq!(asked(&bench), Some(Stretch::Plan(leg(2, "KTWF"))));
+    assert_eq!(asked(&bench), Some(Stretch::Plan(None, leg(2, "KTWF"))));
 }
 
 /// A leg that was moved is the chosen one at its new place.
@@ -249,17 +257,17 @@ fn two_keys_lead_along_the_plan() {
     assert_eq!(stretch(&mut bench, StretchTouch::Before), REFUSED);
     assert_eq!(stretch(&mut bench, StretchTouch::Mode), REFUSED);
     stretch(&mut bench, StretchTouch::Behind).unwrap();
-    assert_eq!(asked(&bench), Some(Stretch::Plan(first)));
+    assert_eq!(asked(&bench), Some(Stretch::Plan(None, first)));
     // Until something is known of it no key leads on.
     assert_eq!(results(&bench).stretch.unwrap().leads, [false; 2]);
     tell(&mut bench, [Some(PlanPart::Whole), Some(second)]);
     stretch(&mut bench, StretchTouch::Behind).unwrap();
-    assert_eq!(asked(&bench), Some(Stretch::Plan(second)));
+    assert_eq!(asked(&bench), Some(Stretch::Plan(None, second)));
     tell(&mut bench, [Some(first), None]);
     stretch(&mut bench, StretchTouch::Before).unwrap();
-    assert_eq!(asked(&bench), Some(Stretch::Plan(first)));
+    assert_eq!(asked(&bench), Some(Stretch::Plan(None, first)));
     work(&mut bench, UtilityTouch::Compute).unwrap();
-    assert_eq!(asked(&bench), Some(Stretch::Plan(first)));
+    assert_eq!(asked(&bench), Some(Stretch::Plan(None, first)));
 }
 
 #[test]
