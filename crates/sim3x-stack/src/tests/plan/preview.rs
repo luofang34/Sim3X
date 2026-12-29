@@ -3,7 +3,10 @@
 use std::string::String;
 
 use sim3x_avionics::navdata::Ident;
-use sim3x_navigator::{AirwayTouch, MapRange, Preview, PreviewCorner, PreviewMark, PreviewTouch};
+use sim3x_navigator::{
+    AirwayChoice, AirwayTouch, MapRange, PREVIEW_CORNERS, Preview, PreviewCorner, PreviewMark,
+    PreviewTouch,
+};
 
 use super::*;
 
@@ -136,6 +139,34 @@ fn an_airway_is_seen_before_it_is_in_the_plan() {
     assert_eq!(planning.idents(), ["KTST", "CHARL", "KFAR"]);
     planning.airway(AirwayTouch::Load);
     assert_eq!(planning.idents(), ["KTST", "CHARL", "BRAVO", "TSV", "KFAR"]);
+}
+
+#[test]
+fn the_picture_of_another_airway_has_its_own_points() {
+    let mut planning = Planning::over(&["KTST", "CHARL", "KFAR"]);
+    planning.show(1);
+    planning.plan(PlanTouch::Waypoint(WaypointKey::LoadAirway));
+    planning.take("V1");
+    planning.take("TSV");
+    planning.airway(AirwayTouch::Preview);
+    assert_eq!(planning.preview().count, 3);
+    planning.touch(Touch::Back);
+    planning.airway(AirwayTouch::Choose(AirwayChoice::Exit));
+    planning.take("BRAVO");
+    planning.airway(AirwayTouch::Preview);
+    assert_eq!(planning.preview().count, 2);
+}
+
+/// There is more of this way than the unit has room for.
+#[test]
+fn the_leg_that_is_flown_is_there_whatever_else_is_missing() {
+    let there_and_back: Vec<_> = ["ALPHA", "KFAR"].into_iter().cycle().take(60).collect();
+    let mut planning = Planning::with(&there_and_back);
+    planning.display(PlanCommand::ActivateLeg(59)).unwrap();
+    planning.step();
+    let corners = corners(&planning.look());
+    assert_eq!(corners.len(), PREVIEW_CORNERS);
+    assert!(corners.iter().any(|corner| corner.is_active));
 }
 
 /// A hold and the bends between the legs are drawn as they are flown.

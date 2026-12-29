@@ -6,6 +6,7 @@ use crate::database::DATABASES;
 use crate::dial::FrequencyEntry;
 use crate::frequency::{Frequency, Side};
 use crate::fuel::FuelField;
+use crate::home::UtilityPage;
 use crate::info::InfoPage;
 use crate::name::{NAME_PLACES, NameEntry};
 use crate::nearest::NearestPage;
@@ -80,6 +81,8 @@ pub(crate) enum Page {
     Nearest(NearestPage),
     /// One with procedures.
     Procedures(ProcedurePage),
+    /// One of the utilities.
+    Utilities(UtilityPage),
 }
 
 impl Page {
@@ -112,7 +115,8 @@ impl Page {
             | Self::Guidance(_)
             | Self::Info(_)
             | Self::Nearest(_)
-            | Self::Procedures(_) => None,
+            | Self::Procedures(_)
+            | Self::Utilities(_) => None,
         }
     }
 }

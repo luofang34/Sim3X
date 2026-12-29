@@ -6,6 +6,7 @@ use sim3x_lines::{Direction, GroundSpeed, Guidance, Height, Miles, Seconds, Stat
 use crate::clock::Clock;
 use crate::frequency::{Frequency, Side};
 use crate::fuel::FuelField;
+use crate::home::TimerTime;
 use crate::navigator::Navigator;
 use crate::plan::PointName;
 use crate::view::Angle;
@@ -46,6 +47,8 @@ pub enum FieldValue {
     Temperature(f64),
     /// From where the wind blows, counted as the crew wants it, and how fast, knots.
     Wind(Angle, f64),
+    /// What the timer shows.
+    Timer(TimerTime),
 }
 
 /// What the receiver for navigation is tuned to, and what it gets of it.
@@ -110,6 +113,10 @@ impl Navigator {
             FieldData::StaticTemperature => self.inputs.air.static_c.map(FieldValue::Temperature),
             FieldData::TotalTemperature => self.inputs.air.total_c.map(FieldValue::Temperature),
             FieldData::Wind => self.wind(),
+            FieldData::GenericTimer => {
+                let time = self.session.timer.time(self.memory.timer);
+                Some(FieldValue::Timer(time))
+            }
             FieldData::MinimumSafeAltitude => self.inputs.safe.around.map(FieldValue::Height),
             FieldData::SafeAltitude => self.inputs.safe.route.map(FieldValue::Height),
             _ => None,

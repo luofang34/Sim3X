@@ -3,7 +3,7 @@
 use sim3x_lines::RadioRequest;
 
 use crate::field::FieldTab;
-use crate::home::HomeKey;
+use crate::home::{HomeKey, UtilityTouch};
 use crate::info::InfoTouch;
 use crate::nearest::NearestTouch;
 use crate::plan::{GuidanceTouch, PlanTouch};
@@ -166,6 +166,8 @@ pub enum Touch {
     Nearest(NearestTouch),
     /// Something on a page with procedures.
     Procedures(ProcedureTouch),
+    /// Something on a page of the utilities.
+    Utility(UtilityTouch),
     /// A key of the window at the missed approach point.
     Window(WindowKey),
 }

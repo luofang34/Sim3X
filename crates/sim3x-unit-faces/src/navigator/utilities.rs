@@ -1,0 +1,86 @@
+//! The pages of the utilities (sec. 14).
+
+use sim_glass::{Canvas, PageCaps, Rect, Theme, pt};
+use sim3x_navigator::{NumberEntry, TimersView, Touch, UtilitiesView, UtilityTouch};
+
+use super::keys::{Key, Look};
+use super::pads;
+use super::settings::{tiles, title};
+use super::writing::in_lines;
+use crate::faces::bold;
+
+/// The window with the timer, its four keys and the room for its time (fig. 14-11).
+const WINDOW: Rect = Rect::new(74.0, 32.0, 400.0, 172.0);
+const KEYS: Rect = Rect::new(84.0, 42.0, 206.0, 152.0);
+const GAP: f32 = 8.0;
+const TIME: Rect = Rect::new(298.0, 42.0, 170.0, 152.0);
+
+const fn touch(touch: UtilityTouch) -> Touch {
+    Touch::Utility(touch)
+}
+
+pub(super) fn keys(page: &UtilitiesView) -> Vec<Key> {
+    match page {
+        UtilitiesView::Menu(rows) => {
+            tiles(rows, |key| (key.as_str(), touch(UtilityTouch::Key(key))))
+        }
+        UtilitiesView::Timers(page) => of_timers(page),
+        UtilitiesView::Preset(_) => pads::digits(),
+    }
+}
+
+fn of_timers(page: &TimersView) -> Vec<Key> {
+    let place = |column, row| KEYS.cell([2, 2], [column, row], GAP);
+    let [direction, preset, _] = TimersView::NAMES;
+    let [run, back] = page.words();
+    let value = |row, name: &str, value: String, does| {
+        Key::new(
+            place(0, row),
+            Look::Value(name.to_owned(), value),
+            touch(does),
+        )
+    };
+    vec![
+        value(
+            0,
+            direction,
+            page.direction.as_str().to_owned(),
+            UtilityTouch::Direction,
+        ),
+        value(1, preset, page.preset.to_string(), UtilityTouch::Preset),
+        Key::words(place(1, 0), run, touch(UtilityTouch::Run)).working(page.can_run),
+        Key::words(place(1, 1), in_lines(back), touch(UtilityTouch::Return)),
+    ]
+}
+
+pub(super) fn draw(canvas: &mut Canvas<'_>, page: &UtilitiesView) {
+    match page {
+        UtilitiesView::Menu(_) => title(canvas, UtilitiesView::TITLE),
+        UtilitiesView::Timers(page) => {
+            title(canvas, TimersView::TITLE);
+            canvas.rounded(WINDOW, 8.0, Some(Theme::BLACK), Some((2.0, Theme::EDGE)));
+            let [.., name] = TimersView::NAMES;
+            let middle = TIME.centre();
+            let label = bold(PageCaps::ROW, Theme::WHITE);
+            canvas.text_fitted(pt(middle.x, middle.y - 22.0), label, TIME.w, name);
+            let time = bold(PageCaps::DIALLED, Theme::WHITE);
+            let at = pt(middle.x, middle.y + 8.0);
+            canvas.text_fitted(at, time, TIME.w, &page.time.to_string());
+        }
+        UtilitiesView::Preset(entry) => preset(canvas, entry),
+    }
+}
+
+/// The keypad for the preset.
+fn preset(canvas: &mut Canvas<'_>, number: &NumberEntry) {
+    let [_, name, _] = TimersView::NAMES;
+    let written = number.value().map_or_else(
+        || "__:__:__".to_owned(),
+        |row| {
+            let row = row as u32;
+            let [hours, minutes, seconds] = [row / 10_000, row / 100 % 100, row % 100];
+            format!("{hours:02}:{minutes:02}:{seconds:02}")
+        },
+    );
+    pads::entry(canvas, name, &written, number.is_changed());
+}

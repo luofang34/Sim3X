@@ -5,7 +5,8 @@ use std::collections::VecDeque;
 use sim3x_navigator::{
     Action, AirwayRows, DirectList, DirectView, GuidanceView, Head, InfoView, Key, NearestList,
     NearestView, PageView, PlanLine, PlanListView, PlanPageView, PreviewOf, ProcedureList,
-    ProceduresView, Right, RowKind, Screen, Touch, WaypointKind, WindowView,
+    ProceduresView, Right, RowKind, Screen, TimerDirection, Touch, UtilitiesView, WaypointKind,
+    WindowView,
 };
 
 use super::Shots;
@@ -68,6 +69,9 @@ fn kind(screen: &Screen) -> String {
     }
     if let PageView::Nearest(page) = view.page {
         return kind_of_nearest(&page);
+    }
+    if let PageView::Utilities(page) = view.page {
+        return kind_of_utilities(&page);
     }
     let written = format!("{:?}", view.page);
     // What stands behind the name of the page and what it is for changes from day to day.
@@ -141,6 +145,28 @@ fn kind_of_nearest(page: &NearestView) -> String {
         NearestView::Stations(page) => page.filter.as_str().to_owned(),
     };
     format!("nearest_{}", name.to_lowercase())
+}
+
+/// The same for a page with a utility.
+fn kind_of_utilities(page: &UtilitiesView) -> String {
+    let name = match page {
+        UtilitiesView::Menu([[first, ..], ..]) => {
+            format!("menu_{}", first.unwrap().as_str().to_lowercase())
+        }
+        UtilitiesView::Timers(page) => {
+            let way = match page.direction {
+                TimerDirection::Up => "up",
+                TimerDirection::Down => "down",
+            };
+            let state = if page.is_running { "_running" } else { "" };
+            format!("timer_{way}{state}")
+        }
+        UtilitiesView::Preset(_) => "timer_preset".to_owned(),
+    };
+    let signs = name
+        .chars()
+        .map(|sign| if sign.is_alphanumeric() { sign } else { '_' });
+    format!("utilities_{}", signs.collect::<String>())
 }
 
 /// The same for a page with procedures.

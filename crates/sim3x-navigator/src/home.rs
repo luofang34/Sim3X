@@ -1,4 +1,12 @@
-//! The Home page.
+//! The Home page, and the utilities behind it.
+
+mod timer;
+mod utilities;
+
+pub(crate) use timer::Timer;
+pub use timer::{TimerDirection, TimerSettings, TimerTime};
+pub use utilities::{UtilityKey, UtilityRow, UtilityTouch};
+pub(crate) use utilities::{UtilityPage, rows_in_view};
 
 /// Keys that stand side by side (NHM-001).
 pub(crate) const COLUMNS: usize = 4;

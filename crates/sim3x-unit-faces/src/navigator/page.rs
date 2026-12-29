@@ -2,12 +2,15 @@
 
 use sim_glass::{Canvas, Rect, Theme};
 use sim3x_navigator::{
-    GuidanceView, HomeView, InfoView, NearestView, PageView, ProceduresView, Right, View,
+    GuidanceView, HomeView, InfoView, NearestView, PageView, ProceduresView, Right, UtilitiesView,
+    View,
 };
 
 use super::keys::Key;
 use super::writing::Writing;
-use super::{entries, guidance, info, nearest, pads, plan, procedures, settings, sky, start};
+use super::{
+    entries, guidance, info, nearest, pads, plan, procedures, settings, sky, start, utilities,
+};
 
 /// The page.
 const PAGE: Rect = Rect::new(68.0, 0.0, 412.0, 252.0);
@@ -39,6 +42,7 @@ pub(super) fn keys(view: &View) -> Vec<Key> {
         PageView::Info(page) => info::keys(page, writing),
         PageView::Nearest(page) => nearest::keys(page, writing),
         PageView::Procedures(page) => procedures::keys(page),
+        PageView::Utilities(page) => utilities::keys(page),
         PageView::Databases(_) | PageView::Messages(_) | PageView::GpsStatus(_) => Vec::new(),
     }
 }
@@ -50,9 +54,10 @@ pub(super) fn pitch(view: &View) -> Option<f32> {
         return None;
     };
     match &view.page {
-        PageView::Home(_) | PageView::System(_) | PageView::Nearest(NearestView::Menu(_)) => {
-            Some(settings::TILE_PITCH)
-        }
+        PageView::Home(_)
+        | PageView::System(_)
+        | PageView::Nearest(NearestView::Menu(_))
+        | PageView::Utilities(_) => Some(settings::TILE_PITCH),
         PageView::Owns(_) => Some(entries::OWN_PITCH),
         PageView::Choice(_) | PageView::Info(InfoView::Runways(_)) => Some(entries::VALUE_PITCH),
         PageView::Planning(_)
@@ -113,6 +118,7 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, view: &View) {
         PageView::Info(page) => info::draw(canvas, page, writing),
         PageView::Nearest(page) => nearest::draw(canvas, page, writing),
         PageView::Procedures(page) => procedures::draw(canvas, page),
+        PageView::Utilities(page) => utilities::draw(canvas, page),
     }
 }
 
@@ -131,9 +137,8 @@ pub(super) fn over(canvas: &mut Canvas<'_>, view: &View) {
 const fn ground(page: &PageView) -> sim_glass::Rgba8 {
     match page {
         PageView::Guidance(GuidanceView::Course(_))
-        | PageView::Procedures(ProceduresView::List(_) | ProceduresView::Channel(_)) => {
-            Theme::BLACK
-        }
+        | PageView::Procedures(ProceduresView::List(_) | ProceduresView::Channel(_))
+        | PageView::Utilities(UtilitiesView::Preset(_)) => Theme::BLACK,
         PageView::Info(InfoView::Menu | InfoView::Point(_))
         | PageView::Nearest(NearestView::Menu(_))
         | PageView::Databases(_)
@@ -144,6 +149,7 @@ const fn ground(page: &PageView) -> sim_glass::Rgba8 {
         | PageView::Settings(_)
         | PageView::Guidance(_)
         | PageView::Procedures(_)
+        | PageView::Utilities(_)
         | PageView::GpsStatus(_) => Theme::BENEATH,
         PageView::Number(_)
         | PageView::Capacities(_)

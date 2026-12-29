@@ -6,6 +6,7 @@ use sim3x_tuning::TalkKey;
 use crate::action::Key;
 use crate::database::{Databases, in_use};
 use crate::elapsed::counted;
+use crate::home::Timer;
 use crate::inputs::Inputs;
 use crate::keys::Keys;
 use crate::memory::Memory;
@@ -71,6 +72,8 @@ pub(crate) struct Session {
     /// Only the rows of the airways are shown and not their points. That it holds until power
     /// goes is assumed.
     pub(crate) collapses_airways: bool,
+    /// That what it has counted goes with the power is assumed.
+    pub(crate) timer: Timer,
 }
 
 impl Session {
@@ -98,6 +101,7 @@ impl Session {
             request: None,
             asks_hold: false,
             collapses_airways: false,
+            timer: Timer::default(),
         }
     }
 }
@@ -167,6 +171,7 @@ impl Navigator {
         let fix = &mut self.session.fix;
         fix.follow(&inputs.satellites, is_silent, step_s);
         self.session.keys.pass(step_s);
+        self.session.timer.pass(step_s, self.memory.timer);
         self.pass_radios(step_s);
         self.hold_keys();
         self.follow_messages();

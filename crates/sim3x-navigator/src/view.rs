@@ -16,6 +16,7 @@ mod preview;
 mod procedures;
 mod radio;
 mod system;
+mod utilities;
 
 pub use airway::{AirwayListView, AirwayOptionsView, AirwayView};
 pub use direct::{DirectLine, DirectList, DirectView, NearestLine};
@@ -50,6 +51,7 @@ pub use radio::{RadioSign, RadioWindow};
 pub use system::{
     AmountView, ChoiceView, FieldView, GpsStatusView, Line, SettingsView, SystemView,
 };
+pub use utilities::{TimersView, UtilitiesView};
 
 // What is typed and moved is written by those who draw it.
 pub use crate::dial::FrequencyEntry;

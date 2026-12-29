@@ -135,6 +135,7 @@ impl Writing {
             Some(FieldValue::Radios(both)) => both.map(|one| self.frequency(one)).join(" "),
             Some(FieldValue::Received(received)) => self.received(&received),
             Some(FieldValue::Temperature(celsius)) => self.temperature(celsius),
+            Some(FieldValue::Timer(time)) => time.to_string(),
             Some(FieldValue::Wind(from, knots)) => {
                 format!("{} {}", angle(Some(from)), self.speed(knots))
             }

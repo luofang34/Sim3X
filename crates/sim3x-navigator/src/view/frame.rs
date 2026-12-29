@@ -1,7 +1,7 @@
 //! What stands round a page.
 
 use crate::fuel::FuelField;
-use crate::home::{COLUMNS, HomeKey, ROWS_IN_VIEW};
+use crate::home::{COLUMNS, HomeKey, ROWS_IN_VIEW, UtilityPage};
 use crate::info::InfoPage;
 use crate::navigator::Navigator;
 use crate::nearest::{NearestKey, NearestPage};
@@ -136,6 +136,8 @@ pub enum Right {
     Map,
     /// 'Load' (fig. 4-26).
     LoadAirway,
+    /// 'Trip / DEP Timers' (fig. 14-11).
+    OtherTimers,
     /// 'In' and 'Out' (fig. 4-70).
     Zoom {
         /// 'In' leads to a shorter scale.
@@ -157,6 +159,7 @@ impl Navigator {
             Page::Plan(page) => page.is_cancelled(),
             Page::Guidance(page) => matches!(page, GuidancePage::Course(_)),
             Page::Procedures(page) => page.is_cancelled(),
+            Page::Utilities(UtilityPage::Preset(entry)) => entry.is_changed(),
             _ => false,
         };
         Left {
@@ -213,6 +216,10 @@ impl Navigator {
                 let rows = SystemKey::ALL.len().div_ceil(COLUMNS);
                 Right::Scroll(scroll.keys(rows, ROWS_IN_VIEW))
             }
+            Page::Utilities(UtilityPage::Menu(scroll)) => {
+                Right::Scroll(scroll.keys(UtilityPage::ROWS, ROWS_IN_VIEW))
+            }
+            Page::Utilities(UtilityPage::Timers) => Right::OtherTimers,
             Page::Choice(setting, scroll) => {
                 Right::Scroll(scroll.keys(setting.words().len(), CHOICES_IN_VIEW))
             }
@@ -228,7 +235,8 @@ impl Navigator {
             | Page::Own(..)
             | Page::OwnName(..)
             | Page::Guidance(GuidancePage::Course(_))
-            | Page::Procedures(ProcedurePage::Channel(..)) => Right::Enter,
+            | Page::Procedures(ProcedurePage::Channel(..))
+            | Page::Utilities(UtilityPage::Preset(_)) => Right::Enter,
             Page::Recent(..)
             | Page::NearestFrequencies(..)
             | Page::Station(..)

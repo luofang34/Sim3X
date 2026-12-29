@@ -1,15 +1,14 @@
-//! Reserves the stack a debug build needs in a browser and on Windows.
+//! Reserves the stack that the avionics need in a browser and on Windows.
 
 use std::io::{self, Write};
 
 fn main() -> io::Result<()> {
     let mut cargo = io::stdout().lock();
     writeln!(cargo, "cargo:rerun-if-changed=build.rs")?;
-    // Unoptimized, the simulator's start holds several copies of the flight and the maps at
-    // once, for which the linker's default of 1 MiB is too little.
-    if std::env::var("TARGET").as_deref() == Ok("wasm32-unknown-unknown")
-        && std::env::var("OPT_LEVEL").as_deref() == Ok("0")
-    {
+    // The linker's default for a browser is 1 MiB. The start and the steps of the avionics with
+    // the navigator beside the display need about 0.9 MiB of that when they are optimized, before
+    // the simulator around them has any, and more than all of it when they are not.
+    if std::env::var("TARGET").as_deref() == Ok("wasm32-unknown-unknown") {
         writeln!(cargo, "cargo:rustc-link-arg-bins=-zstack-size=8388608")?;
     }
     // The first thread has 8 MiB on macOS and Linux, and on Windows what the program asks for.

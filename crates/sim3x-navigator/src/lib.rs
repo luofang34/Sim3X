@@ -71,7 +71,7 @@ pub use field::*;
 pub use frequency::{Frequency, Side, Written};
 pub use front::{Edge, Part, SCREEN};
 pub use fuel::{Fuel, FuelDensity, FuelField, FuelUnit};
-pub use home::HomeKey;
+pub use home::*;
 pub use info::*;
 pub use inputs::*;
 pub use keyboard::KeySet;
