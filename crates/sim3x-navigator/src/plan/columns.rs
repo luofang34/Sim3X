@@ -38,7 +38,8 @@ choices!(
 );
 
 impl PlanColumn {
-    /// Those of a unit that nobody has set (sec. 4.2).
+    /// Those of a unit that nobody has set (sec. 4.2). With vertical navigation enabled the first
+    /// would be the altitude (sec. 4.3.6).
     pub const USUAL: [Self; 2] = [Self::DesiredTrack, Self::Distance];
 
     /// Its letters.
