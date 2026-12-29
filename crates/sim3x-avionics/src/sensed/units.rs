@@ -40,6 +40,14 @@ impl ComFault {
         }
     }
 
+    /// Whether a talk key that leads to the radio is held, though it is ignored.
+    pub(crate) const fn is_key_stuck(self) -> bool {
+        matches!(
+            self,
+            Self::PilotKeyStuck | Self::CopilotKeyStuck | Self::BothKeysStuck
+        )
+    }
+
     /// Whether nothing goes out from the radio.
     pub(crate) const fn silences(self) -> bool {
         matches!(self, Self::BothKeysStuck | Self::Transmitter) || self.is_silence()

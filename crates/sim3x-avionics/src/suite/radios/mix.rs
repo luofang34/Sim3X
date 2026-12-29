@@ -53,6 +53,8 @@ pub enum MutedBy {
     RadioInUse,
     /// The crew has silenced it.
     Crew,
+    /// Somebody talks, into whose microphone it would come back.
+    TalkKey,
 }
 
 /// A source as one listener hears it.
@@ -176,15 +178,8 @@ impl Radios {
                 talks_on,
             }
         };
-        let mut speaker = Vec::new();
-        if audio.speaker {
-            speaker = self.received(sensed, audio.com_selected(), Some(audio.mic));
-            self.add_stations(&mut speaker, sensed);
-        }
+        let mut speaker = self.speaker(sensed, kind);
         speaker.push(alert);
-        for heard in &mut speaker {
-            heard.from_deg = None;
-        }
         AudioMix {
             headsets: [
                 headset(Seat::Pilot, pilots),
@@ -193,6 +188,24 @@ impl Radios {
             ],
             speaker,
         }
+    }
+
+    /// What is selected, over the speaker if that is on. A panel with keys of its own holds it back
+    /// while somebody talks (190-02177-03, section 4.5, "Speaker").
+    fn speaker(&self, sensed: &Sensed, kind: AudioPanelKind) -> Vec<Heard> {
+        let audio = &self.audio;
+        if !audio.speaker {
+            return Vec::new();
+        }
+        let mut hears = self.received(sensed, audio.com_selected(), Some(audio.mic));
+        self.add_stations(&mut hears, sensed);
+        let talks = [0, 1].into_iter().any(|n| sensed.is_talk_key_held(n));
+        let held = talks && kind == AudioPanelKind::OwnKeys;
+        for heard in &mut hears {
+            heard.from_deg = None;
+            heard.muted = heard.muted.or(held.then_some(MutedBy::TalkKey));
+        }
+        hears
     }
 
     /// What is left when the audio panel has failed: its relays fall back to the wires that

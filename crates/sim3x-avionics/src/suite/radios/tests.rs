@@ -3,6 +3,7 @@
 mod intercom;
 mod lamps;
 mod mix;
+mod speaker;
 mod transponder;
 mod wireless;
 
