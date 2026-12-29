@@ -192,8 +192,8 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            scale: CourseScale::Auto,
-            time_format: TimeFormat::Utc,
+            scale: CourseScale::default(),
+            time_format: TimeFormat::default(),
             offset_min: 0,
             nearest: NearestAirports {
                 surface: SurfaceLimit::Any,
