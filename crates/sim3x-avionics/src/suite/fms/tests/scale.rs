@@ -94,6 +94,7 @@ fn with_procedure(kind: ProcedureKind, guidance: ApproachGuidance, legs: Vec<Cod
         kind,
         runway: Some("09".to_owned()),
         guidance,
+        also: Vec::new(),
         transitions: Vec::new(),
     };
     World {

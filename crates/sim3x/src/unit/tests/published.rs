@@ -9,6 +9,7 @@ use sim3x_avionics::suite::fms::PlanCommand;
 
 use super::crew::Crew;
 use super::ink::{Ink, Line, Word};
+use super::painted::Shape;
 use crate::unit::act::{ListId, Page, Popup};
 use crate::unit::planning::Worked;
 use crate::unit::state::RANGES_NM;
@@ -88,6 +89,7 @@ pub(in crate::unit) fn departure() -> Procedure {
             kind: ProcedureKind::Departure,
             runway: Some("09".to_owned()),
             guidance: ApproachGuidance::Visual,
+            also: Vec::new(),
             transitions: Vec::new(),
         },
         ways: vec![(None, legs.into())],
@@ -190,4 +192,52 @@ fn a_leg_is_named_by_the_altitude_radial_or_distance_it_ends_at() {
     for name in ["600FT", "R-211", "D5.0", "HDG 056°"] {
         assert_eq!(crew.lettered(name), 1, "{name}");
     }
+}
+
+/// Whether the row `title` of the list that is shown is lit.
+fn is_lit(crew: &Crew, title: &str) -> bool {
+    let [name] = crew.words(title).try_into().unwrap();
+    let marks = crew.painted().into_iter();
+    let mut grounds =
+        marks.filter(|mark| mark.shape == Shape::Filled && mark.colour == Theme::LIT_BOTTOM);
+    grounds.any(|ground| ground.covers(name.middle()))
+}
+
+/// The navigator loads a route for one runway, which the list can have together with others.
+#[test]
+fn a_route_is_lit_in_the_list_for_whichever_of_its_runways_it_was_loaded() {
+    const TITLES: [&str; 2] = ["EAST1 RW 09, 27", "EAST1 RW 18"];
+    let route = |key: &str, also: &[&str], title: &str| {
+        let route = departure();
+        let head = ProcedureHead {
+            key: key.to_owned(),
+            title: title.to_owned(),
+            also: also.iter().map(|key| (*key).to_owned()).collect(),
+            ..route.head
+        };
+        Procedure { head, ..route }
+    };
+    let lit = |loaded: &str| {
+        let mut crew = Crew::aboard();
+        crew.flier.world.procedures = vec![route(loaded, &[], loaded)];
+        let load = PlanCommand::Load {
+            airport: "KTST".to_owned(),
+            key: loaded.to_owned(),
+            transition: None,
+            activate: false,
+        };
+        let command = crew.unit.state.worked_on().command(load);
+        crew.flier.ask(command).unwrap();
+        crew.flier.world.procedures = vec![
+            route("EAST1.RW09", &["EAST1.RW27"], TITLES[0]),
+            route("EAST1.RW18", &[], TITLES[1]),
+        ];
+        crew.open(Popup::Procedures {
+            airport: "KTST".to_owned(),
+            kind: ProcedureKind::Departure,
+        });
+        TITLES.map(|title| is_lit(&crew, title))
+    };
+    let seen = ["EAST1.RW09", "EAST1.RW27", "EAST1.RW18"].map(lit);
+    assert_eq!(seen, [[true, false], [true, false], [false, true]]);
 }

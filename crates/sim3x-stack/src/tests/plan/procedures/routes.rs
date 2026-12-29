@@ -23,6 +23,7 @@ fn coded(kind: Kind, key: &str, fixes: &[&str]) -> Procedure {
             kind,
             runway: None,
             guidance: ApproachGuidance::Lnav,
+            also: Vec::new(),
             transitions: vec!["COAST".to_owned()],
         },
         ways: vec![(Some("COAST".to_owned()), fixes.iter().map(to).collect())],

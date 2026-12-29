@@ -91,7 +91,7 @@ pub(super) fn list(
     forms::list(ui, view.state, place, heads.len(), |ui, index, cell| {
         let Some(head) = heads.get(index) else { return };
         let cell = cell.inset(2.0);
-        let lit = loaded.is_some_and(|l| l.key == head.key && l.airport == airport);
+        let lit = loaded.is_some_and(|l| head.is_called(&l.key) && l.airport == airport);
         ui.button_body(cell, ButtonLook::default().selected(lit));
         let y = cell.centre().y;
         ui.canvas.text_fitted(

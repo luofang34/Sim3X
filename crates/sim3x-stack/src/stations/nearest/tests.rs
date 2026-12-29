@@ -13,6 +13,7 @@ fn head(kind: ProcedureKind, guidance: ApproachGuidance) -> ProcedureHead {
         kind,
         runway: None,
         guidance,
+        also: Vec::new(),
         transitions: Vec::<String>::new(),
     }
 }

@@ -84,6 +84,7 @@ fn to_a_radial() -> Procedure {
             kind: ProcedureKind::Departure,
             runway: Some("09".into()),
             guidance: ApproachGuidance::Visual,
+            also: Vec::new(),
             transitions: Vec::new(),
         },
         ways: vec![(None, vec![leg])],

@@ -27,6 +27,7 @@ fn procedure(kind: ProcedureKind, key: &str, names: &[&str]) -> Procedure {
             kind,
             runway: None,
             guidance: ApproachGuidance::Visual,
+            also: Vec::new(),
             transitions: Vec::new(),
         },
         ways: vec![(None, legs.collect())],

@@ -94,6 +94,7 @@ fn between_an_arrival_and_its_approach_the_destination_gives_way() {
                 kind: ProcedureKind::Arrival,
                 runway: None,
                 guidance: ApproachGuidance::Visual,
+                also: Vec::new(),
                 transitions: Vec::new(),
             },
             ways: vec![(

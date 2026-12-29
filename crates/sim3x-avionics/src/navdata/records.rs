@@ -110,6 +110,9 @@ pub struct ProcedureHead {
     pub runway: Option<String>,
     /// The guidance of an approach's final segment.
     pub guidance: ApproachGuidance,
+    /// Its other keys: a route that is flown alike for several runways stands once in the list,
+    /// and has a key for each of them.
+    pub also: Vec<String>,
     /// Its transitions, by name.
     pub transitions: Vec<String>,
 }
@@ -175,6 +178,12 @@ pub struct SatelliteChannel {
 }
 
 impl ProcedureHead {
+    /// Whether what has been loaded under `key` is this procedure.
+    #[must_use]
+    pub fn is_called(&self, key: &str) -> bool {
+        self.key == key || self.also.iter().any(|also| also == key)
+    }
+
     /// The radio aid whose signal leads along the final course of this approach to `airport`,
     /// by name and with its frequency in kilohertz: the localizer, or the station among the
     /// points of its `legs`. None where the database does not tell which it is, and for a

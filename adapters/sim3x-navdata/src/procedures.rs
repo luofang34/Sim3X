@@ -307,6 +307,9 @@ impl Procedures {
         let ident = &summary.procedure_ident;
         let transitions = transitions(summary);
         let split = variant.key != *ident;
+        let own = variant.runways.iter();
+        let own = own.map(|branch| PublishedRoute::key(ident, Some(&branch.ident)));
+        let also = own.filter(|key| *key != variant.key).collect();
         if kind == ProcedureKind::Approach {
             let name = title::approach(ident, summary.route_type);
             let guidance = self
@@ -320,6 +323,7 @@ impl Procedures {
                 kind,
                 runway: name.runway,
                 guidance,
+                also,
                 transitions,
             };
         }
@@ -344,6 +348,7 @@ impl Procedures {
                 _ => None,
             },
             guidance: ApproachGuidance::Lnav,
+            also,
             transitions,
         }
     }

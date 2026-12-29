@@ -116,6 +116,10 @@ fn a_departure_is_loaded_for_a_runway_that_the_list_does_not_name() {
     let db = Sim3xNavDb::new(parts()).expect("every part is sound");
     let listed = db.procedures("KILG");
     assert!(listed.iter().all(|head| head.key != OF_ONE), "{listed:?}");
+    // The entry that it is flown like still answers to it.
+    let titles = listed.iter().filter(|head| head.is_called(OF_ONE));
+    let titles: Vec<_> = titles.map(|head| head.title.as_str()).collect();
+    assert_eq!(titles, ["JOINN1 RW 01, 32"]);
     let mut suite = Suite::new(c172s("N12345"));
     let load = PlanCommand::Load {
         airport: "KILG".to_owned(),

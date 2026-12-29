@@ -38,6 +38,7 @@ fn arrival() -> Procedure {
             kind: Kind::Arrival,
             runway: None,
             guidance: ApproachGuidance::Lnav,
+            also: Vec::new(),
             transitions: vec![],
         },
         ways: vec![(None, legs)],
