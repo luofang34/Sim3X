@@ -206,7 +206,7 @@ fn station(canvas: &mut Canvas<'_>, room: Rect, line: &EntryLine, writing: &Writ
 }
 
 /// An arrow that points where a station lies, `ahead_deg` clockwise from the flight.
-fn needle(canvas: &mut Canvas<'_>, centre: Point, ahead_deg: f32) {
+pub(super) fn needle(canvas: &mut Canvas<'_>, centre: Point, ahead_deg: f32) {
     const LONG: f32 = 11.0;
     let towards = |turned_deg: f32| (ahead_deg + turned_deg).to_radians();
     let tip = polar(centre, LONG, towards(0.0));

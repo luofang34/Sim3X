@@ -3,7 +3,8 @@
 use std::collections::VecDeque;
 
 use sim3x_navigator::{
-    Action, Key, PageView, PlanLine, PlanPageView, Right, RowKind, Screen, Touch, WaypointKind,
+    Action, DirectList, DirectView, Key, PageView, PlanLine, PlanPageView, Right, RowKind, Screen,
+    Touch, WaypointKind,
 };
 
 use super::bench::Bench;
@@ -108,6 +109,14 @@ fn kind_of_plan(page: &PlanPageView) -> String {
             if page.has_several { "_several" } else { "" },
         ),
         PlanPageView::Several(_) => "several".to_owned(),
+        PlanPageView::Direct(page) => match page {
+            DirectView::Waypoint { chosen: None, .. } => "direct_empty",
+            DirectView::Waypoint { .. } => "direct_waypoint",
+            DirectView::List(DirectList::Plan(_)) => "direct_of_plan",
+            DirectView::List(DirectList::Nearest(_)) => "direct_nearest",
+        }
+        .to_owned(),
+        PlanPageView::Course(_) => "direct_course".to_owned(),
     };
     let signs = name
         .chars()
@@ -119,8 +128,13 @@ fn kind_of_plan(page: &PlanPageView) -> String {
 /// Each page once, with a unit that shows it.
 pub(super) fn pages() -> Vec<(String, Bench)> {
     let mut found: Vec<(String, Bench)> = Vec::new();
-    let mut waiting =
-        VecDeque::from([Bench::starting(), Bench::new(), nav_side(), Bench::asking()]);
+    let mut waiting = VecDeque::from([
+        Bench::starting(),
+        Bench::new(),
+        nav_side(),
+        Bench::asking(),
+        direct_course(),
+    ]);
     while let Some(bench) = waiting.pop_front() {
         let kind = kind(&bench.unit.screen().unwrap());
         if found.iter().any(|(known, _)| *known == kind) {
@@ -144,6 +158,15 @@ fn nav_side() -> Bench {
     bench.act(Action::Down(Key::SmallKnob));
     bench.act(Action::Up(Key::SmallKnob));
     bench.act(Action::Touch(Touch::StandbyWindow));
+    bench.wait(0.25);
+    bench
+}
+
+/// A unit on whose page for a direct course nothing was chosen yet.
+fn direct_course() -> Bench {
+    let mut bench = Bench::new();
+    bench.act(Action::Down(Key::DirectTo));
+    bench.act(Action::Up(Key::DirectTo));
     bench.wait(0.25);
     bench
 }

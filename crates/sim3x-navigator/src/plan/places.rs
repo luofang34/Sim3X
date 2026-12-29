@@ -6,18 +6,31 @@ use crate::navigator::Navigator;
 use crate::pages::Page;
 use crate::text::Text;
 
-use super::{IDENT_PLACES, IdentPage, PlanPage, Waypoint};
+use crate::settings::NearestAirports;
 
-/// How many waypoints an answer has at most.
-pub const FOUND: usize = 9;
+use super::{DirectPage, DirectTab, IDENT_PLACES, IdentPage, PlanPage, Waypoint};
+
+/// How many waypoints an answer has at most (sec. 5.3).
+pub const FOUND: usize = 25;
+
+/// How far away the nearest are looked for, nautical miles (sec. 5.3).
+pub const NEAREST_NM: f64 = 200.0;
 
 /// What the unit wants to know of waypoints.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Search {
-    /// What stands on the keypad.
-    pub ident: Text<IDENT_PLACES>,
-    /// Where the nearest is wanted.
-    pub around: Around,
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Search {
+    /// Those that are called so.
+    Called {
+        /// What stands on the keypad.
+        ident: Text<IDENT_PLACES>,
+        /// Where the nearest is wanted.
+        around: Around,
+    },
+    /// The airports nearest to the aircraft, not further than [`NEAREST_NM`], of those that the
+    /// crew wants to see (sec. 15.4.3).
+    NearestAirports(NearestAirports),
+    /// One that was chosen: all that is known of it.
+    Chosen(Waypoint),
 }
 
 /// The place round which a waypoint is looked for (sec. 1.12.2).
@@ -35,10 +48,10 @@ pub enum Around {
 pub struct Places {
     /// What was asked. An answer to anything else than what the page needs is not shown.
     pub search: Search,
-    /// Those that are called so, the nearest first. If there are none, those of the first
-    /// identifier in the alphabet that begins so.
+    /// They, the nearest first. If none is called as was asked, those of the first identifier in
+    /// the alphabet that begins so.
     pub found: [Option<Place>; FOUND],
-    /// The nearest whose identifier begins so.
+    /// The nearest whose identifier begins as was asked.
     pub predicted: Option<Place>,
 }
 
@@ -71,9 +84,22 @@ impl Navigator {
 
     /// What the page that is shown wants to know of waypoints.
     pub fn search(&self) -> Option<Search> {
-        let page = self.ident_page().filter(|_| self.is_started())?;
+        if !self.is_started() {
+            return None;
+        }
+        if let Page::Plan(PlanPage::Direct(DirectPage { tab, chosen, .. })) =
+            self.session.pages.shown
+        {
+            let nearest = self.memory.settings.nearest;
+            return match tab {
+                DirectTab::Waypoint => chosen.map(Search::Chosen),
+                DirectTab::Plan => None,
+                DirectTab::Nearest => Some(Search::NearestAirports(nearest)),
+            };
+        }
+        let page = self.ident_page()?;
         let ident = page.entry.text();
-        (!ident.is_empty()).then_some(Search {
+        (!ident.is_empty()).then_some(Search::Called {
             ident,
             around: page.purpose.around(self.plan_count()),
         })

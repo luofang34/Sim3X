@@ -3,11 +3,12 @@
 use sim_glass::Theme;
 use sim3x_navigator::{
     Action, HomeKey, PlanField, PlanKey, PlanLine, PlanPageView, PlanTouch, Text, Touch,
-    WaypointKey,
+    WaypointKey, WaypointKind,
 };
 
 use super::super::ink::Ink;
 use super::bench::Bench;
+use super::route::waypoint;
 use super::{PageView, faces, ink, touched};
 
 /// What the walk over the pages does not come to: the list at both ends and with nothing in it.
@@ -21,7 +22,7 @@ pub(super) fn shots() -> Vec<(String, Bench)> {
     let mut outside = planning();
     let mut empty = planning();
     if let Some(plan) = &mut outside.inputs.plan {
-        plan.direct = Text::new("MAPWPT").ok();
+        plan.direct = Some(waypoint("MAPWPT", WaypointKind::User));
         plan.active = None;
         for row in plan.rows.iter_mut().flatten() {
             [row.distance, row.total] = [None; 2];
@@ -48,19 +49,19 @@ pub(super) fn shots() -> Vec<(String, Bench)> {
 }
 
 /// The bench with the list of the plan on its screen.
-fn planning() -> Bench {
+pub(super) fn planning() -> Bench {
     let mut bench = Bench::new();
     press(&mut bench, Touch::Home(HomeKey::FlightPlan));
     bench
 }
 
-fn press(bench: &mut Bench, touch: Touch) {
+pub(super) fn press(bench: &mut Bench, touch: Touch) {
     bench.act(Action::Touch(touch));
     bench.wait(0.25);
 }
 
 /// Touches the word and sees that it is the key for `touch`.
-fn press_word(bench: &mut Bench, word: &str, touch: PlanTouch) {
+pub(super) fn press_word(bench: &mut Bench, word: &str, touch: PlanTouch) {
     let at = ink(bench).word(word).over.centre();
     let screen = bench.unit.screen().unwrap();
     let touch = Touch::Plan(touch);
@@ -159,7 +160,7 @@ fn the_menu_has_the_keys_of_the_figure() {
 fn a_point_outside_the_plan_stands_in_its_title() {
     let mut bench = planning();
     let mut plan = bench.inputs.plan.unwrap();
-    plan.direct = Some(Text::new("MAPWPT").unwrap());
+    plan.direct = Some(waypoint("MAPWPT", WaypointKind::User));
     plan.active = None;
     bench.inputs.plan = Some(plan);
     bench.wait(0.25);

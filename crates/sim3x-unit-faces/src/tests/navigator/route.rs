@@ -10,6 +10,15 @@ fn text<const N: usize>(words: &str) -> Text<N> {
     Text::new(words).unwrap()
 }
 
+pub(super) fn waypoint(ident: &str, kind: WaypointKind) -> Waypoint {
+    Waypoint {
+        ident: text(ident),
+        kind,
+        latitude: Latitude::new(45.0).unwrap(),
+        longitude: Longitude::new(-122.0).unwrap(),
+    }
+}
+
 /// A plan with every kind of row, whose leg to the third is flown.
 pub(super) fn plan() -> Plan {
     let point = RowKind::Waypoint;
@@ -35,6 +44,10 @@ pub(super) fn plan() -> Plan {
                 ident: text(ident),
                 name: text(name),
                 kind,
+                waypoint: match kind {
+                    RowKind::Waypoint(kind) => Some(waypoint(ident, kind)),
+                    RowKind::Hold | RowKind::Leg => None,
+                },
                 track: Direction::new(20.0 * nth as f64 + 34.0)
                     .ok()
                     .filter(|_| is_ahead),
@@ -57,21 +70,49 @@ pub(super) fn plan() -> Plan {
     }
 }
 
-/// What is called so: one letter alone stands for two of them, a figure for none.
-pub(super) fn places(search: Search) -> Places {
-    let entered = search.ident.as_str();
-    let place = |rest: &str, name: &str, nth: u32| Place {
-        waypoint: Waypoint {
-            ident: text(&format!("{entered}{rest}")),
-            kind: WaypointKind::Airport,
-            latitude: Latitude::new(45.0).unwrap(),
-            longitude: Longitude::new(-122.0).unwrap(),
-        },
+fn place(waypoint: Waypoint, name: &str, nth: u32) -> Place {
+    Place {
+        waypoint,
         name: text(name),
         region: text("Oregon"),
         distance: Miles::new(12.5 + 80.0 * f64::from(nth)).ok(),
         bearing: Direction::new(40.0).ok(),
         ahead: Direction::new(310.0).ok(),
+    }
+}
+
+pub(super) fn places(search: Search) -> Places {
+    let only = |place| Places {
+        search,
+        found: std::array::from_fn(|nth| (nth == 0).then_some(place)),
+        predicted: None,
+    };
+    match search {
+        Search::Called { ident, .. } => called(search, ident.as_str()),
+        Search::Chosen(waypoint) => only(place(waypoint, "Aurora State", 0)),
+        Search::NearestAirports(_) => {
+            let airport = |nth: usize| {
+                let ident = format!("K{nth:02}S");
+                place(
+                    waypoint(&ident, WaypointKind::Airport),
+                    "Some Field",
+                    nth as u32,
+                )
+            };
+            Places {
+                search,
+                found: std::array::from_fn(|nth| Some(airport(nth))),
+                predicted: None,
+            }
+        }
+    }
+}
+
+/// What is called so: one letter alone stands for two of them, a figure for none.
+fn called(search: Search, entered: &str) -> Places {
+    let place = |rest: &str, name: &str, nth: u32| {
+        let ident = format!("{entered}{rest}");
+        place(waypoint(&ident, WaypointKind::Airport), name, nth)
     };
     let mut found = [None; FOUND];
     let is_known = !entered.starts_with(|sign: char| sign.is_ascii_digit());

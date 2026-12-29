@@ -1,5 +1,6 @@
 //! What stands on the screen, as fields and words.
 
+mod direct;
 mod find;
 mod frame;
 mod knobs;
@@ -8,6 +9,7 @@ mod plan;
 mod radio;
 mod system;
 
+pub use direct::{CourseView, DirectLine, DirectList, DirectView, NearestLine};
 pub use find::{
     DetailsView, DialView, EntryLine, FindView, NameView, NearestView, OwnView, OwnsView, PlanView,
     RecentView, StationView,

@@ -4,6 +4,7 @@
 //! the part that it looks at ([`Navigator::plan_from`]) and does what it asks
 //! ([`Navigator::take_request`]). So every screen that shows the plan shows the same one.
 
+mod direct;
 mod places;
 mod work;
 
@@ -16,8 +17,10 @@ use crate::scroll::Scroll;
 use crate::text::Text;
 use crate::view::Notice;
 
-pub use places::{Around, FOUND, Place, Places, Search};
-pub(crate) use work::{IdentPage, PlanPage};
+pub(crate) use direct::DirectPage;
+pub use direct::{DirectTab, DirectTouch};
+pub use places::{Around, FOUND, NEAREST_NM, Place, Places, Search};
+pub(crate) use work::{IdentPage, PlanPage, Purpose};
 pub use work::{PlanKey, PlanQuestion, PlanTouch, WaypointKey};
 
 /// Places of an identifier on the keypad (sec. 4.1).
@@ -43,7 +46,7 @@ pub struct Plan {
     /// The leg that is flown.
     pub active: Option<ActiveRow>,
     /// The point outside the plan to which the aircraft flies instead.
-    pub direct: Option<Text<8>>,
+    pub direct: Option<Waypoint>,
 }
 
 /// The leg of the plan that is flown.
@@ -64,6 +67,8 @@ pub struct PlanRow {
     pub name: Text<24>,
     /// What is flown there.
     pub kind: RowKind,
+    /// The waypoint at its end, if the aircraft can fly direct to it (sec. 5.2).
+    pub waypoint: Option<Waypoint>,
     /// Its true course.
     pub track: Option<Direction>,
     /// Its length, or how far it is still to its end.
@@ -156,6 +161,10 @@ pub enum PlanRequest {
     Invert,
     /// Takes the plan away (sec. 4.3.8).
     Delete,
+    /// Flies direct to a waypoint, on the true course if one is given (sec. 5.1).
+    DirectTo(Waypoint, Option<Direction>),
+    /// Ends that, and flies on along the plan (sec. 5.4).
+    LeaveDirect,
 }
 
 choices!(
@@ -198,10 +207,16 @@ impl Navigator {
     /// rows on either side of those in view.
     pub fn plan_from(&self) -> usize {
         const BEFORE: usize = (PLAN_ROWS - PLAN_IN_VIEW) / 2;
-        let first = match self.session.pages.shown {
-            Page::Plan(PlanPage::List(scroll)) => scroll.first(self.plan_rows(), PLAN_IN_VIEW),
-            _ => self.plan_top().first(self.plan_rows(), PLAN_IN_VIEW),
+        let scroll = match self.session.pages.shown {
+            Page::Plan(PlanPage::List(scroll)) => self.list_scroll(scroll),
+            Page::Plan(PlanPage::Direct(DirectPage {
+                tab: DirectTab::Plan,
+                scroll,
+                ..
+            })) => scroll,
+            _ => self.plan_top(),
         };
+        let first = scroll.first(self.plan_rows(), PLAN_IN_VIEW);
         first.saturating_sub(BEFORE)
     }
 
@@ -210,8 +225,13 @@ impl Navigator {
         self.plan_count().saturating_add(1)
     }
 
-    /// Where the list stands when it is opened: with the leg that is flown in view, and the
-    /// point where it begins. That is assumed.
+    /// Where the list stands that was opened with `moved`: where the crew has moved it.
+    pub(crate) fn list_scroll(&self, moved: Option<Scroll>) -> Scroll {
+        moved.unwrap_or(self.plan_top())
+    }
+
+    /// Where the list stands until the crew moves it: with the leg that is flown in view, and
+    /// the point where it begins. That is assumed.
     pub(crate) fn plan_top(&self) -> Scroll {
         let active = self.plan().and_then(|plan| plan.active);
         Scroll::at(active.map_or(0, |row| row.place.saturating_sub(1)))

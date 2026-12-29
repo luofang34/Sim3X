@@ -107,11 +107,11 @@ impl Installation {
         let [course_deg, _] = self.suite.selections.course_deg;
         let (antenna, around) = (&readings.sensors.antenna, readings.sensors.around);
         let monitored = second.listening.nav_standby_khz;
-        let plan = &self.suite.fms.navigator.flown.plan;
+        let flown = &self.suite.fms.navigator.flown;
         let (answer, found, places) = match self.stack.navigator() {
             Some(unit) => {
-                let (answer, found) = self.stations.answer(unit, plan, db);
-                (answer, found, self.stations.places(unit, plan, db))
+                let (answer, found) = self.stations.answer(unit, &flown.plan, db);
+                (answer, found, self.stations.places(unit, flown, db))
             }
             None => Default::default(),
         };
