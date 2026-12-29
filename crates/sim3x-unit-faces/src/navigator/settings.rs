@@ -35,7 +35,7 @@ pub(super) fn title(canvas: &mut Canvas<'_>, words: &str) {
 }
 
 /// Four keys in each of two rows.
-fn tiles<K: Copy>(
+pub(super) fn tiles<K: Copy>(
     rows: &[[Option<K>; 4]; 2],
     key: impl Fn(K) -> (&'static str, Touch),
 ) -> Vec<Key> {

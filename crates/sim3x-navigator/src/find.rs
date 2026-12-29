@@ -7,11 +7,12 @@ use crate::dial::FrequencyEntry;
 use crate::frequency::{Frequency, Side};
 use crate::name::NameEntry;
 use crate::navigator::Navigator;
+use crate::nearest::NearestPage;
 use crate::pages::{Dial, Draft, Page, Pending, Purpose};
 use crate::plan::PlanPage;
 use crate::radios::OwnFrequency;
 use crate::scroll::Scroll;
-use crate::stations::{ENTRIES, Filter, Offer};
+use crate::stations::{ENTRIES, Entry, Filter, Offer};
 use crate::text::Text;
 use crate::view::{LINES_IN_VIEW, Notice};
 
@@ -159,7 +160,7 @@ impl Navigator {
         let scroll = Scroll::default();
         self.session.pages.open(match key {
             FindKey::Recent => Page::Recent(side, scroll),
-            FindKey::Nearest => Page::Nearest(Filter::first(side), scroll),
+            FindKey::Nearest => Page::NearestFrequencies(Filter::first(side), scroll),
             FindKey::FlightPlan => Page::PlanFrequencies(side, scroll),
             FindKey::User => Page::OwnList(side, scroll),
         });
@@ -168,7 +169,7 @@ impl Navigator {
 
     fn filter_by(&mut self, chosen: Filter) -> Result<(), Refused> {
         match &mut self.session.pages.shown {
-            Page::Nearest(filter, scroll) if filter.side() == chosen.side() => {
+            Page::NearestFrequencies(filter, scroll) if filter.side() == chosen.side() => {
                 *filter = chosen;
                 *scroll = Scroll::default();
                 Ok(())
@@ -184,6 +185,12 @@ impl Navigator {
         (line < LINES_IN_VIEW && place < rows).then_some(place)
     }
 
+    /// The entry of the databases in the `line`-th row in view.
+    pub(crate) fn entry_in_view(&self, line: usize) -> Option<Entry> {
+        let place = self.place(line)?;
+        self.entries().into_iter().flatten().nth(place)
+    }
+
     /// Where the list that is shown stands, and how many entries it has.
     pub(crate) fn list(&self) -> Option<(Scroll, usize)> {
         match self.session.pages.shown {
@@ -195,9 +202,10 @@ impl Navigator {
                 let own = self.memory.radios.lists(side).own;
                 Some((scroll, own.iter().flatten().count()))
             }
-            Page::Nearest(_, scroll)
+            Page::NearestFrequencies(_, scroll)
             | Page::Station(_, _, scroll)
-            | Page::PlanFrequencies(_, scroll) => {
+            | Page::PlanFrequencies(_, scroll)
+            | Page::Nearest(NearestPage::Stations(_, scroll)) => {
                 Some((scroll, self.entries().iter().flatten().count()))
             }
             _ => None,
@@ -256,9 +264,7 @@ impl Navigator {
 
     /// 'More Information' (NTN-032).
     fn open_details(&mut self, line: usize) -> Result<(), Refused> {
-        let place = self.place(line).ok_or(Refused::KeyInhibited)?;
-        let entry = self.entries().into_iter().flatten().nth(place);
-        let entry = entry.ok_or(Refused::KeyInhibited)?;
+        let entry = self.entry_in_view(line).ok_or(Refused::KeyInhibited)?;
         let Offer::One(frequency, Some(_)) = entry.offer else {
             return Err(Refused::KeyInhibited);
         };

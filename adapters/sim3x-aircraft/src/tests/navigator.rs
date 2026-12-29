@@ -9,8 +9,9 @@ use sim3x_avionics::sensed::units::ComFault;
 use sim3x_avionics::suite::fms::{NavigatorCommand, PlanCommand, PlanEdit};
 use sim3x_lines::ComChannel;
 use sim3x_navigator::{
-    Action, FindKey, HomeKey, Key, Navigator, PageView, PlanLine, PlanPageView, PlanTouch,
-    PlanValue, PointLine, RadioSign, Screen, Setup, Touch, View,
+    Action, AirportKey, FindKey, HomeKey, InfoKey, InfoTouch, InfoView, Key, Navigator, PageView,
+    PlanLine, PlanPageView, PlanTouch, PlanValue, PointLine, RadioSign, Screen, Setup, Touch, View,
+    WaypointKind,
 };
 use sim3x_stack::aircraft::n642sp;
 use sim3x_stack::{Fitting, Kept};
@@ -109,7 +110,7 @@ fn the_nearest_airports_stand_on_the_page_that_asks_for_them() {
         flown.steer(Action::Touch(key));
     }
     flown.fly(0.2);
-    let PageView::Nearest(page) = flown.picture().page else {
+    let PageView::NearestFrequencies(page) = flown.picture().page else {
         panic!("the list is open");
     };
     let first = page.lines[0].unwrap().entry;
@@ -191,4 +192,27 @@ fn a_plan_that_is_made_at_the_navigator_goes_on_at_the_display() {
     };
     let west_deg = 270.0 - VARIATION_DEG;
     assert!(wrap_180(track.direction.get() - west_deg).abs() < 1.0);
+}
+
+/// What the databases of the installation have of an airport stands on its page.
+#[test]
+fn the_page_of_a_waypoint_is_filled_from_the_databases() {
+    let mut flown = fitted();
+    let airport = InfoKey::Kind(WaypointKind::Airport);
+    flown.touch(Touch::Home(HomeKey::WaypointInfo));
+    flown.touch(Touch::Info(InfoTouch::Menu(airport)));
+    flown.touch(Touch::Info(InfoTouch::Waypoint));
+    for sign in "KTST".chars() {
+        flown.touch(Touch::Sign(sign));
+    }
+    flown.touch(Touch::Enter);
+    flown.touch(Touch::Info(InfoTouch::Airport(AirportKey::Services)));
+    let PageView::Info(InfoView::Services(page)) = flown.picture().page else {
+        panic!("{:?}", flown.picture().page);
+    };
+    let known = flown.world.airport("KTST").unwrap().frequencies;
+    let shown = page.lines.iter().flatten();
+    let shown: Vec<_> = shown.map(|line| line.name.as_str().to_owned()).collect();
+    let known: Vec<_> = known.into_iter().take(3).map(|line| line.service).collect();
+    assert_eq!(shown, known);
 }

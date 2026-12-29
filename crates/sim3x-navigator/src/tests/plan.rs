@@ -2,6 +2,8 @@
 
 mod direct;
 mod guidance;
+mod info;
+mod nearest;
 
 use sim3x_lines::{GroundSpeed, Miles};
 
@@ -60,6 +62,7 @@ fn place(ident: &str, name: &str) -> Place {
         distance: miles(7.0),
         bearing: Direction::new(30.0).ok(),
         ahead: Direction::new(300.0).ok(),
+        listed: Listed::Nothing,
     }
 }
 
@@ -171,6 +174,7 @@ fn a_plan_begins_with_the_key_for_its_first_point() {
     let looks_for = Search::Called {
         ident: text("KFRG"),
         around: Around::Before(0),
+        kind: None,
     };
     assert_eq!(bench.unit.search(), Some(looks_for));
     let shown = keypad(&bench);
@@ -347,7 +351,14 @@ fn a_point_is_put_before_or_behind_another() {
         let new = place("KX", "New");
         bench.look_up("KX", &[new], None);
         let ident = text("KX");
-        assert_eq!(bench.unit.search(), Some(Search::Called { ident, around }));
+        assert_eq!(
+            bench.unit.search(),
+            Some(Search::Called {
+                ident,
+                around,
+                kind: None
+            })
+        );
         bench.touch(Touch::Enter).unwrap();
         let beside = point(1, "KB");
         let asked = bench.unit.take_request();

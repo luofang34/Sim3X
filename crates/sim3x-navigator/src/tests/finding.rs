@@ -37,7 +37,7 @@ fn finding(key: FindKey) -> Bench {
 
 fn near(bench: &Bench) -> Vec<String> {
     let lines = match bench.page() {
-        PageView::Nearest(view) => view.lines,
+        PageView::NearestFrequencies(view) => view.lines,
         PageView::Station(view) => view.lines,
         PageView::Plan(view) => view.lines,
         other => panic!("{other:?}"),
@@ -294,7 +294,7 @@ fn a_track_and_a_bearing_count_from_the_north_that_was_chosen() {
         bench.inputs.variation_deg = variation_deg;
         bench.wait(STEP_S);
         let value = bench.view().field.unwrap().value;
-        let PageView::Nearest(page) = bench.page() else {
+        let PageView::NearestFrequencies(page) = bench.page() else {
             panic!("{:?}", bench.page());
         };
         let angle = |deg| Angle {

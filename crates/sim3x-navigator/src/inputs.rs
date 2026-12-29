@@ -3,6 +3,7 @@
 use sim3x_lines::{ComChannel, Direction, NavSignal, PressureAltitude};
 
 use crate::database::{Card, DATABASES, Databases};
+use crate::info::Facts;
 use crate::plan::{CourseSource, Leg, Places, Plan};
 use crate::position::Satellites;
 use crate::setup::CONNECTED;
@@ -57,6 +58,8 @@ pub struct Inputs {
     pub cockpit_light: Option<f64>,
     /// The dimmer of the panel, as such a share, while there is one and it is active.
     pub dimmer: Option<f64>,
+    /// The answer to [`Navigator::asks_about`](crate::Navigator::asks_about).
+    pub facts: Option<Facts>,
     /// The tables say that the variation is not to be relied on here.
     pub is_variation_unsure: bool,
     /// What is wrong with the unit.
@@ -83,6 +86,7 @@ impl Inputs {
             leg: None,
             course_source: None,
             places: None,
+            facts: None,
             variation_deg: None,
             conflicts: [None; DATABASES],
             answers: [false; CONNECTED],

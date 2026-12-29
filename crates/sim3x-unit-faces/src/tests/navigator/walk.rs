@@ -3,8 +3,8 @@
 use std::collections::VecDeque;
 
 use sim3x_navigator::{
-    Action, DirectList, DirectView, GuidanceView, Key, PageView, PlanLine, PlanPageView, Right,
-    RowKind, Screen, Touch, WaypointKind,
+    Action, DirectList, DirectView, GuidanceView, InfoView, Key, NearestList, NearestView,
+    PageView, PlanLine, PlanPageView, Right, RowKind, Screen, Touch, WaypointKind,
 };
 
 use super::bench::Bench;
@@ -50,6 +50,12 @@ fn kind(screen: &Screen) -> String {
         };
         return format!("guidance_{name}");
     }
+    if let PageView::Info(page) = view.page {
+        return kind_of_info(&page);
+    }
+    if let PageView::Nearest(page) = view.page {
+        return kind_of_nearest(&page);
+    }
     let written = format!("{:?}", view.page);
     // What stands behind the name of the page and what it is for changes from day to day.
     let head = [
@@ -92,6 +98,36 @@ fn kind(screen: &Screen) -> String {
     let words = name.split(|sign: char| !sign.is_alphanumeric());
     let words: Vec<&str> = words.filter(|word| !word.is_empty()).skip(1).collect();
     words.join("_").to_lowercase()
+}
+
+/// The same for a page with what is known of a waypoint.
+fn kind_of_info(page: &InfoView) -> String {
+    let name = match page {
+        InfoView::Menu => "menu",
+        InfoView::Point(page) => {
+            let state = if page.chosen.is_some() { "" } else { "_empty" };
+            return format!("info_{}{state}", page.kind.as_str().to_lowercase());
+        }
+        InfoView::Airport(_) => "of_airport",
+        InfoView::Runway(_) => "runway",
+        InfoView::Runways(_) => "runways",
+        InfoView::Services(_) => "frequencies",
+        InfoView::Service(_) => "frequency",
+    };
+    format!("info_{name}")
+}
+
+/// The same for a page with what is nearest.
+fn kind_of_nearest(page: &NearestView) -> String {
+    let name = match page {
+        NearestView::Menu([[first, ..], _]) => format!("menu_{}", first.unwrap().as_str()),
+        NearestView::Waypoints(page) => match page.list {
+            NearestList::Kind(kind) => kind.as_str().to_owned(),
+            NearestList::Weather => "weather".to_owned(),
+        },
+        NearestView::Stations(page) => page.filter.as_str().to_owned(),
+    };
+    format!("nearest_{}", name.to_lowercase())
 }
 
 /// The same for a page with the flight plan.

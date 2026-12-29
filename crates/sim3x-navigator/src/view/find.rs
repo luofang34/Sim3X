@@ -112,7 +112,7 @@ impl EntryLine {
 
 /// The nearest stations.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct NearestView {
+pub struct NearestFrequenciesView {
     /// What the list has (NTN-030, NTN-031).
     pub filter: Filter,
     /// Those in view. Without a position there are none.
@@ -221,10 +221,12 @@ impl Navigator {
                 side,
                 lines: self.in_view(self.memory.radios.lists(side).recent),
             }),
-            Page::Nearest(filter, _) => PageView::Nearest(NearestView {
-                filter,
-                lines: self.entry_lines(),
-            }),
+            Page::NearestFrequencies(filter, _) => {
+                PageView::NearestFrequencies(NearestFrequenciesView {
+                    filter,
+                    lines: self.entry_lines(),
+                })
+            }
             Page::Station(_, station, _) => PageView::Station(StationView {
                 station,
                 lines: self.entry_lines(),
@@ -257,7 +259,7 @@ impl Navigator {
     }
 
     /// The stations or frequencies in view.
-    fn entry_lines(&self) -> [Option<EntryLine>; LINES_IN_VIEW] {
+    pub(super) fn entry_lines(&self) -> [Option<EntryLine>; LINES_IN_VIEW] {
         self.in_view(self.entries()).map(|entry| {
             entry.map(|entry| EntryLine {
                 entry,

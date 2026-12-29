@@ -106,30 +106,26 @@ impl Installation {
         let (antenna, around) = (&readings.sensors.antenna, readings.sensors.around);
         let monitored = second.listening.nav_standby_khz;
         let flown = &self.suite.fms.navigator.flown;
-        let (answer, found, places) = match self.stack.navigator() {
-            Some(unit) => {
-                let (answer, found) = self.stations.answer(unit, &flown.plan, db);
-                (answer, found, self.stations.places(unit, flown, db))
-            }
-            None => Default::default(),
+        let clock_utc_s = Some(around.utc.unix_seconds());
+        let mut navigator = ToNavigator {
+            clock_utc_s,
+            selected_course_deg: Some(course_deg),
+            plan: self.stack.plan(&self.suite),
+            leg: self.stack.leg(&self.suite),
+            course_source: self.stack.course_source(&self.suite),
+            variation_deg: Some(self.suite.flight.variation_deg),
+            ..ToNavigator::default()
         };
+        if let Some(unit) = self.stack.navigator() {
+            (navigator.answer, navigator.found) = self.stations.answer(unit, &flown.plan, db);
+            navigator.places = self.stations.places(unit, flown, db);
+            navigator.facts = self.stations.facts(unit, flown, clock_utc_s, db);
+        }
         Told {
             talk,
             nav_standby: self.receivers.receive_standby(monitored, antenna, around),
             clear_is_down: readings.cockpit.clear_is_held,
-            navigator: ToNavigator {
-                clock_utc_s: Some(around.utc.unix_seconds()),
-                selected_course_deg: Some(course_deg),
-                answer,
-                found,
-                plan: self.stack.plan(&self.suite),
-                leg: self.stack.leg(&self.suite),
-                course_source: self.stack.course_source(&self.suite),
-                places,
-                variation_deg: Some(self.suite.flight.variation_deg),
-                ..ToNavigator::default()
-            }
-            .seeing(satellites),
+            navigator: navigator.seeing(satellites),
             ..Told::only(feeds(None))
         }
     }

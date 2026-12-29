@@ -1,6 +1,7 @@
 //! The words of a database in the room that the navigator has for them.
 
 use alloc::string::String;
+use alloc::vec::Vec;
 
 use sim3x_avionics::navdata::PointKind;
 use sim3x_navigator::{Text, WaypointKind};
@@ -60,7 +61,20 @@ pub(super) const fn named_kind(kind: PointKind) -> Option<WaypointKind> {
     }
 }
 
+/// The points of the databases that are waypoints of `kind`.
+pub(super) const fn point_kind(kind: WaypointKind) -> PointKind {
+    match kind {
+        WaypointKind::Airport => PointKind::Airport,
+        WaypointKind::Vor => PointKind::Vor,
+        WaypointKind::Ndb => PointKind::Ndb,
+        WaypointKind::Intersection => PointKind::Fix,
+        WaypointKind::Visual => PointKind::VisualPoint,
+        WaypointKind::User => PointKind::User,
+    }
+}
+
 /// What else is published of a frequency, in one line.
-pub(super) fn notes(notes: &[String]) -> Option<Text<48>> {
+pub(super) fn notes<'a>(notes: impl IntoIterator<Item = &'a String>) -> Option<Text<48>> {
+    let notes: Vec<&str> = notes.into_iter().map(String::as_str).collect();
     (!notes.is_empty()).then(|| cut(&notes.join(", ")))
 }
