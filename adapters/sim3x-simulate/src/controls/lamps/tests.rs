@@ -42,6 +42,7 @@ fn each_lamp_of_the_audio_panel_shows_what_the_key_beside_it_selects() {
             AudioLamp::Telephone => Some(AudioKey::Switch(AudioSwitch::Telephone)),
             AudioLamp::Music(0) => Some(AudioKey::Switch(AudioSwitch::Music1)),
             AudioLamp::Music(_) => Some(AudioKey::Switch(AudioSwitch::Music2)),
+            AudioLamp::MarkerAudio => Some(AudioKey::Switch(AudioSwitch::MarkerOrMute)),
             AudioLamp::Auxiliary | AudioLamp::Squelch => None,
             AudioLamp::Marker(_) => {
                 assert_eq!(key_beside(&AUDIO_PANEL_LAMPS, lamp), None);
@@ -54,15 +55,11 @@ fn each_lamp_of_the_audio_panel_shows_what_the_key_beside_it_selects() {
             .find(|line| line.0 == Control::Key(part));
         assert_eq!(line.unwrap().3, selects, "{lamp:?}");
     }
-    // The key of the markers alone has none.
-    let keys = audio::LINES.iter().filter_map(|line| match line.0 {
-        Control::Key(part) => Some(part),
-        _ => None,
-    });
-    let has_lamp = |part: &Key| {
-        let mut keys = AUDIO_PANEL_LAMPS.iter().map(FittedLamp::key);
-        keys.any(|key| key == Some(*part))
-    };
-    let without: Vec<Key> = keys.filter(|part| !has_lamp(part)).collect();
-    assert_eq!(without, [Key::Marker]);
+    // And none of the keys is without one.
+    for line in audio::LINES {
+        if let Control::Key(part) = line.0 {
+            let mut keys = AUDIO_PANEL_LAMPS.iter().map(FittedLamp::key);
+            assert!(keys.any(|key| key == Some(part)), "{part:?}");
+        }
+    }
 }

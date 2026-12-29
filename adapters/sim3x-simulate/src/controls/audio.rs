@@ -2,9 +2,7 @@
 //! hand does there is done whatever window is open.
 //!
 //! What they select is what the display has selected too, since there is but one panel for both.
-//! How each key works follows the window of the display that has the same button, and
-//! 190-02177-03, sections 4.1, 4.3 and 4.5, the guide of a sister unit with the same keys: none of a
-//! panel of this kind was found.
+//! How each key works follows the guide of the panel, 190-01134-12, "Controls".
 
 use avionics_simulate::{Fitted, Hands};
 use cockpit_link::Way::{Press, Turn};
@@ -21,6 +19,9 @@ pub(super) const AUDIO_PANEL: &str = "audio_panel";
 pub(crate) enum AudioKey {
     /// Talks on a communication radio.
     Talk(u8),
+    /// The pilot talks on the first radio and the copilot on the second: the keys of both
+    /// microphones are held in (190-01134-12, "Split-COM Mode").
+    TalkOnBoth,
     /// Listens to a radio, or no longer.
     Hear(TunerId),
     /// Turns a switch over.
@@ -30,11 +31,13 @@ pub(crate) enum AudioKey {
 }
 
 impl AudioKey {
-    /// What it asks for when it is pressed on `panel` as that is set.
-    pub(crate) fn asks(self, panel: &AudioPanel) -> RadioCommand {
+    /// What it asks for when it is pressed on `panel` as that is set, if that is something else.
+    pub(crate) fn asks(self, panel: &AudioPanel) -> Option<RadioCommand> {
         let is_heard = |heard: [bool; 2], n: u8| heard.get(usize::from(n)).is_some_and(|on| *on);
-        match self {
+        Some(match self {
             Self::Talk(n) => RadioCommand::Microphone(n),
+            Self::TalkOnBoth if panel.split => return None,
+            Self::TalkOnBoth => RadioCommand::Audio(AudioSwitch::Split),
             Self::Hear(id) => {
                 let on = match id {
                     TunerId::Com(n) => is_heard(panel.com_heard, n),
@@ -44,7 +47,7 @@ impl AudioKey {
             }
             Self::Switch(switch) => RadioCommand::Audio(switch),
             Self::Play => RadioCommand::PlayBack,
-        }
+        })
     }
 }
 
@@ -133,22 +136,49 @@ pub(super) fn named() -> Vec<PanelControl> {
 /// Those that an aircraft has built in, with how they stand: a part of the flight, which goes back
 /// with it.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct OnAudioPanel(Hands);
+pub(crate) struct OnAudioPanel {
+    hands: Hands,
+    /// The keys of the two microphones that are held in.
+    mics: [bool; 2],
+}
 
 impl OnAudioPanel {
     /// All at rest, for an aircraft that tells of `signals`.
     pub(crate) fn told(signals: &[Signal]) -> Self {
-        Self(Hands::new(&fitted(), signals))
+        Self {
+            hands: Hands::new(&fitted(), signals),
+            mics: [false; 2],
+        }
     }
 
     /// Those pressed since the step before, by the `values` of the signals at this one.
     pub(crate) fn pressed(&mut self, values: &[Option<f64>]) -> Vec<AudioKey> {
-        let hands = self.0.since_last(values).into_iter();
-        let pressed = hands.filter(|hand| hand.movement == Movement::Press);
         let is_for = |control: Control| {
             let mut keys = LINES.iter().filter(|(_, way, ..)| *way == Press);
             keys.find(|(own, ..)| *own == control)?.3
         };
-        pressed.filter_map(|hand| is_for(hand.control)).collect()
+        let hands = self.hands.since_last(values).into_iter();
+        let pressed = hands.filter_map(|hand| {
+            let is_in = hand.movement == Movement::Press;
+            let key = is_for(hand.control)?;
+            let key = self.beside_the_other(key, is_in);
+            is_in.then_some(key)
+        });
+        pressed.collect()
+    }
+
+    /// What `key` is for, which has just been moved, with regard to the other microphone's.
+    const fn beside_the_other(&mut self, key: AudioKey, is_in: bool) -> AudioKey {
+        let AudioKey::Talk(n) = key else {
+            return key;
+        };
+        let [first, second] = &mut self.mics;
+        let (own, other) = if n == 0 {
+            (first, second)
+        } else {
+            (second, first)
+        };
+        *own = is_in;
+        if *other { AudioKey::TalkOnBoth } else { key }
     }
 }

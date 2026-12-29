@@ -1,6 +1,7 @@
 //! The communication and navigation radios, the audio panel and the transponder.
 
 mod command;
+mod intercom;
 mod lamps;
 mod mix;
 mod panel;
@@ -26,6 +27,7 @@ pub use tuner::{
 pub use view::RadioView;
 pub use wireless::{DEVICE_NAME, DeviceLink, LinkCommand, LinkStage, PairedDevice, Wireless};
 
+use crate::aircraft::Aircraft;
 use crate::sensed::units::{ComFault, NavFault};
 use crate::sensed::{Broadcasts, NavGuidance, Sensed};
 use crate::suite::beside::Beside;
@@ -51,9 +53,9 @@ pub struct Radios {
 }
 
 impl Radios {
-    /// The radios as they come up in the aircraft `registration`.
+    /// The radios as they come up in `aircraft`.
     #[must_use]
-    pub fn new(registration: &str) -> Self {
+    pub fn new(aircraft: &Aircraft) -> Self {
         Self {
             com: [
                 Tuner::new(Band::Com, 122_800, GUARD_KHZ),
@@ -63,8 +65,8 @@ impl Radios {
                 Tuner::new(Band::Nav, 110_300, 113_000),
                 Tuner::new(Band::Nav, 113_000, 110_300),
             ],
-            audio: AudioPanel::default(),
-            transponder: Transponder::new(registration),
+            audio: AudioPanel::first_of(aircraft.fitted.audio_panel),
+            transponder: Transponder::new(&aircraft.registration),
             user: Vec::new(),
             wireless: Wireless::default(),
         }

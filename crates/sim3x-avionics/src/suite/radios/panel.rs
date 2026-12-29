@@ -2,7 +2,9 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::intercom::is_on;
 use super::mix::Seat;
+use crate::aircraft::AudioPanelKind;
 use crate::command::{AudioSwitch, TunerId};
 use crate::refusal::Refusal;
 
@@ -98,6 +100,16 @@ impl Default for AudioPanel {
 }
 
 impl AudioPanel {
+    /// A panel of this `kind` on which nobody has selected anything yet. With keys of its own it
+    /// has the radio that is only listened to give way (190-01134-12, "Transceivers").
+    #[must_use]
+    pub fn first_of(kind: AudioPanelKind) -> Self {
+        Self {
+            monitor_mute: kind == AudioPanelKind::OwnKeys,
+            ..Self::default()
+        }
+    }
+
     /// The communication radios that are heard: in a split both, each by one pilot.
     #[must_use]
     pub const fn com_selected(&self) -> [bool; 2] {
@@ -117,12 +129,7 @@ impl AudioPanel {
     /// Whether `seat` is on the intercom by its key.
     #[must_use]
     pub const fn is_on_intercom(&self, seat: Seat) -> bool {
-        let [pilot, copilot, passengers] = self.on_intercom;
-        match seat {
-            Seat::Pilot => pilot,
-            Seat::Copilot => copilot,
-            Seat::Passengers => passengers,
-        }
+        is_on(self.on_intercom, seat)
     }
 
     /// Talks on radio `n`. It is always heard; the one before it only when both were.
@@ -170,7 +177,7 @@ impl AudioPanel {
         let is_heard = self.marker_heard && self.marker_muted.is_none();
         self.marker_muted = match switch {
             // The first press silences a beacon that is heard, and the next deselects them all
-            // (190-02177-03, section 4.3, "Marker Beacon Receiver").
+            // (190-01134-12, "Marker Beacon Receiver").
             AudioSwitch::MarkerOrMute if is_heard && marker.is_some() => marker,
             AudioSwitch::MarkerOrMute | AudioSwitch::Marker => {
                 self.marker_heard = !self.marker_heard;

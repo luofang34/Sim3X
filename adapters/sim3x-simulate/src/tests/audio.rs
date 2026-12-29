@@ -1,6 +1,7 @@
 //! The audio panel beside the display: its keys in the cockpit select what the display shows.
 
 use sim_core::ControlWork;
+use sim3x_avionics::aircraft::AudioPanelKind;
 use sim3x_avionics::sensed::failures::Failure;
 use sim3x_avionics::suite::radios::AudioPanel;
 
@@ -29,7 +30,7 @@ type Step = (&'static str, fn(&mut AudioPanel));
 fn its_keys_select_what_the_display_has_selected() {
     let mut bench = n642sp(Options::default());
     fly(&mut bench, 0.2);
-    let mut expected = AudioPanel::default();
+    let mut expected = AudioPanel::first_of(AudioPanelKind::OwnKeys);
     assert_eq!(*audio(&bench), expected);
     let steps: [Step; 21] = [
         ("hear_com2", |panel| panel.com_heard = [true; 2]),
@@ -68,6 +69,55 @@ fn its_keys_select_what_the_display_has_selected() {
         comes_to(&mut expected);
         assert_eq!(*audio(&bench), expected, "{key}");
     }
+}
+
+/// 190-01134-12, "Split-COM Mode": both keys of the microphones begin it, and either
+/// of them alone ends it.
+#[test]
+fn both_keys_of_the_microphones_at_once_split_the_radios() {
+    let mut bench = n642sp(Options::default());
+    fly(&mut bench, 0.2);
+    let set = |bench: &Bench| (audio(bench).split, audio(bench).mic);
+    let hold = |bench: &mut Bench, keys: &[&str], seconds: f64| {
+        for key in keys {
+            assert!(bench.work(&format!("audio_panel.{key}"), PRESS), "{key}");
+            fly(bench, seconds);
+        }
+        fly(bench, 0.1);
+        for key in keys {
+            let let_go = bench.work(&format!("audio_panel.{key}"), ControlWork::Release);
+            assert!(let_go, "{key}");
+        }
+        fly(bench, 0.1);
+    };
+    let mics = ["mic_com1", "mic_com2"];
+    for [first, second] in [mics, [mics[1], mics[0]]] {
+        // One after the other, and both between two steps.
+        for seconds in [0.1, 0.0] {
+            hold(&mut bench, &[first, second], seconds);
+            assert!(set(&bench).0, "{first}, then {second}");
+            assert_eq!(audio(&bench).com_selected(), [true; 2]);
+            press(&mut bench, "hear_nav1");
+            assert!(set(&bench).0, "another key leaves it");
+            press(&mut bench, "mic_com2");
+            assert_eq!(set(&bench), (false, 1));
+            press(&mut bench, "mic_com1");
+            assert_eq!(set(&bench), (false, 0));
+        }
+    }
+    // One that is held in while the other is pressed again and again leaves it.
+    assert!(bench.work("audio_panel.mic_com1", PRESS));
+    fly(&mut bench, 0.1);
+    for _ in 0..3 {
+        press(&mut bench, "mic_com2");
+        assert!(set(&bench).0);
+    }
+    assert!(bench.work("audio_panel.mic_com1", ControlWork::Release));
+    fly(&mut bench, 0.1);
+    press(&mut bench, "mic_com1");
+    // Beside another key each of them does what it always does.
+    hold(&mut bench, &["hear_com2", "mic_com2"], 0.1);
+    assert_eq!(set(&bench), (false, 1));
 }
 
 #[test]
@@ -118,7 +168,10 @@ fn the_keys_of_a_failed_panel_do_nothing() {
     failures.fail(Failure::AudioPanelPower);
     fly(&mut bench, 0.2);
     press(&mut bench, "mic_com2");
-    assert_eq!(*audio(&bench), AudioPanel::default());
+    assert_eq!(
+        *audio(&bench),
+        AudioPanel::first_of(AudioPanelKind::OwnKeys)
+    );
 }
 
 /// A key that is held while the flight goes back is not pressed anew by that.

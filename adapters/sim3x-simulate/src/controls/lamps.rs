@@ -29,8 +29,8 @@ const MODE_CONTROLLER_LAMPS: [FittedLamp<AfcsKey>; MODE_LAMPS.len()] = [
 
 const AUDIO_PANEL_LAMPS: [FittedLamp<AudioLamp>; AUDIO_LAMPS.len()] = {
     use AudioLamp::{
-        Auxiliary, Intercom, Marker, Microphone, Music, Radio, Recording, Speaker, Squelch,
-        Telephone,
+        Auxiliary, Intercom, Marker, MarkerAudio, Microphone, Music, Radio, Recording, Speaker,
+        Squelch, Telephone,
     };
     use TunerId::{Com, Nav};
     [
@@ -62,6 +62,7 @@ const AUDIO_PANEL_LAMPS: [FittedLamp<AudioLamp>; AUDIO_LAMPS.len()] = {
         FittedLamp::beside(Music(1), Key::Music2, "Music 2 lamp"),
         FittedLamp::beside(Recording, Key::Play, "Play lamp"),
         FittedLamp::beside(Squelch, Key::Squelch, "Squelch lamp"),
+        FittedLamp::beside(MarkerAudio, Key::Marker, "Marker lamp"),
         FittedLamp::called(Marker(0), "marker_outer", "Outer marker lamp"),
         FittedLamp::called(Marker(1), "marker_middle", "Middle marker lamp"),
         FittedLamp::called(Marker(2), "marker_inner", "Inner marker lamp"),
@@ -81,8 +82,8 @@ pub(crate) fn named() -> Vec<PanelLamp> {
 }
 
 /// The same lamps with the light that the avionics give them. What colour is seen is that of the
-/// lens, which the model of the aircraft has: those of the keys are white, as no wireless device
-/// is connected (190-02177-03, section 4.5, "Intercom").
+/// lens, which the model of the aircraft has: those of the keys are white, as nothing is
+/// distributed, for which they turn blue (190-01134-12, "Blue-Select Mode").
 pub(crate) fn lit(controller: &ModeLamps, panel: &AudioLamps) -> Lit {
     let mut lit = Lit::default();
     let shares = shares(&MODE_CONTROLLER_LAMPS, controller);

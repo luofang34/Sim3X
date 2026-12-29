@@ -1,8 +1,5 @@
-//! The lamps of an audio panel that has keys of its own.
-//!
-//! No guide of the panel itself says when they are lit. The rules are those of 190-02177-03,
-//! sections 4.1 and 4.5, the guide of a sister unit with the same keys: the lamp of a key is lit
-//! while what it selects is selected.
+//! The lamps of an audio panel that has keys of its own. That of a key is lit while what the key
+//! selects is selected (190-01134-12, "Features and Operation").
 
 use super::Radios;
 use super::mix::Seat;
@@ -11,13 +8,13 @@ use crate::sensed::Sensed;
 use crate::suite::Suite;
 use crate::suite::lamps::{Lamps, dimmed_by, flashes};
 
-/// How long all lamps are lit as the power comes on, seconds: 190-02177-03, section 4.5.
+/// How long all lamps are lit as the power comes on, seconds: 190-01134-12, "Power-Up".
 const SELF_TEST_S: f64 = 2.0;
 
 /// A lamp of the panel: that of a key, or that of a marker beacon.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AudioLamp {
-    /// The communication radio that is talked on, 0 or 1.
+    /// The communication radio that is talked on, 0 or 1. It flashes while a talk key is held.
     Microphone(u8),
     /// A radio that is listened to.
     Radio(TunerId),
@@ -36,12 +33,14 @@ pub enum AudioLamp {
     Recording,
     /// The squelch of the intercom set by hand, which the avionics have not.
     Squelch,
+    /// The marker beacons are listened to, also while the one that is received is silenced.
+    MarkerAudio,
     /// The marker beacon being received: 0 outer, 1 middle, 2 inner.
     Marker(u8),
 }
 
 /// The lamps of the panel.
-pub const AUDIO_LAMPS: [AudioLamp; 19] = [
+pub const AUDIO_LAMPS: [AudioLamp; 20] = [
     AudioLamp::Microphone(0),
     AudioLamp::Microphone(1),
     AudioLamp::Radio(TunerId::Com(0)),
@@ -58,6 +57,7 @@ pub const AUDIO_LAMPS: [AudioLamp; 19] = [
     AudioLamp::Music(1),
     AudioLamp::Recording,
     AudioLamp::Squelch,
+    AudioLamp::MarkerAudio,
     AudioLamp::Marker(0),
     AudioLamp::Marker(1),
     AudioLamp::Marker(2),
@@ -73,12 +73,13 @@ impl Radios {
         let audio = &self.audio;
         match lamp {
             AudioLamp::Microphone(n) => {
-                audio.keys(n) && (!is_on(sensed.com_transmitting, n) || flashes(sensed.uptime_s))
+                audio.keys(n) && (!sensed.is_talk_key_held(n) || flashes(sensed.uptime_s))
             }
             AudioLamp::Radio(TunerId::Com(n)) => is_on(audio.com_selected(), n),
             AudioLamp::Radio(TunerId::Nav(n)) => is_on(audio.nav_heard, n),
             AudioLamp::Speaker => audio.speaker,
             AudioLamp::Intercom(seat) => audio.is_on_intercom(seat),
+            AudioLamp::MarkerAudio => audio.marker_heard,
             AudioLamp::Marker(beacon) => sensed.marker == Some(beacon),
             AudioLamp::Telephone => audio.telephone_heard,
             AudioLamp::Music(n) => is_on(audio.music_heard, n),
@@ -89,8 +90,8 @@ impl Radios {
 
 impl Suite {
     /// How the lamps of the audio panel are lit while the avionics have power. All of them are
-    /// for a moment after its own came on. No guide says what dims them: it is taken to be the
-    /// light on the panel, as with the units around it.
+    /// for a moment after its own came on. A photocell dims them (190-01134-12, "Features and
+    /// Operation"), which has the light on the panel, as those of the units around it have.
     #[must_use]
     pub fn audio_lamps(&self) -> AudioLamps {
         let on_for_s = self.sensed.uptime_s - self.audio_panel_dark_s;
