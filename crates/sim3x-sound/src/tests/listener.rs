@@ -4,7 +4,7 @@ use std::vec::Vec;
 
 use sim3x_avionics::Command;
 use sim3x_avionics::command::{AudioSwitch, RadioCommand, Select, TunerId};
-use sim3x_avionics::demo::Flier;
+use sim3x_avionics::demo::{Flier, STEP_S};
 use sim3x_avionics::sensed::Word;
 use sim3x_avionics::suite::afcs::{AfcsKey, Disconnect};
 use sim3x_avionics::suite::alerts::{Alerts, Sound};
@@ -13,7 +13,9 @@ use crate::{Held, LetGo, Levels, Listener, Marker, Message, Order, Stalling, Sta
 
 mod wires;
 
-const FRAME_S: f64 = 0.05;
+/// How often the avionics are listened to: at every second of their steps, so that they fly for as
+/// long as the sound lasts.
+const FRAME_S: f64 = 2.0 * STEP_S;
 
 /// The orders for `flier` as it is now, all of them taken.
 fn orders(listener: &mut Listener, flier: &Flier) -> Vec<Order> {

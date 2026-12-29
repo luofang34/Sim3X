@@ -47,12 +47,12 @@ const KEYS: [AfcsKey; 19] = [
 /// What the search comes to, bit for bit, in an aircraft with everything and in one without
 /// what can be left out. A change that is to change nothing leaves both as they are.
 const SUMS_OF_THE_WHOLE: Sums = Sums {
-    flown: 0xe7b1_5506_db18_72a4,
-    timers: 0x18f7_ccea_c06d_14aa,
+    flown: 0xdd66_0822_b502_d1c1,
+    timers: 0x2486_7cdb_2906_60da,
 };
 const SUMS_OF_THE_BARE: Sums = Sums {
-    flown: 0x5426_9b96_8649_b481,
-    timers: 0xc27c_e9e5_7260_f4ef,
+    flown: 0xa348_eb0a_646c_96e6,
+    timers: 0xf6ee_2652_8e8f_dff9,
 };
 
 /// What tells two states apart; times and references do not. The search meets most states

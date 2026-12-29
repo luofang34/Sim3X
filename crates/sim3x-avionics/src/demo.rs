@@ -23,12 +23,13 @@ use crate::sensed::{
 };
 use crate::suite::engine::{EngineLog, LostCounts};
 use crate::suite::fms::{PlanCommand, PlanEdit};
+use crate::time::STEP;
 
 pub use crowd::swarm;
 pub use world::{Procedure, World, called, point};
 
-/// Seconds between two steps of the avionics.
-pub const STEP_S: f64 = 0.05;
+/// Seconds between two steps of the avionics, which are those of the hosts that fly them.
+pub const STEP_S: f64 = STEP.as_secs_f64();
 /// Variation everywhere, degrees.
 pub const VARIATION_DEG: f64 = -11.0;
 /// Where the test airport is.
