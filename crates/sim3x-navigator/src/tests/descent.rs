@@ -33,7 +33,7 @@ fn planning(target: DescentTarget) -> Bench {
     let idents = ["KAAA", "KBBB", "KCCC", "KDDD", "KTOP"];
     bench.inputs.plan = Some(plan(&idents, Some(1)));
     bench.inputs.leg = Some(leg());
-    bench.inputs.air.altitude_ft = Some(5_000.0);
+    bench.inputs.sensors.altitude_ft = Some(5_000.0);
     fly(&mut bench, 120.0);
     aim(&mut bench, target);
     open(&mut bench);
@@ -53,7 +53,7 @@ fn aim(bench: &mut Bench, target: DescentTarget) {
 
 /// The aircraft is so high, and the waypoint so far ahead.
 fn move_to(bench: &mut Bench, altitude_ft: f64, ahead_nm: f64) {
-    bench.inputs.air.altitude_ft = Some(altitude_ft);
+    bench.inputs.sensors.altitude_ft = Some(altitude_ft);
     let mut target = bench.inputs.plan.unwrap().descent.unwrap();
     target.ahead_nm = Some(ahead_nm);
     aim(bench, target);
@@ -365,10 +365,10 @@ fn it_does_nothing_where_its_guide_says_so() {
             },
         );
     }));
-    assert!(!works(&|bench| bench.inputs.air.altitude_ft = None));
+    assert!(!works(&|bench| bench.inputs.sensors.altitude_ft = None));
     // The satellites tell a height too.
     assert!(works(&|bench| {
-        bench.inputs.air.altitude_ft = None;
+        bench.inputs.sensors.altitude_ft = None;
         let report = bench.inputs.satellites.report.as_mut().unwrap();
         report.height = Height::new(5_000.0).ok();
     }));

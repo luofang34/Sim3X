@@ -14,6 +14,8 @@ pub(super) enum Look {
     Bare,
     /// Words, in lines, and whether the key is the chosen one of its list.
     Words(String, bool),
+    /// A value that a touch changes, in cyan and without a name.
+    Choice(&'static str),
     /// A figure or a word on a round key.
     Round(String),
     /// A name, and under it the value in cyan.
@@ -102,6 +104,10 @@ impl Key {
             Look::Bare => {}
             Look::Words(words, is_chosen) => {
                 ui.button(rect, words, look.selected(*is_chosen), ());
+            }
+            Look::Choice(value) => {
+                let text = text.coloured(Theme::CYAN);
+                ui.button(rect, value, ButtonLook { text, ..look }, ());
             }
             Look::Value(name, value) => ui.setting(rect, name, value, look, ()),
             Look::Waypoint(name, waypoint) => {

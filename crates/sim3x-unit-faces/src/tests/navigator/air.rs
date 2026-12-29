@@ -2,7 +2,7 @@
 
 use sim_glass::Theme;
 use sim3x_lines::{Direction, GroundSpeed, PressureAltitude};
-use sim3x_navigator::{Air, AirInput, AirTouch, HomeKey, Touch, UtilityKey, UtilityTouch};
+use sim3x_navigator::{AirInput, AirTouch, HomeKey, Sensors, Touch, UtilityKey, UtilityTouch};
 
 use super::bench::Bench;
 use super::planning::press;
@@ -18,10 +18,10 @@ fn told() -> Bench {
     let mut bench = Bench::new();
     let north_deg = 73.0 + bench.inputs.variation_deg.unwrap();
     bench.inputs.pressure_altitude = PressureAltitude::new(5_000.0).ok();
-    bench.inputs.air = Air {
+    bench.inputs.sensors = Sensors {
         total_c: Some(9.0),
         indicated_kt: Some(125.0),
-        ..Air::NONE
+        ..Sensors::NONE
     };
     bench.inputs.heading = Direction::new(73.0).ok();
     let report = bench.inputs.satellites.report.as_mut().unwrap();
@@ -78,10 +78,10 @@ fn setting() -> Bench {
 
 pub(super) fn shots() -> Shots {
     let mut behind = told();
-    behind.inputs.air.indicated_kt = Some(105.0);
+    behind.inputs.sensors.indicated_kt = Some(105.0);
     behind.wait(1.0);
     let mut silent = told();
-    silent.inputs.air = Air::NONE;
+    silent.inputs.sensors = Sensors::NONE;
     silent.inputs.heading = None;
     silent.wait(1.0);
     [
@@ -89,7 +89,7 @@ pub(super) fn shots() -> Shots {
         ("entered", entered()),
         ("results", worked_out(told())),
         ("tail_wind", worked_out(behind)),
-        ("untold", silent),
+        ("untold", silent.clone()),
         ("untold_results", worked_out(silent)),
         ("altitude", below()),
         ("setting", setting()),
@@ -167,7 +167,7 @@ fn what_is_worked_out_has_its_names_and_units() {
         assert!(is_below, "{value}");
     }
     let mut bench = told();
-    bench.inputs.air.indicated_kt = Some(105.0);
+    bench.inputs.sensors.indicated_kt = Some(105.0);
     bench.wait(1.0);
     let page = ink(&worked_out(bench));
     assert!(page.says("Tail Wind Component"));
@@ -183,7 +183,7 @@ fn what_is_worked_out_has_its_names_and_units() {
 fn a_value_below_zero_has_its_sign_unless_only_zeros_are_written() {
     let shown = |total_c| {
         let mut bench = told();
-        bench.inputs.air.total_c = Some(total_c);
+        bench.inputs.sensors.total_c = Some(total_c);
         bench.wait(1.0);
         ink(&bench)
     };
@@ -195,7 +195,7 @@ fn a_value_below_zero_has_its_sign_unless_only_zeros_are_written() {
 #[test]
 fn dashes_stand_for_what_is_not_known() {
     let mut bench = told();
-    bench.inputs.air = Air::NONE;
+    bench.inputs.sensors = Sensors::NONE;
     bench.inputs.heading = None;
     bench.wait(1.0);
     let page = ink(&bench);

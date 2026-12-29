@@ -96,7 +96,7 @@ impl Planning {
         bench.told.navigator.plan = bench.stack.plan(&bench.suite);
         bench.told.navigator.leg = bench.stack.leg(&bench.suite);
         bench.told.navigator.course_source = bench.stack.course_source(&bench.suite);
-        bench.told.navigator.air = bench.stack.air(&bench.suite);
+        bench.told.navigator.sensors = bench.stack.sensors(&bench.suite);
         bench.told.navigator.variation_deg = Some(bench.suite.flight.variation_deg);
         bench.step();
     }

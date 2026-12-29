@@ -9,7 +9,7 @@ use sim3x_navigator::{
 
 use super::bench::Bench;
 use super::planning::press;
-use super::{Shot, Shots, ink, touched};
+use super::{Shots, ink, touched};
 
 fn work(bench: &mut Bench, touch: DescentTouch) {
     press(bench, Touch::Utility(UtilityTouch::Descent(touch)));
@@ -19,7 +19,7 @@ fn work(bench: &mut Bench, touch: DescentTouch) {
 /// at the end of its plan.
 fn at(altitude_ft: f64, ahead_nm: f64) -> Bench {
     let mut bench = Bench::new();
-    bench.inputs.air.altitude_ft = Some(altitude_ft);
+    bench.inputs.sensors.altitude_ft = Some(altitude_ft);
     let report = bench.inputs.satellites.report.as_mut().unwrap();
     report.ground_speed = GroundSpeed::new(120.0).ok();
     let plan = bench.inputs.plan.as_mut().unwrap();
@@ -72,7 +72,7 @@ fn metric() -> Bench {
     let mut memory = bench.unit.memory();
     memory.settings.units.altitude = AltitudeUnit::Metres;
     memory.settings.units.distance = DistanceUnit::Kilometres;
-    bench.unit = Navigator::remembered(memory, Setup::default());
+    *bench.unit = Navigator::remembered(memory, Setup::default());
     bench.wait(0.25);
     press(&mut bench, Touch::Home(HomeKey::Utilities));
     let key = UtilityTouch::Key(UtilityKey::VerticalPlan);
@@ -89,27 +89,28 @@ fn told() -> Bench {
 }
 
 pub(super) fn shots() -> Shots {
-    // One after the other, for all of them at once are more than the stack of a test holds.
-    let shots: [Shot; 11] = [
-        ("begun", begun),
-        ("ahead", || at(5_000.0, 60.0)),
-        ("before_a_fix", before_a_fix),
-        ("nobody_flies", nobody_flies),
-        ("metric", metric),
-        ("menu", || on(begun(), DescentTouch::Menu)),
-        ("targets", || on(begun(), DescentTouch::Target)),
-        ("altitude", || {
-            typing(DescentNumber::Altitude, &[1, 5, 0, 0].map(Touch::Digit))
-        }),
-        ("rate", || {
-            typing(DescentNumber::Rate, &[5, 0, 0].map(Touch::Digit))
-        }),
-        ("offset", || typing(DescentNumber::Offset, &[])),
-        ("told", told),
+    let shots = [
+        ("begun", begun()),
+        ("ahead", at(5_000.0, 60.0)),
+        ("before_a_fix", before_a_fix()),
+        ("nobody_flies", nobody_flies()),
+        ("metric", metric()),
+        ("menu", on(begun(), DescentTouch::Menu)),
+        ("targets", on(begun(), DescentTouch::Target)),
+        (
+            "altitude",
+            typing(DescentNumber::Altitude, &[1, 5, 0, 0].map(Touch::Digit)),
+        ),
+        (
+            "rate",
+            typing(DescentNumber::Rate, &[5, 0, 0].map(Touch::Digit)),
+        ),
+        ("offset", typing(DescentNumber::Offset, &[])),
+        ("told", told()),
     ];
     shots
-        .iter()
-        .map(|(name, bench)| (format!("descent_{name}"), bench()))
+        .into_iter()
+        .map(|(name, bench)| (format!("descent_{name}"), bench))
         .collect()
 }
 
@@ -155,6 +156,9 @@ fn a_key_that_leaves_no_choice_is_dead_and_the_other_side_has_one() {
     assert_eq!(touch_on("MSL"), None);
     let side = Touch::Utility(UtilityTouch::Descent(DescentTouch::Side));
     assert_eq!(touch_on("Before"), Some(side));
+    // Without a choice the word is no value any more.
+    assert_eq!(page.word("Before").colour, Theme::CYAN);
+    assert_eq!(ink(&begun()).word("Before").colour, Theme::WHITE);
     // 26 miles take 13 minutes, and 4,000 feet ten of them.
     assert!(page.says("Time to TOD 03:00"));
 }

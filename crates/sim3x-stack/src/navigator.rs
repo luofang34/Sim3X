@@ -3,8 +3,8 @@
 //! Its plan, and the guidance along it, stay with the display: the unit is told what it shows of
 //! them.
 
-mod air;
 mod failed;
+mod sensors;
 mod sky;
 
 use sim3x_avionics::command::TunerId;
@@ -117,7 +117,7 @@ pub(crate) fn step(
         procedures: given.procedures,
         procedure_answer: given.procedure_answer,
         variation_deg: given.variation_deg,
-        air: given.air,
+        sensors: given.sensors,
         safe: given.safe,
         legs: given.legs,
         cockpit_light: light(sensed),

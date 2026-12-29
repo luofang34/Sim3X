@@ -3,7 +3,7 @@
 use sim_glass::{Rgba8, Theme};
 use sim3x_lines::{Direction, Guidance as Signal, NavChannel, NavSignal, StationIdent};
 use sim3x_navigator::{
-    Air, FieldData, FieldTab, GuidanceTouch, HomeKey, Setting, SystemKey, Touch,
+    FieldData, FieldTab, GuidanceTouch, HomeKey, Sensors, Setting, SystemKey, Touch,
 };
 
 use super::super::ink::Ink;
@@ -40,11 +40,11 @@ fn chosen(names: &[&str]) -> Bench {
         },
         distance: None,
     });
-    bench.inputs.air = Air {
+    bench.inputs.sensors = Sensors {
         static_c: Some(-0.4),
         total_c: Some(9.0),
         true_kt: Some(100.0),
-        ..Air::NONE
+        ..Sensors::NONE
     };
     press(&mut bench, Touch::Home(HomeKey::DefaultNavigation));
     guide(&mut bench, GuidanceTouch::Menu);
@@ -60,7 +60,7 @@ pub(super) fn shots() -> Shots {
     let both = [("chosen", &CHOSEN[..]), ("others", &OTHERS[..])];
     let shots = both.into_iter().flat_map(|(name, names)| {
         let keys = chosen(names);
-        let mut page = keys;
+        let mut page = keys.clone();
         press(&mut page, Touch::Back);
         [(name.to_owned(), page), (format!("{name}_keys"), keys)]
     });

@@ -230,7 +230,7 @@ fn a_timer_at_nothing_cannot_be_started_to_count_down() {
     assert_eq!(page.word("Start").colour, Theme::DISABLED);
     let run = Touch::Utility(UtilityTouch::Run);
     assert!(touches(&bench).iter().all(|(touch, _)| *touch != run));
-    let mut told = bench;
+    let mut told = bench.clone();
     press(&mut told, Touch::Messages);
     let title = Message::TimerExpired.title("NAV").to_string();
     assert!(ink(&told).says(&title));

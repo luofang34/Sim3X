@@ -114,7 +114,7 @@ impl Navigator {
             return None;
         }
         let height = || Some(report.height?.get());
-        let above_ft = self.inputs.air.altitude_ft.or_else(height)? - end_ft;
+        let above_ft = self.inputs.sensors.altitude_ft.or_else(height)? - end_ft;
         let hours = end_nm / knots;
         Some(DescentPath {
             above_ft,
