@@ -7,7 +7,7 @@ use alloc::vec::Vec;
 use libm::tan;
 
 use crate::command::Command;
-use crate::demo::{FIELD, FIELD_FT, Flier, Procedure, World, point};
+use crate::demo::{FIELD, FIELD_FT, Flier, Procedure, STEP_S, World, point};
 use crate::navdata::{
     AltitudeLimit, ApproachGuidance, FixRole, NavDb, PathPoint, PointKind, ProcedureHead,
     ProcedureKind, ProcedureLeg,
@@ -82,7 +82,7 @@ fn up(ft: f64, deg: f64, nm: f64) -> f64 {
 /// The needle of the glidepath, with the aircraft `nm` before the airport at `ft`.
 fn needle(flier: &mut Flier, nm: f64, ft: f64) -> Option<f64> {
     (flier.at, flier.altitude_ft, flier.vs_fpm) = (FIELD.moved(270.0, nm), ft, 0.0);
-    flier.fly(0.05);
+    flier.fly(STEP_S);
     let vdi = flier.suite.nav.vdi?;
     vdi.up.filter(|_| vdi.kind == VerticalKind::Glidepath)
 }

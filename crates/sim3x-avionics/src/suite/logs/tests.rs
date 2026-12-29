@@ -1,4 +1,4 @@
-use super::flights::{FLIGHTS_KEPT, Flight};
+use super::flights::FLIGHTS_KEPT;
 use super::track::{SavedTrack, TRACK_KEPT, TRACKS_SAVED};
 use super::trail::{Trail, TrailPoint};
 use super::*;
@@ -314,10 +314,13 @@ fn a_trail_gives_back_what_it_was_given() {
 #[test]
 fn the_avionics_log_their_own_flight() {
     let mut flier = Flier::touring();
+    let flight = |flier: &Flier| flier.suite.logs.flights.current.clone().unwrap();
+    let begun_s = flight(&flier).lasted_s;
     flier.fly(60.0);
-    let flight: &Flight = flier.suite.logs.flights.current.as_ref().unwrap();
+    let flight = flight(&flier);
     assert_eq!(flight.from, "KTST");
-    assert!((flight.lasted_s - 60.0).abs() < 2.0, "{}", flight.lasted_s);
+    let lasted_s = flight.lasted_s - begun_s;
+    assert!((lasted_s - 60.0).abs() < 1e-6, "{lasted_s}");
     let mut track = flier.suite.settings.track;
     (track.interval, track.record) = (TrackInterval::Time(1), RecordMode::Fill);
     flier.send(Command::Set(Setting::Track(track)));

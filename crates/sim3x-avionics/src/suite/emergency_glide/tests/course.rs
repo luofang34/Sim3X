@@ -5,7 +5,7 @@ use alloc::vec::Vec;
 use super::super::GlideCommand;
 use super::{LOOKS_S, ask, destination, hear, said, silent};
 use crate::command::{Command, NavCommand, Select};
-use crate::demo::{FIELD, Flier, point};
+use crate::demo::{FIELD, Flier, STEP_S, point, steps_in};
 use crate::earth::{LatLon, wrap_180};
 use crate::navdata::{NavPoint, PointKind};
 use crate::suite::AROUND_EVERY_S;
@@ -17,8 +17,6 @@ use GlideCommand::{Activate, Cancel};
 
 /// Half the full scale of the needle, nautical miles.
 const HALF_NM: f64 = 0.15;
-/// One step of the test aircraft, seconds.
-const STEP_S: f64 = 0.05;
 
 /// Where the course that is flown begins.
 fn begins(flier: &Flier) -> LatLon {
@@ -46,7 +44,7 @@ struct Laid {
 /// The courses laid anew in the next `seconds`.
 fn laid(flier: &mut Flier, seconds: f64) -> Vec<Laid> {
     let mut all = Vec::new();
-    for step in 0..(seconds / STEP_S) as u32 {
+    for step in 0..steps_in(seconds) {
         let (from, before) = (begins(flier), guidance(flier));
         flier.fly(STEP_S);
         if begins(flier) != from {
@@ -111,7 +109,7 @@ fn about_the_limit_it_does_not_swing_between_two_courses() {
     let mut flier = gliding();
     blow_aside(&mut flier, HALF_NM - 0.005);
     let mut courses = 0;
-    for gust in 0..200 {
+    for gust in 0..steps_in(10.0) {
         blow_aside(&mut flier, if gust % 2 == 0 { 0.01 } else { -0.01 });
         courses += laid(&mut flier, STEP_S).len();
     }

@@ -1,7 +1,7 @@
 //! What nothing measures has no value: no figure stands in for it.
 
 use crate::command::{Command, Select};
-use crate::demo::Flier;
+use crate::demo::{Flier, STEP_S};
 use crate::sensed::{Sensed, Standby};
 use crate::suite::afcs::{AfcsKey, Lateral, Vertical};
 
@@ -67,7 +67,7 @@ fn the_wind_is_known_from_twenty_knots_through_the_air() {
     for (tas_kt, known) in [(19.0, false), (21.5, true)] {
         let mut flier = Flier::at(270.0, 20.0, 90.0);
         flier.tas_kt = tas_kt;
-        flier.fly(0.05);
+        flier.fly(STEP_S);
         let flight = flier.suite.flight;
         assert_eq!(flight.wind.is_some(), known, "{:?}", flight.tas_kt);
     }

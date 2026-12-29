@@ -5,7 +5,7 @@ use alloc::vec::Vec;
 use sim3x_lines::{ComChannel, ComRequest, Radio, RadioRequest, Refused};
 
 use super::*;
-use crate::demo::STEP_S;
+use crate::demo::{STEP_S, steps_in};
 use crate::navdata::{Airport, NavDb};
 use crate::suite::tests::beside::StandIn;
 
@@ -83,7 +83,7 @@ fn a_step_that_loses_the_airport_asks_for_the_guard_frequency() {
     ask(&mut flier, Activate).unwrap();
     flier.thrust = -1.8;
     let mut asked = Vec::new();
-    for _ in 0..800 {
+    for _ in 0..steps_in(40.0) {
         let mut suite = flier.suite.clone();
         flier.fly(STEP_S);
         let mut units = StandIn::default();

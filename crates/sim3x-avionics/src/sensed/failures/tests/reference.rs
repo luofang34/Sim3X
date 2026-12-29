@@ -2,6 +2,7 @@
 //! becomes of the heading near iron.
 
 use super::*;
+use crate::demo::{STEP_S, steps_in};
 use crate::sensed::{Attitude, Fault, FaultKind, Sensed, Unit};
 use crate::suite::Reversion;
 
@@ -111,8 +112,8 @@ fn a_running_engine_does_not_take_the_heading_of_a_standing_aircraft() {
     flier.fly(1.0);
     let stood_on = flier.heading();
     switch(&mut flier, "magnetometer-disturbed", true);
-    for _ in 0..200 {
-        flier.fly(0.05);
+    for _ in 0..steps_in(10.0) {
+        flier.fly(STEP_S);
         assert_eq!(heading(&flier), (Some(stood_on), true));
     }
 }

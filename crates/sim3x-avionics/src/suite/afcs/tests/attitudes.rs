@@ -2,6 +2,7 @@
 //! by the supplement of the autopilot, p. 7-3 and 7-7.
 
 use super::*;
+use crate::demo::{STEP_S, steps_in};
 use crate::refusal::{DirectorRefusal, Refusal};
 
 /// Pitches and banks, and whether they lie within the limits.
@@ -27,7 +28,7 @@ fn put(flier: &mut Flier, [pitch_deg, roll_deg]: [f64; 2]) {
     flier.hands = Some([roll_deg, pitch_deg]);
     flier.pitch_deg = pitch_deg;
     flier.roll_deg = roll_deg;
-    flier.fly(0.05);
+    flier.fly(STEP_S);
 }
 
 #[test]
@@ -70,10 +71,10 @@ fn it_is_not_pushed_back_from_beyond_them() {
         assert_eq!(pushes, within, "{attitude:?}");
     }
     let mut flier = Flier::at(270.0, 20.0, 90.0);
-    for _ in 0..150 {
+    for _ in 0..steps_in(7.5) {
         flier.altitude_ft = 3_000.0;
         put(&mut flier, [0.0, 76.0]);
-        flier.fly(0.05);
+        flier.fly(STEP_S);
         assert!(!flier.suite.afcs.engaged);
     }
 }

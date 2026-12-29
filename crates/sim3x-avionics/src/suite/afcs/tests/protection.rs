@@ -2,6 +2,7 @@
 
 use super::table::cruise;
 use super::*;
+use crate::demo::STEP_S;
 use crate::sensed::Sensed;
 use crate::sensed::failures::Failures;
 use crate::suite::afcs::Push;
@@ -70,7 +71,7 @@ fn ias_and_push(tas_kt: f64, fault: fn(&mut Sensed)) -> (f64, Option<Push>) {
     flier.fault = fault;
     flier.hands = Some([0.0, 3.0]);
     flier.tas_kt = tas_kt;
-    flier.fly(0.05);
+    flier.fly(STEP_S);
     let push = flier.suite.afcs.protection.push().pitch;
     (flier.suite.sensed.air.unwrap().ias_kt, push)
 }
@@ -131,7 +132,7 @@ fn a_low_nose_is_pushed_up_the_harder_the_lower_it_is() {
         flier.pitch_deg = pitch_deg;
         flier.tas_kt = 110.0;
         at_height(&mut flier, 3_000.0);
-        flier.fly(0.05);
+        flier.fly(STEP_S);
         flier.suite.afcs.protection.push().pitch
     };
     assert_eq!(push_at(-14.0), None);
@@ -160,7 +161,7 @@ fn a_bank_is_pushed_back_from_the_least_force_at_30_to_the_greatest_at_60() {
         flier.roll_deg = roll_deg;
         flier.tas_kt = 110.0;
         at_height(&mut flier, 3_000.0);
-        flier.fly(0.05);
+        flier.fly(STEP_S);
         let push = flier.suite.afcs.protection.push().roll;
         push.map(|push| push.strength)
     };
@@ -279,7 +280,7 @@ fn it_levels_only_after_2000_feet_and_no_longer_below_1500() {
 fn the_level_key_has_no_limit_of_height() {
     for height_ft in [100.0, 800.0, 3_000.0] {
         let mut flier = banked(height_ft);
-        flier.fly(0.05);
+        flier.fly(STEP_S);
         press(&mut flier, AfcsKey::Level);
         assert!(flier.suite.afcs.engaged, "p. 285, {height_ft} ft");
         assert_eq!(modes(&flier), (Lateral::Level, Vertical::Level));
@@ -300,7 +301,7 @@ fn hold(flier: &mut Flier, bank_pitch: [f64; 2], tas_kt: f64) {
     flier.hands = Some(bank_pitch);
     flier.tas_kt = tas_kt;
     at_height(flier, 3_000.0);
-    flier.fly(0.05);
+    flier.fly(STEP_S);
 }
 
 /// Assumed: servos under test are not known to work yet. 190-02291-02 does not say it. Its
@@ -320,7 +321,7 @@ fn no_limit_is_pushed_back_while_the_servos_test_themselves() {
         while flier.uptime_s < 9.0 {
             hold(&mut flier, bank_pitch, tas_kt);
             let testing = flier.suite.afcs.testing;
-            tested_s += if testing { 0.05 } else { 0.0 };
+            tested_s += if testing { STEP_S } else { 0.0 };
             let at = (bank_pitch, tas_kt, flier.uptime_s);
             assert_eq!(pushes(&flier), !testing, "{at:?}");
             assert_eq!(flier.suite.protection_watches(), !testing, "{at:?}");

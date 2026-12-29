@@ -2,6 +2,7 @@
 
 use super::table::{cruise, select_altitude, until_vertical};
 use super::*;
+use crate::demo::STEP_S;
 use crate::suite::afcs::{AutopilotStatus, Push};
 
 /// The guide has one push for either side: toward the bank of 30 degrees at which it lets go,
@@ -12,7 +13,7 @@ fn a_bank_to_the_left_is_pushed_back_as_one_to_the_right() {
         let mut flier = cruise();
         flier.hands = Some([roll_deg, 3.0]);
         flier.roll_deg = roll_deg;
-        flier.fly(0.05);
+        flier.fly(STEP_S);
         flier.suite.afcs.protection.push().roll.unwrap()
     };
     for bank_deg in [46.0, 50.0, 61.0] {

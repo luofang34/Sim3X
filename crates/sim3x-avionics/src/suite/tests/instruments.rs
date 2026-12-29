@@ -124,7 +124,7 @@ fn the_height_of_the_final_path_is_that_of_no_deviation() {
         let out = flier.at.distance_nm(FIELD.moved(270.0, 0.5));
         flier.altitude_ft = path.height_ft(out).unwrap();
         flier.vs_fpm = 0.0;
-        flier.fly(0.05);
+        flier.fly(STEP_S);
         let vdi = flier.suite.nav.vdi.unwrap();
         assert_eq!((vdi.kind, vdi.preview), (VerticalKind::Glidepath, preview));
         assert!(vdi.up.unwrap().abs() < 0.02, "{nm}: {:?}", vdi.up);

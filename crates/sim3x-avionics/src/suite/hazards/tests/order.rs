@@ -7,7 +7,7 @@ use super::approach::{before, coming_down, flat};
 use super::terrain::{alert, set_up};
 use super::{all_heard, heard};
 use crate::command::{AlertCommand, Command};
-use crate::demo::{FIELD, FIELD_FT, Flier, STEP_S};
+use crate::demo::{FIELD, FIELD_FT, Flier, STEP_S, steps_in};
 use crate::earth::LatLon;
 use crate::navdata::NavDb;
 use crate::suite::alerts::{AlertLevel, Sound};
@@ -16,7 +16,7 @@ use crate::suite::settings::{LookAhead, Sensitivity, TerrainSetup};
 
 /// Holds the aircraft `up_ft` above the flat land at a sink of `fpm` until after the next look.
 fn hold(flier: &mut Flier, fpm: f64, up_ft: f64) {
-    for _ in 0..22 {
+    for _ in 0..steps_in(1.1) {
         flier.altitude_ft = FIELD_FT + up_ft;
         flier.vs_fpm = -fpm;
         flier.fly(STEP_S);
@@ -73,7 +73,7 @@ fn levelled_and_pushed_down(
     };
     set_up(&mut flier, setup);
     let seconds = (0..8).map(|second| {
-        for _ in 0..20 {
+        for _ in 0..steps_in(1.0) {
             flier.vs_fpm = if second < 3 { 0.0 } else { -2_400.0 };
             flier.fly(STEP_S);
         }
@@ -103,7 +103,7 @@ fn an_alert_whose_cause_is_gone_does_not_hide_a_sink_too_great() {
 /// Whenever within the second between two looks the aircraft comes to five hundred feet.
 #[test]
 fn five_hundred_is_called_before_the_caution_of_a_sink() {
-    for steps in 0..20 {
+    for steps in 0..steps_in(1.0) {
         let mut flier = Flier::at(270.0, 4.5, 270.0);
         flier.world.relief = Some(flat);
         let field = NavDb::named(&flier.world, "KTST", FIELD).remove(0);

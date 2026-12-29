@@ -26,7 +26,7 @@ use super::load::Balance;
 use super::status::Reversion;
 use crate::aircraft::{BandKind, c172s};
 use crate::command::{AlertCommand, Command, NavCommand, RadioCommand, Select, TunerId};
-use crate::demo::{FIELD, Flier, STEP_S, VOR_KHZ, point};
+use crate::demo::{FIELD, Flier, STEP_S, VOR_KHZ, point, steps_in};
 use crate::navdata::{Airspace, AirspaceClass, EmptyNavDb, Obstacle, PointKind};
 use crate::sensed::{AirData, Attitude, GpsFix, Sensed, Standby, Traffic};
 use crate::suite::nav::{BearingSource, NavSource, ToFrom};
@@ -62,7 +62,7 @@ fn a_copy_crosses_a_wire_unchanged() {
 #[test]
 fn nothing_is_shown_without_sensors() {
     let mut suite = Suite::new(c172s("N12345"));
-    for _ in 0..100 {
+    for _ in 0..steps_in(5.0) {
         suite.step(Sensed::default(), STEP_S, &EmptyNavDb);
     }
     assert_eq!(suite.flight.altitude_ft, None);
@@ -250,7 +250,7 @@ fn closing_traffic_is_an_alert_and_passing_traffic_is_not() {
         at: flier.at.moved(180.0, 15.0),
         ..ahead.clone()
     };
-    flier.fly(0.05);
+    flier.fly(STEP_S);
     let mut sensed = flier.suite.sensed.clone();
     sensed.traffic = Some(vec![far, passing, ahead]);
     flier.suite.step(sensed, STEP_S, &flier.world);
