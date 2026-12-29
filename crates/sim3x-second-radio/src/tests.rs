@@ -4,6 +4,7 @@ mod com_settings;
 mod course;
 mod keys;
 mod knobs;
+mod lookup;
 mod memory;
 mod messages;
 mod navigation;

@@ -6,12 +6,13 @@ use std::vec::Vec;
 
 use sim3x_avionics::earth::{LatLon, wrap_360};
 use sim3x_avionics::navdata::{EmptyNavDb, NavDb, PointKind};
+use sim3x_navigator::Found;
 use sim3x_second_radio::{
-    Answer, Entry, Frequency, Head, Offer, PageView, Query, REACH_NM, Shown, Side, is_range,
+    Answer, Entry, Frequency, Head, Labels, Offer, PageView, Query, REACH_NM, Shown, Side, is_range,
 };
 
 use super::*;
-use crate::{SecondStations, ToSecondRadio};
+use crate::{SecondStations, Stations, ToSecondRadio};
 
 /// N642SP over the country of the tests, with a navigator that knows where it is and has told
 /// the second radio.
@@ -233,6 +234,7 @@ fn a_radio_without_a_line_to_the_navigator_knows_no_position() {
     bench.wait(8.0);
     let told = asked(&bench, &World::country());
     assert_eq!((told.has_position, told.known), (false, None));
+    assert_eq!(told.labels, Labels::default());
 }
 
 #[test]
@@ -254,9 +256,8 @@ fn the_station_it_is_tuned_to_is_known_with_its_distance() {
             .unwrap()
     };
     let station = known(&bench);
-    assert_eq!(station.ident.unwrap().as_str(), range.ident.as_str());
     let off_nm = |station: sim3x_second_radio::KnownStation, at: LatLon| {
-        (station.distance.unwrap().get() - at.distance_nm(range.at)).abs()
+        (station.distance.get() - at.distance_nm(range.at)).abs()
     };
     assert!(off_nm(station, at) < 1e-6);
     // Half a mile on it is not asked for again, and is as far as it is then.
@@ -265,4 +266,44 @@ fn the_station_it_is_tuned_to_is_known_with_its_distance() {
     let at = fix.at;
     bench.wait(2.0);
     assert!(off_nm(known(&bench), at) < 1e-6);
+}
+
+/// Under its frequencies the second radio has the same stations as the navigator beside it has
+/// under the same frequencies.
+#[test]
+fn both_radios_find_the_same_station_on_a_frequency() {
+    let (mut bench, world) = country();
+    let around = world.nearest(PointKind::Airport, here(&bench), 20);
+    let mut heard = around.into_iter().filter_map(|near| {
+        let given = world.airport(&near.ident)?.frequencies.into_iter();
+        let mut khz = given.map(|given| given.khz).filter(|khz| *khz >= 118_000);
+        Some((near, khz.next()?))
+    });
+    let (near, khz) = heard.next().unwrap();
+    let range = world.nearest(PointKind::Vor, here(&bench), 1).remove(0);
+    for command in [
+        RadioCommand::Active(COM2, khz),
+        RadioCommand::Active(TunerId::Com(0), khz),
+        RadioCommand::Active(NAV2, range.khz.unwrap()),
+    ] {
+        bench.ask(command).unwrap();
+    }
+    bench.step();
+    bench.look_up(&world);
+    let view = bench.stack.second_radio().unwrap().view().unwrap();
+    let Side::Nav(nav) = view.side else {
+        panic!("{view:?}");
+    };
+    let name = view.com.name.unwrap();
+    let words = |found: Found| {
+        let more = if found.has_others { "+" } else { "" };
+        let (station, kind) = (found.station.as_str(), found.kind.as_str());
+        [station, " ", kind, more].concat()
+    };
+    let navigator = bench.stack.navigator().unwrap();
+    let (_, found) = Stations::default().answer(navigator, &world);
+    assert_eq!(name.as_str(), words(found[0].unwrap()));
+    assert!(name.as_str().starts_with(near.ident.as_str()), "{name:?}");
+    let name = nav.name.unwrap().value;
+    assert!(name.as_str().starts_with(range.ident.as_str()), "{name:?}");
 }

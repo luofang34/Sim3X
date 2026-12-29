@@ -4,11 +4,11 @@ use alloc::vec::Vec;
 
 use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::navdata::{Database, NavDb, NavPoint, PointKind};
-use sim3x_lines::{ComChannel, Miles, NavChannel, StationIdent};
-use sim3x_navigator::Navigator;
+use sim3x_lines::{ComChannel, Miles, NavChannel};
+use sim3x_navigator::{Found, Navigator};
 use sim3x_second_radio::{
-    Answer, Band, ENTRIES, Entry, Frequency, KnownStation, Nearest, Offer, Query, REACH_NM,
-    SecondRadio, Text, Way, is_range,
+    Answer, Band, ENTRIES, Entry, Frequency, KnownStation, LABEL, Labels, LookUp, Named, Nearest,
+    Offer, Query, REACH_NM, SecondRadio, Text, Way, is_range, label,
 };
 
 use super::{AIRPORTS, AROUND, Here, LIST_NM, NAMES_NM, cut, entry, kind};
@@ -21,12 +21,11 @@ const FEW_HAVE: usize = 2 * AIRPORTS;
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct SecondStations {
     list: Option<(Option<LatLon>, Answer)>,
-    /// The station on a channel, by what was around the aircraft at a place.
-    known: Option<(LatLon, NavChannel, Option<Site>)>,
+    /// The names of the stations on its channels, by what was around the aircraft at a place.
+    labels: Option<(LatLon, LookUp, Labels)>,
+    /// Where the range on its active channel stands, likewise.
+    known: Option<(LatLon, NavChannel, Option<LatLon>)>,
 }
-
-/// A station and where it stands.
-type Site = (Option<StationIdent>, LatLon);
 
 impl SecondStations {
     /// What `unit` learns of the databases, and of its position by the `navigator` if it has a
@@ -46,6 +45,7 @@ impl SecondStations {
             has_position: here.is_some(),
             lacks_database,
             answer: self.listed(unit.query(), here, db),
+            labels: reaches.map_or_else(Labels::default, |here| self.labels(unit, here.at, db)),
             known: reaches.and_then(|here| self.known(unit, here.at, db)),
         }
     }
@@ -79,23 +79,62 @@ impl SecondStations {
         self.list.map(|(_, answer)| answer)
     }
 
-    /// The station that `unit` is tuned to by where it is.
+    /// What is under the frequencies of `unit`, by what the navigator is told of its own.
+    fn labels(&mut self, unit: &SecondRadio, here: LatLon, db: &dyn NavDb) -> Labels {
+        let Some(asked) = unit.looks_up() else {
+            return Labels::default();
+        };
+        let holds = |(since, of, _): &(LatLon, LookUp, _)| {
+            *of == asked && since.distance_nm(here) < NAMES_NM
+        };
+        if !self.labels.as_ref().is_some_and(holds) {
+            self.labels = Some((here, asked, labels(asked, here, db)));
+        }
+        self.labels
+            .map_or_else(Labels::default, |(.., labels)| labels)
+    }
+
+    /// The range that `unit` is tuned to by where it is.
     fn known(&mut self, unit: &SecondRadio, here: LatLon, db: &dyn NavDb) -> Option<KnownStation> {
         let active = unit.memory().nav.channels.active;
         let holds = |(since, channel, _): &(LatLon, NavChannel, _)| {
             *channel == active && since.distance_nm(here) < NAMES_NM
         };
         if !self.known.as_ref().is_some_and(holds) {
-            self.known = Some((here, active, on(active, here, db)));
+            self.known = Some((here, active, range(active, here, db)));
         }
-        let (_, channel, station) = self.known?;
-        let (ident, at) = station?;
+        let (_, channel, at) = self.known?;
         Some(KnownStation {
             channel,
-            ident,
-            distance: Miles::new(here.distance_nm(at)).ok(),
+            distance: Miles::new(here.distance_nm(at?)).ok()?,
         })
     }
+}
+
+/// The names of the stations on the channels of `asked`.
+fn labels(asked: LookUp, here: LatLon, db: &dyn NavDb) -> Labels {
+    use sim3x_navigator::Frequency::{Com, Nav};
+    let (com, nav) = (asked.com, asked.nav);
+    let of = [
+        Com(com.active),
+        Com(com.standby),
+        Nav(nav.active),
+        Nav(nav.standby),
+    ];
+    let label = |found: Found| label(found.station, text(found.kind.as_str()), found.has_others);
+    let [active, standby, nav_active, nav_standby] =
+        super::names(of, here, db).map(|found| found.map(label));
+    Labels {
+        com: [named(com.active, active), named(com.standby, standby)],
+        nav: [
+            named(nav.active, nav_active),
+            named(nav.standby, nav_standby),
+        ],
+    }
+}
+
+fn named<T>(channel: T, label: Option<Text<LABEL>>) -> Option<Named<T>> {
+    label.map(|label| Named { channel, label })
 }
 
 /// What stands in the list that `query` asks for.
@@ -206,27 +245,13 @@ fn around(
     }
 }
 
-/// The nearest station on `channel`.
-fn on(channel: NavChannel, here: LatLon, db: &dyn NavDb) -> Option<Site> {
-    let known = |point: &NavPoint| (StationIdent::new(&point.ident).ok(), point.at);
-    let is_near = |point: &NavPoint| here.distance_nm(point.at) <= REACH_NM;
-    if is_range(channel) {
-        let ranges = db.nearest(PointKind::Vor, here, AROUND);
-        let mut near = ranges.iter().filter(|point| is_near(point));
-        return near
-            .find(|point| point.khz == Some(channel.khz()))
-            .map(known);
-    }
-    let airports = db.nearest(PointKind::Airport, here, AROUND);
-    let mut near = airports.iter().filter(|point| is_near(point));
-    near.find(|point| {
-        let airport = db.airport(&point.ident);
-        airport.is_some_and(|airport| {
-            let mut given = airport.frequencies.iter();
-            given.any(|given| localizer(given.khz) == Some(channel))
-        })
-    })
-    .map(known)
+/// Where the nearest range on `channel` stands. A localizer has no distance on the screen.
+fn range(channel: NavChannel, here: LatLon, db: &dyn NavDb) -> Option<LatLon> {
+    let ranges = db.nearest(PointKind::Vor, here, AROUND);
+    let mut near = ranges
+        .iter()
+        .filter(|point| point.khz == Some(channel.khz()) && here.distance_nm(point.at) <= REACH_NM);
+    near.next().map(|point| point.at)
 }
 
 /// The channel of the localizer on `khz`, if there can be one.

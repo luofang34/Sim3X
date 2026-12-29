@@ -40,12 +40,16 @@ fn localizer(right: f64) -> Bench {
     needle(110_300, 312, Some(guidance))
 }
 
-pub(super) fn shots() -> Vec<(&'static str, Bench)> {
-    let monitored = on_radial(5.0, 10)
+/// The standby is listened to, so the needle stands above it.
+pub(super) fn monitored() -> Bench {
+    on_radial(5.0, 10)
         .pressed(Key::DoubleKnob)
         .pressed(Key::DoubleKnob)
         .act(&[Action::Outer(4)])
-        .pressed(Key::Monitor);
+        .pressed(Key::Monitor)
+}
+
+pub(super) fn shots() -> Vec<(&'static str, Bench)> {
     vec![
         ("second_radio_cdi_to", on_radial(0.0, 176)),
         ("second_radio_cdi_from", on_radial(3.0, 10)),
@@ -58,7 +62,7 @@ pub(super) fn shots() -> Vec<(&'static str, Bench)> {
         ("second_radio_cdi_localizer", localizer(1.0)),
         ("second_radio_cdi_localizer_beyond", localizer(3.0)),
         ("second_radio_cdi_no_signal", needle(117_400, 360, None)),
-        ("second_radio_cdi_monitor", monitored),
+        ("second_radio_cdi_monitor", monitored()),
     ]
 }
 

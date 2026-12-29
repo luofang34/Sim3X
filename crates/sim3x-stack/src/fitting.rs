@@ -114,7 +114,9 @@ pub struct ToSecondRadio {
     /// What its databases answer to
     /// [`SecondRadio::query`](sim3x_second_radio::SecondRadio::query).
     pub answer: Option<sim3x_second_radio::Answer>,
-    /// The station on its active channel for navigation, by the databases and the position.
+    /// The stations on its channels, by the databases and the position.
+    pub labels: sim3x_second_radio::Labels,
+    /// The range on its active channel for navigation, likewise.
     pub known: Option<KnownStation>,
 }
 

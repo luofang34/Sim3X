@@ -58,6 +58,7 @@ pub(crate) fn step(
         ],
         nav_active: signal.as_ref().and_then(heard::signal),
         nav_standby: told.nav_standby.as_ref().and_then(heard::signal),
+        labels: told.second_radio.labels,
         known: told.second_radio.known,
         has_position: told.second_radio.has_position,
         lacks_database: told.second_radio.lacks_database,

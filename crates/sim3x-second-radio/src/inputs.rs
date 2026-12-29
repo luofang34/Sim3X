@@ -1,19 +1,18 @@
 //! What reaches the unit.
 
-use sim3x_lines::{ComChannel, Miles, NavChannel, NavSignal, StationIdent};
+use sim3x_lines::{ComChannel, Miles, NavChannel, NavSignal};
 
 use crate::course::Course;
 use crate::find::Answer;
+use crate::lookup::Labels;
 
 /// What the database and the position together say of the station on a channel.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct KnownStation {
     /// The channel that was looked up.
     pub channel: NavChannel,
-    /// The name of the nearest station on it.
-    pub ident: Option<StationIdent>,
     /// The distance to it.
-    pub distance: Option<Miles>,
+    pub distance: Miles,
 }
 
 /// Everything the unit knows of the world in one step.
@@ -40,6 +39,9 @@ pub struct Inputs {
     pub has_position: bool,
     /// It has no database of stations.
     pub lacks_database: bool,
+    /// The stations on its channels, by the databases and the position, as
+    /// [`SecondRadio::looks_up`](crate::SecondRadio::looks_up) asks for them.
+    pub labels: Labels,
     /// What its databases say to [`SecondRadio::query`](crate::SecondRadio::query).
     pub answer: Option<Answer>,
     /// The course that is selected on an indicator beside the unit.
@@ -64,6 +66,7 @@ impl Default for Inputs {
             known: None,
             has_position: false,
             lacks_database: false,
+            labels: Labels::default(),
             answer: None,
             course: None,
             talk: [false; 2],

@@ -24,6 +24,7 @@ mod find;
 mod function;
 mod inputs;
 mod keys;
+mod lookup;
 mod memory;
 mod messages;
 mod navigation;
@@ -53,6 +54,7 @@ pub use course::{Course, SCALE_DEG};
 pub use editor::{Field, Removal};
 pub use find::{Answer, ENTRIES, Entry, Frequency, Nearest, Offer, Query, REACH_NM, Way};
 pub use inputs::{Inputs, KnownStation};
+pub use lookup::{Labels, LookUp};
 pub use memory::{ComMemory, Function, Memory, NavMemory, VorInfo};
 pub use messages::{MESSAGES, Message};
 pub use navigation::{NavSound, is_range};
@@ -65,7 +67,7 @@ pub use settings::{ComItem, ComSettings, Percent, SidetoneBase, SidetoneOffset, 
 pub use setup::Setup;
 pub use sim3x_tuning::Pair;
 pub use speech::{ComSound, Heard, Squelch, Transmission};
-pub use text::{LABEL, Text};
+pub use text::{LABEL, Text, label};
 pub use timer::{Count, Countdown, Part, Reading};
 pub use tuning::Tuning;
 pub use view::{

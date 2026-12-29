@@ -67,14 +67,17 @@ impl<const N: usize> Text<N> {
     }
 }
 
-/// Signs of what stands under a frequency: the name of a station, a blank, and its service.
-pub const LABEL: usize = 17;
+/// Signs of what stands under a frequency: the name of a station, a blank, its service, and a
+/// sign that there are others.
+pub const LABEL: usize = 18;
 
-/// How `service` of `station` is written under a frequency.
-pub(crate) fn label(station: StationIdent, service: Text<8>) -> Text<LABEL> {
+/// How `service` of `station` is written under a frequency. `has_others`: more than this one
+/// has the frequency (190-02766-02, "Reverse Frequency Look-up").
+pub fn label(station: StationIdent, service: Text<8>, has_others: bool) -> Text<LABEL> {
     let blank = (!service.is_empty()).then_some(b' ');
     let name = station.as_str().bytes().chain(blank);
-    Text::of(name.chain(service.as_str().bytes()))
+    let more = has_others.then_some(b'+');
+    Text::of(name.chain(service.as_str().bytes()).chain(more))
 }
 
 /// In a file it stands as a text, and is refused there as anywhere.

@@ -335,7 +335,9 @@ impl SecondRadio {
                 Ok(())
             }
             Item::Entry(entry) => match entry.offer {
-                Offer::One(frequency) => self.load(frequency, label(entry.station, entry.service)),
+                Offer::One(frequency) => {
+                    self.load(frequency, label(entry.station, entry.service, false))
+                }
                 Offer::Several => {
                     self.search_mut(band).station = Some((entry.station, 0));
                     Ok(())

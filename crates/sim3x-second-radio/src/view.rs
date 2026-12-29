@@ -24,6 +24,7 @@ use crate::place::{Band, Focus, MenuItem, Page, Tab};
 use crate::power::Power;
 use crate::radio::SecondRadio;
 use crate::settings::{ComItem, ComSettings, Percent};
+use crate::text::{LABEL, Text};
 use crate::times::KEYS_LIT_S;
 
 /// The colour something stands in, by what it means.
@@ -71,6 +72,8 @@ pub enum Look {
 pub struct Standby<T> {
     /// The channel.
     pub channel: Lit<T>,
+    /// The station that has it, beneath it.
+    pub name: Option<Lit<Text<LABEL>>>,
     /// The window.
     pub look: Look,
 }
@@ -150,6 +153,8 @@ pub struct ComView {
     pub cross: Option<Ink>,
     /// The active channel.
     pub active: Lit<ComChannel>,
+    /// The station that has it, beneath it in white.
+    pub name: Option<Text<LABEL>>,
     /// The standby.
     pub standby: Standby<ComChannel>,
     /// 'TX' while it sends or 'RX' while it receives, in the active window.
@@ -308,7 +313,13 @@ impl SecondRadio {
         ComView {
             cross: self.inputs.com_failed.then_some(Ink::Red),
             active: green(active),
-            standby: waiting(standby, self.has_knob(Focus::Com), self.session.com_turned),
+            name: self.com_label(active),
+            standby: waiting(
+                standby,
+                self.com_label(standby),
+                self.has_knob(Focus::Com),
+                self.session.com_turned,
+            ),
             traffic: if self.is_sending() {
                 Some(green("TX"))
             } else {
@@ -365,7 +376,12 @@ const fn green<T: Copy>(value: T) -> Lit<T> {
 }
 
 /// The window of a standby, with or without the knob, that was turned lately or not.
-const fn waiting<T: Copy>(value: T, has_knob: bool, turned: Lasting) -> Standby<T> {
+fn waiting<T: Copy>(
+    value: T,
+    name: Option<Text<LABEL>>,
+    has_knob: bool,
+    turned: Lasting,
+) -> Standby<T> {
     let (ink, look) = match (has_knob, turned.is_on()) {
         (true, true) => (Ink::Black, Look::Filled),
         (true, false) => (Ink::Cyan, Look::Framed),
@@ -373,6 +389,11 @@ const fn waiting<T: Copy>(value: T, has_knob: bool, turned: Lasting) -> Standby<
     };
     Standby {
         channel: Lit { value, ink },
+        name: name.map(|value| Lit {
+            value,
+            // It is read on the filled window as the figures are.
+            ink: if ink == Ink::Black { ink } else { Ink::White },
+        }),
         look,
     }
 }

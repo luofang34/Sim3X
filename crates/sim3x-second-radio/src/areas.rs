@@ -7,8 +7,9 @@ pub const SCREEN_DIAGONAL_IN: f64 = 3.2;
 /// The whole screen. Its size in units is assumed (RSC-002): it is scaled to the lit area.
 pub const SCREEN: Area = Area::new([0, 480], [0, 124]);
 
-/// Where the active windows end and the standby windows begin.
-const MIDDLE: u16 = 63;
+/// Where the active windows end and the standby windows begin, as in the figures of
+/// 190-02766-02, "Data Size & Position": both have room for a name under the frequency.
+const MIDDLE: u16 = 56;
 /// Where the standby windows end and the bar begins (RSC-005).
 const FOOT: u16 = 103;
 

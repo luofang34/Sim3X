@@ -1,6 +1,6 @@
 //! The windows of the receiver for navigation.
 
-use sim3x_lines::{Miles, NavChannel, StationIdent};
+use sim3x_lines::{Miles, NavChannel};
 
 use super::{CourseView, Ink, Lit, Standby, TimerView, VolumeView, green, waiting};
 use crate::memory::{Function, VorInfo};
@@ -8,6 +8,7 @@ use crate::navigation::is_range;
 use crate::place::Focus;
 use crate::radio::SecondRadio;
 use crate::settings::Percent;
+use crate::text::{LABEL, Text, label};
 
 /// The windows of the receiver for navigation.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -19,7 +20,7 @@ pub struct NavView {
     /// The sign that the Morse code is heard, or cannot be.
     pub ident_sign: Option<IdentSign>,
     /// The name of the active station, beneath its frequency at the right (RNV-016).
-    pub name: Option<Lit<StationIdent>>,
+    pub name: Option<Lit<Text<LABEL>>>,
     /// The bearing to the active station or its radial, if one was chosen.
     pub bearing: Option<Bearing>,
     /// The distance to it, which stands with the bearing.
@@ -113,12 +114,15 @@ impl SecondRadio {
     }
 
     /// The name that was decoded goes before the one from the database (RNV-014, RNV-015).
-    fn station_name(&self) -> Option<Lit<StationIdent>> {
-        let known = self.known_station().and_then(|station| station.ident);
-        self.decoded().map(green).or(known.map(|value| Lit {
-            value,
-            ink: Ink::White,
-        }))
+    fn station_name(&self) -> Option<Lit<Text<LABEL>>> {
+        if let Some(decoded) = self.decoded() {
+            return Some(green(label(decoded, Text::EMPTY, false)));
+        }
+        self.nav_label(self.memory.nav.channels.active)
+            .map(|value| Lit {
+                value,
+                ink: Ink::White,
+            })
     }
 
     /// With a localizer dashes stand there too, as it gives no bearing; that is assumed.
@@ -138,7 +142,7 @@ impl SecondRadio {
         if self.memory.vor_info == VorInfo::Off || !is_range(self.memory.nav.channels.active) {
             return None;
         }
-        let value = self.known_station()?.distance?;
+        let value = self.known_station()?.distance;
         Some(Lit {
             value,
             ink: Ink::Magenta,
@@ -170,6 +174,7 @@ impl SecondRadio {
             _ => Lower::Standby {
                 window: waiting(
                     self.memory.nav.channels.standby,
+                    self.nav_label(self.memory.nav.channels.standby),
                     self.has_knob(Focus::Nav),
                     self.session.nav_turned,
                 ),

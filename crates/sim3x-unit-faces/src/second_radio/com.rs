@@ -1,25 +1,37 @@
 //! The windows of the radio for speech.
 
-use sim_glass::{Canvas, PageCaps, Rect, pt};
-use sim3x_second_radio::{ComView, Layout, Lit};
+use sim_glass::{Canvas, Rect};
+use sim3x_lines::ComChannel;
+use sim3x_second_radio::{ComView, Ink, LABEL, Layout, Lit, Look, Text};
 
-use super::{ACTIVE, SIGNS, STANDBY, colour, cross, rect, volume, window};
-use crate::faces::bold;
+use super::{ACTIVE, SIGNS, STANDBY, cross, frequency, rect, sign, title, volume, window};
 
 pub(super) fn draw(canvas: &mut Canvas<'_>, layout: &Layout, com: &ComView) {
     let (active, standby) = (rect(layout.com_active), rect(layout.com_standby));
-    let upper = [(com.traffic, 0.3), (com.squelch, 0.7)];
-    for (sign, down) in upper {
-        beside(canvas, active, down, sign);
+    let place = (active, Look::Plain);
+    title(canvas, place, "COM");
+    for (row, shown) in [(1, com.traffic), (2, com.squelch)] {
+        if let Some(shown) = shown {
+            sign(canvas, place, row, shown);
+        }
     }
-    frequency(canvas, active, ACTIVE, com.active);
+    let name = com.name.map(|value| Lit {
+        value,
+        ink: Ink::White,
+    });
+    shown(canvas, active, ACTIVE, (com.active, name));
     if let Some(turned) = com.volume {
         // That it takes the place of the standby is assumed, as for the other volume.
         volume(canvas, standby, turned);
     } else {
+        let place = (standby, com.standby.look);
         window(canvas, standby, com.standby.look);
-        beside(canvas, standby, 0.5, com.monitor);
-        frequency(canvas, standby, STANDBY, com.standby.channel);
+        title(canvas, place, "STBY");
+        if let Some(monitor) = com.monitor {
+            sign(canvas, place, 1, monitor);
+        }
+        let waiting = (com.standby.channel, com.standby.name);
+        shown(canvas, standby, STANDBY, waiting);
     }
     if let Some(ink) = com.cross {
         let both = Rect::new(active.x, active.y, active.w, standby.bottom() - active.y);
@@ -27,23 +39,22 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, layout: &Layout, com: &ComView) {
     }
 }
 
-/// A sign of the radio at the left of its window, `down` of its height below its top.
-fn beside(canvas: &mut Canvas<'_>, window: Rect, down: f32, sign: Option<Lit<&str>>) {
-    if let Some(sign) = sign {
-        let at = pt(window.x + SIGNS / 2.0, window.y + window.h * down);
-        let style = bold(PageCaps::SMALL, colour(sign.ink));
-        canvas.text_fitted(at, style, SIGNS - 8.0, sign.value);
-    }
-}
-
-fn frequency(
+fn shown(
     canvas: &mut Canvas<'_>,
     window: Rect,
     size: f32,
-    channel: Lit<impl std::fmt::Display>,
+    (channel, name): (Lit<ComChannel>, Option<Lit<Text<LABEL>>>),
 ) {
-    let room = window.w - SIGNS - 6.0;
-    let at = pt(window.x + SIGNS + room / 2.0, window.centre().y);
-    let style = bold(size, colour(channel.ink));
-    canvas.text_fitted(at, style, room, &channel.value.to_string());
+    let value = channel.value.to_string();
+    let channel = Lit {
+        value: value.as_str(),
+        ink: channel.ink,
+    };
+    frequency(
+        canvas,
+        window,
+        window.w - SIGNS - 6.0,
+        size,
+        (channel, name),
+    );
 }

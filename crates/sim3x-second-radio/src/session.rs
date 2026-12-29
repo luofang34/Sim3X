@@ -4,6 +4,7 @@ use sim3x_tuning::{Decoder, TalkKey};
 
 use crate::elapsed::Lasting;
 use crate::keys::Keys;
+use crate::lookup::ROUND_S;
 use crate::messages::Inbox;
 use crate::place::{Focus, Page, Pages};
 use crate::recent::Loaded;
@@ -44,6 +45,11 @@ pub(crate) struct Session {
     pub(crate) timer: Timer,
     /// The messages to the crew.
     pub(crate) inbox: Inbox,
+    /// How long ago the databases were asked for the stations on the channels, seconds, and
+    /// how often that was so.
+    pub(crate) round_s: f64,
+    /// See there.
+    pub(crate) round: u32,
     /// The sign of a picture that was written.
     pub(crate) camera: Lasting,
 }
@@ -60,6 +66,11 @@ impl Session {
         self.volume_turned.pass(step_s, VOLUME_S);
         self.camera.pass(step_s, CAMERA_S);
         self.idle_s += step_s;
+        self.round_s += step_s;
+        if self.round_s >= ROUND_S {
+            self.round_s = 0.0;
+            self.round = self.round.wrapping_add(1);
+        }
         // While a page is open the knob is that page's. The course gives it back too
         // (190-02766-02, "Specify an OBS Course"); that the volume does is assumed. Of the
         // timer the guide does not say so.
