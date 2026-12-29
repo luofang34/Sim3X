@@ -51,7 +51,7 @@ pub use preview::{
     PreviewMap, PreviewMark, PreviewOf, PreviewRow, PreviewTouch,
 };
 pub(crate) use preview::{PREVIEW_IN_VIEW, PreviewPage};
-pub use stretch::{PlanPart, Stretch, StretchEnd, StretchFacts};
+pub use stretch::{PlanPart, Stretch, StretchEnd, StretchFacts, SunTimes};
 pub(crate) use work::{IdentPage, PlanPage, Purpose};
 pub use work::{PlanNumber, PlanQuestion, PlanTouch};
 

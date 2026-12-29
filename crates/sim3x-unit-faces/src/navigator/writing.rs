@@ -167,8 +167,13 @@ impl Writing {
         match number {
             FuelNumber::OnBoard => fuel(FuelField::OnBoard, value, self.units.fuel),
             FuelNumber::Flow => fuel(FuelField::Flow, value, self.units.fuel),
-            FuelNumber::GroundSpeed => whole(value, self.speed_unit()),
+            FuelNumber::GroundSpeed => self.of_speed(value),
         }
+    }
+
+    /// A speed in the unit of the crew.
+    pub(super) fn of_speed(&self, value: Option<f64>) -> String {
+        whole(value, self.speed_unit())
     }
 
     pub(super) const fn fuel_unit(&self) -> FuelUnit {

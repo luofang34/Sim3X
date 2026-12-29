@@ -180,7 +180,11 @@ impl Navigator {
 
     /// The key of a kind leads to what can be done with the one in the plan, and without one to
     /// the page on which one is put together (sec. 6.4 and 6.6).
-    fn open_kind(&mut self, kind: ProcedureKind, at: Option<Text<8>>) -> Result<(), Refused> {
+    pub(crate) fn open_kind(
+        &mut self,
+        kind: ProcedureKind,
+        at: Option<Text<8>>,
+    ) -> Result<(), Refused> {
         let procedures = self.procedures();
         let loaded = procedures.loaded(kind);
         let is_there = |loaded: LoadedProcedure| at.is_none_or(|at| at == loaded.airport);

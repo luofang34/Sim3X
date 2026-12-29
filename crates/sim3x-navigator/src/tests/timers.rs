@@ -86,6 +86,7 @@ fn a_utility_that_is_not_built_says_so() {
         UtilityKey::AirData,
         UtilityKey::FuelPlan,
         UtilityKey::Prediction,
+        UtilityKey::TripPlan,
         UtilityKey::CleanScreen,
     ];
     for key in keys.filter(|key| !built.contains(key)) {

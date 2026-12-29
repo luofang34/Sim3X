@@ -127,7 +127,7 @@ pub(super) fn keys_of_date(page: &DateView) -> Vec<Key> {
 }
 
 pub(super) fn draw_date(canvas: &mut Canvas<'_>, page: &DateView) {
-    let [name, _] = page.of.names();
+    let [name, _] = page.of.titles();
     title(canvas, name);
     let Some(list) = page.list else {
         return;
@@ -149,7 +149,7 @@ pub(super) fn keys_of_time(page: &TimeView) -> Vec<Key> {
 }
 
 pub(super) fn draw_time(canvas: &mut Canvas<'_>, page: &TimeView) {
-    let [_, name] = page.of.names();
+    let [_, name] = page.of.titles();
     let written = page.entry.value().map_or_else(
         || "__:__".to_owned(),
         |row| {

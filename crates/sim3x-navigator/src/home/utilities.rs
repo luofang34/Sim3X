@@ -5,7 +5,7 @@ use sim3x_lines::Refused;
 use super::{
     AirInput, AirTouch, DatePage, DescentPage, DescentTouch, FuelPage, FuelTouch, PredictionTouch,
     ROWS_IN_VIEW, StretchPage, StretchTouch, TimeOf, TimePage, TimerDirection, TimerTime,
-    TripTouch, WhenTouch,
+    TripPlanPage, TripPlanTouch, TripTouch, WhenTouch,
 };
 use crate::navigator::Navigator;
 use crate::number::NumberEntry;
@@ -105,6 +105,8 @@ pub enum UtilityTouch {
     Air(AirTouch),
     /// A key of the page for the fuel.
     Fuel(FuelTouch),
+    /// A key of the page for a trip.
+    TripPlan(TripPlanTouch),
     /// Something that has to do with the stretch which the crew plans.
     Stretch(StretchTouch),
     /// A key of the page that tells whether satellites will be there.
@@ -136,6 +138,8 @@ pub(crate) enum UtilityPage {
     AirResults,
     /// The planning of the fuel.
     Fuel(FuelPage),
+    /// The planning of a trip.
+    TripPlan(TripPlanPage),
     /// A list for the stretch that the crew plans.
     Stretch(StretchPage),
     /// Whether satellites will be there.
@@ -156,6 +160,7 @@ impl UtilityPage {
             | Self::AirEntry(_, entry, _)
             | Self::Descent(DescentPage::Number(_, entry, _))
             | Self::Fuel(FuelPage::Number(_, entry))
+            | Self::TripPlan(TripPlanPage::GroundSpeed(entry))
             | Self::Time(TimePage { entry, .. }) => Some(entry),
             _ => None,
         }
@@ -168,6 +173,7 @@ impl UtilityPage {
             | Self::AirEntry(_, entry, _)
             | Self::Descent(DescentPage::Number(_, entry, _))
             | Self::Fuel(FuelPage::Number(_, entry))
+            | Self::TripPlan(TripPlanPage::GroundSpeed(entry))
             | Self::Time(TimePage { entry, .. }) => Some(entry),
             _ => None,
         }
@@ -228,6 +234,7 @@ impl Navigator {
                     UtilityKey::Timers => UtilityPage::Timers,
                     UtilityKey::AirData => UtilityPage::Air,
                     UtilityKey::FuelPlan => UtilityPage::Fuel(FuelPage::Shown),
+                    UtilityKey::TripPlan => UtilityPage::TripPlan(TripPlanPage::Shown),
                     UtilityKey::Prediction => UtilityPage::Prediction,
                     _ => return self.not_available(),
                 };
@@ -258,13 +265,16 @@ impl Navigator {
                 Ok(())
             }
             (
-                UtilityPage::AirResults | UtilityPage::Fuel(FuelPage::Results),
+                UtilityPage::AirResults
+                | UtilityPage::Fuel(FuelPage::Results)
+                | UtilityPage::TripPlan(TripPlanPage::Results),
                 UtilityTouch::Compute,
             ) => self.go_back(),
             (UtilityPage::Fuel(FuelPage::Shown), UtilityTouch::Fuel(touch)) => {
                 self.touch_fuel(touch)
             }
             (page, UtilityTouch::Stretch(touch)) => self.touch_stretch(page, touch),
+            (UtilityPage::TripPlan(TripPlanPage::Shown), touch) => self.work_trip_plan(touch),
             (UtilityPage::Prediction, UtilityTouch::Prediction(touch)) => {
                 self.touch_prediction(touch)
             }
@@ -272,6 +282,18 @@ impl Navigator {
                 self.open_time(TimeOf::Arrival, touch)
             }
             (UtilityPage::Date(page), UtilityTouch::When(touch)) => self.touch_date(page, touch),
+            _ => Err(Refused::KeyInhibited),
+        }
+    }
+
+    fn work_trip_plan(&mut self, touch: UtilityTouch) -> Result<(), Refused> {
+        match touch {
+            UtilityTouch::Compute => {
+                self.open_utility(UtilityPage::TripPlan(TripPlanPage::Results));
+                Ok(())
+            }
+            UtilityTouch::TripPlan(touch) => self.touch_trip_plan(touch),
+            UtilityTouch::When(touch) => self.open_time(TimeOf::Departure, touch),
             _ => Err(Refused::KeyInhibited),
         }
     }
@@ -299,6 +321,9 @@ impl Navigator {
             }
             UtilityPage::Fuel(FuelPage::Number(number, entry)) => {
                 self.enter_fuel_number(number, &entry)
+            }
+            UtilityPage::TripPlan(TripPlanPage::GroundSpeed(entry)) => {
+                self.enter_trip_speed(&entry)
             }
             UtilityPage::Date(page) if page.list.is_none() => self.enter_date(page),
             UtilityPage::Time(page) => self.enter_time(page),

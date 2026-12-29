@@ -5,16 +5,22 @@ use sim3x_lines::{ComSpacing, Refused};
 use crate::action::Touch;
 use crate::field::{FieldPage, FieldPlace, FieldTab};
 use crate::frequency::Side;
-use crate::home::{DescentPage, UtilityPage};
+use crate::home::{DescentPage, FuelPage, TripPlanPage, UtilityPage};
+use crate::info::InfoPage;
 use crate::navigator::Navigator;
+use crate::nearest::{NearestList, NearestPage};
 use crate::number::NumberEntry;
 use crate::pages::{Page, Pages};
-use crate::plan::{GuidancePage, PlanPage};
+use crate::plan::{GuidancePage, PlanPage, WaypointKind};
+use crate::procedures::{ProcedureKind, ProcedurePage};
 use crate::scroll::Scroll;
 use crate::settings::Keyboard;
 use crate::system::{Amount, Setting, Switch, SystemKey, SystemPage};
 use crate::units::{NavAngle, PositionFormat};
 use crate::view::Notice;
+
+/// The page with the guidance.
+const GUIDANCE: Page = Page::Guidance(GuidancePage::Shown);
 
 /// A touch on an arrow, percent. Assumed (NSY-043, NSY-044).
 const ARROW_STEP: i32 = 5;
@@ -251,28 +257,51 @@ impl Navigator {
 
     /// Opens the page that a field leads to (NSY-036).
     pub(crate) fn open_field_page(&mut self, page: FieldPage) -> Result<(), Refused> {
-        let guidance = Page::Guidance(GuidancePage::Shown);
         let opened = match page {
             FieldPage::Backlight => Page::Settings(SystemPage::Main(SystemKey::Backlight)),
             FieldPage::OwnFrequencies => Page::OwnList(Side::Com, Scroll::default()),
             FieldPage::FlightPlan => Page::Plan(PlanPage::List(None)),
-            FieldPage::DefaultNavigation => guidance,
+            FieldPage::DefaultNavigation => GUIDANCE,
             FieldPage::Utilities => Page::Utilities(UtilityPage::Menu(Scroll::default())),
             FieldPage::VerticalPlan => Page::Utilities(UtilityPage::Descent(DescentPage::Shown)),
+            FieldPage::FuelPlan => Page::Utilities(UtilityPage::Fuel(FuelPage::Shown)),
+            FieldPage::TripPlan => Page::Utilities(UtilityPage::TripPlan(TripPlanPage::Shown)),
+            FieldPage::Nearest => Page::Nearest(NearestPage::Menu(Scroll::default())),
+            FieldPage::NearestAirport => {
+                let airports = NearestList::Kind(WaypointKind::Airport);
+                Page::Nearest(NearestPage::Waypoints(airports, Scroll::default()))
+            }
+            FieldPage::Procedures => Page::Procedures(ProcedurePage::Overview(None)),
+            FieldPage::Approach => return self.open_field_kind(ProcedureKind::Approach),
+            FieldPage::Arrival => return self.open_field_kind(ProcedureKind::Arrival),
+            FieldPage::Departure => return self.open_field_kind(ProcedureKind::Departure),
+            FieldPage::WaypointInfo => Page::Info(InfoPage::Menu),
             FieldPage::Off => return Err(Refused::KeyInhibited),
             _ => {
                 self.session.notice = Some(Notice::NotAvailable);
                 return Err(Refused::KeyInhibited);
             }
         };
-        // The way back leads Home, or over the page with the guidance if the crew comes from
-        // there: another touch of the field cannot make it longer.
-        let is_from_guidance = self.session.pages.shown == guidance;
-        self.session.pages = Pages::first(Page::Home(Scroll::default()));
-        if is_from_guidance && opened != guidance {
-            self.session.pages.open(guidance);
+        self.leave_for_field_page();
+        if self.session.pages.shown != opened {
+            self.session.pages.open(opened);
         }
-        self.session.pages.open(opened);
         Ok(())
+    }
+
+    /// The page for the procedures of `kind` depends on what is in the plan.
+    fn open_field_kind(&mut self, kind: ProcedureKind) -> Result<(), Refused> {
+        self.leave_for_field_page();
+        self.open_kind(kind, None)
+    }
+
+    /// The way back leads Home, or over the page with the guidance if the crew comes from there:
+    /// another touch of the field cannot make it longer.
+    fn leave_for_field_page(&mut self) {
+        let is_from_guidance = self.session.pages.shown == GUIDANCE;
+        self.session.pages = Pages::first(Page::Home(Scroll::default()));
+        if is_from_guidance {
+            self.session.pages.open(GUIDANCE);
+        }
     }
 }

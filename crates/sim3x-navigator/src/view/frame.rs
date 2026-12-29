@@ -1,7 +1,9 @@
 //! What stands round a page.
 
 use crate::fuel::FuelField;
-use crate::home::{COLUMNS, DescentPage, FuelPage, HomeKey, ROWS_IN_VIEW, UtilityPage};
+use crate::home::{
+    COLUMNS, DescentPage, FuelPage, HomeKey, ROWS_IN_VIEW, TripPlanPage, UtilityPage,
+};
 use crate::info::InfoPage;
 use crate::navigator::Navigator;
 use crate::nearest::{NearestKey, NearestPage};
@@ -271,10 +273,12 @@ impl Navigator {
         match page {
             UtilityPage::Timers => return Right::TripTimers,
             UtilityPage::Trip => return Right::GenericTimer,
-            UtilityPage::Air | UtilityPage::Fuel(FuelPage::Shown) => return Right::ComputeData,
-            UtilityPage::AirResults | UtilityPage::Fuel(FuelPage::Results) => {
-                return Right::EditData;
-            }
+            UtilityPage::Air
+            | UtilityPage::Fuel(FuelPage::Shown)
+            | UtilityPage::TripPlan(TripPlanPage::Shown) => return Right::ComputeData,
+            UtilityPage::AirResults
+            | UtilityPage::Fuel(FuelPage::Results)
+            | UtilityPage::TripPlan(TripPlanPage::Results) => return Right::EditData,
             _ => {}
         }
         let [rows, in_view] = self.utility_rows(page);

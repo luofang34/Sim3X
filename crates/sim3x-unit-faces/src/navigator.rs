@@ -35,6 +35,7 @@ mod settings;
 mod signs;
 mod sky;
 mod start;
+mod trip_plan;
 mod utilities;
 mod writing;
 

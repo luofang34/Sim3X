@@ -27,6 +27,7 @@ mod start;
 mod system;
 mod timers;
 mod trip;
+mod trip_plan;
 mod tuning;
 
 use std::borrow::ToOwned;

@@ -26,13 +26,24 @@ const MONTHS: u32 = 12;
 pub enum TimeOf {
     /// The arrival where satellites are wanted.
     Arrival,
+    /// The departure of a trip.
+    Departure,
 }
 
 impl TimeOf {
-    /// The names of the day and of the time.
-    pub const fn names(self) -> [&'static str; 2] {
+    /// The names of the day and of the time over the pages on which they are chosen.
+    pub const fn titles(self) -> [&'static str; 2] {
         match self {
             Self::Arrival => ["Arrival Date", "Arrival Time"],
+            Self::Departure => ["Departure Date", "Departure Time"],
+        }
+    }
+
+    /// Those on their keys (fig. 14-13 and 14-22).
+    pub const fn names(self) -> [&'static str; 2] {
+        match self {
+            Self::Arrival => self.titles(),
+            Self::Departure => ["Depart Date", "Depart Time"],
         }
     }
 }
@@ -114,12 +125,18 @@ pub(crate) struct TimePage {
 }
 
 impl Navigator {
+    /// The present moment, as the satellites tell it.
+    pub(crate) fn present(&self) -> Option<Seconds> {
+        self.position()?.utc
+    }
+
     /// The moment that is chosen, or the present one.
     pub(crate) fn chosen_time(&self, of: TimeOf) -> Option<Seconds> {
         match of {
             TimeOf::Arrival => self.session.arrival.utc,
+            TimeOf::Departure => self.session.trip_plan.departs,
         }
-        .or_else(|| self.position()?.utc)
+        .or_else(|| self.present())
     }
 
     fn choose_time(&mut self, of: TimeOf, day: Day, minutes: u16) -> Result<(), Refused> {
@@ -131,6 +148,7 @@ impl Navigator {
                 self.session.arrival.utc = utc;
                 self.session.arrival.prediction = Prediction::Unknown;
             }
+            TimeOf::Departure => self.session.trip_plan.departs = utc,
         }
         self.session.pages.back();
         Ok(())

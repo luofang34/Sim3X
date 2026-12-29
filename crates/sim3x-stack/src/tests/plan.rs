@@ -15,6 +15,7 @@ mod prediction;
 mod preview;
 mod procedures;
 mod stretch;
+mod trip;
 
 use std::borrow::ToOwned;
 use std::vec::Vec;
@@ -95,7 +96,11 @@ impl Planning {
         bench.told.navigator.facts = self.stations.facts(unit, flown, clock, world);
         bench.told.navigator.procedures = bench.stack.procedures(&bench.suite);
         bench.told.navigator.procedure_answer = self.stations.procedures(unit, world);
-        bench.told.navigator.plan = bench.stack.plan(&bench.suite);
+        let mut plan = bench.stack.plan(&bench.suite);
+        if let Some(plan) = &mut plan {
+            self.stations.clear_trip(unit, &bench.suite, plan, world);
+        }
+        bench.told.navigator.plan = plan;
         bench.told.navigator.leg = bench.stack.leg(&bench.suite);
         bench.told.navigator.course_source = bench.stack.course_source(&bench.suite);
         bench.told.navigator.sensors = bench.stack.sensors(&bench.suite);
