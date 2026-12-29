@@ -41,9 +41,7 @@ pub(super) fn keys(page: &ProceduresView) -> Vec<Key> {
         ProceduresView::Selection(page) => of_selection(page),
         ProceduresView::List(page) => {
             let lines = shown(&page.lines);
-            lines
-                .map(|(nth, line)| of_line(page.list, nth, line))
-                .collect()
+            lines.map(|(nth, line)| of_line(nth, line)).collect()
         }
         ProceduresView::Channel(_) => pads::digits(),
         ProceduresView::Options(page) => of_options(page),
@@ -91,6 +89,9 @@ pub(super) fn over(canvas: &mut Canvas<'_>, page: &ProceduresView) {
                 if let ProcedureRow::Procedure(line) = line {
                     let mut place = row(ROWS, page.lines.len(), nth);
                     if matches!(page.list, ProcedureList::Every { .. }) {
+                        let corner = pt(place.x + 8.0, place.y + 11.0);
+                        let label = bold(PageCaps::SMALL, Theme::WHITE).left();
+                        canvas.text(corner, label, line.kind.as_str());
                         [_, place] = Ui::<Touch>::name_and_value(place);
                     }
                     let words = Named::of(&line);
@@ -264,15 +265,10 @@ fn of_selection(page: &SelectionView) -> Vec<Key> {
     keys.map(key).collect()
 }
 
-/// The chosen one is lit. What a procedure is called is written over its key, and in the list of
-/// all what it is stands over that.
-fn of_line(list: ProcedureList, nth: usize, (line, is_chosen): (ProcedureRow, bool)) -> Key {
+/// The chosen one is lit. What a procedure is called is written over its key.
+fn of_line(nth: usize, (line, is_chosen): (ProcedureRow, bool)) -> Key {
     let touch = did(ProcedureTouch::Choose(nth));
     let words = match line {
-        ProcedureRow::Procedure(line) if matches!(list, ProcedureList::Every { .. }) => {
-            let look = Look::Value(line.kind.as_str().to_owned(), String::new());
-            return Key::new(row(ROWS, 3, nth), look, touch);
-        }
         ProcedureRow::Procedure(_) => String::new(),
         ProcedureRow::Transition(line) => line.as_str().to_owned(),
         ProcedureRow::Runway(line) => line.as_str().to_owned(),
