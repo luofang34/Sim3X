@@ -64,7 +64,7 @@ mod work;
 mod tests;
 
 pub use action::{Action, FindKey, Key, Knob, Touch};
-pub use clock::{Clock, TimeFormat};
+pub use clock::{Clock, TimeFormat, ToTheMinute};
 pub use database::{Card, DATABASES, Database, DatabaseKind, Databases};
 pub use day::Day;
 pub use field::*;

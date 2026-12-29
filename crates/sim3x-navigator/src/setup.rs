@@ -21,6 +21,8 @@ pub struct Setup {
     pub connected: [Option<&'static str>; CONNECTED],
     /// The weight of the fuel.
     pub fuel_density: FuelDensity,
+    /// Faster than this over the ground the aircraft counts as in the air, knots.
+    pub in_air_kt: f64,
 }
 
 /// The setup as it is taken where nobody knows it: that heading and altitude come over the
@@ -34,6 +36,8 @@ impl Default for Setup {
             has_course_key: true,
             connected: [None; CONNECTED],
             fuel_density: FuelDensity::GASOLINE,
+            // The example of 190-01004-03 Rev. P, sec. 14.2.
+            in_air_kt: 30.0,
         }
     }
 }

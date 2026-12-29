@@ -1,7 +1,9 @@
 //! The pages of the utilities (sec. 14).
 
 use sim_glass::{Canvas, PageCaps, Rect, Theme, pt};
-use sim3x_navigator::{NumberEntry, TimersView, Touch, UtilitiesView, UtilityTouch};
+use sim3x_navigator::{
+    NumberEntry, TimersView, Touch, TripTouch, TripView, UtilitiesView, UtilityTouch,
+};
 
 use super::keys::{Key, Look};
 use super::pads;
@@ -15,6 +17,16 @@ const KEYS: Rect = Rect::new(84.0, 42.0, 206.0, 152.0);
 const GAP: f32 = 8.0;
 const TIME: Rect = Rect::new(298.0, 42.0, 170.0, 152.0);
 
+/// The windows of the trip and of the departure, and what stands in each beside its left and its
+/// upper edge: the two keys and the room for its time (fig. 14-12).
+const WINDOWS: [Rect; 2] = [
+    Rect::new(80.0, 44.0, 389.0, 86.0),
+    Rect::new(80.0, 150.0, 389.0, 86.0),
+];
+const START: Rect = Rect::new(8.0, 8.0, 112.0, 70.0);
+const RESET: Rect = Rect::new(128.0, 8.0, 90.0, 70.0);
+const SHOWN: Rect = Rect::new(224.0, 8.0, 160.0, 70.0);
+
 const fn touch(touch: UtilityTouch) -> Touch {
     Touch::Utility(touch)
 }
@@ -26,7 +38,38 @@ pub(super) fn keys(page: &UtilitiesView) -> Vec<Key> {
         }
         UtilitiesView::Timers(page) => of_timers(page),
         UtilitiesView::Preset(_) => pads::digits(),
+        UtilitiesView::Trip(page) => of_trip(page),
     }
+}
+
+const fn within(window: Rect, part: Rect) -> Rect {
+    Rect::new(window.x + part.x, window.y + part.y, part.w, part.h)
+}
+
+fn of_trip(page: &TripView) -> Vec<Key> {
+    let rows = [
+        (
+            page.timer_start,
+            TripTouch::TimerStart,
+            TripTouch::ResetTimer,
+        ),
+        (
+            page.departure_start,
+            TripTouch::DepartureStart,
+            TripTouch::ResetTime,
+        ),
+    ];
+    let mut keys = Vec::new();
+    for ((window, [_, back]), (start, chooses, resets)) in
+        WINDOWS.into_iter().zip(TripView::NAMES).zip(rows)
+    {
+        let look = Look::Value(TripView::START.to_owned(), start.as_str().to_owned());
+        let chooses = touch(UtilityTouch::Trip(chooses));
+        keys.push(Key::new(within(window, START), look, chooses));
+        let resets = touch(UtilityTouch::Trip(resets));
+        keys.push(Key::words(within(window, RESET), in_lines(back), resets));
+    }
+    keys
 }
 
 fn of_timers(page: &TimersView) -> Vec<Key> {
@@ -58,17 +101,32 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, page: &UtilitiesView) {
         UtilitiesView::Menu(_) => title(canvas, UtilitiesView::TITLE),
         UtilitiesView::Timers(page) => {
             title(canvas, TimersView::TITLE);
-            canvas.rounded(WINDOW, 8.0, Some(Theme::BLACK), Some((2.0, Theme::EDGE)));
             let [.., name] = TimersView::NAMES;
-            let middle = TIME.centre();
-            let label = bold(PageCaps::ROW, Theme::WHITE);
-            canvas.text_fitted(pt(middle.x, middle.y - 22.0), label, TIME.w, name);
-            let time = bold(PageCaps::DIALLED, Theme::WHITE);
-            let at = pt(middle.x, middle.y + 8.0);
-            canvas.text_fitted(at, time, TIME.w, &page.time.to_string());
+            timed(canvas, WINDOW, TIME, name, &page.time.to_string());
         }
         UtilitiesView::Preset(entry) => preset(canvas, entry),
+        UtilitiesView::Trip(page) => {
+            title(canvas, TimersView::TITLE);
+            let departure = page.departure.map(|time| time.to_string());
+            let times = [
+                page.time.to_string(),
+                departure.unwrap_or_else(|| "__:__".to_owned()),
+            ];
+            for ((window, [name, _]), time) in WINDOWS.into_iter().zip(TripView::NAMES).zip(times) {
+                timed(canvas, window, within(window, SHOWN), name, &time);
+            }
+        }
     }
+}
+
+/// A window with a time in `room`, and over it its name.
+fn timed(canvas: &mut Canvas<'_>, window: Rect, room: Rect, name: &str, time: &str) {
+    canvas.rounded(window, 8.0, Some(Theme::BLACK), Some((2.0, Theme::EDGE)));
+    let middle = room.centre();
+    let label = bold(PageCaps::ROW, Theme::WHITE);
+    canvas.text_fitted(pt(middle.x, middle.y - 22.0), label, room.w, name);
+    let value = bold(PageCaps::DIALLED, Theme::WHITE);
+    canvas.text_fitted(pt(middle.x, middle.y + 8.0), value, room.w, time);
 }
 
 /// The keypad for the preset.

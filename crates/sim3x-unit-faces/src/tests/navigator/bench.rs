@@ -236,7 +236,7 @@ impl Bench {
         self.wait(TEST_S);
     }
 
-    fn start_again(&mut self) {
+    pub(super) fn start_again(&mut self) {
         self.inputs.is_fed = false;
         self.wait(1.0);
         self.inputs.is_fed = true;

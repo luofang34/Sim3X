@@ -162,6 +162,7 @@ fn kind_of_utilities(page: &UtilitiesView) -> String {
             format!("timer_{way}{state}")
         }
         UtilitiesView::Preset(_) => "timer_preset".to_owned(),
+        UtilitiesView::Trip(_) => "timer_trip".to_owned(),
     };
     let signs = name
         .chars()

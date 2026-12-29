@@ -2,7 +2,7 @@
 
 use sim3x_lines::Refused;
 
-use super::{ROWS_IN_VIEW, TimerDirection, TimerTime};
+use super::{ROWS_IN_VIEW, TimerDirection, TimerTime, TripTouch};
 use crate::navigator::Navigator;
 use crate::number::NumberEntry;
 use crate::pages::Page;
@@ -90,8 +90,10 @@ pub enum UtilityTouch {
     Return,
     /// 'Preset'.
     Preset,
-    /// 'Trip / DEP Timers'.
+    /// 'Trip / DEP Timers' or 'Generic Timer'.
     OtherTimers,
+    /// A key of the timer of the trip or of the departure.
+    Trip(TripTouch),
 }
 
 /// One of these pages.
@@ -103,6 +105,8 @@ pub(crate) enum UtilityPage {
     Timers,
     /// The keypad for its preset.
     Preset(NumberEntry),
+    /// The timer of the trip and the time of departure.
+    Trip,
 }
 
 impl UtilityPage {
@@ -126,15 +130,30 @@ impl Navigator {
                 self.open_utility(UtilityPage::Timers);
                 Ok(())
             }
-            (UtilityPage::Menu(_), UtilityTouch::Key(_))
-            | (UtilityPage::Timers, UtilityTouch::OtherTimers) => self.not_available(),
+            (UtilityPage::Menu(_), UtilityTouch::Key(_)) => self.not_available(),
+            (UtilityPage::Timers, UtilityTouch::OtherTimers) => {
+                self.turn_to_timers(UtilityPage::Trip)
+            }
+            (UtilityPage::Trip, UtilityTouch::OtherTimers) => {
+                self.turn_to_timers(UtilityPage::Timers)
+            }
             (UtilityPage::Timers, touch) => self.work_timer(touch),
+            (UtilityPage::Trip, UtilityTouch::Trip(touch)) => {
+                self.touch_trip(touch);
+                Ok(())
+            }
             _ => Err(Refused::KeyInhibited),
         }
     }
 
     fn open_utility(&mut self, page: UtilityPage) {
         self.session.pages.open(Page::Utilities(page));
+    }
+
+    /// The way back leads from either page to the one with the utilities.
+    fn turn_to_timers(&mut self, page: UtilityPage) -> Result<(), Refused> {
+        self.session.pages.shown = Page::Utilities(page);
+        Ok(())
     }
 
     fn work_timer(&mut self, touch: UtilityTouch) -> Result<(), Refused> {
@@ -155,9 +174,10 @@ impl Navigator {
                 let entry = NumberEntry::of_time(set.preset.in_a_row());
                 self.open_utility(UtilityPage::Preset(entry));
             }
-            UtilityTouch::Run | UtilityTouch::Key(_) | UtilityTouch::OtherTimers => {
-                return Err(Refused::KeyInhibited);
-            }
+            UtilityTouch::Run
+            | UtilityTouch::Key(_)
+            | UtilityTouch::OtherTimers
+            | UtilityTouch::Trip(_) => return Err(Refused::KeyInhibited),
         }
         Ok(())
     }

@@ -47,7 +47,7 @@ pub enum FieldValue {
     Temperature(f64),
     /// From where the wind blows, counted as the crew wants it, and how fast, knots.
     Wind(Angle, f64),
-    /// What the timer shows.
+    /// What a timer shows.
     Timer(TimerTime),
 }
 
@@ -117,6 +117,7 @@ impl Navigator {
                 let time = self.session.timer.time(self.memory.timer);
                 Some(FieldValue::Timer(time))
             }
+            FieldData::TripTimer => Some(FieldValue::Timer(self.session.trip.time())),
             FieldData::MinimumSafeAltitude => self.inputs.safe.around.map(FieldValue::Height),
             FieldData::SafeAltitude => self.inputs.safe.route.map(FieldValue::Height),
             _ => None,

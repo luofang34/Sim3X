@@ -137,7 +137,9 @@ pub enum Right {
     /// 'Load' (fig. 4-26).
     LoadAirway,
     /// 'Trip / DEP Timers' (fig. 14-11).
-    OtherTimers,
+    TripTimers,
+    /// 'Generic Timer' (fig. 14-12).
+    GenericTimer,
     /// 'In' and 'Out' (fig. 4-70).
     Zoom {
         /// 'In' leads to a shorter scale.
@@ -219,7 +221,8 @@ impl Navigator {
             Page::Utilities(UtilityPage::Menu(scroll)) => {
                 Right::Scroll(scroll.keys(UtilityPage::ROWS, ROWS_IN_VIEW))
             }
-            Page::Utilities(UtilityPage::Timers) => Right::OtherTimers,
+            Page::Utilities(UtilityPage::Timers) => Right::TripTimers,
+            Page::Utilities(UtilityPage::Trip) => Right::GenericTimer,
             Page::Choice(setting, scroll) => {
                 Right::Scroll(scroll.keys(setting.words().len(), setting.in_view()))
             }

@@ -86,12 +86,6 @@ fn a_utility_that_is_not_built_says_so() {
         assert_eq!(bench.view().notice, Some(Notice::NotAvailable), "{key:?}");
         assert_eq!(bench.page(), before, "{key:?}");
     }
-    // Nor are the timers of the trip and of the departure (fig. 14-12).
-    let mut bench = timing();
-    assert_eq!(bench.view().right, Right::OtherTimers);
-    let refused = utility(&mut bench, UtilityTouch::OtherTimers);
-    assert_eq!(refused, Err(Refused::KeyInhibited));
-    assert_eq!(bench.view().notice, Some(Notice::NotAvailable));
 }
 
 // Fig. 14-11
