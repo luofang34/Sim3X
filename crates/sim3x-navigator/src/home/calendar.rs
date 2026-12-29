@@ -177,7 +177,7 @@ impl Navigator {
                 let row = f64::from(hours * 100 + minutes);
                 UtilityPage::Time(TimePage {
                     of,
-                    entry: NumberEntry::of_clock(row),
+                    entry: NumberEntry::of_time(Some(row), 2),
                     is_after_noon,
                 })
             }

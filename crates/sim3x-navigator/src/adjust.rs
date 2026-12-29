@@ -160,7 +160,7 @@ impl Navigator {
             return Err(Refused::KeyInhibited);
         }
         let value = self.amount(amount);
-        let entry = NumberEntry::new(Some(value.abs()));
+        let entry = amount.entry(value.abs());
         self.session
             .pages
             .open(Page::Amount(amount, entry, value < 0.0));

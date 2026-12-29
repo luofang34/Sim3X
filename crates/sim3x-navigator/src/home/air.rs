@@ -145,7 +145,7 @@ impl Navigator {
                 let shown = self
                     .air_input(input)
                     .map(|value| self.in_units(input, value));
-                let entry = NumberEntry::limited(shown.map(f64::abs), self.figures_of(input));
+                let entry = NumberEntry::new(shown.map(f64::abs), self.figures_of(input));
                 let is_minus = shown.is_some_and(|shown| shown < 0.0);
                 self.open_utility(UtilityPage::AirEntry(input, entry, is_minus));
             }

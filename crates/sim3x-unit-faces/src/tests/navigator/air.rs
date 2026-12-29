@@ -5,6 +5,7 @@ use sim3x_lines::{Direction, GroundSpeed, PressureAltitude};
 use sim3x_navigator::{AirInput, AirTouch, HomeKey, Sensors, Touch, UtilityKey, UtilityTouch};
 
 use super::bench::Bench;
+use super::entered::shows;
 use super::planning::press;
 use super::walk::touches;
 use super::{Shots, ink, touched};
@@ -73,6 +74,13 @@ pub(super) fn setting() -> Bench {
         AirInput::Setting,
         &[two, nine, Touch::Point, nine],
     );
+    bench
+}
+
+/// The same keypad before the first figure.
+pub(super) fn untouched_setting() -> Bench {
+    let mut bench = entered();
+    type_in(&mut bench, AirInput::Setting, &[]);
     bench
 }
 
@@ -215,13 +223,13 @@ fn a_keypad_has_the_sign_or_the_point_that_its_value_needs() {
         |bench: &Bench, wanted: Touch| touches(bench).iter().any(|(touch, _)| *touch == wanted);
     let sides = |bench: &Bench| [Touch::OtherSide, Touch::Point].map(|touch| has(bench, touch));
     let altitude = below();
-    assert!(ink(&altitude).says("-75 FT"));
+    shows(&altitude, "-00075 FT", "tdddtlttt");
     assert_eq!(sides(&altitude), [true, false]);
     let setting = setting();
-    assert!(ink(&setting).says("29.90 IN"));
+    shows(&setting, "29.90 IN", "tttldttt");
     assert_eq!(sides(&setting), [false, true]);
     let mut speed = entered();
     type_in(&mut speed, AirInput::Airspeed, &[Touch::Digit(9)]);
-    assert!(ink(&speed).says("9 KT"));
+    shows(&speed, "009 KT", "ddlttt");
     assert_eq!(sides(&speed), [false; 2]);
 }

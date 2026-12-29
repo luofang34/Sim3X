@@ -7,6 +7,7 @@ use sim3x_navigator::{
     UtilitiesView, UtilityKey, UtilityTouch, WhenTouch,
 };
 
+use super::entered::Around;
 use super::entries::{self, EDGE, row, shown};
 use super::keys::{Key, Look};
 use super::measured::measured;
@@ -151,13 +152,6 @@ pub(super) fn keys_of_time(page: &TimeView) -> Vec<Key> {
 
 pub(super) fn draw_time(canvas: &mut Canvas<'_>, page: &TimeView) {
     let [_, name] = page.of.titles();
-    let written = page.entry.value().map_or_else(
-        || "__:__".to_owned(),
-        |row| {
-            let row = row as u32;
-            format!("{:02}:{:02}", row / 100, row % 100)
-        },
-    );
-    let written = format!("{written} {}", page.zone);
-    pads::entry(canvas, name, &written, page.entry.is_changed());
+    let zone = format!(" {}", page.zone);
+    pads::entry(canvas, name, &page.entry, Around::unit(&zone));
 }

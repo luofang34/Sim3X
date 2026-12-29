@@ -59,9 +59,22 @@ impl FrequencyEntry {
         }
     }
 
-    /// Whether anything was entered. Before that the whole frequency is highlighted (NTN-014).
+    /// Whether anything was entered.
     pub const fn is_changed(&self) -> bool {
         self.is_changed
+    }
+
+    /// How many figures of the frequency the crew has typed, the 1 before them with them if it
+    /// was left out. None while a whole one stands there, which is highlighted (NTN-014).
+    pub fn filled(&self) -> Option<usize> {
+        match self.content {
+            Content::Whole(Some(_)) => None,
+            Content::Whole(None) => Some(0),
+            Content::Typed(typed) => {
+                let leads = typed.literal(self.side, self.spacing).is_none();
+                Some(usize::from(typed.count) + usize::from(leads))
+            }
+        }
     }
 
     /// Whether a figure was typed that is not possible at its place. It is left out, and the
@@ -129,10 +142,15 @@ impl Typed {
     /// The lowest frequency that begins with these figures: what is not typed yet counts as
     /// zeros. The leading 1 may have been left out (NTN-020).
     fn lowest(self, side: Side, spacing: ComSpacing) -> Option<Frequency> {
-        let literal = (self.number.checked_ilog10() == Some(u32::from(self.count) - 1))
+        self.literal(side, spacing)
+            .or_else(|| self.with_leading_one().with_zeros(side, spacing))
+    }
+
+    /// The same with no figure left out before them.
+    fn literal(self, side: Side, spacing: ComSpacing) -> Option<Frequency> {
+        (self.number.checked_ilog10() == Some(u32::from(self.count) - 1))
             .then(|| self.with_zeros(side, spacing))
-            .flatten();
-        literal.or_else(|| self.with_leading_one().with_zeros(side, spacing))
+            .flatten()
     }
 
     const fn with_leading_one(self) -> Self {

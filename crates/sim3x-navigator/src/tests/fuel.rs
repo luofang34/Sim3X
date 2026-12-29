@@ -28,7 +28,7 @@ fn the_two_values_of_the_fuel_are_entered_on_a_keypad_each() {
     bench.touch(Touch::FuelOnBoard).unwrap();
     let page = number(&bench);
     assert_eq!(
-        (page.field, page.has_capacities, page.has_point),
+        (page.field, page.has_capacities, page.entry.has_point()),
         (FuelField::OnBoard, true, false)
     );
     digits(&mut bench, &[5, 3]);
@@ -36,7 +36,7 @@ fn the_two_values_of_the_fuel_are_entered_on_a_keypad_each() {
     bench.touch(Touch::FuelFlow).unwrap();
     let page = number(&bench);
     assert_eq!(
-        (page.field, page.has_capacities, page.has_point),
+        (page.field, page.has_capacities, page.entry.has_point()),
         (FuelField::Flow, false, true)
     );
     digits(&mut bench, &[8]);
@@ -87,7 +87,7 @@ fn an_empty_field_is_not_taken_and_no_zero_stands_for_it() {
 
 #[test]
 fn a_number_keeps_to_its_places_and_is_erased_sign_by_sign() {
-    let mut entry = NumberEntry::new(Some(12.0));
+    let mut entry = NumberEntry::new(Some(12.0), [5, 1]);
     assert!(!entry.is_changed());
     for digit in [1, 2, 3, 4, 5] {
         entry.digit(digit).unwrap();
@@ -107,15 +107,47 @@ fn a_number_keeps_to_its_places_and_is_erased_sign_by_sign() {
         left,
         [Some(12_345.0), Some(12_345.0), Some(1_234.0), Some(123.0)]
     );
-    let mut untouched = NumberEntry::new(Some(12.0));
+    let mut untouched = NumberEntry::new(Some(12.0), [5, 1]);
     untouched.erase();
     assert_eq!(untouched.value(), None);
+}
+
+// Fig. 4-16, 5-2, 14-41 and 15-27: each place of the number is told from the ones the crew typed.
+#[test]
+fn a_number_tells_which_of_its_places_the_crew_has_filled() {
+    let mut entry = NumberEntry::new(Some(12.0), [3, 1]);
+    assert_eq!(entry.places(), [3, 1]);
+    assert_eq!(entry.filled(), None);
+    let mut tells = Vec::new();
+    for digit in [0, 0, 1, 8] {
+        entry.digit(digit).unwrap();
+        tells.push((entry.filled(), entry.value()));
+    }
+    let typed = |count, value| (Some([count, 0]), Some(value));
+    let wanted = [typed(1, 0.0), typed(2, 0.0), typed(3, 1.0), typed(3, 18.0)];
+    assert_eq!(tells, wanted, "a zero the crew types is one of its figures");
+    entry.point().unwrap();
+    assert_eq!((entry.filled(), entry.value()), typed(3, 18.0));
+    entry.digit(5).unwrap();
+    assert_eq!((entry.filled(), entry.value()), (Some([3, 1]), Some(18.5)));
+    for left in [3, 3, 2, 1, 0, 0] {
+        entry.erase();
+        assert_eq!(entry.filled(), Some([left, 0]));
+    }
+    assert_eq!(entry.value(), None);
+    let nothing = NumberEntry::new(None, [3, 0]);
+    assert_eq!((nothing.filled(), nothing.value()), (Some([0, 0]), None));
+    let time = NumberEntry::of_time(Some(100.0), 2);
+    assert!(time.is_time() && !entry.is_time());
+    assert_eq!((time.places(), time.filled()), ([4, 0], None));
+    entry.fill(240.5);
+    assert_eq!((entry.filled(), entry.value()), (Some([3, 1]), Some(240.5)));
 }
 
 // 190-01004-03 Rev. P, fig. 14-42
 #[test]
 fn the_setting_of_an_altimeter_has_two_figures_after_its_point() {
-    let mut entry = NumberEntry::limited(None, [2, 2]);
+    let mut entry = NumberEntry::new(None, [2, 2]);
     assert!(entry.has_point());
     entry.digit(2).unwrap();
     entry.digit(9).unwrap();
@@ -129,7 +161,7 @@ fn the_setting_of_an_altimeter_has_two_figures_after_its_point() {
     entry.erase();
     entry.digit(7).unwrap();
     assert_eq!(entry.value(), Some(29.07));
-    assert!(!NumberEntry::limited(None, [3, 0]).has_point());
+    assert!(!NumberEntry::new(None, [3, 0]).has_point());
 }
 
 // NPW-023, NPW-024

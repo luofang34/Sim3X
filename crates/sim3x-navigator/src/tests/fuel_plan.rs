@@ -243,7 +243,7 @@ fn the_sensors_take_the_place_of_what_was_entered() {
 #[test]
 fn each_number_has_a_keypad_with_its_own_figures() {
     for (number, figures, is_taken, too_many) in [
-        (FuelNumber::OnBoard, "26001", Some(26_001.0), "260011"),
+        (FuelNumber::OnBoard, "2600", Some(2_600.0), "26001"),
         (FuelNumber::Flow, "500.5", Some(500.5), "500.55"),
         (FuelNumber::GroundSpeed, "140", Some(140.0), "1400"),
     ] {

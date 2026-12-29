@@ -7,6 +7,7 @@ use sim3x_navigator::{
     UtilityTouch,
 };
 
+use super::entered::Around;
 use super::keys::{Key, Look};
 use super::pads;
 use super::planning::{self, cell, named, only_for_planning};
@@ -55,8 +56,17 @@ pub(super) fn keys(page: &FuelView, writing: &Writing) -> Vec<Key> {
 
 pub(super) fn draw(canvas: &mut Canvas<'_>, page: &FuelView, writing: &Writing) {
     if let FuelView::Number(number, entry) = page {
-        let value = writing.of_fuel(*number, entry.value());
-        return pads::entry(canvas, number.as_str(), &value, entry.is_changed());
+        let title = number.as_str();
+        let unit = writing.fuel_unit();
+        return match number {
+            FuelNumber::OnBoard => {
+                pads::amount_of_fuel(canvas, title, entry, (FuelField::OnBoard, unit))
+            }
+            FuelNumber::Flow => pads::amount_of_fuel(canvas, title, entry, (FuelField::Flow, unit)),
+            FuelNumber::GroundSpeed => {
+                pads::entry(canvas, title, entry, Around::unit(writing.speed_unit()))
+            }
+        };
     }
     title(
         canvas,

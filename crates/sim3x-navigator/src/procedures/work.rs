@@ -14,6 +14,9 @@ use super::{
     ProcedureRequest, ProcedureRow, ProcedureTouch, SelectionKey, Transition, WindowKey,
 };
 
+/// A channel has five figures.
+const CHANNEL_PLACES: [u32; 2] = [5, 0];
+
 /// A page with procedures.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum ProcedurePage {
@@ -249,7 +252,8 @@ impl Navigator {
             SelectionKey::Channel => {
                 let airport = selection.airport.ok_or(Refused::KeyInhibited)?;
                 let channel = selection.chosen.and_then(|chosen| chosen.channel);
-                let entry = NumberEntry::new(channel.map(|channel| f64::from(channel.number)));
+                let number = channel.map(|channel| f64::from(channel.number));
+                let entry = NumberEntry::new(number, CHANNEL_PLACES);
                 self.open_of_procedures(ProcedurePage::Channel(airport, entry));
                 Ok(())
             }

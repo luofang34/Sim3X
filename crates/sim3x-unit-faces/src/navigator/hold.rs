@@ -59,7 +59,7 @@ fn written(view: &HoldView, number: HoldNumber) -> String {
 }
 
 /// A value of a hold: of a time the figures in a row.
-pub(super) fn value_of(number: HoldNumber, value: Option<f64>) -> String {
+fn value_of(number: HoldNumber, value: Option<f64>) -> String {
     match number {
         HoldNumber::Course => {
             value.map_or_else(|| "___\u{b0}".to_owned(), |deg| format!("{deg:03.0}\u{b0}"))

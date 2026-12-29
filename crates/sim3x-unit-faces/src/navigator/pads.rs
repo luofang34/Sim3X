@@ -2,14 +2,13 @@
 
 use sim_glass::{Canvas, PageCaps, Point, Rect, Theme, pt};
 use sim3x_navigator::{
-    AlongTrack, Amount, AmountView, DialView, FuelField, KeySet, NameEntry, NumberEntry,
-    NumberView, PlanNumber, PlanTouch, Touch,
+    AlongTrack, Amount, AmountView, DialView, FuelField, FuelUnit, HoldNumber, KeySet, NameEntry,
+    NumberEntry, NumberView, PlanNumber, PlanTouch, Touch,
 };
 
-use super::hold;
+use super::entered::{self, Around};
 use super::keys::{Key, Look, Way};
-use super::measured::measured;
-use super::writing::{Writing, fuel};
+use super::writing::{Writing, unit_of_fuel};
 use crate::faces::bold;
 
 /// The columns and the rows of the figures, and how large their keys are.
@@ -82,7 +81,7 @@ pub(super) fn of_number(page: &NumberView) -> Vec<Key> {
         keys.push(round(upper(0), "Full", Touch::Full));
         keys.push(round(upper(1), "Tabs", Touch::Tabs));
     }
-    if page.has_point {
+    if page.entry.has_point() {
         keys.push(point());
     }
     keys
@@ -95,8 +94,17 @@ pub(super) fn number(canvas: &mut Canvas<'_>, page: &NumberView) {
         FuelField::Full => "Full Fuel Capacity",
         FuelField::Tabs => "Tab Fuel Capacity",
     };
-    let value = fuel(page.field, page.entry.value(), page.unit);
-    entry(canvas, title, &value, page.entry.is_changed());
+    amount_of_fuel(canvas, title, &page.entry, (page.field, page.unit));
+}
+
+pub(super) fn amount_of_fuel(
+    canvas: &mut Canvas<'_>,
+    title: &str,
+    number: &NumberEntry,
+    (field, unit): (FuelField, FuelUnit),
+) {
+    let unit = unit_of_fuel(field, unit);
+    entry(canvas, title, number, Around::unit(&unit).without_zeros());
 }
 
 pub(super) fn of_amount(page: &AmountView) -> Vec<Key> {
@@ -111,7 +119,7 @@ pub(super) fn of_amount(page: &AmountView) -> Vec<Key> {
         };
         keys.push(Key::words(FIRST, words, Touch::OtherSide).sized(PageCaps::VALUE));
     }
-    if page.amount.has_point() {
+    if page.entry.has_point() {
         keys.push(point());
     }
     keys
@@ -126,8 +134,13 @@ pub(super) fn amount(canvas: &mut Canvas<'_>, page: &AmountView, writing: &Writi
         Amount::Variation => "Magnetic Variation",
     };
     let is_minus = page.is_minus == Some(true);
-    let value = writing.amount(page.amount, page.entry.value(), is_minus);
-    entry(canvas, title, &value, page.entry.is_changed());
+    let sign = match (page.amount, is_minus) {
+        (Amount::LocalOffset, true) => "-",
+        (Amount::LocalOffset, false) => "+",
+        _ => "",
+    };
+    let around = Around::unit(writing.unit_of(page.amount, is_minus)).after(sign);
+    entry(canvas, title, &page.entry, around);
 }
 
 pub(super) fn of_frequency(page: &DialView) -> Vec<Key> {
@@ -151,8 +164,9 @@ pub(super) fn of_frequency(page: &DialView) -> Vec<Key> {
 }
 
 pub(super) fn frequency(canvas: &mut Canvas<'_>, page: &DialView, writing: &Writing) {
-    let value = writing.frequency_or_dashes(page.entry.side(), page.entry.frequency());
-    entry(canvas, page.title(), &value, page.entry.is_changed());
+    named(canvas, page.title());
+    let written = writing.frequency_or_dashes(page.entry.side(), page.entry.frequency());
+    entered::frequency(canvas, ENTRY, &written, page.entry.filled());
     if page.asks {
         let edge = Some((2.0, Theme::EDGE));
         canvas.rounded(QUESTION, 6.0, Some(Theme::WINDOW), edge);
@@ -164,19 +178,17 @@ pub(super) fn frequency(canvas: &mut Canvas<'_>, page: &DialView, writing: &Writ
 
 /// The keypad for a course (fig. 5-2).
 pub(super) fn course(canvas: &mut Canvas<'_>, title: &str, number: &NumberEntry) {
-    let value = number.value();
-    let value = value.map_or_else(|| "___\u{b0}".to_owned(), |deg| format!("{deg:03.0}\u{b0}"));
-    entry(canvas, title, &value, number.is_changed());
+    entry(canvas, title, number, Around::unit("\u{b0}"));
 }
 
 /// The keys of the keypad for `number` on a page with the plan.
-pub(super) fn keys_of_plan(number: PlanNumber) -> Vec<Key> {
+pub(super) fn keys_of_plan(number: PlanNumber, entered: &NumberEntry) -> Vec<Key> {
     let mut keys = digits();
     if let PlanNumber::AlongTrack(along) = number {
         let look = Look::Value(AlongTrack::MODE.to_owned(), along.mode().to_owned());
         keys.push(Key::new(WIDE, look, Touch::Plan(PlanTouch::Mode)));
     }
-    if number.has_point() {
+    if entered.has_point() {
         keys.push(point());
     }
     keys
@@ -184,46 +196,26 @@ pub(super) fn keys_of_plan(number: PlanNumber) -> Vec<Key> {
 
 /// The keypad for a number on a page with the plan.
 pub(super) fn of_plan(canvas: &mut Canvas<'_>, number: PlanNumber, entered: &NumberEntry) {
-    let title = number.as_str();
-    match number {
-        PlanNumber::Course => course(canvas, title, entered),
-        PlanNumber::Offset => {
-            let miles = entered.value();
-            let value = miles.map_or_else(|| "__ NM".to_owned(), |miles| format!("{miles:.0} NM"));
-            entry(canvas, title, &value, entered.is_changed());
-        }
-        PlanNumber::Hold(_, number) => {
-            let value = hold::value_of(number, entered.value());
-            entry(canvas, title, &value, entered.is_changed());
-        }
-        PlanNumber::AlongTrack(along) => {
-            let sign = if along.is_before { '-' } else { '+' };
-            let miles = entered.value();
-            let miles = miles.map_or_else(|| "___".to_owned(), |miles| format!("{miles:03.0}"));
-            let value = format!("{sign}{miles} NM");
-            entry(canvas, title, &value, entered.is_changed());
-        }
-    }
+    let miles = Around::unit(" NM");
+    let around = match number {
+        PlanNumber::Course | PlanNumber::Hold(_, HoldNumber::Course) => Around::unit("\u{b0}"),
+        PlanNumber::Hold(_, HoldNumber::Time) => Around::unit(""),
+        PlanNumber::Hold(_, HoldNumber::Cleared) => Around::unit(" UTC"),
+        PlanNumber::Offset | PlanNumber::Hold(_, HoldNumber::Distance) => miles,
+        PlanNumber::AlongTrack(along) => miles.after(if along.is_before { "-" } else { "+" }),
+    };
+    entry(canvas, number.as_str(), entered, around);
 }
 
-/// The title and the field under it. What nobody has changed yet is highlighted as a whole.
-pub(super) fn entry(canvas: &mut Canvas<'_>, title: &str, value: &str, is_changed: bool) {
+/// The title and the field with the number under it.
+pub(super) fn entry(canvas: &mut Canvas<'_>, title: &str, number: &NumberEntry, around: Around) {
+    named(canvas, title);
+    entered::number(canvas, ENTRY, number, around);
+}
+
+fn named(canvas: &mut Canvas<'_>, title: &str) {
     let style = bold(PageCaps::ROW, Theme::WHITE);
     canvas.text_fitted(TITLE, style, ENTRY.w, title);
-    field(canvas, ENTRY, value, is_changed);
-}
-
-fn field(canvas: &mut Canvas<'_>, place: Rect, value: &str, is_changed: bool) {
-    canvas.fill(place, Theme::RULE);
-    let within = place.inset(4.0);
-    let ink = if is_changed {
-        Theme::CYAN
-    } else {
-        canvas.fill(within, Theme::CYAN);
-        Theme::BLACK
-    };
-    let style = bold(PageCaps::VALUE, ink);
-    measured(canvas, within.centre(), style, within.w - 8.0, value);
 }
 
 /// The keyboard with the blank.
@@ -294,7 +286,8 @@ pub(super) fn words<const N: usize>(
     entry: &NameEntry<N>,
     keys: &KeySet,
 ) {
-    field(canvas, NAME, entry.text().as_str(), entry.is_changed());
+    entered::ground(canvas, NAME);
+    entered::name(canvas, NAME, entry, "");
     let label = bold(PageCaps::LABEL, Theme::WHITE).left();
     canvas.text(NAME_LABEL, label, name);
     slider(canvas, keys, true);

@@ -74,7 +74,7 @@ impl Writing {
         }
     }
 
-    const fn speed_unit(&self) -> &'static str {
+    pub(super) const fn speed_unit(&self) -> &'static str {
         match self.units.distance {
             DistanceUnit::Nautical => " KT",
             DistanceUnit::Kilometres => " KPH",
@@ -110,25 +110,40 @@ impl Writing {
     /// A value of the page for density altitude, true airspeed and winds, which is in the units
     /// of the crew already. `is_minus` says it for the zero that is entered there.
     pub(super) fn of_air(&self, input: AirInput, value: Option<f64>, is_minus: bool) -> String {
-        let (places, unit) = match input {
-            AirInput::PressureAltitude | AirInput::IndicatedAltitude => (0, self.height_unit()),
-            AirInput::Setting => match self.units.pressure {
-                PressureUnit::Inches => (2, " IN"),
-                PressureUnit::Hectopascals => (0, " HPA"),
-                PressureUnit::Millibars => (0, " MB"),
-            },
-            AirInput::Airspeed | AirInput::GroundSpeed => (0, self.speed_unit()),
-            AirInput::Temperature => (0, self.temperature_unit()),
-            AirInput::Track | AirInput::Heading => {
-                let direction = value.and_then(|value| Direction::new(value).ok());
-                let from = self.units.angle;
-                return angle(direction.map(|direction| Angle { direction, from }));
-            }
+        if matches!(input, AirInput::Track | AirInput::Heading) {
+            let direction = value.and_then(|value| Direction::new(value).ok());
+            let from = self.units.angle;
+            return angle(direction.map(|direction| Angle { direction, from }));
+        }
+        let unit = self.unit_of_air(input);
+        let is_in_inches = self.units.pressure == PressureUnit::Inches;
+        let places = if input == AirInput::Setting && is_in_inches {
+            2
+        } else {
+            0
         };
         let Some(value) = value else {
             return format!("{DASHES}{unit}");
         };
         signed(value, places, unit, is_minus)
+    }
+
+    pub(super) const fn unit_of_air(&self, input: AirInput) -> &'static str {
+        match input {
+            AirInput::PressureAltitude | AirInput::IndicatedAltitude => self.height_unit(),
+            AirInput::Setting => match self.units.pressure {
+                PressureUnit::Inches => " IN",
+                PressureUnit::Hectopascals => " HPA",
+                PressureUnit::Millibars => " MB",
+            },
+            AirInput::Airspeed | AirInput::GroundSpeed => self.speed_unit(),
+            AirInput::Temperature => self.temperature_unit(),
+            AirInput::Track | AirInput::Heading => match self.units.angle {
+                NavAngle::Magnetic => "\u{b0}",
+                NavAngle::True => "\u{b0}T",
+                NavAngle::User => "\u{b0}u",
+            },
+        }
     }
 
     const fn rate_unit(&self) -> &'static str {
@@ -151,15 +166,23 @@ impl Writing {
     /// it for the zero that is entered there. Metres in a second need a figure behind the point;
     /// that is assumed.
     pub(super) fn of_descent(&self, number: DescentNumber, value: f64, is_minus: bool) -> String {
-        let (places, unit) = match number {
-            DescentNumber::Altitude => (0, self.height_unit()),
-            DescentNumber::Rate => match self.units.altitude {
-                AltitudeUnit::Feet => (0, self.rate_unit()),
-                AltitudeUnit::Metres => (1, self.rate_unit()),
-            },
-            DescentNumber::Offset => return format!("{value:.0} {}", self.mile().1),
+        let places = match (number, self.units.altitude) {
+            (DescentNumber::Rate, AltitudeUnit::Metres) => 1,
+            _ => 0,
         };
-        signed(value, places, unit, is_minus)
+        signed(value, places, self.unit_of_descent(number), is_minus)
+    }
+
+    pub(super) const fn unit_of_descent(&self, number: DescentNumber) -> &'static str {
+        match number {
+            DescentNumber::Altitude => self.height_unit(),
+            DescentNumber::Rate => self.rate_unit(),
+            DescentNumber::Offset => match self.units.distance {
+                DistanceUnit::Nautical => " NM",
+                DistanceUnit::Kilometres => " KM",
+                DistanceUnit::Statute => " SM",
+            },
+        }
     }
 
     /// A number with which the planning of the fuel begins, in the units of the crew.
@@ -174,6 +197,18 @@ impl Writing {
     /// A speed in the unit of the crew.
     pub(super) fn of_speed(&self, value: Option<f64>) -> String {
         whole(value, self.speed_unit())
+    }
+
+    /// What stands behind the number of a setting on its keypad.
+    pub(super) const fn unit_of(&self, amount: Amount, is_minus: bool) -> &'static str {
+        match (amount, self.units.altitude) {
+            (Amount::LocalOffset, _) => "",
+            (Amount::Variation, _) if is_minus => "\u{b0}W",
+            (Amount::Variation, _) => "\u{b0}E",
+            (Amount::Proximity, _) => " NM",
+            (Amount::RunwayLength, AltitudeUnit::Metres) => " M",
+            (Amount::RunwayLength | Amount::AltitudeBuffer, _) => " FT",
+        }
     }
 
     pub(super) const fn fuel_unit(&self) -> FuelUnit {
@@ -346,12 +381,18 @@ pub(super) fn lasting(seconds: Option<f64>) -> String {
 
 /// An amount of fuel, or its flow (sec. 1.6).
 pub(super) fn fuel(field: FuelField, value: Option<f64>, unit: FuelUnit) -> String {
-    let number = value.map_or_else(|| DASHES.to_owned(), |value| format!("{value:.1}"));
+    // A capacity has no tenths (fig. 1-14).
+    let places = usize::from(matches!(field, FuelField::OnBoard | FuelField::Flow));
+    let number = value.map_or_else(|| DASHES.to_owned(), |value| format!("{value:.places$}"));
+    format!("{number}{}", unit_of_fuel(field, unit))
+}
+
+pub(super) fn unit_of_fuel(field: FuelField, unit: FuelUnit) -> String {
     let hour = match field {
         FuelField::Flow => "/HR",
         FuelField::OnBoard | FuelField::Full | FuelField::Tabs => "",
     };
-    format!("{number} {}{hour}", unit.as_str())
+    format!(" {}{hour}", unit.as_str())
 }
 
 /// A direction from 1 to 360 degrees.

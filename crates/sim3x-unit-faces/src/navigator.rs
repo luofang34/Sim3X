@@ -17,6 +17,7 @@ mod column;
 mod columns;
 mod descent;
 mod direct;
+mod entered;
 mod entries;
 mod finger;
 mod fuel_plan;

@@ -10,6 +10,7 @@ mod bench;
 mod catalog;
 mod descent;
 mod direct;
+mod entered;
 mod fields;
 mod figures;
 mod fuel_plan;

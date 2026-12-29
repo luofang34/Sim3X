@@ -7,6 +7,7 @@ use sim3x_navigator::{
     SelectionKey, SelectionView, Touch, WindowKey, WindowView,
 };
 
+use super::entered::Around;
 use super::entries::{ROWS, row, shown};
 use super::keys::{Key, Look};
 use super::pads;
@@ -301,9 +302,7 @@ fn of_line(nth: usize, (line, is_chosen): (ProcedureRow, bool)) -> Key {
 
 /// What has the channel stands under the field, which is assumed.
 fn channel(canvas: &mut Canvas<'_>, page: &ChannelView) {
-    let number = page.entry.value();
-    let value = number.map_or_else(|| "_____".to_owned(), |number| format!("{number:.0}"));
-    pads::entry(canvas, ChannelView::TITLE, &value, page.entry.is_changed());
+    pads::entry(canvas, ChannelView::TITLE, &page.entry, Around::unit(""));
     let at = pads::BELOW;
     match &page.found {
         Some(found) => Named::of(found).draw(canvas, at, 300.0, Theme::WHITE),

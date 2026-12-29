@@ -7,6 +7,7 @@ use sim3x_navigator::{
     WhenTouch,
 };
 
+use super::entered::Around;
 use super::entries::{self, EDGE, ROWS, frame, row, shown};
 use super::keys::{Key, Look};
 use super::measured::measured;
@@ -179,16 +180,7 @@ fn of_line(canvas: &mut Canvas<'_>, place: Rect, line: &ReminderLine) {
     measured(canvas, at, style.right(), REMAINING, &left);
 }
 
-/// The keypad for a time that goes by, whose number has the figures of the hours, the minutes and
-/// the seconds in a row.
+/// The keypad for a time that goes by.
 pub(super) fn duration(canvas: &mut Canvas<'_>, name: &str, number: &NumberEntry) {
-    let written = number.value().map_or_else(
-        || NO_TIME.to_owned(),
-        |row| {
-            let row = row as u32;
-            let [hours, minutes, seconds] = [row / 10_000, row / 100 % 100, row % 100];
-            format!("{hours:02}:{minutes:02}:{seconds:02}")
-        },
-    );
-    pads::entry(canvas, name, &written, number.is_changed());
+    pads::entry(canvas, name, number, Around::unit(""));
 }
