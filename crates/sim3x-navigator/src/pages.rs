@@ -8,7 +8,7 @@ use crate::frequency::{Frequency, Side};
 use crate::fuel::FuelField;
 use crate::name::{NAME_PLACES, NameEntry};
 use crate::number::NumberEntry;
-use crate::plan::PlanPage;
+use crate::plan::{GuidancePage, PlanPage};
 use crate::scroll::Scroll;
 use crate::stations::Filter;
 use crate::system::{Amount, Setting, SystemPage};
@@ -70,6 +70,8 @@ pub(crate) enum Page {
     Amount(Amount, NumberEntry, bool),
     /// One that has to do with the flight plan.
     Plan(PlanPage),
+    /// The one with the guidance along it, or one that belongs to that.
+    Guidance(GuidancePage),
 }
 
 impl Page {
@@ -98,7 +100,8 @@ impl Page {
             | Self::Settings(_)
             | Self::Choice(..)
             | Self::Amount(..)
-            | Self::Plan(_) => None,
+            | Self::Plan(_)
+            | Self::Guidance(_) => None,
         }
     }
 }

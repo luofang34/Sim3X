@@ -8,9 +8,8 @@ use sim3x_avionics::sensed::{Satellite, Sensed};
 use sim3x_avionics::suite::radios::Operation;
 use sim3x_lines::{Radio, Refused, SupplyInput};
 use sim3x_stack::{Feeds, Fitting, Kept, Stack, ToNavigator, ToStandby, Told};
-use sim3x_stations::on_the_panel_lux;
 
-use super::{Installation, Readings, place_of};
+use super::{Installation, Readings, cockpit_lux};
 use crate::voice::Tuned;
 
 /// The supply of every unit on a bus of `volts`.
@@ -59,11 +58,10 @@ impl Installation {
         readings: &Readings<'_>,
         dt_s: f64,
     ) {
-        let utc_s = readings.sensors.around.utc.unix_seconds();
         let mut sensed = Sensed {
             uptime_s: self.uptime_s,
             display_unpowered: true,
-            cockpit_lux: Some(on_the_panel_lux(place_of(&readings.sensors), utc_s)),
+            cockpit_lux: Some(cockpit_lux(&readings.sensors)),
             ..Sensed::default()
         };
         let told = Told {
@@ -130,6 +128,8 @@ impl Installation {
                 answer,
                 found,
                 plan: self.stack.plan(&self.suite),
+                leg: self.stack.leg(&self.suite),
+                course_source: self.stack.course_source(&self.suite),
                 places,
                 variation_deg: Some(self.suite.flight.variation_deg),
                 ..ToNavigator::default()

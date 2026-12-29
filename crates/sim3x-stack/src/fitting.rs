@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use sim3x_avionics::sensed::{NavSignal, Satellite, Standby};
 use sim3x_lines::SupplyInput;
-use sim3x_navigator::{Answer, Found, Places, Plan, SATELLITES};
+use sim3x_navigator::{Answer, CourseSource, Found, Leg, Places, Plan, SATELLITES};
 use sim3x_second_radio::KnownStation;
 
 /// Which units an aircraft has beside the display, and how its installer has set them up. One
@@ -92,6 +92,11 @@ pub struct ToNavigator {
     pub found: [Option<Found>; 4],
     /// What it shows of its plan, which [`Stack::plan`](crate::Stack::plan) gives.
     pub plan: Option<Plan>,
+    /// The leg of it that is flown, which [`Stack::leg`](crate::Stack::leg) gives.
+    pub leg: Option<Leg>,
+    /// What the needle of the display follows of it, which
+    /// [`Stack::course_source`](crate::Stack::course_source) gives.
+    pub course_source: Option<CourseSource>,
     /// What its databases answer to [`Navigator::search`](sim3x_navigator::Navigator::search).
     pub places: Option<Places>,
     /// Magnetic variation where the aircraft is, degrees, east positive.

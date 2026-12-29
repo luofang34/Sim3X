@@ -149,11 +149,22 @@ fn the_files_of_a_flight_long_ago_are_read_whole_and_written_alike() {
     let joined = format!("{before}\"on_intercom\":[true,true,false],{by_key}");
     assert_eq!(memory.matches(before).count(), 1);
     read_and_written::<Memory>("memory", memory, &memory.replace(before, &joined));
-    // Nor is what is set on the pages of the transponder, or all that the second radio keeps by
-    // now, which joins what was kept of it.
+    // Neither are what is set on the pages of the transponder, the values on the navigator's page
+    // with the guidance, and what the second radio keeps besides what is there of it.
     let recent = format!(",\"recent\":[{}null]", "null,".repeat(19));
     let own = format!("{recent}{}", recent.replace("recent", "own"));
+    let values = [
+        "Distance",
+        "DesiredTrack",
+        "Bearing",
+        "GroundSpeed",
+        "Track",
+        "Enroute",
+    ];
+    let values = values.map(|value| format!("{{\"Data\":\"{value}\"}}"));
+    let guidance = format!(",\"navigation_fields\":[{}]", values.join(","));
     let joins = [
+        ("\"field\":{\"Data\":\"Enroute\"}", guidance.as_str()),
         ("\"mutes_music\":false}", own.as_str()),
         ("\"standby\":110300},\"volume\":0.7", recent.as_str()),
         (

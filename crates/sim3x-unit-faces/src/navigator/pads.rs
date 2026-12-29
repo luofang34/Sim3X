@@ -2,7 +2,7 @@
 
 use sim_glass::{Canvas, PageCaps, Point, Rect, Theme, pt};
 use sim3x_navigator::{
-    Amount, AmountView, CourseView, DialView, FuelField, KeySet, NameView, NumberView, Touch,
+    Amount, AmountView, DialView, FuelField, KeySet, NameView, NumberEntry, NumberView, Touch,
 };
 
 use super::keys::{Key, Look, Way};
@@ -155,11 +155,11 @@ pub(super) fn frequency(canvas: &mut Canvas<'_>, page: &DialView, writing: &Writ
     }
 }
 
-/// The keypad for a direct course (fig. 5-2).
-pub(super) fn course(canvas: &mut Canvas<'_>, page: &CourseView) {
-    let value = page.entry.value();
+/// The keypad for a course (fig. 5-2).
+pub(super) fn course(canvas: &mut Canvas<'_>, title: &str, number: &NumberEntry) {
+    let value = number.value();
     let value = value.map_or_else(|| "___\u{b0}".to_owned(), |deg| format!("{deg:03.0}\u{b0}"));
-    entry(canvas, CourseView::TITLE, &value, page.entry.is_changed());
+    entry(canvas, title, &value, number.is_changed());
 }
 
 /// The title and the field under it. What nobody has changed yet is highlighted as a whole.

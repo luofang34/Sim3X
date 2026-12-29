@@ -20,6 +20,8 @@ pub(super) struct Shape {
     /// When it is drawn, as for a word.
     pub(super) nth: usize,
     pub(super) over: Rect,
+    /// The mean of its corners, which lies away from the tip of an arrow.
+    pub(super) mean: [f32; 2],
     pub(super) colour: Rgba8,
 }
 
@@ -51,16 +53,19 @@ impl Pen {
 
     /// The room on the screen that `of` takes there, if any of it is in the window.
     fn seen(&self, of: Rect) -> Option<Rect> {
-        let corners = [
-            [of.x, of.y],
-            [of.right(), of.y],
-            [of.right(), of.bottom()],
-            [of.x, of.bottom()],
-        ];
-        let over = over(&corners.map(|corner| self.at(corner)));
+        let over = over(&corners(of).map(|corner| self.at(corner)));
         self.window
             .map_or(Some(over), |window| common(over, window))
     }
+}
+
+fn corners(of: Rect) -> [[f32; 2]; 4] {
+    [
+        [of.x, of.y],
+        [of.right(), of.y],
+        [of.right(), of.bottom()],
+        [of.x, of.bottom()],
+    ]
 }
 
 /// The room that `points` take.
@@ -124,22 +129,22 @@ impl Ink {
                     }));
                 }
                 Cmd::Line { x1, y1, x2, y2 } => {
-                    self.stroke(over(&[[x1, y1], [x2, y2]]), pen);
+                    self.stroke(&[[x1, y1], [x2, y2]], pen);
                 }
                 Cmd::Polyline { points } => {
                     let points: Vec<_> = points.iter().collect();
-                    self.stroke(over(&points), pen);
+                    self.stroke(&points, pen);
                 }
                 Cmd::Polygon { mode, points } => {
                     let points: Vec<_> = points.iter().collect();
-                    self.shape(mode, over(&points), pen);
+                    self.shape(mode, &points, pen);
                 }
                 Cmd::Rect { mode, x, y, w, h } => {
-                    self.shape(mode, Rect::new(x, y, w, h), pen);
+                    self.shape(mode, &corners(Rect::new(x, y, w, h)), pen);
                 }
                 Cmd::Circle { mode, cx, cy, r } => {
                     let round = Rect::new(cx - r, cy - r, 2.0 * r, 2.0 * r);
-                    self.shape(mode, round, pen);
+                    self.shape(mode, &corners(round), pen);
                 }
                 Cmd::Save => saved.push(pen),
                 Cmd::Restore => pen = saved.pop().unwrap(),
@@ -161,25 +166,27 @@ impl Ink {
         self.words.len() + self.fills.len() + self.strokes.len()
     }
 
-    fn shape(&mut self, mode: PaintMode, of: Rect, pen: Pen) {
+    fn shape(&mut self, mode: PaintMode, points: &[[f32; 2]], pen: Pen) {
         if mode == PaintMode::Stroke {
-            return self.stroke(of, pen);
+            return self.stroke(points, pen);
         }
-        let nth = self.next();
-        self.fills.extend(pen.seen(of).map(|over| Shape {
-            nth,
-            over,
-            colour: pen.fill,
-        }));
+        let shape = self.shown(points, pen, pen.fill);
+        self.fills.extend(shape);
     }
 
-    fn stroke(&mut self, of: Rect, pen: Pen) {
-        let nth = self.next();
-        self.strokes.extend(pen.seen(of).map(|over| Shape {
-            nth,
-            over,
-            colour: pen.stroke,
-        }));
+    fn stroke(&mut self, points: &[[f32; 2]], pen: Pen) {
+        let shape = self.shown(points, pen, pen.stroke);
+        self.strokes.extend(shape);
+    }
+
+    fn shown(&self, points: &[[f32; 2]], pen: Pen, colour: Rgba8) -> Option<Shape> {
+        let of = |axis: usize| points.iter().map(|at| at[axis]).sum::<f32>() / points.len() as f32;
+        Some(Shape {
+            nth: self.next(),
+            over: pen.seen(over(points))?,
+            mean: pen.at([of(0), of(1)]),
+            colour,
+        })
     }
 
     /// Whether something that is filled between `under` and `above` hides the first where they meet.

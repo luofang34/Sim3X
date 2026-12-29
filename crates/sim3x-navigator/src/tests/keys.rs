@@ -9,17 +9,19 @@ const KEYS: [(Key, Message); 4] = [
 
 // NUN-016, NUN-017
 #[test]
-fn home_held_for_half_a_second_asks_for_the_navigation_page_once() {
+fn home_held_for_half_a_second_opens_the_page_with_the_guidance() {
     let mut bench = Bench::new();
     bench.touch(Touch::Messages).unwrap();
     bench.down(Key::Home);
     bench.wait(0.25);
-    assert_eq!(bench.view().notice, None);
-    bench.wait(0.25);
-    // The page itself comes with the plan.
-    assert_eq!(bench.view().notice, Some(Notice::NotAvailable));
-    bench.up(Key::Home).unwrap();
     assert!(matches!(bench.page(), PageView::Messages(_)));
+    bench.wait(0.25);
+    let is_there = |page| matches!(page, PageView::Guidance(GuidanceView::Shown(_)));
+    assert!(is_there(bench.page()));
+    bench.up(Key::Home).unwrap();
+    assert!(is_there(bench.page()));
+    bench.touch(Touch::Back).unwrap();
+    assert!(bench.is_home());
 }
 
 // NUN-015

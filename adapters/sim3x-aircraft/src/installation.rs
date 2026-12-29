@@ -288,8 +288,8 @@ impl Installation {
         let (antenna, place) = (sensors.antenna.position, place_of(sensors));
         let height = (place, above_the_sea_ft(&antenna));
         let link = self.receive(&readings, fix.is_some(), height, db);
-        // The sun, the satellites and the stations go by the world's time, whatever the aircraft
-        // knows of it.
+        // The satellites and the stations go by the world's time, whatever the aircraft knows of
+        // it.
         let world_utc_s = sensors.around.utc.unix_seconds();
         let outside = Outside {
             place: height,
@@ -343,7 +343,7 @@ impl Installation {
             servos: readings.servos,
             light_bus: readings.cockpit.light_bus,
             devices: readings.cockpit.devices.clone(),
-            cockpit_lux: Some(on_the_panel_lux(place, world_utc_s)),
+            cockpit_lux: Some(cockpit_lux(sensors)),
             faults: faults(reference.is_none(), utc_s),
             terrain_failed: false,
             display_unpowered: false,
@@ -376,6 +376,12 @@ struct Primary {
 fn place_of(sensors: &sim_avionics_bay::Readings<'_>) -> LatLon {
     let antenna = sensors.antenna.position;
     LatLon::new(antenna.lat_rad.to_degrees(), antenna.lon_rad.to_degrees())
+}
+
+/// The light on the panel, lux, from the sky that is drawn around the aircraft: its hour can be
+/// another than the one of the flight.
+fn cockpit_lux(sensors: &sim_avionics_bay::Readings<'_>) -> f32 {
+    on_the_panel_lux(place_of(sensors), sensors.sky.unix_seconds())
 }
 
 /// How old what the other units measured is. The radio receivers listen at the step itself.

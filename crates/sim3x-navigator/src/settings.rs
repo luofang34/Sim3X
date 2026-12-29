@@ -5,7 +5,7 @@ use sim3x_lines::ComSpacing;
 
 use crate::choices::choices;
 use crate::clock::TimeFormat;
-use crate::field::Field;
+use crate::field::{Field, FieldPlace, NAVIGATION_FIELDS};
 use crate::satellites::Provider;
 use crate::units::Units;
 
@@ -159,6 +159,9 @@ pub struct Settings {
     pub units: Units,
     /// The field at the right.
     pub field: Field,
+    /// The values on the page with the guidance, row by row (sec. 1.11.1).
+    #[serde(default = "navigation_fields")]
+    pub navigation_fields: [Field; 6],
     /// How loud the click of a key is, percent (NSY-043). What a new unit has is assumed.
     pub click: u8,
     /// How much lighter the picture is than the light in the cockpit asks for, percent
@@ -186,6 +189,7 @@ impl Default for Settings {
             alerts: Alerts::default(),
             units: Units::default(),
             field: Field::default(),
+            navigation_fields: NAVIGATION_FIELDS,
             click: 50,
             light_offset: 0,
             providers: [true; 4],
@@ -193,7 +197,27 @@ impl Default for Settings {
     }
 }
 
+/// Those of a unit that nobody has set, which a file has that knows of none.
+const fn navigation_fields() -> [Field; 6] {
+    NAVIGATION_FIELDS
+}
+
 impl Settings {
+    /// What stands in the field at `place`.
+    pub(crate) fn field_at(&self, place: FieldPlace) -> Option<Field> {
+        match place {
+            FieldPlace::Side => Some(self.field),
+            FieldPlace::Navigation(place) => self.navigation_fields.get(place).copied(),
+        }
+    }
+
+    pub(crate) fn field_at_mut(&mut self, place: FieldPlace) -> Option<&mut Field> {
+        match place {
+            FieldPlace::Side => Some(&mut self.field),
+            FieldPlace::Navigation(place) => self.navigation_fields.get_mut(place),
+        }
+    }
+
     /// Whether the corrections of `provider` are used.
     pub fn uses(&self, provider: Provider) -> bool {
         self.providers.get(provider as usize) == Some(&true)

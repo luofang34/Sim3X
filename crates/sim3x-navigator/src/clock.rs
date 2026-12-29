@@ -72,7 +72,12 @@ impl fmt::Display for Clock {
 impl Navigator {
     /// Date and time. They come from the satellites and from nothing else (NSY-019, NSY-020).
     pub(crate) fn clock(&self) -> Option<Clock> {
-        let utc = self.position()?.utc?;
+        self.clock_in(Seconds::ZERO)
+    }
+
+    /// The same when `later` has gone by.
+    pub(crate) fn clock_in(&self, later: Seconds) -> Option<Clock> {
+        let utc = Seconds::new(self.position()?.utc?.get() + later.get()).ok()?;
         let settings = &self.memory.settings;
         Some(Clock::of(utc, settings.time_format, settings.offset_min))
     }

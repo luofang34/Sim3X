@@ -323,7 +323,7 @@ fn the_field_at_the_right_shows_what_was_chosen_for_it_or_dashes() {
 fn the_field_can_hold_a_function_or_the_way_to_a_page() {
     let mut bench = on(SystemKey::UserFields);
     let mut put = |tab, name: &str| {
-        let setting = Setting::Field(tab);
+        let setting = Setting::Field(FieldPlace::Side, tab);
         let place = setting.words().iter().position(|words| *words == name);
         bench.touch(Touch::Field).unwrap();
         bench.touch(Touch::Tab(tab)).unwrap();

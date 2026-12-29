@@ -93,7 +93,8 @@ impl Navigation {
     }
 
     /// The leg that is flown after the active one.
-    pub(in crate::suite) fn next_leg(&self) -> Option<PlanLeg> {
+    #[must_use]
+    pub fn next_leg(&self) -> Option<PlanLeg> {
         match self.next_index() {
             Some(index) => self.leg_at(index),
             None => self.holds_there.clone(),

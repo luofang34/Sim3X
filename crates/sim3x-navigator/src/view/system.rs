@@ -4,7 +4,7 @@ use sim3x_lines::ComSpacing;
 
 use crate::clock::Clock;
 use crate::database::{Databases, waiting};
-use crate::field::{Field, FieldTab, FieldValue};
+use crate::field::{Field, FieldPlace, FieldTab, FieldValue};
 use crate::home::{COLUMNS, ROWS_IN_VIEW};
 use crate::navigator::Navigator;
 use crate::number::NumberEntry;
@@ -100,7 +100,7 @@ pub struct GpsStatusView {
     pub satellites: [Option<Satellite>; SATELLITES],
 }
 
-/// The field at the right.
+/// The field at the right, or one on the page with the guidance.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FieldView {
     /// What it holds.
@@ -110,15 +110,6 @@ pub struct FieldView {
 }
 
 impl Navigator {
-    /// The field, unless it is set to 'OFF'.
-    pub(super) fn field_view(&self) -> Option<FieldView> {
-        let field = self.memory.settings.field;
-        (field.as_str() != "OFF").then(|| FieldView {
-            field,
-            value: self.field_value(),
-        })
-    }
-
     /// What stands on `page` if it is one of the System pages.
     pub(super) fn system_page(&self, page: Page) -> Option<PageView> {
         Some(match page {
@@ -214,7 +205,7 @@ impl Navigator {
                 Line::Page(SubKey::AirspaceOptions),
             ]),
             SystemKey::UserFields => {
-                let setting = Setting::Field(FieldTab::Data);
+                let setting = Setting::Field(FieldPlace::Side, FieldTab::Data);
                 filled([Line::Choice(
                     setting,
                     "User Fields",

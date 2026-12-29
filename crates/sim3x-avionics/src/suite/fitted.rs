@@ -10,7 +10,8 @@ use crate::earth::wrap_180;
 use super::Suite;
 use super::afcs::plan_turn_deg;
 use super::alerts::AlertLevel;
-use super::nav::NavSource;
+use super::fms::PlanSource;
+use super::nav::{NAVIGATOR_RECEIVER, NavSource};
 
 /// How far the altitude may be off the elevation of the field before the crew is reminded to
 /// set the altimeter, feet.
@@ -52,6 +53,16 @@ impl Suite {
                 0.0
             };
         }
+    }
+
+    /// What the course needle follows of the external navigator: its plan, its receiver, or
+    /// neither. The key of that unit changes between the two and leaves a needle alone that
+    /// follows another one (190-02472-00 Rev. G, "Changing the Navigation Source").
+    #[must_use]
+    pub fn navigator_needle(&self) -> Option<NavSource> {
+        let leads = self.fms.source == PlanSource::Navigator;
+        let source = self.nav.source;
+        (leads && [NavSource::Gps, NAVIGATOR_RECEIVER].contains(&source)).then_some(source)
     }
 
     /// The turn that follows the plan, as an error in heading, degrees, right positive: what

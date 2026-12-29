@@ -8,9 +8,12 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use crate::aircraft::{Aircraft, AudioPanelKind, CoDetector, c172s};
+use crate::command::{Command, NavCommand};
 use crate::demo::Flier;
 use crate::sensed::failures::{CabinFailure, Failure};
 use crate::suite::alerts::AlertLevel;
+use crate::suite::fms::{PlanCommand, PlanSource};
+use crate::suite::nav::{NAVIGATOR_RECEIVER, NavSource};
 
 /// Under way in an aircraft that has been changed by `fit`.
 fn under_way(fit: impl FnOnce(&mut Aircraft)) -> Flier {
@@ -31,6 +34,25 @@ fn told(flier: &Flier, named: &str) -> Vec<(String, AlertLevel)> {
     let crew = flier.suite.alerts.crew.iter();
     let about = crew.filter(|alert| alert.text.contains(named));
     about.map(|a| (a.text.clone(), a.level)).collect()
+}
+
+/// 190-02472-00 Rev. G, "Changing the Navigation Source"
+#[test]
+fn the_needle_follows_the_navigator_by_its_plan_or_its_receiver_or_not_at_all() {
+    let mut flier = under_way(|_| {});
+    let of = |source| Command::Nav(NavCommand::Source(source));
+    let internal = Command::Plan(PlanCommand::Source(PlanSource::Internal));
+    let steps = [
+        (of(NavSource::Gps), Some(NavSource::Gps)),
+        (of(NAVIGATOR_RECEIVER), Some(NAVIGATOR_RECEIVER)),
+        (of(NavSource::Vloc(1)), None),
+        (of(NavSource::Gps), Some(NavSource::Gps)),
+        (internal, None),
+    ];
+    for (command, follows) in steps {
+        flier.send(command.clone());
+        assert_eq!(flier.suite.navigator_needle(), follows, "{command:?}");
+    }
 }
 
 #[test]

@@ -156,6 +156,8 @@ struct Flown {
     /// The runway a tower nearby lands its traffic on.
     runway: Option<RunwayInUse>,
     elapsed_s: f64,
+    /// The hour the user has chosen for the sky, in place of the flight's own.
+    chosen_sky_s: Option<f64>,
     /// When the units that are silent fell so.
     fell_silent: SimInstant,
 }
@@ -212,6 +214,7 @@ impl Flown {
             without_a_sea: false,
             runway: None,
             elapsed_s: 0.0,
+            chosen_sky_s: None,
             fell_silent: SimInstant::START,
         };
         flown.fly(10.0);
@@ -260,6 +263,9 @@ impl Flown {
                 around: around(&sky, START_UNIX_S + self.elapsed_s),
                 traffic: &[],
                 weather: &sky,
+                sky: UtcTime::from_unix_seconds(
+                    self.chosen_sky_s.unwrap_or(START_UNIX_S + self.elapsed_s),
+                ),
                 servos: self.servos.report(&self.board),
                 signals: &[],
                 signals_at: None,
