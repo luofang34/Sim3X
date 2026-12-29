@@ -186,6 +186,39 @@ fn the_standby_window_opens_the_keypad_with_its_frequency() {
     }
 }
 
+impl Bench {
+    /// On a keypad for a number that is no frequency: what is turned there tunes no radio, and
+    /// what stands beside the knobs says what they are for (NUN-010).
+    pub(super) fn has_knobs_for_a_number(&mut self) {
+        assert_eq!(self.view().knobs.double, ["Num Entry", "Psh Enter"]);
+        let before = [COM, NAV].map(|side| self.khz(side));
+        for knob in [Knob::Large, Knob::Small] {
+            assert_eq!(self.turn(knob, 3), Err(Refused::KeyInhibited), "{knob:?}");
+        }
+        assert_eq!([COM, NAV].map(|side| self.khz(side)), before);
+    }
+}
+
+#[test]
+fn on_the_keypads_of_the_utilities_no_radio_is_tuned() {
+    let keypads: [&[UtilityTouch]; 2] = [
+        &[UtilityTouch::Key(UtilityKey::Timers), UtilityTouch::Preset],
+        &[
+            UtilityTouch::Key(UtilityKey::AirData),
+            UtilityTouch::Air(AirTouch::Sensors),
+            UtilityTouch::Air(AirTouch::Input(AirInput::Airspeed)),
+        ],
+    ];
+    for touches in keypads {
+        let mut bench = Bench::new();
+        bench.touch(Touch::Home(HomeKey::Utilities)).unwrap();
+        for touch in touches {
+            bench.touch(Touch::Utility(*touch)).unwrap();
+        }
+        bench.has_knobs_for_a_number();
+    }
+}
+
 // NTN-020, NTN-021
 #[test]
 fn the_leading_one_and_zeros_at_the_end_may_be_left_out() {
