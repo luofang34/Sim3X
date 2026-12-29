@@ -11,8 +11,8 @@ use crate::view::{LINES_IN_VIEW, Notice};
 use super::{
     AirwayChoice, AirwayPage, AirwayTouch, AlongTrack, CatalogPage, CatalogTouch, ColumnTouch,
     DirectPage, DirectTouch, HoldAt, HoldNumber, HoldPage, HoldTouch, IdentPage, ParallelTouch,
-    ParallelTrack, PlanKey, PlanPoint, PlanRequest, PreviewPage, PreviewTouch, Purpose, RowKind,
-    Waypoint, WaypointKey,
+    ParallelTrack, PlanKey, PlanPoint, PlanRequest, PreviewPage, PreviewTouch, PreviewWay, Purpose,
+    RowKind, Waypoint, WaypointKey,
 };
 
 /// A page that has to do with the plan.
@@ -318,7 +318,7 @@ impl Navigator {
             PlanKey::Preview => {
                 // From the picture the crew goes back to the plan (sec. 4.3.9.1).
                 self.back_to_plan();
-                self.open_preview(None);
+                self.open_preview(PreviewWay::Plan);
                 Ok(())
             }
             PlanKey::DataFields => {

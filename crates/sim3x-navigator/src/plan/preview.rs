@@ -55,6 +55,8 @@ const FEET: f64 = 6_076.115_5;
 pub enum PreviewOf {
     /// The plan.
     Plan,
+    /// The plan of the catalogue with this number (sec. 4.3.9.2).
+    Stored(u32),
     /// An airway between two of its points.
     Airway {
         /// It.
@@ -146,10 +148,21 @@ pub struct PreviewCorner {
 /// The page.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct PreviewPage {
-    /// The airway on it; without one it is the plan.
-    pub(crate) airway: Option<AirwayPage>,
+    /// The way on it.
+    pub(crate) way: PreviewWay,
     pub(crate) range: Option<MapRange>,
     pub(crate) scroll: Scroll,
+}
+
+/// The way that the page shows.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum PreviewWay {
+    /// The plan.
+    Plan,
+    /// The plan of the catalogue with this number.
+    Stored(u32),
+    /// An airway.
+    Airway(AirwayPage),
 }
 
 /// A touch of a key at its right (fig. 4-70).
@@ -165,7 +178,7 @@ impl PreviewOf {
     /// How many lengths of its scale the map is wide and high (fig. 4-26 and 4-70).
     pub const fn window(self) -> [f32; 2] {
         match self {
-            Self::Plan => [5.0, 4.8],
+            Self::Plan | Self::Stored(_) => [5.0, 4.8],
             Self::Airway { .. } => [6.0, 4.8],
         }
     }
@@ -204,17 +217,19 @@ impl MapRange {
 }
 
 impl PreviewPage {
-    pub(crate) const fn new(airway: Option<AirwayPage>) -> Self {
+    pub(crate) const fn new(way: PreviewWay) -> Self {
         Self {
-            airway,
+            way,
             range: None,
             scroll: Scroll::at(0),
         }
     }
 
     pub(crate) fn of(&self) -> Option<PreviewOf> {
-        let Some(page) = self.airway else {
-            return Some(PreviewOf::Plan);
+        let page = match self.way {
+            PreviewWay::Plan => return Some(PreviewOf::Plan),
+            PreviewWay::Stored(number) => return Some(PreviewOf::Stored(number)),
+            PreviewWay::Airway(page) => page,
         };
         Some(PreviewOf::Airway {
             airway: page.airway?,
@@ -253,9 +268,9 @@ impl Navigator {
         self.previewed().map_or(0, |preview| preview.count)
     }
 
-    /// Opens the picture of the plan or of an airway.
-    pub(super) fn open_preview(&mut self, airway: Option<AirwayPage>) {
-        self.open(PlanPage::Preview(PreviewPage::new(airway)));
+    /// Opens the picture of a way.
+    pub(super) fn open_preview(&mut self, way: PreviewWay) {
+        self.open(PlanPage::Preview(PreviewPage::new(way)));
     }
 
     /// Whether the key for `touch` does something.
@@ -273,7 +288,7 @@ impl Navigator {
         touch: PreviewTouch,
     ) -> Result<(), Refused> {
         // Fig. 4-26 has another key there.
-        let is_there = page.airway.is_none();
+        let is_there = !matches!(page.way, PreviewWay::Airway(_));
         let range = self.preview_range(touch).filter(|_| is_there);
         let range = Some(range.ok_or(Refused::KeyInhibited)?);
         let page = PreviewPage { range, ..page };

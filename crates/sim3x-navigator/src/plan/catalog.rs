@@ -10,7 +10,7 @@ use crate::pages::Page;
 use crate::scroll::Scroll;
 use crate::text::Text;
 
-use super::{PLAN_IN_VIEW, PlanPage, PlanRequest, Waypoint};
+use super::{PLAN_IN_VIEW, PlanPage, PlanRequest, PreviewWay, Waypoint};
 
 /// Plans that the catalogue has room for (sec. 4.3.7).
 pub const CATALOG_PLANS: usize = 99;
@@ -317,7 +317,13 @@ impl Navigator {
             RouteKey::Invert => CatalogQuestion::Invert(row.plan),
             RouteKey::Copy => CatalogQuestion::Copy(row.plan),
             RouteKey::Delete => CatalogQuestion::Delete(row.plan),
-            RouteKey::Preview | RouteKey::Edit => return self.not_available(),
+            // The way back leads to the list (sec. 4.3.9.2).
+            RouteKey::Preview => {
+                self.back_to_catalog();
+                self.open_preview(PreviewWay::Stored(row.plan.number));
+                return Ok(());
+            }
+            RouteKey::Edit => return self.not_available(),
         };
         self.open_catalog_page(CatalogPage::Asks(question));
         Ok(())

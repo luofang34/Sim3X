@@ -239,10 +239,9 @@ fn a_key_that_can_do_nothing_with_a_plan_is_dead() {
     };
     bench.stored(CatalogTouch::Plan(0)).unwrap();
     assert_eq!(dead(&bench), []);
-    for key in [RouteKey::Preview, RouteKey::Edit] {
-        assert_eq!(bench.stored(CatalogTouch::Route(key)), REFUSED);
-        assert_eq!(bench.view().notice, Some(Notice::NotAvailable));
-    }
+    let edit = CatalogTouch::Route(RouteKey::Edit);
+    assert_eq!(bench.stored(edit), REFUSED);
+    assert_eq!(bench.view().notice, Some(Notice::NotAvailable));
     bench.touch(Touch::Back).unwrap();
     bench.stored(CatalogTouch::Plan(1)).unwrap();
     assert_eq!(dead(&bench), [RouteKey::Invert]);
@@ -253,6 +252,24 @@ fn a_key_that_can_do_nothing_with_a_plan_is_dead() {
     let mut bench = catalog(&["KB"; CATALOG_PLANS]);
     bench.stored(CatalogTouch::Plan(0)).unwrap();
     assert_eq!(dead(&bench), [RouteKey::Copy]);
+}
+
+/// Sec. 4.3.9.2. The way back leads to the list and not to the options.
+#[test]
+fn the_crew_looks_at_a_stored_plan_on_the_page_for_the_plan() {
+    let mut bench = catalog(&["KB", "KC"]);
+    assert_eq!(bench.unit.preview(), None);
+    bench.stored(CatalogTouch::Plan(1)).unwrap();
+    let key = CatalogTouch::Route(RouteKey::Preview);
+    bench.stored(key).unwrap();
+    let of = PreviewOf::Stored(101);
+    assert_eq!(bench.unit.preview().unwrap().of, of);
+    let PlanPageView::Preview(shown) = page(&bench) else {
+        panic!("{:?}", page(&bench));
+    };
+    assert_eq!(shown.of, of);
+    bench.touch(Touch::Back).unwrap();
+    assert_eq!(names(&bench), ["KA / KB", "KA / KC", CatalogLine::CREATE]);
 }
 
 /// Sec. 4.3.8.2.

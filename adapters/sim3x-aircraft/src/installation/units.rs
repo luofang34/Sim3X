@@ -124,7 +124,7 @@ impl Installation {
             (navigator.answer, navigator.found) = self.stations.answer(unit, &flown.plan, db);
             navigator.places = self.stations.places(unit, flown, db);
             navigator.airways = self.stations.airways(unit, db);
-            navigator.preview = self.stations.preview(unit, &self.suite, db);
+            navigator.preview = self.stations.preview(&self.stack, &self.suite, db);
             navigator.safe = self.stations.safe_heights(unit, flown, db);
             if let Some(plan) = &mut navigator.plan {
                 self.stations.clear_trip(unit, &self.suite, plan, db);

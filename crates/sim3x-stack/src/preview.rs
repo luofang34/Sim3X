@@ -13,10 +13,11 @@ use sim3x_avionics::navdata::NavDb;
 use sim3x_avionics::suite::fms::{Navigation, Phase, PlanLeg, PlanLines};
 use sim3x_lines::Direction;
 use sim3x_navigator::{
-    MapRange, Navigator, PointName, Preview, PreviewAsked, PreviewCorner, PreviewMap, PreviewMark,
-    PreviewOf, PreviewRow,
+    MapRange, PointName, Preview, PreviewAsked, PreviewCorner, PreviewMap, PreviewMark, PreviewOf,
+    PreviewRow,
 };
 
+use crate::Stack;
 use crate::plan::{course, ident_at, row_kind};
 use crate::stations::{Here, Stations};
 
@@ -32,11 +33,26 @@ const BEND_DEG: f64 = 15.0;
 const STRAIGHT_NM: f64 = 100.0;
 
 impl Stations {
-    /// The [picture](Navigator::preview) that `unit` shows, whose plan is that of `suite`.
-    pub fn preview(&mut self, unit: &Navigator, suite: &Suite, db: &dyn NavDb) -> Option<Preview> {
+    /// The [picture](sim3x_navigator::Navigator::preview) that the navigator in `stack` shows,
+    /// whose plan is that of `suite`.
+    pub fn preview(&mut self, stack: &Stack, suite: &Suite, db: &dyn NavDb) -> Option<Preview> {
+        let own = stack.navigator.as_ref()?;
+        let unit = &own.main.unit;
         let asked = unit.preview()?;
         let way = match asked.of {
             PreviewOf::Plan => &suite.fms.navigator.flown,
+            PreviewOf::Stored(number) => {
+                let plan = own.catalog.plan(number).ok()?;
+                let is_it = |way: &Navigation| way.plan == *plan;
+                if !matches!(&self.way, Some((of, way)) if *of == asked.of && is_it(way)) {
+                    let mut way = Navigation::default();
+                    way.plan = plan.clone();
+                    self.way = Some((asked.of, way));
+                }
+                let way = &mut self.way.as_mut()?.1;
+                suite.keep_lines_along(way);
+                way
+            }
             PreviewOf::Airway {
                 airway,
                 entry,
@@ -221,9 +237,9 @@ impl Drawn {
             && self.lines.are_still(lines)
     }
 
-    /// The map with the aircraft, which only the figure of the plan has on it.
+    /// The map with the aircraft. The figure of an airway has none on it.
     fn with(&self, here: Option<Here>) -> PreviewMap {
-        let here = here.filter(|_| self.of == PreviewOf::Plan);
+        let here = here.filter(|_| !matches!(self.of, PreviewOf::Airway { .. }));
         PreviewMap {
             aircraft: here.map(|Here { at, track_deg }| {
                 let track = track_deg.and_then(|deg| Direction::new(wrap_360(deg)).ok());

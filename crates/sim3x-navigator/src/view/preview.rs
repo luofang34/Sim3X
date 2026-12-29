@@ -1,7 +1,9 @@
 //! What stands on the picture of a way (190-01004-03 Rev. P, sec. 4.2.2 and 4.3.9.1).
 
 use crate::navigator::Navigator;
-use crate::plan::{PREVIEW_IN_VIEW, PreviewMap, PreviewOf, PreviewPage, PreviewRow, PreviewTouch};
+use crate::plan::{
+    PREVIEW_IN_VIEW, PreviewMap, PreviewOf, PreviewPage, PreviewRow, PreviewTouch, PreviewWay,
+};
 use crate::text::Text;
 use crate::view::Right;
 
@@ -58,7 +60,7 @@ impl Navigator {
 
     /// The key at the right of it.
     pub(super) fn right_of_preview(&self, page: PreviewPage) -> Right {
-        if page.airway.is_some() {
+        if matches!(page.way, PreviewWay::Airway(_)) {
             return Right::LoadAirway;
         }
         let [closer, farther] =

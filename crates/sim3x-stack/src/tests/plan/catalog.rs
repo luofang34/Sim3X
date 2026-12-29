@@ -191,3 +191,40 @@ fn a_waypoint_of_the_crew_moves_in_these_plans_too() {
     planning.step();
     assert_eq!(planning.plans(), ["KTST / PIER"]);
 }
+
+/// Sec. 4.3.9.2. The picture goes along with a waypoint that the crew moves at the display.
+#[test]
+fn a_stored_plan_is_looked_at_while_another_is_flown() {
+    let mut planning = Planning::with(&["KTST"]);
+    let user = |command| PlanCommand::User(command);
+    let own = point("DOCK", PointKind::User, 90.0, 10.0);
+    planning
+        .display(user(UserCommand::Store(own.clone().into())))
+        .unwrap();
+    let end = PlanEdit::Insert(1, own.into());
+    planning.display(PlanCommand::Edit(end)).unwrap();
+    planning.step();
+    planning.store();
+    planning
+        .display(PlanCommand::Edit(PlanEdit::Remove(1)))
+        .unwrap();
+    planning.stored(CatalogTouch::Plan(0));
+    planning.stored(CatalogTouch::Route(RouteKey::Preview));
+    let seen = |planning: &Planning| {
+        let preview = planning.bench.told.navigator.preview.unwrap();
+        let rows: Vec<_> = preview.rows.into_iter().flatten().collect();
+        assert!(rows.iter().all(|row| !row.is_active), "nobody flies it");
+        assert_eq!(preview.map.marks.iter().flatten().count(), rows.len());
+        let idents = rows.iter().map(|row| row.ident.as_str().to_owned());
+        idents.collect::<Vec<_>>()
+    };
+    assert_eq!(planning.idents(), ["KTST"]);
+    assert_eq!(seen(&planning), ["KTST", "DOCK"]);
+    let moved = point("PIER", PointKind::User, 90.0, 12.0);
+    planning
+        .display(user(UserCommand::Change("DOCK".into(), moved.into())))
+        .unwrap();
+    planning.step();
+    planning.step();
+    assert_eq!(seen(&planning), ["KTST", "PIER"]);
+}

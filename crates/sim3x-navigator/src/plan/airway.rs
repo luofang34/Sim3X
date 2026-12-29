@@ -12,7 +12,7 @@ use crate::view::LINES_IN_VIEW;
 
 use super::{
     Place, PlanPage, PlanPoint, PlanQuestion, PlanRequest, PlanRow, PointName, PreviewPage,
-    Waypoint, WaypointKey,
+    PreviewWay, Waypoint, WaypointKey,
 };
 
 /// The name of an airway.
@@ -250,13 +250,14 @@ impl Navigator {
             }
             (PlanPage::Airway(page), AirwayTouch::Preview) => {
                 page.request().ok_or(Refused::KeyInhibited)?;
-                self.open_preview(Some(page));
+                self.open_preview(PreviewWay::Airway(page));
                 Ok(())
             }
             (
                 PlanPage::Airway(page)
                 | PlanPage::Preview(PreviewPage {
-                    airway: Some(page), ..
+                    way: PreviewWay::Airway(page),
+                    ..
                 }),
                 AirwayTouch::Load,
             ) => self.request(page.request().ok_or(Refused::KeyInhibited)?),

@@ -318,6 +318,7 @@ fn kind_of_plan(page: &PlanPageView) -> String {
         .to_owned(),
         PlanPageView::Preview(page) => match page.of {
             PreviewOf::Plan => "preview",
+            PreviewOf::Stored(_) => "preview_stored",
             PreviewOf::Airway { .. } => "preview_airway",
         }
         .to_owned(),

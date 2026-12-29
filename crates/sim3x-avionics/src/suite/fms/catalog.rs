@@ -235,7 +235,12 @@ impl Catalog {
         place.ok_or(Refusal::NoSuchPlan)
     }
 
-    fn plan(&self, number: u32) -> Result<&FlightPlan, Refusal> {
+    /// The plan with this `number`.
+    ///
+    /// # Errors
+    ///
+    /// There is none.
+    pub fn plan(&self, number: u32) -> Result<&FlightPlan, Refusal> {
         let kept = self.plans.get(self.place(number)?);
         kept.map(CatalogPlan::plan).ok_or(Refusal::NoSuchPlan)
     }
