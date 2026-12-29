@@ -182,6 +182,11 @@ impl Pages {
         self.shown = page;
     }
 
+    /// The page that is shown and those under it, in the order of the way back.
+    pub(crate) fn down(&self) -> impl Iterator<Item = Page> + use<> {
+        core::iter::once(self.shown).chain(self.before.into_iter().flatten())
+    }
+
     /// The page to which the way back leads.
     pub(crate) const fn under(&self) -> Option<Page> {
         let [last, ..] = self.before;

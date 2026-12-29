@@ -11,6 +11,7 @@ mod info;
 mod nearest;
 mod parallel;
 mod preview;
+mod told;
 
 use sim3x_lines::{GroundSpeed, Miles};
 
@@ -260,27 +261,6 @@ fn the_list_moves_and_ends_with_the_key_for_one_more() {
         panic!("{:?}", page(&bench));
     };
     assert_eq!(options.point, point(3, "KD"));
-}
-
-#[test]
-fn a_long_plan_is_told_round_what_is_in_view() {
-    let many = ["KP"; PLAN_ROWS];
-    let mut long = plan(&many, Some(1));
-    [long.count, long.lines] = [40; 2];
-    let mut bench = planning(long);
-    assert_eq!(bench.unit.plan_from(), 0);
-    for _ in 0..20 {
-        bench.touch(Touch::Down).unwrap();
-    }
-    let from = bench.unit.plan_from();
-    assert!(from < 20 && from + PLAN_ROWS > 23, "{from}");
-    // What it has not been told yet is empty, and is no key.
-    assert_eq!(idents(&bench), [""; 0]);
-    assert_eq!(bench.plan(PlanTouch::Point(0)), REFUSED);
-    long.from = from;
-    bench.inputs.plan = Some(long);
-    bench.wait(STEP_S);
-    assert_eq!(idents(&bench), ["KP"; 3]);
 }
 
 // Sec. 1.12.2 and fig. 1-26 to 1-29.

@@ -352,18 +352,20 @@ impl Navigator {
     }
 
     /// The first row of the plan that the unit wants to be told. A list that is moved finds
-    /// rows on either side of those in view.
+    /// rows on either side of those in view, and so do the pages for one of them.
     pub fn plan_from(&self) -> usize {
         const BEFORE: usize = (PLAN_ROWS - PLAN_IN_VIEW) / 2;
-        let scroll = match self.session.pages.shown {
-            Page::Plan(PlanPage::List(scroll)) => self.list_scroll(scroll),
+        let list = |page| match page {
+            Page::Plan(PlanPage::List(moved)) => Some(self.list_scroll(moved)),
             Page::Plan(PlanPage::Direct(DirectPage {
                 tab: DirectTab::Plan,
                 scroll,
                 ..
-            })) => scroll,
-            _ => self.plan_top(),
+            })) => Some(scroll),
+            _ => None,
         };
+        let scroll = self.session.pages.down().find_map(list);
+        let scroll = scroll.unwrap_or(self.plan_top());
         let first = scroll.first(self.plan_rows(), PLAN_IN_VIEW);
         first.saturating_sub(BEFORE)
     }
