@@ -8,14 +8,13 @@ use avionics_simulate::{Fitted, Hands};
 use cockpit_link::Way::{Press, Turn};
 use cockpit_link::{Control, Key as Part, Movement, Place, Ring, TwoRings, Way};
 use sim_avionics_bay::{PanelControl, Signal};
-use sim3x_avionics::command::TunerId;
-use sim3x_avionics::suite::radios::{AudioKey, Seat};
+use sim3x_avionics::command::{RadioCommand, TunerId};
+use sim3x_avionics::suite::radios::{AudioKey, AudioKnob, Seat};
 
 /// What an aircraft calls the audio panel.
 pub(super) const AUDIO_PANEL: &str = "audio_panel";
 
-/// One of them: which it is, how it is moved, what a person calls it and which key of the panel it
-/// is. What is none moves in the cockpit and does nothing.
+/// One of them: which it is, how it is moved, what a person calls it and, of a key, which one it is.
 pub(super) type Line = (Control, Way, &'static str, Option<AudioKey>);
 
 const fn key(part: Part, label: &'static str, key: AudioKey) -> Line {
@@ -110,14 +109,23 @@ impl OnAudioPanel {
         Self(Hands::new(&fitted(), signals))
     }
 
-    /// The keys pressed or let go since the step before, by the `values` of the signals at this
-    /// one, and whether each is in now.
-    pub(crate) fn moved(&mut self, values: &[Option<f64>]) -> Vec<(AudioKey, bool)> {
+    /// What was done with them since the step before, by the `values` of the signals at this one.
+    pub(crate) fn moved(&mut self, values: &[Option<f64>]) -> Vec<RadioCommand> {
         let hands = self.0.since_last(values).into_iter();
-        let moved = hands.filter_map(|hand| {
-            let mut keys = LINES.iter().filter(|(_, way, ..)| *way == Press);
-            let key = keys.find(|(control, ..)| *control == hand.control)?.3?;
-            Some((key, hand.movement == Movement::Press))
+        let moved = hands.filter_map(|hand| match (hand.control, hand.movement) {
+            (Control::Knob(TwoRings::Audio, ring), movement) => {
+                let knob = match (ring, movement) {
+                    (Ring::Large, Movement::Turn(clicks)) => AudioKnob::Outer(clicks),
+                    (Ring::Small, Movement::Turn(clicks)) => AudioKnob::Inner(clicks),
+                    (Ring::Small, Movement::Press) => AudioKnob::Press,
+                    _ => return None,
+                };
+                Some(RadioCommand::Knob(knob))
+            }
+            (control, movement) => {
+                let key = LINES.iter().find(|line| line.0 == control)?.3?;
+                Some(RadioCommand::Key(key, movement == Movement::Press))
+            }
         });
         moved.collect()
     }

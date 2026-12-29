@@ -3,7 +3,7 @@
 use sim_core::ControlWork;
 use sim3x_avionics::aircraft::AudioPanelKind;
 use sim3x_avionics::sensed::failures::Failure;
-use sim3x_avionics::suite::radios::{AudioPanel, AudioSource, Seat};
+use sim3x_avionics::suite::radios::{AudioPanel, AudioSource, Cursor, Seat};
 
 use super::*;
 
@@ -121,7 +121,7 @@ fn both_keys_of_the_microphones_at_once_split_the_radios() {
 }
 
 #[test]
-fn what_the_avionics_have_no_use_for_moves_and_does_nothing() {
+fn the_key_of_the_auxiliary_receiver_moves_and_does_nothing() {
     let mut bench = n642sp(Options::default());
     fly(&mut bench, 0.2);
     let set = |bench: &Bench| {
@@ -129,15 +129,32 @@ fn what_the_avionics_have_no_use_for_moves_and_does_nothing() {
         (radios.audio.clone(), radios.com.clone(), radios.nav.clone())
     };
     let before = set(&bench);
-    for key in ["hear_auxiliary", "squelch", "audio_push"] {
-        press(&mut bench, key);
-    }
-    for ring in ["audio_large", "audio_small"] {
-        let ring = format!("audio_panel.{ring}");
-        assert!(bench.work(&ring, ControlWork::Turn(3)), "{ring}");
-        fly(&mut bench, 0.1);
-    }
+    press(&mut bench, "hear_auxiliary");
     assert_eq!(set(&bench), before);
+}
+
+/// 190-01134-12, "Intercom Volume and Squelch" and "Blue-Select Mode", by the two rings and the push
+/// of the knob in the cockpit.
+#[test]
+fn the_knob_sets_volumes_and_who_hears_the_telephone() {
+    let mut bench = n642sp(Options::default());
+    fly(&mut bench, 0.2);
+    let turn = |bench: &mut Bench, ring: &str, clicks: i32| {
+        let ring = format!("audio_panel.{ring}");
+        assert!(bench.work(&ring, ControlWork::Turn(clicks)), "{ring}");
+        fly(bench, 0.1);
+    };
+    turn(&mut bench, "audio_large", 4);
+    turn(&mut bench, "audio_small", -4);
+    let speaker = audio(&bench).volumes.speaker;
+    assert!((speaker - 0.8).abs() < 1e-6, "{speaker}");
+    press(&mut bench, "audio_push");
+    assert_eq!(audio(&bench).cursor, Cursor::Off);
+    press(&mut bench, "audio_push");
+    press(&mut bench, "intercom_pilot");
+    let audio = audio(&bench);
+    assert_eq!(audio.distribution.telephone, [false, true, true]);
+    assert_eq!(audio.on_intercom, [true, true, false]);
 }
 
 /// The panel lives on the same bus as the display.

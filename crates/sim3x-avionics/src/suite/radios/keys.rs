@@ -30,7 +30,7 @@ pub enum AudioKey {
     Music(u8),
     /// Plays what was last received once more.
     Play,
-    /// The squelch of the intercom set by hand, which the avionics have not.
+    /// Has the squelch of the intercom set by hand, or by the panel.
     Squelch,
 }
 
@@ -119,6 +119,9 @@ impl AudioPanel {
         marker: Option<u8>,
     ) -> Result<(), Refusal> {
         let was_held = self.held.let_go(key);
+        if is_in && self.distribute(key) {
+            return Ok(());
+        }
         if is_in {
             self.held.press(key);
         }
@@ -190,7 +193,8 @@ impl AudioPanel {
                 turn(heard.ok_or(Refusal::NoSuchItem)?);
             }
             AudioKey::Play => self.played = self.played.wrapping_add(1),
-            AudioKey::Auxiliary | AudioKey::Squelch => {}
+            AudioKey::Squelch => turn(&mut self.manual_squelch),
+            AudioKey::Auxiliary => {}
         }
         Ok(())
     }

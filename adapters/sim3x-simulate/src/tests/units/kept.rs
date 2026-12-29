@@ -187,8 +187,8 @@ fn the_files_of_a_flight_long_ago_are_read_whole_and_written_alike() {
         include_str!("kept/memory.json"),
         include_str!("kept/units.json"),
     ];
-    // Who is on the intercom, and what the keys of the audio panel beside the display select, is not
-    // in this file and joins the others where it is written.
+    // Who is on the intercom, and what the keys and the knob of the audio panel beside the display
+    // set, is not in this file and joins the others where it is written.
     let joins = [
         ("\"speaker\":false,", "\"passenger_address\":false,"),
         (
@@ -197,6 +197,15 @@ fn the_files_of_a_flight_long_ago_are_read_whole_and_written_alike() {
                 "\"on_intercom\":[true,true,false],\"copilot_is_passenger\":false,",
                 "\"marker_muted\":null,\"telephone_heard\":false,\"music_heard\":[false,false],",
                 "\"telephone_gives_way\":false,\"music_gives_way\":[false,false],"
+            ),
+        ),
+        (
+            "\"played\":0",
+            concat!(
+                ",\"volumes\":{\"marker\":0.7,\"speaker\":1.0,\"auxiliary\":0.7,",
+                "\"telephone\":0.7,\"music\":[0.7,0.7],\"squelch\":0.5},",
+                "\"distribution\":{\"telephone\":[true,true,true],",
+                "\"music\":[[true,true,true],[true,true,true]]},\"manual_squelch\":false"
             ),
         ),
     ];

@@ -261,7 +261,7 @@ fn a_file_without_the_time_of_a_clearance_is_read() {
 
 /// A panel whose memory does not say who is on the intercom has the crew on it, as a new one has.
 /// Nor need it say what is heard of what is plugged into the panel, that a beacon is silenced, or
-/// what the keys do that are held.
+/// what the keys do that are held and the knob.
 #[test]
 fn a_file_without_who_is_on_the_intercom_is_read() {
     let now = include_str!("memory.json");
@@ -274,8 +274,11 @@ fn a_file_without_who_is_on_the_intercom_is_read() {
     let passenger = ",\n      \"copilot_is_passenger\": false";
     let gives_way = ",\n      \"telephone_gives_way\": false,\n      \"music_gives_way\": [\n        \
                      false,\n        false\n      ]";
-    let held = [address, passenger, gives_way];
+    let (_, after) = now.split_once("\"played\": 0").unwrap();
+    let (by_knob, _) = after.split_once("\n    },\n    \"transponder\"").unwrap();
+    let held = [address, passenger, gives_way, by_knob];
     for lacks in [
+        vec![by_knob],
         held.to_vec(),
         [&held[..], &[places]].concat(),
         [&held[..], &[places, silenced, plugged_in]].concat(),
