@@ -41,6 +41,23 @@ fn the_options_of_an_airport_lead_to_its_procedures() {
     assert!(matches!(bench.view().page, PageView::Planning(_)));
 }
 
+#[test]
+fn one_that_is_loaded_from_there_leads_to_the_plan() {
+    let mut bench = options_at(1);
+    at_point(&mut bench, WaypointKey::LoadProcedure);
+    bench.do_it(ProcedureTouch::Kind(ProcedureKind::Approach));
+    bench.select(SelectionKey::Procedure);
+    bench.do_it(ProcedureTouch::Choose(0));
+    bench.select(SelectionKey::Load);
+    let page = bench.view().page;
+    assert!(
+        matches!(page, PageView::Planning(PlanPageView::List(_))),
+        "{page:?}"
+    );
+    bench.touch(Touch::Back).unwrap();
+    assert!(matches!(bench.view().page, PageView::Home(_)));
+}
+
 /// What is in the plan of another airport stays out of the way.
 #[test]
 fn the_options_of_what_is_loaded_are_those_of_its_airport() {
