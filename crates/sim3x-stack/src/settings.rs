@@ -4,7 +4,7 @@
 //! and never sets them by itself.
 
 use sim3x_avionics::suite::fms::{NavigatorView, WidestScale};
-use sim3x_navigator::{CourseScale, Navigator};
+use sim3x_navigator::{CourseScale, LocalizerCapture, Navigator};
 
 /// Brings `heard` to what is set at `unit`.
 pub(crate) fn told(unit: &Navigator, heard: &mut NavigatorView<'_>) {
@@ -15,6 +15,7 @@ pub(crate) fn told(unit: &Navigator, heard: &mut NavigatorView<'_>) {
         CourseScale::One => WidestScale::Terminal,
         CourseScale::Third => WidestScale::Approach,
     };
+    *heard.captures_localizer = settings.localizer == LocalizerCapture::Auto;
 }
 
 /// The scale of the needle is chosen at the display.

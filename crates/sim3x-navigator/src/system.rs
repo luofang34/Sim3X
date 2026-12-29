@@ -260,6 +260,8 @@ pub enum Switch {
     Provider(Provider),
     /// 'Restore Defaults' of the field at the right.
     UsualField,
+    /// 'ILS CDI Capture'.
+    LocalizerCapture,
 }
 
 impl Switch {
@@ -272,6 +274,7 @@ impl Switch {
             Self::Airspace(_) => SystemPage::Sub(SubKey::AirspaceOptions),
             Self::Provider(_) => SystemPage::Sub(SubKey::Providers),
             Self::UsualField => SystemPage::Main(SystemKey::UserFields),
+            Self::LocalizerCapture => SystemPage::Sub(SubKey::Course),
         }
     }
 }

@@ -282,7 +282,14 @@ impl Navigator {
         let settings = &self.memory.settings;
         let product = &self.setup.product;
         match key {
-            SubKey::Course => filled([self.choice_line(Setting::Scale, "CDI Scale")]),
+            SubKey::Course => filled([
+                self.choice_line(Setting::Scale, "CDI Scale"),
+                Line::Next(
+                    Switch::LocalizerCapture,
+                    "ILS CDI Capture",
+                    settings.localizer.as_str(),
+                ),
+            ]),
             SubKey::DateTime => filled([
                 Line::Clock(self.clock()),
                 self.amount_line(Amount::LocalOffset, "Local Offset"),

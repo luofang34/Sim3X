@@ -213,9 +213,10 @@ fn the_files_of_a_flight_long_ago_are_read_whole_and_written_alike() {
     let recorder = "\"recorder\":{\"playing\":null,\"beeps\":0}";
     let written = joined(memory, &joins).replace("\"played\":0", recorder);
     read_and_written::<Memory>("memory", memory, &written);
-    // Neither are what is set on the pages of the transponder, the values on the navigator's page
-    // with the guidance and beside its plan, its timers, its descent and its messages at a time, and
-    // what the second radio keeps besides what is there of it.
+    // Neither are what is set on the pages of the transponder, how the navigator brings the needle
+    // to a localizer, the values on its page with the guidance and beside its plan, its timers, its
+    // descent and its messages at a time, and what the second radio keeps besides what is there of
+    // it.
     let recent = format!(",\"recent\":[{}null]", "null,".repeat(19));
     let own = format!("{recent}{}", recent.replace("recent", "own"));
     let values = [
@@ -230,6 +231,7 @@ fn the_files_of_a_flight_long_ago_are_read_whole_and_written_alike() {
     let columns = "\"plan_columns\":[\"DesiredTrack\",\"Distance\"]";
     let guidance = format!(",\"navigation_fields\":[{}],{columns}", values.join(","));
     let joins = [
+        ("\"scale\":\"Auto\"", ",\"localizer\":\"Auto\""),
         ("\"field\":{\"Data\":\"Enroute\"}", guidance.as_str()),
         (
             "\"providers\":[true,true,true,true]}",

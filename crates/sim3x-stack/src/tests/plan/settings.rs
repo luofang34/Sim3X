@@ -1,7 +1,7 @@
 //! What the crew sets at the navigator and the flight goes by (190-01004-03 Rev. P, sec. 15.4).
 
 use sim3x_avionics::suite::fms::WidestScale;
-use sim3x_navigator::{CourseScale, Setting, SubKey, SystemKey};
+use sim3x_navigator::{CourseScale, Setting, SubKey, Switch, SystemKey};
 
 use super::*;
 
@@ -58,5 +58,17 @@ fn the_scale_that_is_chosen_at_the_display_is_that_of_the_navigator_too() {
         let unit = planning.bench.stack.navigator().unwrap();
         assert_eq!(unit.memory().settings.scale, scale);
         assert_eq!(planning.bench.suite.fms.navigator.widest, widest);
+    }
+}
+
+#[test]
+fn whether_the_needle_changes_to_a_localizer_by_itself_is_set_at_the_navigator() {
+    let mut planning = setup(Some(SubKey::Course));
+    for captures in [true, false, true] {
+        assert_eq!(
+            planning.bench.suite.fms.navigator.captures_localizer,
+            captures
+        );
+        planning.touch(Touch::Switch(Switch::LocalizerCapture));
     }
 }
