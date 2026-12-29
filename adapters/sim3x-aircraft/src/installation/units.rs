@@ -139,6 +139,7 @@ impl Installation {
             }
             navigator.legs = self.stations.legs(&self.stack, &self.suite, db);
             navigator.facts = self.stations.facts(unit, flown, clock_utc_s, db);
+            navigator.airspaces = self.stations.airspaces(unit, db);
             navigator.procedure_answer = self.stations.procedures(unit, db);
             if let Some(asked) = unit.asks_sky() {
                 navigator = navigator.predicting(asked, &satellites::predicted(asked));

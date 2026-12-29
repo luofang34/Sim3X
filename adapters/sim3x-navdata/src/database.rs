@@ -415,6 +415,10 @@ impl NavDb for Sim3xNavDb {
         fixes.iter().map(|fix| self.airway_point(fix)).collect()
     }
 
+    fn has_airspaces(&self) -> bool {
+        !self.airspaces.is_empty()
+    }
+
     fn airspaces(&self, near: LatLon, radius_nm: f64) -> Vec<Airspace> {
         self.airspaces
             .near(near, radius_nm, |at| self.ground_ft(at))

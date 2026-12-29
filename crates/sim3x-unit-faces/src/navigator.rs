@@ -10,6 +10,7 @@
 //! What can be touched stands in one table, [`keys::Key`]: the picture and the finger go by it.
 
 mod air;
+mod airspace;
 mod airway;
 mod catalog;
 mod column;

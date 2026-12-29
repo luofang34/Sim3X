@@ -217,6 +217,9 @@ impl Navigator {
             },
             Page::Plan(page) => self.right_of_plan(page),
             Page::Nearest(NearestPage::Waypoints(_, scroll)) => self.keys_of_found(scroll),
+            Page::Nearest(NearestPage::Airspaces(scroll)) => {
+                Right::Scroll(scroll.keys(self.airspaces().count(), LINES_IN_VIEW))
+            }
             Page::Nearest(NearestPage::Menu(scroll)) => {
                 let rows = NearestKey::ALL.len().div_ceil(COLUMNS);
                 Right::Scroll(scroll.keys(rows, ROWS_IN_VIEW))

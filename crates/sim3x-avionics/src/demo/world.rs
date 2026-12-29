@@ -404,6 +404,9 @@ impl NavDb for World {
             back
         }
     }
+    fn has_airspaces(&self) -> bool {
+        !self.airspaces.is_empty()
+    }
     fn airspaces(&self, _near: LatLon, _radius_nm: f64) -> Vec<Airspace> {
         self.airspaces.clone()
     }

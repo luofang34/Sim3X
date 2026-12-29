@@ -4,8 +4,8 @@ use alloc::vec::Vec;
 
 use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::navdata::{
-    Airport, AirportCriteria, COMMON_TRAFFIC, NavDb, NavPoint, NavaidKind, NavaidMark, PointKind,
-    Runway, RunwayLights, StationClass, Traffic as Turns, Usage,
+    Airport, AirportCriteria, AirportFrequency, COMMON_TRAFFIC, NavDb, NavPoint, NavaidKind,
+    NavaidMark, PointKind, Runway, RunwayLights, StationClass, Traffic as Turns, Usage,
 };
 use sim3x_avionics::regions;
 use sim3x_avionics::suite::fms::Navigation;
@@ -165,16 +165,7 @@ const fn reaches(class: StationClass) -> &'static str {
 
 fn of(airport: &Airport, utc_s: Option<f64>) -> AirportFacts {
     let mut runways = airport.runways.iter().map(runway);
-    // What the sign for the common frequency says is not said again (fig. 7-11).
-    let mut services = airport.frequencies.iter().filter_map(|given| {
-        let com = frequency(Side::Com, given.khz);
-        Some(Service {
-            name: cut(&given.service),
-            frequency: com.or_else(|| frequency(Side::Nav, given.khz))?,
-            is_common: given.is_common(),
-            details: notes(given.notes.iter().filter(|note| *note != COMMON_TRAFFIC)),
-        })
-    });
+    let mut services = airport.frequencies.iter().filter_map(service);
     AirportFacts {
         elevation_ft: airport.point.elevation_ft,
         fuel: fuel(airport),
@@ -185,6 +176,18 @@ fn of(airport: &Airport, utc_s: Option<f64>) -> AirportFacts {
         runways: core::array::from_fn(|_| runways.next()),
         services: core::array::from_fn(|_| services.next()),
     }
+}
+
+/// A frequency that a radio of the unit can be tuned to.
+pub(super) fn service(given: &AirportFrequency) -> Option<Service> {
+    let com = frequency(Side::Com, given.khz);
+    Some(Service {
+        name: cut(&given.service),
+        frequency: com.or_else(|| frequency(Side::Nav, given.khz))?,
+        is_common: given.is_common(),
+        // What the sign for the common frequency says is not said again (fig. 7-11).
+        details: notes(given.notes.iter().filter(|note| *note != COMMON_TRAFFIC)),
+    })
 }
 
 /// The kinds of fuel as in fig. 7-5. The words where the database has no kinds are assumed.

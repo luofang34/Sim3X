@@ -6,6 +6,7 @@ use sim3x_navigator::{
     RunwayFacts, RunwayView, RunwaysView, Service, ServicesView, Touch, Traffic, WaypointKind,
 };
 
+use super::airspace;
 use super::entries::{self, ROWS, VALUES, frame, needle, parts, row, shown};
 use super::keys::{Key, Look};
 use super::measured::measured;
@@ -54,6 +55,7 @@ pub(super) fn keys(page: &InfoView, writing: &Writing) -> Vec<Key> {
         InfoView::Runway(page) => of_runway(&page.runway, writing),
         InfoView::Runways(page) => of_runways(page),
         InfoView::Services(page) => of_services(page, writing),
+        InfoView::Airspace(page) => airspace::of_one(page),
         InfoView::Service(page) => {
             let touch = touch(InfoTouch::Detailed);
             vec![entries::detailed(page.service.frequency, touch, writing)]
@@ -145,6 +147,7 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, page: &InfoView, writing: &Writing) 
         InfoView::Runway(page) => runway(canvas, page, writing),
         InfoView::Runways(_) => title(canvas, RunwaysView::TITLE),
         InfoView::Services(page) => services(canvas, page),
+        InfoView::Airspace(page) => airspace::one(canvas, page, writing),
         InfoView::Service(page) => {
             let Service { name, details, .. } = &page.service;
             let details = details.as_ref().map(|details| details.as_str());
@@ -398,7 +401,7 @@ fn runway(canvas: &mut Canvas<'_>, page: &RunwayView, writing: &Writing) {
 }
 
 fn services(canvas: &mut Canvas<'_>, page: &ServicesView) {
-    entries::title(canvas, &format!("{} Frequencies", page.airport.as_str()));
+    entries::title(canvas, &format!("{} Frequencies", page.of.as_str()));
     for (nth, service) in shown(&page.lines) {
         let row = row(ROWS, page.lines.len(), nth);
         frame(canvas, row);

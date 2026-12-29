@@ -6,6 +6,7 @@ use crate::nearest::{NearestKey, NearestList, NearestPage};
 use crate::plan::{Place, WaypointKind};
 use crate::stations::Filter;
 use crate::view::LINES_IN_VIEW;
+use crate::view::airspace::AirspacesView;
 use crate::view::angle::Angle;
 use crate::view::find::EntryLine;
 
@@ -18,6 +19,8 @@ pub enum NearestView {
     Waypoints(NearestWaypoints),
     /// Centres or flight service stations.
     Stations(NearestStations),
+    /// Airspaces.
+    Airspaces(AirspacesView),
 }
 
 impl NearestView {
@@ -128,6 +131,7 @@ impl Navigator {
                 filter,
                 lines: self.entry_lines(),
             }),
+            NearestPage::Airspaces(scroll) => NearestView::Airspaces(self.airspaces_view(scroll)),
         }
     }
 }

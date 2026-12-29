@@ -120,6 +120,7 @@ pub(crate) fn step(
         airways: given.airways,
         preview: given.preview,
         facts: given.facts,
+        airspaces: given.airspaces,
         procedure_answer: given.procedure_answer,
         variation: Variation {
             deg: given.variation_deg,

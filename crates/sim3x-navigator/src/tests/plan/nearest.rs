@@ -104,14 +104,13 @@ fn the_home_page_leads_to_the_keys_of_what_can_be_nearest() {
 }
 
 #[test]
-fn those_that_are_not_built_yet_say_so() {
-    for key in [NearestKey::User, NearestKey::Airspace] {
-        let mut bench = Bench::new();
-        bench.touch(Touch::Home(HomeKey::Nearest)).unwrap();
-        assert_eq!(bench.near(NearestTouch::Menu(key)), NOT_THERE);
-        assert_eq!(bench.view().notice, Some(Notice::NotAvailable), "{key:?}");
-        assert!(matches!(nearest(&bench), NearestView::Menu(_)));
-    }
+fn the_one_that_is_not_built_yet_says_so() {
+    let mut bench = Bench::new();
+    bench.touch(Touch::Home(HomeKey::Nearest)).unwrap();
+    let user = NearestTouch::Menu(NearestKey::User);
+    assert_eq!(bench.near(user), NOT_THERE);
+    assert_eq!(bench.view().notice, Some(Notice::NotAvailable));
+    assert!(matches!(nearest(&bench), NearestView::Menu(_)));
 }
 
 // Sec. 12.2 to 12.6 and 12.11: titles and columns of the figures.

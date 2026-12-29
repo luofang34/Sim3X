@@ -3,11 +3,12 @@
 use sim3x_lines::{Direction, Latitude, Longitude, Miles};
 
 use crate::frequency::Frequency;
-use crate::info::{AirportKey, Facts, InfoPage, RunwayFacts, Service};
+use crate::info::{AirportKey, Facts, InfoPage, RunwayFacts, Service, Subject};
 use crate::navigator::Navigator;
 use crate::place::WrittenAngle;
 use crate::plan::{Place, PointName, Waypoint, WaypointKind};
 use crate::text::Text;
+use crate::view::airspace::AirspaceView;
 use crate::view::angle::Angle;
 use crate::view::direct::DirectView;
 use crate::view::{CHOICES_IN_VIEW, LINES_IN_VIEW};
@@ -26,10 +27,12 @@ pub enum InfoView {
     Runway(RunwayView),
     /// The list of runways.
     Runways(RunwaysView),
-    /// The frequencies of an airport (fig. 7-11).
+    /// The frequencies of an airport (fig. 7-11) or of an airspace.
     Services(ServicesView),
     /// One of them (fig. 7-12).
     Service(ServiceView),
+    /// An airspace (fig. 12-19).
+    Airspace(AirspaceView),
 }
 
 impl InfoView {
@@ -143,11 +146,11 @@ impl RunwaysView {
     pub const TITLE: &str = "Select Runway";
 }
 
-/// The frequencies of an airport.
+/// The frequencies of an airport or of whoever controls an airspace.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ServicesView {
-    /// The airport.
-    pub airport: PointName,
+    /// The identifier of the airport, or the name of the airspace.
+    pub of: Text<24>,
     /// Those in view.
     pub lines: [Option<Service>; LINES_IN_VIEW],
 }
@@ -160,7 +163,8 @@ pub struct ServiceView {
 }
 
 impl Navigator {
-    /// What the databases do not tell any more leads back to the page of the airport.
+    /// What the databases do not tell any more leads back to the page of the airport or of the
+    /// airspace.
     pub(super) fn info_view(&self, page: InfoPage) -> InfoView {
         let point = |kind, chosen| InfoView::Point(self.point_view(kind, chosen));
         let known = match page {
@@ -183,10 +187,15 @@ impl Navigator {
                     }),
                 }))
             }
-            InfoPage::Services(airport, scroll) => {
+            InfoPage::Services(of, scroll) => {
                 let first = scroll.first(self.service_count(), LINES_IN_VIEW);
                 Some(InfoView::Services(ServicesView {
-                    airport: airport.ident,
+                    of: match of {
+                        Subject::Airport(airport) => {
+                            Text::new(airport.ident.as_str()).unwrap_or(Text::EMPTY)
+                        }
+                        Subject::Airspace(sector) => sector.name,
+                    },
                     lines: core::array::from_fn(|line| self.service(first.saturating_add(line))),
                 }))
             }
@@ -194,9 +203,12 @@ impl Navigator {
                 let service = self.service(nth);
                 service.map(|service| InfoView::Service(ServiceView { service }))
             }
+            InfoPage::Airspace(_) => None,
         };
-        let of_airport = || point(WaypointKind::Airport, page.waypoint());
-        known.unwrap_or_else(of_airport)
+        known.unwrap_or_else(|| match page.airspace() {
+            Some(sector) => InfoView::Airspace(self.airspace_view(sector)),
+            None => point(WaypointKind::Airport, page.waypoint()),
+        })
     }
 
     fn point_view(&self, kind: WaypointKind, chosen: Option<Waypoint>) -> PointView {

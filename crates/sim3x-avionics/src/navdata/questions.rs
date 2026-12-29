@@ -141,6 +141,10 @@ pub trait NavDb {
     ) -> Vec<AirwayLeg>;
     /// The points of the airway `route` from `from` to `to`, both included.
     fn airway(&self, route: &str, from: &str, to: &str) -> Vec<NavPoint>;
+    /// Whether there is a database of airspaces.
+    fn has_airspaces(&self) -> bool {
+        false
+    }
     /// The airspaces within `radius_nm` of a place.
     fn airspaces(&self, near: LatLon, radius_nm: f64) -> Vec<Airspace>;
     /// The frequencies of whoever controls an airspace of this database, those most likely

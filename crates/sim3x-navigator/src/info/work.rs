@@ -9,7 +9,7 @@ use crate::plan::{Purpose, Waypoint, WaypointKind};
 use crate::scroll::Scroll;
 use crate::view::{CHOICES_IN_VIEW, LINES_IN_VIEW};
 
-use super::{AirportKey, InfoKey, InfoPage, InfoTouch, Lights, RunwayFacts, Service};
+use super::{AirportKey, InfoKey, InfoPage, InfoTouch, Lights, RunwayFacts, Service, Subject};
 
 impl Navigator {
     /// Opens the page with the kinds of waypoints.
@@ -39,7 +39,8 @@ impl Navigator {
                 self.open_page_of(InfoPage::Point(kind, None));
                 Ok(())
             }
-            (InfoPage::Menu, InfoTouch::Menu(_)) | (InfoPage::Point(..), InfoTouch::Preview) => {
+            (InfoPage::Menu, InfoTouch::Menu(_))
+            | (InfoPage::Point(..) | InfoPage::Airspace(_), InfoTouch::Preview) => {
                 self.not_available()
             }
             (InfoPage::Point(kind, _), InfoTouch::Waypoint) => self.open_ident(Purpose::Info(kind)),
@@ -62,15 +63,20 @@ impl Navigator {
                 self.session.pages.shown = Page::Info(InfoPage::Runway(airport, nth));
                 Ok(())
             }
+            (InfoPage::Airspace(sector), InfoTouch::Frequencies) if self.service_count() > 0 => {
+                let of = Subject::Airspace(sector);
+                self.open_page_of(InfoPage::Services(of, Scroll::default()));
+                Ok(())
+            }
             (InfoPage::Services(_, scroll), InfoTouch::Service(line)) => {
                 let service = self.service_place(scroll, line);
                 self.load(service.map(|(_, service)| service.frequency))
             }
-            (InfoPage::Services(airport, scroll), InfoTouch::More(line)) => {
+            (InfoPage::Services(of, scroll), InfoTouch::More(line)) => {
                 let service = self.service_place(scroll, line);
                 let known = service.filter(|(_, service)| service.details.is_some());
                 let (nth, _) = known.ok_or(Refused::KeyInhibited)?;
-                self.open_page_of(InfoPage::Service(airport, nth));
+                self.open_page_of(InfoPage::Service(of, nth));
                 Ok(())
             }
             (InfoPage::Service(_, nth), InfoTouch::Detailed) => {
@@ -97,7 +103,9 @@ impl Navigator {
         self.open_page_of(match key {
             AirportKey::Info => InfoPage::Airport(airport),
             AirportKey::Runways => InfoPage::Runway(airport, 0),
-            AirportKey::Services => InfoPage::Services(airport, Scroll::default()),
+            AirportKey::Services => {
+                InfoPage::Services(Subject::Airport(airport), Scroll::default())
+            }
             AirportKey::Procedures => return self.open_every_procedure(airport),
             AirportKey::Preview | AirportKey::Weather | AirportKey::Notices => {
                 return self.not_available();
@@ -129,14 +137,23 @@ impl Navigator {
         runways.map_or(0, |runways| runways.iter().flatten().count())
     }
 
+    /// The frequencies of the airport or of the airspace that is shown.
+    fn services(&self) -> impl Iterator<Item = Service> {
+        let of_airport = self.airport_facts().map(|airport| airport.services.iter());
+        let of_airspace = self
+            .airspace_facts()
+            .map(|airspace| airspace.services.iter());
+        let of_airport = of_airport.into_iter().flatten();
+        let all = of_airport.chain(of_airspace.into_iter().flatten());
+        all.flatten().copied()
+    }
+
     pub(crate) fn service(&self, nth: usize) -> Option<Service> {
-        let mut services = self.airport_facts()?.services.iter().flatten();
-        services.nth(nth).copied()
+        self.services().nth(nth)
     }
 
     pub(crate) fn service_count(&self) -> usize {
-        let services = self.airport_facts().map(|airport| &airport.services);
-        services.map_or(0, |services| services.iter().flatten().count())
+        self.services().count()
     }
 
     /// The frequency in the `line`-th row in view, and its place in the whole list.

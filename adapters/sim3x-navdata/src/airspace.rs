@@ -149,6 +149,11 @@ impl Airspaces {
         self.volumes.len()
     }
 
+    /// Whether there are none.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.volumes.is_empty()
+    }
+
     /// The cycle of the archive.
     pub(crate) fn cycle(&self) -> &str {
         &self.cycle

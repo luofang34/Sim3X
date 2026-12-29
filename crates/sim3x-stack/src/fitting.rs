@@ -4,8 +4,9 @@ use serde::{Deserialize, Serialize};
 use sim3x_avionics::sensed::{NavSignal, Satellite, Standby};
 use sim3x_lines::SupplyInput;
 use sim3x_navigator::{
-    Airways, Answer, Catalog, CourseSource, Facts, Found, Leg, LegMore, LegsAsked, Places, Plan,
-    Preview, ProcedureAnswer, SATELLITES, SafeHeights, Sensors, Sight, SkyAsked, SkyTold,
+    Airspaces, Airways, Answer, Catalog, CourseSource, Facts, Found, Leg, LegMore, LegsAsked,
+    Places, Plan, Preview, ProcedureAnswer, SATELLITES, SafeHeights, Sensors, Sight, SkyAsked,
+    SkyTold,
 };
 use sim3x_second_radio::KnownStation;
 
@@ -119,6 +120,9 @@ pub struct ToNavigator {
     pub preview: Option<Preview>,
     /// What they answer to [`Navigator::asks_about`](sim3x_navigator::Navigator::asks_about).
     pub facts: Option<Facts>,
+    /// The airspaces that it
+    /// [watches](sim3x_navigator::Navigator::watches_airspaces).
+    pub airspaces: Option<Airspaces>,
     /// What its databases answer to
     /// [`Navigator::asks_procedures`](sim3x_navigator::Navigator::asks_procedures).
     pub procedure_answer: Option<ProcedureAnswer>,

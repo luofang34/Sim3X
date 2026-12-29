@@ -1,6 +1,7 @@
 //! What stands on the screen, as fields and words.
 
 mod air;
+mod airspace;
 mod airway;
 mod angle;
 mod catalog;
@@ -30,6 +31,7 @@ mod trip_plan;
 mod utilities;
 
 pub use air::{AirResultsView, AirView};
+pub use airspace::{AirspaceView, AirspacesView, NoAirspace};
 pub use airway::{AirwayListView, AirwayOptionsView, AirwayView};
 pub use angle::Angle;
 pub use catalog::{CatalogLine, CatalogListView, CatalogView, RouteOptionsView};

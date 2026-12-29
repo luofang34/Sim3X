@@ -1,5 +1,6 @@
 //! What the databases tell the navigator of the stations around it.
 
+mod airspaces;
 mod airways;
 mod facts;
 mod heights;
@@ -104,6 +105,10 @@ pub struct Stations {
     cleared: [Option<Cleared>; LegsAsked::COUNT],
     /// The procedures of the airport that was asked about last.
     procedures: Option<procedures::Airport>,
+    /// The airspaces, those of which the crew has to know, and the one that was asked about.
+    around: Option<airspaces::Around>,
+    look: Option<airspaces::Look>,
+    airspace: Option<airspaces::Asked>,
 }
 
 impl Stations {

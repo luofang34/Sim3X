@@ -4,6 +4,7 @@ use sim3x_lines::{ComChannel, Direction, Height, NavSignal, PressureAltitude};
 
 use crate::database::{Card, DATABASES, Databases};
 use crate::info::Facts;
+use crate::nearest::Airspaces;
 use crate::plan::{Airways, Catalog, CourseSource, Leg, LegMore, LegsAsked, Places, Plan, Preview};
 use crate::position::Satellites;
 use crate::procedures::ProcedureAnswer;
@@ -56,6 +57,8 @@ pub struct Inputs {
     pub airways: Option<Airways>,
     /// The picture of the plan or of an airway that it wants.
     pub preview: Option<Preview>,
+    /// The airspaces that it [watches](crate::Navigator::watches_airspaces).
+    pub airspaces: Option<Airspaces>,
     /// The magnetic variation where the aircraft is.
     pub variation: Variation,
     /// What the display tells of its sensors.
@@ -102,6 +105,7 @@ impl Inputs {
             places: None,
             airways: None,
             preview: None,
+            airspaces: None,
             facts: None,
             procedure_answer: None,
             variation: Variation::NONE,

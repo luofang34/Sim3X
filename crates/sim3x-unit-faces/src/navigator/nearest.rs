@@ -5,6 +5,7 @@ use sim3x_navigator::{
     Listed, NearestStations, NearestTouch, NearestView, NearestWaypoints, PlaceLine, Touch,
 };
 
+use super::airspace;
 use super::entries::{self, ROWS, TITLE, WAY, frame, leads, row, shown, way};
 use super::keys::{Key, Look};
 use super::measured::measured;
@@ -34,6 +35,7 @@ pub(super) fn keys(page: &NearestView, writing: &Writing) -> Vec<Key> {
             tiles(rows, |key| (key.as_str(), touch(NearestTouch::Menu(key))))
         }
         NearestView::Waypoints(page) => of_waypoints(page, writing),
+        NearestView::Airspaces(page) => airspace::of_list(page),
         NearestView::Stations(page) => {
             let lines = shown(&page.lines).map(|(nth, line)| {
                 let [_, _, key] = columns(page.lines.len(), nth);
@@ -72,6 +74,7 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, page: &NearestView, writing: &Writin
     match page {
         NearestView::Menu(_) => title(canvas, NearestView::MENU),
         NearestView::Waypoints(page) => waypoints(canvas, page, writing),
+        NearestView::Airspaces(page) => airspace::list(canvas, page),
         NearestView::Stations(page) => stations(canvas, page, writing),
     }
 }

@@ -6,12 +6,13 @@ use sim3x_lines::{
     PositionReport, PressureAltitude, Seconds, StationIdent, Volume,
 };
 use sim3x_navigator::{
-    Action, Answer, Card, CourseSource, Database, DatabaseKind, Databases, Day, ENTRIES, Entry,
-    Found, Frequency, Inputs, LegsAsked, Memory, Navigator, Offer, OwnFrequency, PageView, Pair,
-    Procedures, Product, Provider, Quality, Query, Radios, Satellite, Satellites, Screen, Setup,
-    Side, Text, Touch, Tracking, Variation,
+    Action, Airspaces, Answer, Card, CourseSource, Database, DatabaseKind, Databases, Day, ENTRIES,
+    Entry, Found, Frequency, Inputs, LegsAsked, Memory, Navigator, Offer, OwnFrequency, PageView,
+    Pair, Procedures, Product, Provider, Quality, Query, Radios, Satellite, Satellites, Screen,
+    Setup, Side, Text, Touch, Tracking, Variation,
 };
 
+use super::airspace::airspaces;
 use super::airway::airways;
 use super::catalog::catalog;
 use super::figures;
@@ -290,6 +291,7 @@ impl Bench {
             self.inputs.facts = asked.map(facts);
             let asked = self.unit.asks_legs();
             self.inputs.legs = asked.map_or([None; LegsAsked::COUNT], figures::told);
+            self.inputs.airspaces = self.airspaces();
             let asked = self.unit.asks_procedures();
             self.inputs.procedure_answer = asked.map(procedures::answer);
             let (asked, day) = (self.unit.stretch(), self.unit.trip_day());
@@ -303,6 +305,13 @@ impl Bench {
             self.inputs.catalog = self.unit.looks_at_catalog().then(|| catalog(from));
             self.unit.take_request();
             self.unit.step(&self.inputs, 0.0);
+        }
+    }
+
+    fn airspaces(&self) -> Option<Airspaces> {
+        match self.unit.screen() {
+            Some(Screen::Page(view)) => airspaces(&view.page, self.unit.asks_airspace()),
+            _ => None,
         }
     }
 
