@@ -6,7 +6,7 @@ use crate::action::{Action, Key, Knob, Touch};
 use crate::database::{DATABASES, Databases, install, updates};
 use crate::day::Day;
 use crate::fuel::FuelField;
-use crate::home::{COLUMNS, HomeKey, ROWS_IN_VIEW, UtilityPage};
+use crate::home::{COLUMNS, DescentPage, HomeKey, ROWS_IN_VIEW, UtilityPage};
 use crate::info::InfoPage;
 use crate::navigator::Navigator;
 use crate::nearest::{NearestKey, NearestPage};
@@ -252,6 +252,7 @@ impl Navigator {
         };
         let procedures = self.procedure_rows();
         let airways = self.airway_count();
+        let targets = self.targets();
         let preview = self.preview_count();
         let info = match self.session.pages.shown {
             Page::Info(page) => self.info_rows(page),
@@ -264,6 +265,9 @@ impl Navigator {
             }
             Page::Utilities(UtilityPage::Menu(scroll)) => {
                 how(scroll, UtilityPage::ROWS, ROWS_IN_VIEW)
+            }
+            Page::Utilities(UtilityPage::Descent(DescentPage::Targets(scroll))) => {
+                how(scroll, targets, LINES_IN_VIEW)
             }
             Page::Choice(setting, scroll) => how(scroll, setting.words().len(), setting.in_view()),
             Page::Messages(scroll) => how(scroll, messages, MESSAGES_IN_VIEW),
@@ -302,8 +306,8 @@ impl Navigator {
             Page::Fuel(_, entry) | Page::Amount(_, entry, _) => entry.digit(digit),
             Page::Plan(PlanPage::Number(_, entry))
             | Page::Guidance(GuidancePage::Course(entry))
-            | Page::Utilities(UtilityPage::Preset(entry) | UtilityPage::AirEntry(_, entry, _))
             | Page::Procedures(ProcedurePage::Channel(_, entry)) => entry.digit(digit),
+            Page::Utilities(page) => page.entry_mut().ok_or(Refused::KeyInhibited)?.digit(digit),
             Page::Dial(dial) if dial.asks.is_none() => dial.entry.digit(digit),
             _ => Err(Refused::KeyInhibited),
         }
@@ -318,10 +322,10 @@ impl Navigator {
             Page::OwnName(_, entry) => entry.erase(),
             Page::Plan(PlanPage::Ident(page)) => page.entry.erase(),
             Page::Plan(PlanPage::Number(_, entry))
-            | Page::Guidance(GuidancePage::Course(entry))
-            | Page::Utilities(UtilityPage::Preset(entry) | UtilityPage::AirEntry(_, entry, _)) => {
+            | Page::Guidance(GuidancePage::Course(entry)) => {
                 entry.erase();
             }
+            Page::Utilities(page) => page.entry_mut().ok_or(Refused::KeyInhibited)?.erase(),
             _ => return Err(Refused::KeyInhibited),
         }
         Ok(())
@@ -333,9 +337,10 @@ impl Navigator {
             Page::Fuel(FuelField::Flow, entry) => entry.point(),
             Page::Amount(amount, entry, _) if amount.has_point() => entry.point(),
             Page::Plan(PlanPage::Number(number, entry)) if number.has_point() => entry.point(),
-            Page::Utilities(UtilityPage::AirEntry(_, entry, _)) if entry.has_point() => {
-                entry.point()
-            }
+            Page::Utilities(
+                UtilityPage::AirEntry(_, entry, _)
+                | UtilityPage::Descent(DescentPage::Number(_, entry, _)),
+            ) if entry.has_point() => entry.point(),
             _ => Err(Refused::KeyInhibited),
         }
     }
@@ -352,7 +357,11 @@ impl Navigator {
                 | Page::Plan(PlanPage::Ident(_) | PlanPage::Number(..))
                 | Page::Guidance(GuidancePage::Course(_))
                 | Page::Procedures(ProcedurePage::Channel(..))
-                | Page::Utilities(UtilityPage::Preset(_) | UtilityPage::AirEntry(..))
+                | Page::Utilities(
+                    UtilityPage::Preset(_)
+                        | UtilityPage::AirEntry(..)
+                        | UtilityPage::Descent(DescentPage::Number(..))
+                )
         )
     }
 
@@ -371,6 +380,9 @@ impl Navigator {
             Page::Utilities(UtilityPage::Preset(entry)) => self.enter_preset(&entry),
             Page::Utilities(UtilityPage::AirEntry(input, entry, is_minus)) => {
                 self.enter_air(input, &entry, is_minus)
+            }
+            Page::Utilities(UtilityPage::Descent(DescentPage::Number(number, entry, is_minus))) => {
+                self.enter_descent(number, &entry, is_minus)
             }
             _ => Err(Refused::KeyInhibited),
         }

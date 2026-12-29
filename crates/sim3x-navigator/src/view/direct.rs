@@ -3,7 +3,9 @@
 use sim3x_lines::{Direction, Miles};
 
 use crate::navigator::Navigator;
-use crate::plan::{DirectPage, DirectTab, PLAN_IN_VIEW, Place, PointName, RowKind, Waypoint};
+use crate::plan::{
+    DirectPage, DirectTab, PLAN_IN_VIEW, Place, PlanRow, PointName, RowKind, Waypoint,
+};
 use crate::text::Text;
 use crate::view::LINES_IN_VIEW;
 use crate::view::angle::Angle;
@@ -65,6 +67,17 @@ pub struct DirectLine {
     pub works: bool,
 }
 
+impl From<PlanRow> for DirectLine {
+    fn from(row: PlanRow) -> Self {
+        Self {
+            ident: row.ident,
+            name: row.name,
+            kind: row.kind,
+            works: row.waypoint.is_some(),
+        }
+    }
+}
+
 /// An airport in that list, and the way to it.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct NearestLine {
@@ -111,12 +124,7 @@ impl Navigator {
                 let first = page.scroll.first(self.plan_lines(), PLAN_IN_VIEW);
                 let line = |nth: usize| {
                     let row = self.plan()?.row(first.saturating_add(nth))?;
-                    (!row.is_head()).then_some(DirectLine {
-                        ident: row.ident,
-                        name: row.name,
-                        kind: row.kind,
-                        works: row.waypoint.is_some(),
-                    })
+                    (!row.is_head()).then_some(DirectLine::from(row))
                 };
                 DirectView::List(DirectList::Plan(core::array::from_fn(line)))
             }

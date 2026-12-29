@@ -2,8 +2,8 @@
 
 use sim_glass::{Canvas, Rect, Theme};
 use sim3x_navigator::{
-    GuidanceView, HomeView, InfoView, NearestView, PageView, ProceduresView, Right, UtilitiesView,
-    View,
+    DescentView, GuidanceView, HomeView, InfoView, NearestView, PageView, ProceduresView, Right,
+    UtilitiesView, View,
 };
 
 use super::keys::Key;
@@ -54,6 +54,7 @@ pub(super) fn pitch(view: &View) -> Option<f32> {
         return None;
     };
     match &view.page {
+        PageView::Utilities(UtilitiesView::Descent(_)) => Some(entries::ROW_PITCH),
         PageView::Home(_)
         | PageView::System(_)
         | PageView::Nearest(NearestView::Menu(_))
@@ -139,9 +140,11 @@ const fn ground(page: &PageView) -> sim_glass::Rgba8 {
     match page {
         PageView::Guidance(GuidanceView::Course(_))
         | PageView::Procedures(ProceduresView::List(_) | ProceduresView::Channel(_))
-        | PageView::Utilities(UtilitiesView::Preset(_) | UtilitiesView::AirEntry(..)) => {
-            Theme::BLACK
-        }
+        | PageView::Utilities(
+            UtilitiesView::Preset(_)
+            | UtilitiesView::AirEntry(..)
+            | UtilitiesView::Descent(DescentView::Number(..) | DescentView::Targets(_)),
+        ) => Theme::BLACK,
         PageView::Info(InfoView::Menu | InfoView::Point(_))
         | PageView::Nearest(NearestView::Menu(_))
         | PageView::Databases(_)

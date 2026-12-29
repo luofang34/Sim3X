@@ -2,7 +2,10 @@
 
 use sim3x_lines::Refused;
 
-use super::{AirInput, AirTouch, ROWS_IN_VIEW, TimerDirection, TimerTime, TripTouch};
+use super::{
+    AirInput, AirTouch, DescentPage, DescentTouch, ROWS_IN_VIEW, TimerDirection, TimerTime,
+    TripTouch,
+};
 use crate::navigator::Navigator;
 use crate::number::NumberEntry;
 use crate::pages::Page;
@@ -94,6 +97,8 @@ pub enum UtilityTouch {
     OtherTimers,
     /// A key of the timer of the trip or of the departure.
     Trip(TripTouch),
+    /// A key of the vertical calculator.
+    Descent(DescentTouch),
     /// A key of the page for density altitude, true airspeed and winds.
     Air(AirTouch),
     /// 'Compute Data' or 'Edit Input Data'.
@@ -105,6 +110,8 @@ pub enum UtilityTouch {
 pub(crate) enum UtilityPage {
     /// The one with all of them.
     Menu(Scroll),
+    /// The vertical calculator.
+    Descent(DescentPage),
     /// The timer.
     Timers,
     /// The keypad for its preset.
@@ -121,6 +128,26 @@ pub(crate) enum UtilityPage {
 
 impl UtilityPage {
     pub(crate) const ROWS: usize = UtilityKey::ROWS.len();
+
+    /// What is typed on it, if it is a keypad.
+    pub(crate) const fn entry(&self) -> Option<&NumberEntry> {
+        match self {
+            Self::Preset(entry)
+            | Self::AirEntry(_, entry, _)
+            | Self::Descent(DescentPage::Number(_, entry, _)) => Some(entry),
+            _ => None,
+        }
+    }
+
+    /// The same, to go on with.
+    pub(crate) const fn entry_mut(&mut self) -> Option<&mut NumberEntry> {
+        match self {
+            Self::Preset(entry)
+            | Self::AirEntry(_, entry, _)
+            | Self::Descent(DescentPage::Number(_, entry, _)) => Some(entry),
+            _ => None,
+        }
+    }
 }
 
 /// The rows in view on a page that stands at `scroll`.
@@ -142,6 +169,7 @@ impl Navigator {
                         self.session.pages.open(Page::Cleaning);
                         return Ok(());
                     }
+                    UtilityKey::VerticalPlan => UtilityPage::Descent(DescentPage::Shown),
                     UtilityKey::Timers => UtilityPage::Timers,
                     UtilityKey::AirData => UtilityPage::Air,
                     _ => return self.not_available(),
@@ -159,6 +187,9 @@ impl Navigator {
             (UtilityPage::Trip, UtilityTouch::Trip(touch)) => {
                 self.touch_trip(touch);
                 Ok(())
+            }
+            (UtilityPage::Descent(page), UtilityTouch::Descent(touch)) => {
+                self.touch_descent(page, touch)
             }
             (UtilityPage::Air, UtilityTouch::Air(touch)) => self.touch_air(touch),
             (UtilityPage::Air, UtilityTouch::Compute) => {

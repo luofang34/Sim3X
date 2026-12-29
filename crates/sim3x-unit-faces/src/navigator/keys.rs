@@ -1,10 +1,10 @@
 //! What can be touched: where it lies, what it looks like and what it does.
 
 use sim_glass::{ButtonLook, Canvas, PageCaps, Point, Rect, Theme, Ui, pt};
-use sim3x_navigator::Touch;
+use sim3x_navigator::{Touch, Waypoint};
 
 use super::parallel;
-use super::signs::direct;
+use super::signs::{direct, symbol};
 use crate::faces::bold;
 
 /// The look of a key.
@@ -18,6 +18,8 @@ pub(super) enum Look {
     Round(String),
     /// A name, and under it the value in cyan.
     Value(String, String),
+    /// The same with a waypoint, and the symbol of what it is.
+    Waypoint(String, Waypoint),
     /// A name over a bar that is green while it is on.
     Switch(String, bool),
     /// An arrow over a word.
@@ -102,6 +104,11 @@ impl Key {
                 ui.button(rect, words, look.selected(*is_chosen), ());
             }
             Look::Value(name, value) => ui.setting(rect, name, value, look, ()),
+            Look::Waypoint(name, waypoint) => {
+                ui.setting(rect, name, waypoint.ident.as_str(), look, ());
+                let at = pt(rect.right() - 15.0, rect.y + rect.h * 0.68);
+                symbol(ui.canvas, at, waypoint.kind);
+            }
             Look::Switch(name, is_on) => ui.toggle(rect, name, *is_on, look, ()),
             Look::Round(word) => {
                 let radius = rect.w.min(rect.h) / 2.0;

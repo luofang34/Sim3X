@@ -22,7 +22,7 @@ fn to(ident: &str) -> LegPoint {
 }
 
 /// The leg from KTWF to KPUC and on to KDEN, 100 degrees by the map, which goes on by itself.
-pub(super) fn leg() -> Leg {
+pub(in crate::tests) fn leg() -> Leg {
     Leg {
         begin: LegBegin::At(text("KTWF")),
         to: to("KPUC"),

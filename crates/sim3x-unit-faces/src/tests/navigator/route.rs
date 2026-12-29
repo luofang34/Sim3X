@@ -1,10 +1,10 @@
 //! The flight plan of the bench, and what its databases know of waypoints.
 
-use sim3x_lines::{ComChannel, Direction, Latitude, Longitude, Miles, NavChannel, Seconds};
+use sim3x_lines::{ComChannel, Direction, Height, Latitude, Longitude, Miles, NavChannel, Seconds};
 use sim3x_navigator::{
-    ActiveRow, Apart, Beside, Destination, FOUND, Frequency, Guidance, Leg, LegBegin, LegPoint,
-    Listed, PLAN_ROWS, Place, Places, Plan, PlanRow, RowKind, Search, Sequence, Stop, Text, ToFrom,
-    Waypoint, WaypointKind,
+    ActiveRow, Apart, Beside, DescentTarget, Destination, FOUND, Frequency, Guidance, Leg,
+    LegBegin, LegPoint, Listed, PLAN_ROWS, Place, Places, Plan, PlanRow, RowKind, Search, Sequence,
+    Stop, Text, ToFrom, Waypoint, WaypointKind,
 };
 
 pub(super) fn text<const N: usize>(words: &str) -> Text<N> {
@@ -87,6 +87,15 @@ pub(super) fn plan_of(legs: &[(&str, &str, RowKind)], active: usize) -> Plan {
         }),
         beside: Beside::Possible,
         is_hold_expired: false,
+        descent: rows[legs.len() - 1]
+            .and_then(|row| row.waypoint)
+            .map(|waypoint| DescentTarget {
+                waypoint,
+                elevation: Height::new(247.0).ok(),
+                is_last: true,
+                ahead_nm: Some(20.0 * (legs.len() - 1) as f64),
+                is_final: false,
+            }),
     }
 }
 

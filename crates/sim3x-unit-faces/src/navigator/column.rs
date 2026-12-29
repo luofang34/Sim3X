@@ -2,10 +2,11 @@
 
 use sim_glass::{Canvas, PageCaps, Point, Rect, Rgba8, Theme, pt};
 use sim3x_navigator::{
-    AirwayTouch, Annunciations, DirectTouch, Field, FieldFunction, FieldPage, Filter, Found,
-    GuidanceTouch, GuidanceView, HoldTouch, Ink, KnobWords, LeftKey, MessageKey, PageView,
-    ParallelTouch, PlanPageView, PlanTouch, PreviewTouch, ProceduresView, RadioWindow, Right, Side,
-    SubKey, SystemKey, SystemPage, Touch, UtilitiesView, UtilityTouch, View, Written,
+    AirwayTouch, Annunciations, DescentTouch, DescentView, DirectTouch, Field, FieldFunction,
+    FieldPage, Filter, Found, GuidanceTouch, GuidanceView, HoldTouch, Ink, KnobWords, LeftKey,
+    MessageKey, PageView, ParallelTouch, PlanPageView, PlanTouch, PreviewTouch, ProceduresView,
+    RadioWindow, Right, Side, SubKey, SystemKey, SystemPage, Touch, UtilitiesView, UtilityTouch,
+    View, Written,
 };
 
 use super::keys::{Key, Look, Sign, Way};
@@ -85,6 +86,7 @@ fn of_the_page(view: &View) -> Option<(String, Touch)> {
         LeftKey::Delete => Touch::DeleteOwn,
         LeftKey::Menu => match view.page {
             PageView::Guidance(_) => Touch::Guidance(GuidanceTouch::Menu),
+            PageView::Utilities(_) => Touch::Utility(UtilityTouch::Descent(DescentTouch::Menu)),
             _ => Touch::Plan(PlanTouch::Menu),
         },
         LeftKey::FindWaypoint => Touch::Plan(PlanTouch::Find),
@@ -139,7 +141,9 @@ fn can_enter(page: &PageView) -> bool {
         PageView::Guidance(GuidanceView::Course(entry)) => entry.value().is_some(),
         PageView::Procedures(ProceduresView::Channel(page)) => page.found.is_some(),
         PageView::Utilities(
-            UtilitiesView::Preset(entry) | UtilitiesView::AirEntry(_, entry, _),
+            UtilitiesView::Preset(entry)
+            | UtilitiesView::AirEntry(_, entry, _)
+            | UtilitiesView::Descent(DescentView::Number(_, entry, _)),
         ) => entry.value().is_some(),
         _ => false,
     }

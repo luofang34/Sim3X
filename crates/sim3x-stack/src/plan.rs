@@ -5,6 +5,7 @@
 //! to it as the same request at the display is. So neither screen can show another plan than the
 //! other.
 
+mod descent;
 mod fixes;
 mod guidance;
 mod holds;
@@ -103,6 +104,7 @@ fn shown(suite: &Suite, unit: &Navigator) -> Plan {
             .navigator
             .messages
             .contains(&NavigatorMessage::HoldExpired),
+        descent: descent::target(unit.descent_point(), flown, &figures, suite),
     }
 }
 

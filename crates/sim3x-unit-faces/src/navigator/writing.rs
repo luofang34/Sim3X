@@ -2,15 +2,15 @@
 
 use sim3x_lines::{ComSpacing, Direction, Miles, Seconds};
 use sim3x_navigator::{
-    AirInput, AltitudeUnit, Amount, AmountView, Angle, Clock, CourseView, DistanceUnit, Field,
-    FieldData, FieldValue, FieldView, Frequency, FuelField, FuelUnit, NavAngle, PressureUnit,
-    Received, Side, TemperatureUnit, Units, View,
+    AirInput, AltitudeUnit, Amount, AmountView, Angle, Clock, CourseView, DescentNumber,
+    DistanceUnit, Field, FieldData, FieldValue, FieldView, Frequency, FuelField, FuelUnit,
+    NavAngle, PressureUnit, Received, Side, TemperatureUnit, Units, View,
 };
 
 /// From here on a distance has no decimals.
 const WHOLE: f64 = 99.95;
 /// What stands where a value is not known.
-const DASHES: &str = "____";
+pub(super) const DASHES: &str = "____";
 
 /// What decides how a value is written.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -128,10 +128,38 @@ impl Writing {
         let Some(value) = value else {
             return format!("{DASHES}{unit}");
         };
-        let figures = format!("{:.places$}", value.abs());
-        let is_below = value < 0.0 && figures.contains(|digit| matches!(digit, '1'..='9'));
-        let sign = if is_minus || is_below { "-" } else { "" };
-        format!("{sign}{figures}{unit}")
+        signed(value, places, unit, is_minus)
+    }
+
+    const fn rate_unit(&self) -> &'static str {
+        match self.units.altitude {
+            AltitudeUnit::Feet => " FPM",
+            AltitudeUnit::Metres => " MPS",
+        }
+    }
+
+    /// A vertical speed, feet in a minute, up positive.
+    pub(super) fn rate_or_dashes(&self, fpm: Option<f64>) -> String {
+        let value = fpm.map(|fpm| fpm * self.units.altitude.of_a_foot_in_a_minute());
+        match value {
+            Some(value) => self.of_descent(DescentNumber::Rate, value, false),
+            None => format!("{DASHES}{}", self.rate_unit()),
+        }
+    }
+
+    /// A number of the planned descent, which is in the units of the crew already. `is_minus` says
+    /// it for the zero that is entered there. Metres in a second need a figure behind the point;
+    /// that is assumed.
+    pub(super) fn of_descent(&self, number: DescentNumber, value: f64, is_minus: bool) -> String {
+        let (places, unit) = match number {
+            DescentNumber::Altitude => (0, self.height_unit()),
+            DescentNumber::Rate => match self.units.altitude {
+                AltitudeUnit::Feet => (0, self.rate_unit()),
+                AltitudeUnit::Metres => (1, self.rate_unit()),
+            },
+            DescentNumber::Offset => return format!("{value:.0} {}", self.mile().1),
+        };
+        signed(value, places, unit, is_minus)
     }
 
     fn temperature(&self, celsius: f64) -> String {
@@ -185,6 +213,7 @@ impl Writing {
             Some(FieldValue::Received(received)) => self.received(&received),
             Some(FieldValue::Temperature(celsius)) => self.temperature(celsius),
             Some(FieldValue::Timer(time)) => time.to_string(),
+            Some(FieldValue::VerticalSpeed(fpm)) => self.rate_or_dashes(Some(fpm)),
             Some(FieldValue::Wind(from, knots)) => {
                 format!("{} {}", angle(Some(from)), self.speed(knots))
             }
@@ -216,7 +245,10 @@ impl Writing {
                 | FieldData::Track
                 | FieldData::TrackError,
             ) => angle(None),
-            Field::Data(FieldData::Enroute | FieldData::DestinationEnroute) => duration(None),
+            Field::Data(
+                FieldData::Enroute | FieldData::DestinationEnroute | FieldData::Descent,
+            ) => duration(None),
+            Field::Data(FieldData::VerticalSpeed) => self.rate_or_dashes(None),
             _ => DASHES.to_owned(),
         }
     }
@@ -226,6 +258,15 @@ impl Writing {
 fn whole(value: Option<f64>, unit: &str) -> String {
     let figures = value.map(|value| format!("{:.0}", value.round() + 0.0));
     format!("{}{unit}", figures.as_deref().unwrap_or(DASHES))
+}
+
+/// A value with so many `places`. That it is below zero is written, but not of one of which only
+/// zeros are, unless the crew says it with `is_minus`.
+fn signed(value: f64, places: usize, unit: &str, is_minus: bool) -> String {
+    let figures = format!("{:.places$}", value.abs());
+    let is_below = value < 0.0 && figures.contains(|digit| matches!(digit, '1'..='9'));
+    let sign = if is_minus || is_below { "-" } else { "" };
+    format!("{sign}{figures}{unit}")
 }
 
 /// How far to the `right` something is, with so many `PLACES`, its `unit` and the letter of the

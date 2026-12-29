@@ -90,6 +90,10 @@ pub enum Message {
     HoldExpired,
     /// The timer has counted down (190-01004-03 Rev. P, sec. 17).
     TimerExpired,
+    /// The descent that the crew plans has to begin soon (sec. 16, "VCALC").
+    DescentNear,
+    /// The aircraft is near the altitude at which that ends (sec. 14.1.7).
+    TargetAltitude,
 }
 
 /// Words with a place for the short name of the unit.
@@ -114,7 +118,7 @@ impl fmt::Display for Named {
 impl Message {
     /// Every message. Those that come in the same moment stand in the list in this order; that
     /// is assumed.
-    pub const ALL: [Self; 40] = [
+    pub const ALL: [Self; 42] = [
         Self::TalkKeyStuck,
         Self::Flag,
         Self::ComWeak,
@@ -155,6 +159,8 @@ impl Message {
         Self::ParallelApproach,
         Self::HoldExpired,
         Self::TimerExpired,
+        Self::DescentNear,
+        Self::TargetAltitude,
     ];
 
     /// Its title, for a unit that is called `name` (NMS-005).
@@ -189,6 +195,7 @@ impl Message {
             | Self::ParallelApproach => "PARALLEL TRACK",
             Self::HoldExpired => "HOLD EXPIRED",
             Self::TimerExpired => "TIMER",
+            Self::DescentNear | Self::TargetAltitude => "VERTICAL CALCULATOR",
         };
         Named { words, name }
     }
@@ -243,6 +250,8 @@ impl Message {
             Self::ParallelApproach => "No parallel track on an approach.",
             Self::HoldExpired => "Holding EFC time has expired.",
             Self::TimerExpired => "The generic timer has counted down.",
+            Self::DescentNear => "The descent has to begin within a minute.",
+            Self::TargetAltitude => "The target altitude is near.",
         };
         Named { words, name }
     }

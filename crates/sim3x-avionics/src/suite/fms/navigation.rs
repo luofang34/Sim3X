@@ -255,6 +255,12 @@ impl Navigation {
         self.on_final() && to != Some(FixRole::Final)
     }
 
+    /// The final approach fix is behind, and so may the whole approach be.
+    #[must_use]
+    pub fn is_behind_final_fix(&self) -> bool {
+        self.past_final_fix() || self.on_missed()
+    }
+
     /// The final course is being flown to from vectors.
     #[must_use]
     pub fn on_vectors(&self) -> bool {

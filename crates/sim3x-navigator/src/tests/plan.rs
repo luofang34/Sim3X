@@ -6,7 +6,7 @@ mod banner;
 mod columns;
 mod direct;
 mod fields;
-mod guidance;
+pub(super) mod guidance;
 mod hold;
 mod info;
 mod nearest;
@@ -65,6 +65,7 @@ pub(super) fn plan(idents: &[&str], active: Option<usize>) -> Plan {
         airport: None,
         beside: Beside::Impossible,
         is_hold_expired: false,
+        descent: None,
     }
 }
 

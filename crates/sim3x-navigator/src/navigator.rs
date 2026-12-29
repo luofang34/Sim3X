@@ -6,7 +6,7 @@ use sim3x_tuning::TalkKey;
 use crate::action::Key;
 use crate::database::{Databases, in_use};
 use crate::elapsed::counted;
-use crate::home::{AirPlan, Timer, Trip};
+use crate::home::{AirPlan, Descent, Timer, Trip};
 use crate::inputs::Inputs;
 use crate::keys::Keys;
 use crate::memory::Memory;
@@ -78,6 +78,8 @@ pub(crate) struct Session {
     pub(crate) trip: Trip,
     /// What the crew has set to work out the density altitude.
     pub(crate) air: AirPlan,
+    /// The descent that it plans.
+    pub(crate) descent: Descent,
 }
 
 impl Session {
@@ -108,6 +110,7 @@ impl Session {
             timer: Timer::default(),
             trip: Trip::default(),
             air: AirPlan::default(),
+            descent: Descent::default(),
         }
     }
 }
@@ -181,6 +184,7 @@ impl Navigator {
         self.pass_trip(step_s);
         self.pass_radios(step_s);
         self.hold_keys();
+        self.follow_descent();
         self.follow_messages();
         self.follow_hold();
     }

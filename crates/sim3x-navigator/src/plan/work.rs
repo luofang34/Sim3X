@@ -279,11 +279,7 @@ impl Navigator {
             }
             RowKind::Waypoint(_) | RowKind::AlongTrack | RowKind::Hold | RowKind::Leg => {}
         }
-        let point = PlanPoint {
-            place: row.place,
-            ident: row.ident,
-        };
-        self.open(PlanPage::Options(point, row.kind, row.waypoint));
+        self.open(PlanPage::Options(row.point(), row.kind, row.waypoint));
         Ok(())
     }
 

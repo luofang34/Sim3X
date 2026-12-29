@@ -5,6 +5,7 @@ mod airway;
 mod angle;
 mod columns;
 mod course;
+mod descent;
 mod direct;
 mod find;
 mod frame;
@@ -27,6 +28,7 @@ pub use airway::{AirwayListView, AirwayOptionsView, AirwayView};
 pub use angle::Angle;
 pub use columns::PlanValue;
 pub use course::CourseView;
+pub use descent::{DescentShown, DescentStatus, DescentView};
 pub use direct::{DirectLine, DirectList, DirectView, NearestLine};
 pub use find::{
     DetailsView, DialView, EntryLine, FindView, NameView, NearestFrequenciesView, OwnView,

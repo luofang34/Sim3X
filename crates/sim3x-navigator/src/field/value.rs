@@ -48,6 +48,8 @@ pub enum FieldValue {
     Wind(Angle, f64),
     /// What a timer shows.
     Timer(TimerTime),
+    /// How fast the aircraft goes up, feet in a minute.
+    VerticalSpeed(f64),
 }
 
 /// What the receiver for navigation is tuned to, and what it gets of it.
@@ -115,6 +117,11 @@ impl Navigator {
             FieldData::GenericTimer => {
                 let time = self.session.timer.time(self.memory.timer);
                 Some(FieldValue::Timer(time))
+            }
+            FieldData::Descent => self.time_to_descent().map(FieldValue::Duration),
+            FieldData::VerticalSpeed => {
+                let path = self.descent_path()?;
+                Some(FieldValue::VerticalSpeed(path.required_fpm))
             }
             FieldData::TripTimer => Some(FieldValue::Timer(self.session.trip.time())),
             FieldData::MinimumSafeAltitude => self.inputs.safe.around.map(FieldValue::Height),

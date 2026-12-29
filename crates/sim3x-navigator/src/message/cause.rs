@@ -3,6 +3,7 @@
 use super::Message;
 use crate::action::Key;
 use crate::database::Card;
+use crate::home::DescentPhase;
 use crate::inputs::InnerCardFault;
 use crate::navigator::Navigator;
 use crate::plan::ParallelLimit;
@@ -61,6 +62,8 @@ impl Navigator {
             Message::ParallelApproach => self.parallel_limit() == Some(ParallelLimit::Approach),
             Message::HoldExpired => self.plan().is_some_and(|plan| plan.is_hold_expired),
             Message::TimerExpired => self.session.timer.has_expired(),
+            Message::DescentNear => self.tells_descent(DescentPhase::Near),
+            Message::TargetAltitude => self.tells_descent(DescentPhase::Arrived),
         }
     }
 }

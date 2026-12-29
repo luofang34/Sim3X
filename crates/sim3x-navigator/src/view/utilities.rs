@@ -9,12 +9,15 @@ use crate::navigator::Navigator;
 use crate::number::NumberEntry;
 
 use super::air::{AirResultsView, AirView};
+use super::descent::DescentView;
 
 /// One of the pages.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum UtilitiesView {
     /// The keys in view, row by row.
     Menu([UtilityRow; ROWS_IN_VIEW]),
+    /// The vertical calculator.
+    Descent(DescentView),
     /// The timer.
     Timers(TimersView),
     /// The keypad for its preset, whose number has the figures of hours, minutes and seconds in a
@@ -97,6 +100,7 @@ impl Navigator {
     pub(super) fn utilities_view(&self, page: UtilityPage) -> UtilitiesView {
         match page {
             UtilityPage::Menu(scroll) => UtilitiesView::Menu(rows_in_view(scroll)),
+            UtilityPage::Descent(page) => UtilitiesView::Descent(self.descent_view(page)),
             UtilityPage::Timers => {
                 let (timer, set) = (self.session.timer, self.memory.timer);
                 UtilitiesView::Timers(TimersView {

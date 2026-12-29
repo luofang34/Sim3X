@@ -6,6 +6,7 @@ use sim3x_navigator::{
 };
 
 use super::air;
+use super::descent;
 use super::keys::{Key, Look};
 use super::pads;
 use super::settings::{tiles, title};
@@ -37,6 +38,7 @@ pub(super) fn keys(page: &UtilitiesView, writing: &Writing) -> Vec<Key> {
         UtilitiesView::Menu(rows) => {
             tiles(rows, |key| (key.as_str(), touch(UtilityTouch::Key(key))))
         }
+        UtilitiesView::Descent(page) => descent::keys(page, writing),
         UtilitiesView::Timers(page) => of_timers(page),
         UtilitiesView::Preset(_) => pads::digits(),
         UtilitiesView::Trip(page) => of_trip(page),
@@ -103,6 +105,7 @@ fn of_timers(page: &TimersView) -> Vec<Key> {
 pub(super) fn draw(canvas: &mut Canvas<'_>, page: &UtilitiesView, writing: &Writing) {
     match page {
         UtilitiesView::Menu(_) => title(canvas, UtilitiesView::TITLE),
+        UtilitiesView::Descent(page) => descent::draw(canvas, page, writing),
         UtilitiesView::Timers(page) => {
             title(canvas, TimersView::TITLE);
             let [.., name] = TimersView::NAMES;

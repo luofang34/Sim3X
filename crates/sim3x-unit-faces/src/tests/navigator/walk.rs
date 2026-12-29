@@ -3,10 +3,10 @@
 use std::collections::VecDeque;
 
 use sim3x_navigator::{
-    Action, AirwayRows, DirectList, DirectView, GuidanceView, Head, InfoView, Key, NearestList,
-    NearestView, PageView, PlanLine, PlanListView, PlanPageView, PreviewOf, ProcedureList,
-    ProceduresView, Right, RowKind, Screen, TimerDirection, Touch, UtilitiesView, WaypointKind,
-    WindowView,
+    Action, AirwayRows, DescentView, DirectList, DirectView, GuidanceView, Head, InfoView, Key,
+    NearestList, NearestView, PageView, PlanLine, PlanListView, PlanPageView, PreviewOf,
+    ProcedureList, ProceduresView, Right, RowKind, Screen, TimerDirection, Touch, UtilitiesView,
+    WaypointKind, WindowView,
 };
 
 use super::Shots;
@@ -169,6 +169,12 @@ fn kind_of_utilities(page: &UtilitiesView) -> String {
         UtilitiesView::Air(_) => "air_entered".to_owned(),
         UtilitiesView::AirEntry(input, ..) => format!("air_{}", input.as_str().to_lowercase()),
         UtilitiesView::AirResults(_) => "air_results".to_owned(),
+        UtilitiesView::Descent(DescentView::Shown(_)) => "descent".to_owned(),
+        UtilitiesView::Descent(DescentView::Menu(_)) => "descent_menu".to_owned(),
+        UtilitiesView::Descent(DescentView::Targets(_)) => "descent_targets".to_owned(),
+        UtilitiesView::Descent(DescentView::Number(number, ..)) => {
+            format!("descent_{}", number.as_str().to_lowercase())
+        }
     };
     let signs = name
         .chars()

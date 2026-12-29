@@ -1,10 +1,11 @@
 //! What stands round a page.
 
 use crate::fuel::FuelField;
-use crate::home::{COLUMNS, HomeKey, ROWS_IN_VIEW, UtilityPage};
+use crate::home::{COLUMNS, DescentPage, HomeKey, ROWS_IN_VIEW, UtilityPage};
 use crate::info::InfoPage;
 use crate::navigator::Navigator;
 use crate::nearest::{NearestKey, NearestPage};
+use crate::number::NumberEntry;
 use crate::pages::Page;
 use crate::plan::{Beside, DirectTab, GuidancePage, PLAN_IN_VIEW, Places, PlanPage};
 use crate::procedures::ProcedurePage;
@@ -165,9 +166,7 @@ impl Navigator {
             Page::Plan(page) => page.is_cancelled(),
             Page::Guidance(page) => matches!(page, GuidancePage::Course(_)),
             Page::Procedures(page) => page.is_cancelled(),
-            Page::Utilities(UtilityPage::Preset(entry) | UtilityPage::AirEntry(_, entry, _)) => {
-                entry.is_changed()
-            }
+            Page::Utilities(page) => page.entry().is_some_and(NumberEntry::is_changed),
             _ => false,
         };
         Left {
@@ -176,9 +175,9 @@ impl Navigator {
                 Page::Settings(SystemPage::Main(SystemKey::GpsStatus)) => Some(LeftKey::Providers),
                 Page::Dial(dial) if self.can_find(&dial) => Some(LeftKey::Find),
                 Page::Own(_, draft) => draft.place.map(|_| LeftKey::Delete),
-                Page::Plan(PlanPage::List(_)) | Page::Guidance(GuidancePage::Shown) => {
-                    Some(LeftKey::Menu)
-                }
+                Page::Plan(PlanPage::List(_))
+                | Page::Guidance(GuidancePage::Shown)
+                | Page::Utilities(UtilityPage::Descent(DescentPage::Shown)) => Some(LeftKey::Menu),
                 Page::Plan(PlanPage::Ident(_)) => Some(LeftKey::FindWaypoint),
                 Page::Plan(PlanPage::Direct(page)) if page.tab == DirectTab::Waypoint => {
                     Some(LeftKey::RemoveDirect {
@@ -228,6 +227,13 @@ impl Navigator {
             Page::Utilities(UtilityPage::Menu(scroll)) => {
                 Right::Scroll(scroll.keys(UtilityPage::ROWS, ROWS_IN_VIEW))
             }
+            Page::Utilities(UtilityPage::Descent(page)) => match page {
+                DescentPage::Shown | DescentPage::Menu => Right::Empty,
+                DescentPage::Number(..) => Right::Enter,
+                DescentPage::Targets(scroll) => {
+                    Right::Scroll(scroll.keys(self.targets(), LINES_IN_VIEW))
+                }
+            },
             Page::Utilities(UtilityPage::Timers) => Right::TripTimers,
             Page::Utilities(UtilityPage::Trip) => Right::GenericTimer,
             Page::Utilities(UtilityPage::Air) => Right::ComputeData,
