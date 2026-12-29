@@ -4,6 +4,7 @@
 use sim3x_avionics::navdata::{AltitudeLimit, EmptyNavDb};
 use sim3x_avionics::suite::fms::{ListedLeg, PlanLeg};
 use sim3x_avionics::suite::safe::SafeAltitudes;
+use sim3x_lines::Height;
 use sim3x_navigator::{ColumnTouch, FieldValue, LegAltitude, LegMore, PlanColumn};
 
 use super::guidance::guided;
@@ -77,6 +78,16 @@ fn a_leg_has_the_altitude_that_the_database_wants_at_its_end() {
     let columns = [PlanColumn::Altitude, PlanColumn::Distance];
     let mut planning = Planning::showing(&["ALPHA", "KTST"], columns);
     planning.world.procedures = World::coded().procedures;
+    // One of its points is crossed between two altitudes.
+    let mut published = planning.world.procedures.iter_mut();
+    let approach = published.find(|it| it.head.key == "R09X").unwrap();
+    let mut legs = approach.ways.iter_mut().flat_map(|(_, legs)| legs);
+    let above = legs.find_map(|leg| match &mut leg.leg.altitude {
+        Some(limit @ AltitudeLimit::AtOrAbove(_)) => Some(limit),
+        _ => None,
+    });
+    let between = AltitudeLimit::Between(2_000.0, 4_000.0);
+    *above.unwrap() = between;
     let load = PlanCommand::Load {
         airport: "KTST".into(),
         key: "R09X".into(),
@@ -104,24 +115,13 @@ fn a_leg_has_the_altitude_that_the_database_wants_at_its_end() {
     // The runway is crossed at a height, and what lies before it above one.
     let is_exact = |limit: &AltitudeLimit| matches!(limit, AltitudeLimit::At(_));
     assert!(seen.iter().any(is_exact) && !seen.iter().all(is_exact));
+    assert!(seen.contains(&between));
 }
 
 /// Sec. 18.1, for each leg by itself.
 #[test]
 fn a_leg_has_the_height_that_clears_everything_along_it() {
-    let columns = [PlanColumn::DesiredTrack, PlanColumn::SafeAltitude];
-    let mut planning = Planning::showing(&["KTST", "CHARL"], columns);
-    // The plan ends far in the north, where a mountain stands. The page is opened anew, and the
-    // unit asks again.
-    planning.touch(Touch::Back);
-    let mut end = planning.world.named("KFAR", planning.at()).remove(0);
-    end.at = end.at.moved(0.0, 60.0);
-    let square = [end.at.lat_deg, end.at.lon_deg].map(|deg| deg.floor() as i16);
-    let mut squares = planning.world.grid.iter_mut();
-    squares.find(|(corner, _)| *corner == square).unwrap().1 = 9_000.0;
-    let insert = PlanCommand::Edit(PlanEdit::Insert(2, end.into()));
-    planning.display(insert).unwrap();
-    planning.touch(Touch::Home(HomeKey::FlightPlan));
+    let mut planning = beside_a_mountain();
     let active = planning.flown().active_index().unwrap();
     let place = |planning: &Planning, place: usize| {
         let leg = &planning.flown().plan.legs[place];
@@ -159,14 +159,87 @@ fn a_leg_has_the_height_that_clears_everything_along_it() {
         told.map(|leg| leg.unwrap().safe)
     };
     let kept: Vec<_> = told.iter().map(|leg| leg.safe).collect();
-    assert_eq!(again(&mut planning).to_vec(), kept);
-    // The aircraft has flown on.
-    let fix = planning.bench.readings.navigator.fix.as_mut().unwrap();
-    fix.at = fix.at.moved(90.0, 0.2);
-    planning.bench.step();
-    let mut without = kept;
+    // The aircraft flies on, and after a tenth of a mile the height of its leg is asked for again.
+    let mut without = kept.clone();
     without[active] = None;
-    assert_eq!(again(&mut planning).to_vec(), without);
+    for (on_nm, wanted) in [(0.0, &kept), (0.05, &kept), (0.2, &without)] {
+        let fix = planning.bench.readings.navigator.fix.as_mut().unwrap();
+        fix.at = fix.at.moved(90.0, on_nm);
+        planning.bench.step();
+        assert_eq!(again(&mut planning).to_vec(), *wanted, "{on_nm}");
+    }
+}
+
+/// The plan over the field, a point in the east and one far in the north, where a mountain stands,
+/// with the heights along its legs.
+fn beside_a_mountain() -> Planning {
+    let columns = [PlanColumn::DesiredTrack, PlanColumn::SafeAltitude];
+    let mut planning = Planning::showing(&["KTST", "CHARL"], columns);
+    planning.touch(Touch::Back);
+    let mut end = planning.world.named("KFAR", planning.at()).remove(0);
+    end.at = end.at.moved(0.0, 60.0);
+    let square = [end.at.lat_deg, end.at.lon_deg].map(|deg| deg.floor() as i16);
+    let mut squares = planning.world.grid.iter_mut();
+    squares.find(|(corner, _)| *corner == square).unwrap().1 = 9_000.0;
+    let insert = PlanCommand::Edit(PlanEdit::Insert(2, end.into()));
+    planning.display(insert).unwrap();
+    planning.touch(Touch::Home(HomeKey::FlightPlan));
+    planning
+}
+
+/// Those beside the points of the plan now.
+fn heights(planning: &Planning) -> Vec<Option<f64>> {
+    let legs = planning.legs().into_iter();
+    legs.map(|leg| leg.safe.map(Height::get)).collect()
+}
+
+#[test]
+fn a_leg_that_was_flown_has_no_height_any_more() {
+    let mut planning = beside_a_mountain();
+    let before = heights(&planning);
+    assert!(before[1].is_some() && before[2].is_some());
+    planning.display(PlanCommand::ActivateLeg(2)).unwrap();
+    planning.step();
+    planning.step();
+    // The first point has gone up out of view.
+    let places: Vec<_> = planning.legs().iter().map(|leg| leg.place).collect();
+    assert_eq!(places, [1, 2]);
+    let [flown, active] = heights(&planning)[..] else {
+        panic!("{:?}", planning.legs());
+    };
+    assert!(flown.is_none() && active.is_some());
+}
+
+/// From the same point to another end.
+#[test]
+fn a_leg_that_leads_elsewhere_has_the_height_of_its_new_way() {
+    let mut planning = beside_a_mountain();
+    let before = heights(&planning);
+    let bravo = planning.world.named("BRAVO", planning.at()).remove(0);
+    let insert = PlanCommand::Edit(PlanEdit::Insert(2, bravo.into()));
+    planning.display(insert).unwrap();
+    planning.step();
+    planning.step();
+    let way = [1, 2].map(|nth| planning.flown().plan.legs[nth].place().unwrap());
+    let wanted = SafeAltitudes::from(way[0], Some(way[1]), &planning.world).route_ft;
+    assert_ne!(wanted, before[2], "the test sees no difference");
+    assert_eq!(heights(&planning)[2], wanted);
+}
+
+/// Another database can be there when the page is opened the next time.
+#[test]
+fn the_heights_are_looked_up_anew_with_the_page() {
+    let mut planning = beside_a_mountain();
+    planning.touch(Touch::Back);
+    for (_, altitude_ft) in &mut planning.world.grid {
+        *altitude_ft += 1_000.0;
+    }
+    let before = heights(&beside_a_mountain());
+    planning.touch(Touch::Home(HomeKey::FlightPlan));
+    let higher = before
+        .into_iter()
+        .map(|feet| feet.map(|feet| feet + 1_000.0));
+    assert_eq!(heights(&planning), higher.collect::<Vec<_>>());
 }
 
 /// The way from the page of the unit to the figures of the display's plan and back.

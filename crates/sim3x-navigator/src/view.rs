@@ -1,5 +1,6 @@
 //! What stands on the screen, as fields and words.
 
+mod air;
 mod airway;
 mod angle;
 mod columns;
@@ -21,6 +22,7 @@ mod radio;
 mod system;
 mod utilities;
 
+pub use air::{AirResultsView, AirView};
 pub use airway::{AirwayListView, AirwayOptionsView, AirwayView};
 pub use angle::Angle;
 pub use columns::PlanValue;
@@ -93,8 +95,15 @@ pub(crate) const LINES_IN_VIEW: usize = 3;
 pub enum Screen {
     /// The first start picture.
     Start(StartPicture),
+    /// The one that is there while the crew cleans the screen (sec. 14.7).
+    Cleaning,
     /// A page in its frame.
     Page(View),
+}
+
+impl Screen {
+    /// What stands on the screen while it is cleaned. The words under the title are ours.
+    pub const CLEANING: [&str; 2] = ["SCREEN CLEANING MODE", "The HOME key ends it."];
 }
 
 /// The first start picture. The mark in it is not part of the unit.
@@ -204,6 +213,9 @@ impl Navigator {
     pub fn screen(&self) -> Option<Screen> {
         if !self.is_on() || self.inputs.faults.picture {
             return None;
+        }
+        if self.is_cleaned() {
+            return Some(Screen::Cleaning);
         }
         let is_testing = self.is_testing();
         Some(match self.page_view() {

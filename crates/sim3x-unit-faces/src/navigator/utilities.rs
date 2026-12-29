@@ -5,10 +5,11 @@ use sim3x_navigator::{
     NumberEntry, TimersView, Touch, TripTouch, TripView, UtilitiesView, UtilityTouch,
 };
 
+use super::air;
 use super::keys::{Key, Look};
 use super::pads;
 use super::settings::{tiles, title};
-use super::writing::in_lines;
+use super::writing::{Writing, in_lines};
 use crate::faces::bold;
 
 /// The window with the timer, its four keys and the room for its time (fig. 14-11).
@@ -31,7 +32,7 @@ const fn touch(touch: UtilityTouch) -> Touch {
     Touch::Utility(touch)
 }
 
-pub(super) fn keys(page: &UtilitiesView) -> Vec<Key> {
+pub(super) fn keys(page: &UtilitiesView, writing: &Writing) -> Vec<Key> {
     match page {
         UtilitiesView::Menu(rows) => {
             tiles(rows, |key| (key.as_str(), touch(UtilityTouch::Key(key))))
@@ -39,6 +40,9 @@ pub(super) fn keys(page: &UtilitiesView) -> Vec<Key> {
         UtilitiesView::Timers(page) => of_timers(page),
         UtilitiesView::Preset(_) => pads::digits(),
         UtilitiesView::Trip(page) => of_trip(page),
+        UtilitiesView::Air(page) => air::keys(page, writing),
+        UtilitiesView::AirEntry(input, entry, _) => air::keys_of_entry(*input, entry),
+        UtilitiesView::AirResults(_) => Vec::new(),
     }
 }
 
@@ -96,7 +100,7 @@ fn of_timers(page: &TimersView) -> Vec<Key> {
     ]
 }
 
-pub(super) fn draw(canvas: &mut Canvas<'_>, page: &UtilitiesView) {
+pub(super) fn draw(canvas: &mut Canvas<'_>, page: &UtilitiesView, writing: &Writing) {
     match page {
         UtilitiesView::Menu(_) => title(canvas, UtilitiesView::TITLE),
         UtilitiesView::Timers(page) => {
@@ -105,6 +109,11 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, page: &UtilitiesView) {
             timed(canvas, WINDOW, TIME, name, &page.time.to_string());
         }
         UtilitiesView::Preset(entry) => preset(canvas, entry),
+        UtilitiesView::Air(page) => air::draw(canvas, page, writing),
+        UtilitiesView::AirEntry(input, number, is_minus) => {
+            air::entry(canvas, *input, number, *is_minus, writing);
+        }
+        UtilitiesView::AirResults(page) => air::results(canvas, page, writing),
         UtilitiesView::Trip(page) => {
             title(canvas, TimersView::TITLE);
             let departure = page.departure.map(|time| time.to_string());

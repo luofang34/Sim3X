@@ -2,7 +2,7 @@
 
 use sim3x_lines::Refused;
 
-use crate::action::{Action, Key, Touch};
+use crate::action::{Action, Key, Knob, Touch};
 use crate::database::{DATABASES, Databases, install, updates};
 use crate::day::Day;
 use crate::fuel::FuelField;
@@ -38,6 +38,11 @@ impl Navigator {
                     return self.press(key);
                 }
             }
+            Action::Touch(_) | Action::Turn(Knob::Large | Knob::Small, _)
+                if is_on && self.is_cleaned() =>
+            {
+                return Err(Refused::KeyInhibited);
+            }
             Action::Touch(touch) if is_on => {
                 self.touch(touch)?;
                 self.leave_failed_radio();
@@ -54,6 +59,13 @@ impl Navigator {
         }
     }
 
+    /// The crew cleans the screen, and only the key 'HOME' ends that (190-01004-03 Rev. P,
+    /// sec. 14.7). The section speaks of touches; that the keys and knobs whose work nobody sees
+    /// wait too, and the volume does not, is assumed.
+    pub(crate) fn is_cleaned(&self) -> bool {
+        self.session.pages.shown == Page::Cleaning
+    }
+
     /// A key was pressed briefly.
     fn press(&mut self, key: Key) -> Result<(), Refused> {
         match key {
@@ -61,6 +73,7 @@ impl Navigator {
                 self.session.pages = Pages::first(Page::Home(Scroll::default()));
                 Ok(())
             }
+            Key::DirectTo | Key::SmallKnob if self.is_cleaned() => Err(Refused::KeyInhibited),
             // It needs the databases, as every way to a waypoint does.
             Key::DirectTo if self.session.is_started => {
                 self.open_direct();
@@ -202,7 +215,7 @@ impl Navigator {
         Ok(())
     }
 
-    fn go_back(&mut self) -> Result<(), Refused> {
+    pub(crate) fn go_back(&mut self) -> Result<(), Refused> {
         if self.leave_question() || self.session.pages.back() {
             Ok(())
         } else {
@@ -289,7 +302,7 @@ impl Navigator {
             Page::Fuel(_, entry) | Page::Amount(_, entry, _) => entry.digit(digit),
             Page::Plan(PlanPage::Number(_, entry))
             | Page::Guidance(GuidancePage::Course(entry))
-            | Page::Utilities(UtilityPage::Preset(entry))
+            | Page::Utilities(UtilityPage::Preset(entry) | UtilityPage::AirEntry(_, entry, _))
             | Page::Procedures(ProcedurePage::Channel(_, entry)) => entry.digit(digit),
             Page::Dial(dial) if dial.asks.is_none() => dial.entry.digit(digit),
             _ => Err(Refused::KeyInhibited),
@@ -306,7 +319,9 @@ impl Navigator {
             Page::Plan(PlanPage::Ident(page)) => page.entry.erase(),
             Page::Plan(PlanPage::Number(_, entry))
             | Page::Guidance(GuidancePage::Course(entry))
-            | Page::Utilities(UtilityPage::Preset(entry)) => entry.erase(),
+            | Page::Utilities(UtilityPage::Preset(entry) | UtilityPage::AirEntry(_, entry, _)) => {
+                entry.erase();
+            }
             _ => return Err(Refused::KeyInhibited),
         }
         Ok(())
@@ -318,6 +333,9 @@ impl Navigator {
             Page::Fuel(FuelField::Flow, entry) => entry.point(),
             Page::Amount(amount, entry, _) if amount.has_point() => entry.point(),
             Page::Plan(PlanPage::Number(number, entry)) if number.has_point() => entry.point(),
+            Page::Utilities(UtilityPage::AirEntry(_, entry, _)) if entry.has_point() => {
+                entry.point()
+            }
             _ => Err(Refused::KeyInhibited),
         }
     }
@@ -334,7 +352,7 @@ impl Navigator {
                 | Page::Plan(PlanPage::Ident(_) | PlanPage::Number(..))
                 | Page::Guidance(GuidancePage::Course(_))
                 | Page::Procedures(ProcedurePage::Channel(..))
-                | Page::Utilities(UtilityPage::Preset(_))
+                | Page::Utilities(UtilityPage::Preset(_) | UtilityPage::AirEntry(..))
         )
     }
 
@@ -351,6 +369,9 @@ impl Navigator {
             Page::Guidance(GuidancePage::Course(entry)) => self.hold_entered(&entry),
             Page::Procedures(ProcedurePage::Channel(..)) => self.enter_channel(),
             Page::Utilities(UtilityPage::Preset(entry)) => self.enter_preset(&entry),
+            Page::Utilities(UtilityPage::AirEntry(input, entry, is_minus)) => {
+                self.enter_air(input, &entry, is_minus)
+            }
             _ => Err(Refused::KeyInhibited),
         }
     }

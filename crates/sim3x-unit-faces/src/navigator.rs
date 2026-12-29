@@ -9,6 +9,7 @@
 //!
 //! What can be touched stands in one table, [`keys::Key`]: the picture and the finger go by it.
 
+mod air;
 mod airway;
 mod column;
 mod columns;
@@ -57,6 +58,7 @@ pub(crate) fn touched(screen: &Screen, [x, y]: [f32; 2]) -> Option<Touch> {
             let whole = Rect::new(0.0, 0.0, PLACE.w, PLACE.h);
             whole.contains(at).then_some(Touch::Anywhere)
         }
+        Screen::Cleaning => None,
         Screen::Page(view) => {
             // A later key lies on top of an earlier one.
             let window = view.window.iter().flat_map(procedures::of_window);
@@ -71,6 +73,7 @@ pub(crate) fn touched(screen: &Screen, [x, y]: [f32; 2]) -> Option<Touch> {
 pub(crate) fn draw(canvas: &mut Canvas<'_>, screen: &Screen) {
     match screen {
         Screen::Start(picture) => start::picture(canvas, picture),
+        Screen::Cleaning => start::cleaning(canvas),
         Screen::Page(view) => {
             page::draw(canvas, view);
             column::draw(canvas, view);

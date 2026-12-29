@@ -1,7 +1,10 @@
 //! The values that the crew can have in a field (190-01004-03 Rev. P, table 1-1).
 
 use sim3x_avionics::earth::wrap_360;
-use sim3x_navigator::{FieldData, FieldTab, FieldValue, GuidanceTouch, SafeHeights};
+use sim3x_navigator::{
+    AirTouch, FieldData, FieldTab, FieldValue, GuidanceTouch, HomeKey, SafeHeights, UtilitiesView,
+    UtilityKey, UtilityTouch,
+};
 
 use super::guidance::guided;
 use super::*;
@@ -85,6 +88,57 @@ fn the_air_is_that_of_the_display() {
         wrap_180(shown_deg - wind.from_deg()).abs() < 2.0,
         "{shown_deg}"
     );
+}
+
+/// Sec. 14.6. The display takes the airspeed as it is and the unit the temperature with the heat
+/// of the speed, which is no difference at this one. The unit gets the altimeter with its setting
+/// too (190-01115-01 Rev. BA, sec. 31.4.22).
+#[test]
+fn the_unit_works_out_the_same_air_from_what_the_display_measures() {
+    let mut planning = guided();
+    planning.bench.suite.selections.set_baro(30.52);
+    planning.step();
+    for touch in [
+        Touch::Back,
+        Touch::Home(HomeKey::Utilities),
+        Touch::Utility(UtilityTouch::Key(UtilityKey::AirData)),
+        Touch::Utility(UtilityTouch::Compute),
+    ] {
+        planning.touch(touch);
+    }
+    let results = |planning: &Planning| match planning.page() {
+        PageView::Utilities(UtilitiesView::AirResults(page)) => page,
+        page => panic!("{page:?}"),
+    };
+    let page = results(&planning);
+    for touch in [
+        UtilityTouch::Compute,
+        UtilityTouch::Air(AirTouch::Sensors),
+        UtilityTouch::Compute,
+    ] {
+        planning.touch(Touch::Utility(touch));
+    }
+    let entered_ft = results(&planning).density_ft.unwrap();
+    assert!((entered_ft - page.density_ft.unwrap()).abs() < 1.0);
+    planning.touch(Touch::Utility(UtilityTouch::Compute));
+    let PageView::Utilities(UtilitiesView::Air(entered)) = planning.page() else {
+        panic!("{:?}", planning.page());
+    };
+    let [altitude, setting, ..] = entered
+        .values
+        .map(|value| value.and_then(|(_, value)| value));
+    let air = planning.bench.suite.sensed.air.unwrap();
+    assert_eq!(setting, Some(30.52));
+    assert_eq!(altitude, planning.bench.suite.flight.altitude_ft);
+    assert!(altitude.unwrap() > air.pressure_alt_ft + 500.0);
+    let flight = &planning.bench.suite.flight;
+    let true_kt = page.true_kt.unwrap() - flight.telling_tas_kt().unwrap();
+    let density_ft = page.density_ft.unwrap() - flight.density_alt_ft.unwrap();
+    let (_, wind_kt) = page.wind.unwrap();
+    let wind_kt = wind_kt - flight.wind.unwrap().speed_kt();
+    assert!(true_kt.abs() < 0.5, "{true_kt}");
+    assert!(density_ft.abs() < 5.0, "{density_ft}");
+    assert!(wind_kt.abs() < 0.5, "{wind_kt}");
 }
 
 /// Sec. 18.1: within ten nautical miles of the aircraft, and of the course that this unit flies.

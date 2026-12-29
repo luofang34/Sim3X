@@ -3,7 +3,8 @@
 use sim_glass::Theme;
 use sim3x_lines::{GroundSpeed, Seconds};
 use sim3x_navigator::{
-    FieldData, FieldTab, HomeKey, Message, SystemKey, Touch, TripTouch, UtilityKey, UtilityTouch,
+    FieldData, FieldTab, HomeKey, Message, Screen, SystemKey, Touch, TripTouch, UtilityKey,
+    UtilityTouch,
 };
 
 use super::bench::Bench;
@@ -103,7 +104,7 @@ pub(super) fn shots() -> Shots {
     for digit in [1, 3, 0] {
         press(&mut typing, Touch::Digit(digit));
     }
-    [
+    let timers = [
         ("trip", flown()),
         ("trip_new", on_the_ground()),
         ("running", running()),
@@ -111,8 +112,31 @@ pub(super) fn shots() -> Shots {
         ("told", told),
         ("typing", typing),
     ]
-    .map(|(name, bench)| (format!("timer_{name}"), bench))
-    .into()
+    .map(|(name, bench)| (format!("timer_{name}"), bench));
+    let mut shots = Shots::from(timers);
+    shots.push(("cleaning".to_owned(), cleaning()));
+    shots
+}
+
+fn cleaning() -> Bench {
+    let mut bench = Bench::new();
+    press(&mut bench, Touch::Home(HomeKey::Utilities));
+    work(&mut bench, UtilityTouch::Key(UtilityKey::CleanScreen));
+    bench
+}
+
+// Fig. 14-48
+#[test]
+fn a_screen_that_is_cleaned_says_how_that_ends_and_has_no_key() {
+    let bench = cleaning();
+    let page = ink(&bench);
+    let words: Vec<_> = page.words.iter().map(|word| word.text.as_str()).collect();
+    assert_eq!(words, Screen::CLEANING);
+    let screen = bench.unit.screen().unwrap();
+    for word in &page.words {
+        let at = word.over.centre();
+        assert_eq!(touched(&screen, [at.x, at.y]), None);
+    }
 }
 
 // Fig. 14-1

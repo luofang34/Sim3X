@@ -16,8 +16,6 @@ use super::{Here, LIST_NM, Stations};
 struct Way {
     from: LatLon,
     to: LatLon,
-    /// It begins where the aircraft is.
-    is_flown: bool,
 }
 
 /// The height that clears everything along a way.
@@ -34,26 +32,20 @@ impl Way {
     /// flown has none any more, and one that begins or ends at no point has none yet.
     fn of(place: usize, flown: &Navigation, here: Option<LatLon>) -> Option<Self> {
         let end = |place: usize| flown.plan.legs.get(place).and_then(PlanLeg::place);
-        let active = flown.active_index();
-        let is_flown = active == Some(place);
-        if active.is_some_and(|active| place < active) {
-            return None;
-        }
+        let from = match flown.active_index() {
+            Some(active) if place < active => return None,
+            Some(active) if place == active => here?,
+            _ => end(place.checked_sub(1)?)?,
+        };
         Some(Self {
-            from: if is_flown {
-                here?
-            } else {
-                end(place.checked_sub(1)?)?
-            },
+            from,
             to: end(place)?,
-            is_flown,
         })
     }
 
     /// Whether a height that was looked up for it holds for `now` too.
     fn is_still(&self, now: &Self) -> bool {
-        let has_moved = self.from.distance_nm(now.from) >= LIST_NM;
-        self == now || (self.is_flown && now.is_flown && self.to == now.to && !has_moved)
+        self.to == now.to && self.from.distance_nm(now.from) < LIST_NM
     }
 }
 
@@ -76,7 +68,6 @@ impl Stations {
         let listed = flown.listed(&suite.unflown_legs(flown));
         let fix = suite.sensed.navigator.fix.as_ref();
         let time = |nm: Option<f64>| Seconds::new(enroute_s(nm?, fix?.ground_speed_kt)?).ok();
-        let shows_altitude = asked.shows(PlanColumn::Altitude);
         asked.places.map(|place| {
             let place = place?;
             let leg = flown.plan.legs.get(place)?;
@@ -87,7 +78,7 @@ impl Stations {
                 place,
                 enroute: time(figures.nm),
                 until: time(figures.total_nm),
-                altitude: leg.limit().filter(|_| shows_altitude).and_then(altitude),
+                altitude: leg.limit().and_then(altitude),
                 safe: cleared.and_then(|cleared| cleared.height),
             })
         })

@@ -1,6 +1,6 @@
 //! The figures beside the points of the plan (190-01004-03 Rev. P, sec. 4.3.6).
 
-use sim_glass::Theme;
+use sim_glass::{Theme, TouchPhase};
 use sim3x_lines::{Height, Seconds};
 use sim3x_navigator::{
     AltitudeUnit, ColumnTouch, LegAltitude, LegMore, LegsAsked, PlanColumn, PlanKey, PlanLine,
@@ -10,7 +10,7 @@ use sim3x_navigator::{
 use super::super::ink::{Ink, Shape};
 use super::bench::Bench;
 use super::planning::{planning, press, press_word};
-use super::{PageView, Shots, faces, ink, touched};
+use super::{NavigatorFingers, PageView, Shots, faces, ink, touched};
 
 fn feet(feet: f64) -> Height {
     Height::new(feet).unwrap()
@@ -108,6 +108,30 @@ fn the_page_for_the_columns_has_the_keys_of_the_figure() {
     let restore = PlanTouch::Column(ColumnTouch::Restore);
     press_word(&mut bench, "Restore", restore);
     assert!(ink(&bench).says("DTK / DIS"));
+}
+
+/// Sec. 1.7.4. Three lines are in view, and one more is there that comes up from below.
+#[test]
+fn the_list_of_the_columns_goes_with_the_finger_row_by_row() {
+    let mut bench = planning();
+    for touch in [
+        PlanTouch::Menu,
+        PlanTouch::Key(PlanKey::DataFields),
+        PlanTouch::Column(ColumnTouch::Field(0)),
+    ] {
+        press(&mut bench, Touch::Plan(touch));
+    }
+    let list = ink(&bench);
+    let [first, last] =
+        ["DIS - Distance", "ESA - Enroute Safe Altitude"].map(|line| list.word(line).over.centre());
+    let row = (last.y - first.y) / 2.0;
+    let screen = bench.unit.screen().unwrap();
+    let mut fingers = NavigatorFingers::default();
+    let mut move_to = |phase, y| fingers.touch(&screen, 1, phase, [last.x, y]);
+    assert_eq!(move_to(TouchPhase::Down, last.y), None);
+    assert_eq!(move_to(TouchPhase::Move, last.y - 0.9 * row), None);
+    let up = move_to(TouchPhase::Move, last.y - 1.1 * row);
+    assert_eq!(up, Some(Touch::Drag(1)));
 }
 
 /// How many bars lie over the middle of the word, and how many under it.

@@ -130,6 +130,12 @@ pub struct Air {
     pub total_c: Option<f64>,
     /// How fast the aircraft goes through it, knots.
     pub true_kt: Option<f64>,
+    /// The airspeed that is indicated, knots.
+    pub indicated_kt: Option<f64>,
+    /// The altitude that its altimeter shows, feet.
+    pub altitude_ft: Option<f64>,
+    /// What that is set to, inches of mercury.
+    pub setting_inhg: Option<f64>,
 }
 
 impl Air {
@@ -138,6 +144,9 @@ impl Air {
         static_c: None,
         total_c: None,
         true_kt: None,
+        indicated_kt: None,
+        altitude_ft: None,
+        setting_inhg: None,
     };
 }
 

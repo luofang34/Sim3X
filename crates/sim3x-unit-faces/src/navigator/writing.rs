@@ -1,15 +1,12 @@
 //! How values are written, in the units that the crew has chosen.
 
-use sim3x_lines::{ComSpacing, Direction, Height, Miles, Seconds};
+use sim3x_lines::{ComSpacing, Direction, Miles, Seconds};
 use sim3x_navigator::{
-    AltitudeUnit, Amount, AmountView, Angle, Clock, CourseView, DistanceUnit, Field, FieldData,
-    FieldValue, FieldView, Frequency, FuelField, FuelUnit, NavAngle, Received, Side,
-    TemperatureUnit, Units, View,
+    AirInput, AltitudeUnit, Amount, AmountView, Angle, Clock, CourseView, DistanceUnit, Field,
+    FieldData, FieldValue, FieldView, Frequency, FuelField, FuelUnit, NavAngle, PressureUnit,
+    Received, Side, TemperatureUnit, Units, View,
 };
 
-const FOOT_M: f64 = 0.3048;
-const NAUTICAL_KM: f64 = 1.852;
-const NAUTICAL_STATUTE: f64 = 1.852 / 1.609_344;
 /// From here on a distance has no decimals.
 const WHOLE: f64 = 99.95;
 /// What stands where a value is not known.
@@ -45,11 +42,13 @@ impl Writing {
 
     /// What a mile is in the unit of distances, and the name of that unit.
     const fn mile(&self) -> (f64, &'static str) {
-        match self.units.distance {
-            DistanceUnit::Nautical => (1.0, "NM"),
-            DistanceUnit::Kilometres => (NAUTICAL_KM, "KM"),
-            DistanceUnit::Statute => (NAUTICAL_STATUTE, "SM"),
-        }
+        let distance = self.units.distance;
+        let name = match distance {
+            DistanceUnit::Nautical => "NM",
+            DistanceUnit::Kilometres => "KM",
+            DistanceUnit::Statute => "SM",
+        };
+        (distance.of_a_mile(), name)
     }
 
     pub(super) fn distance_or_dashes(&self, miles: Option<Miles>) -> String {
@@ -67,39 +66,77 @@ impl Writing {
         }
     }
 
-    pub(super) fn height(&self, feet: f64) -> String {
+    /// The names of the units for heights, speeds and temperatures.
+    const fn height_unit(&self) -> &'static str {
         match self.units.altitude {
-            AltitudeUnit::Feet => format!("{feet:.0} FT"),
-            AltitudeUnit::Metres => format!("{:.0} M", feet * FOOT_M),
+            AltitudeUnit::Feet => " FT",
+            AltitudeUnit::Metres => " M",
         }
     }
 
-    pub(super) fn height_or_dashes(&self, height: Option<Height>) -> String {
-        let unit = match self.units.altitude {
-            AltitudeUnit::Feet => "FT",
-            AltitudeUnit::Metres => "M",
-        };
-        height.map_or_else(
-            || format!("{DASHES} {unit}"),
-            |height| self.height(height.get()),
-        )
-    }
-
-    fn speed(&self, knots: f64) -> String {
+    const fn speed_unit(&self) -> &'static str {
         match self.units.distance {
-            DistanceUnit::Nautical => format!("{knots:.0} KT"),
-            DistanceUnit::Kilometres => format!("{:.0} KPH", knots * NAUTICAL_KM),
-            DistanceUnit::Statute => format!("{:.0} MPH", knots * NAUTICAL_STATUTE),
+            DistanceUnit::Nautical => " KT",
+            DistanceUnit::Kilometres => " KPH",
+            DistanceUnit::Statute => " MPH",
         }
+    }
+
+    const fn temperature_unit(&self) -> &'static str {
+        match self.units.temperature {
+            TemperatureUnit::Celsius => "\u{b0}C",
+            TemperatureUnit::Fahrenheit => "\u{b0}F",
+        }
+    }
+
+    pub(super) fn height(&self, feet: f64) -> String {
+        self.height_or_dashes(Some(feet))
+    }
+
+    pub(super) fn height_or_dashes(&self, feet: Option<f64>) -> String {
+        let one = self.units.altitude.of_a_foot();
+        whole(feet.map(|feet| feet * one), self.height_unit())
+    }
+
+    pub(super) fn speed(&self, knots: f64) -> String {
+        self.speed_or_dashes(Some(knots))
+    }
+
+    pub(super) fn speed_or_dashes(&self, knots: Option<f64>) -> String {
+        let one = self.units.distance.of_a_mile();
+        whole(knots.map(|knots| knots * one), self.speed_unit())
+    }
+
+    /// A value of the page for density altitude, true airspeed and winds, which is in the units
+    /// of the crew already. `is_minus` says it for the zero that is entered there.
+    pub(super) fn of_air(&self, input: AirInput, value: Option<f64>, is_minus: bool) -> String {
+        let (places, unit) = match input {
+            AirInput::PressureAltitude | AirInput::IndicatedAltitude => (0, self.height_unit()),
+            AirInput::Setting => match self.units.pressure {
+                PressureUnit::Inches => (2, " IN"),
+                PressureUnit::Hectopascals => (0, " HPA"),
+                PressureUnit::Millibars => (0, " MB"),
+            },
+            AirInput::Airspeed | AirInput::GroundSpeed => (0, self.speed_unit()),
+            AirInput::Temperature => (0, self.temperature_unit()),
+            AirInput::Track | AirInput::Heading => {
+                let direction = value.and_then(|value| Direction::new(value).ok());
+                let from = self.units.angle;
+                return angle(direction.map(|direction| Angle { direction, from }));
+            }
+        };
+        let Some(value) = value else {
+            return format!("{DASHES}{unit}");
+        };
+        let figures = format!("{:.places$}", value.abs());
+        let is_below = value < 0.0 && figures.contains(|digit| matches!(digit, '1'..='9'));
+        let sign = if is_minus || is_below { "-" } else { "" };
+        format!("{sign}{figures}{unit}")
     }
 
     fn temperature(&self, celsius: f64) -> String {
-        let (degrees, unit) = match self.units.temperature {
-            TemperatureUnit::Celsius => (celsius, 'C'),
-            TemperatureUnit::Fahrenheit => (celsius * 1.8 + 32.0, 'F'),
-        };
-        // A zero has no sign.
-        format!("{:.0}\u{b0}{unit}", degrees.round() + 0.0)
+        let degrees = self.units.temperature.of_celsius(celsius);
+        whole(Some(degrees), self.temperature_unit())
     }
 
     /// The number of a setting. One with two sides is negative behind UTC, or west; `is_minus`
@@ -183,6 +220,12 @@ impl Writing {
             _ => DASHES.to_owned(),
         }
     }
+}
+
+/// A value without decimals. A zero has no sign.
+fn whole(value: Option<f64>, unit: &str) -> String {
+    let figures = value.map(|value| format!("{:.0}", value.round() + 0.0));
+    format!("{}{unit}", figures.as_deref().unwrap_or(DASHES))
 }
 
 /// How far to the `right` something is, with so many `PLACES`, its `unit` and the letter of the

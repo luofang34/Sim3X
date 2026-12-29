@@ -2,6 +2,8 @@
 
 extern crate std;
 
+mod air;
+mod cleaning;
 mod databases;
 mod emergency;
 mod finding;

@@ -138,14 +138,15 @@ fn can_enter(page: &PageView) -> bool {
         PageView::Planning(PlanPageView::Number(_, entry)) => entry.value().is_some(),
         PageView::Guidance(GuidanceView::Course(entry)) => entry.value().is_some(),
         PageView::Procedures(ProceduresView::Channel(page)) => page.found.is_some(),
-        PageView::Utilities(UtilitiesView::Preset(entry)) => entry.value().is_some(),
+        PageView::Utilities(
+            UtilitiesView::Preset(entry) | UtilitiesView::AirEntry(_, entry, _),
+        ) => entry.value().is_some(),
         _ => false,
     }
 }
 
-fn other_timers(name: &str) -> Vec<Key> {
-    let touch = Touch::Utility(UtilityTouch::OtherTimers);
-    vec![Key::words(RIGHT_KEY, name, touch)]
+fn of_a_utility(name: &str, touch: UtilityTouch) -> Vec<Key> {
+    vec![Key::words(RIGHT_KEY, name, Touch::Utility(touch))]
 }
 
 fn at_the_right(view: &View) -> Vec<Key> {
@@ -180,8 +181,10 @@ fn at_the_right(view: &View) -> Vec<Key> {
             let touch = Touch::Plan(PlanTouch::Airway(AirwayTouch::Load));
             vec![Key::words(RIGHT_KEY, "Load", touch)]
         }
-        Right::TripTimers => other_timers("Trip / DEP\nTimers"),
-        Right::GenericTimer => other_timers("Generic\nTimer"),
+        Right::TripTimers => of_a_utility("Trip / DEP\nTimers", UtilityTouch::OtherTimers),
+        Right::GenericTimer => of_a_utility("Generic\nTimer", UtilityTouch::OtherTimers),
+        Right::ComputeData => of_a_utility("Compute\nData", UtilityTouch::Compute),
+        Right::EditData => of_a_utility("Edit Input\nData", UtilityTouch::Compute),
         Right::Zoom { closer, farther } => {
             let key = |column, words, touch| {
                 let place = RIGHT_KEY.cell([2, 1], [column, 0], 2.0);

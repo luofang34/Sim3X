@@ -44,6 +44,7 @@ fn chosen(names: &[&str]) -> Bench {
         static_c: Some(-0.4),
         total_c: Some(9.0),
         true_kt: Some(100.0),
+        ..Air::NONE
     };
     press(&mut bench, Touch::Home(HomeKey::DefaultNavigation));
     guide(&mut bench, GuidanceTouch::Menu);

@@ -41,8 +41,10 @@ pub(super) fn touches(bench: &Bench) -> Vec<(Touch, [f32; 2])> {
 /// What tells one page from another. A page whose keys depend on what was done on it counts for
 /// each of them.
 fn kind(screen: &Screen) -> String {
-    let Screen::Page(view) = screen else {
-        return "start".to_owned();
+    let view = match screen {
+        Screen::Start(_) => return "start".to_owned(),
+        Screen::Cleaning => return "utilities_cleaning".to_owned(),
+        Screen::Page(view) => view,
     };
     match view.window {
         Some(WindowView::Missed) => return "procedures_missed".to_owned(),
@@ -163,6 +165,10 @@ fn kind_of_utilities(page: &UtilitiesView) -> String {
         }
         UtilitiesView::Preset(_) => "timer_preset".to_owned(),
         UtilitiesView::Trip(_) => "timer_trip".to_owned(),
+        UtilitiesView::Air(page) if page.uses_sensors => "air_told".to_owned(),
+        UtilitiesView::Air(_) => "air_entered".to_owned(),
+        UtilitiesView::AirEntry(input, ..) => format!("air_{}", input.as_str().to_lowercase()),
+        UtilitiesView::AirResults(_) => "air_results".to_owned(),
     };
     let signs = name
         .chars()

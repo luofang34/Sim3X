@@ -13,16 +13,13 @@ use crate::plan::{GuidancePage, PlanPage};
 use crate::scroll::Scroll;
 use crate::settings::Keyboard;
 use crate::system::{Amount, Setting, Switch, SystemKey, SystemPage};
-use crate::units::{AltitudeUnit, NavAngle, PositionFormat};
+use crate::units::{NavAngle, PositionFormat};
 use crate::view::Notice;
 
 /// A touch on an arrow, percent. Assumed (NSY-043, NSY-044).
 const ARROW_STEP: i32 = 5;
 /// The offset of the light, percent (NSY-044).
 const LIGHT_OFFSET: [i32; 2] = [-10, 100];
-
-/// Metres in a foot.
-const FOOT_M: f64 = 0.3048;
 
 impl Navigator {
     /// A touch that belongs to the System pages.
@@ -43,6 +40,10 @@ impl Navigator {
             Touch::Amount(amount) => self.open_amount(amount),
             Touch::OtherSide => match &mut self.session.pages.shown {
                 Page::Amount(amount, _, is_minus) if amount.has_sides() => {
+                    *is_minus = !*is_minus;
+                    Ok(())
+                }
+                Page::Utilities(UtilityPage::AirEntry(input, _, is_minus)) if input.has_sides() => {
                     *is_minus = !*is_minus;
                     Ok(())
                 }
@@ -159,18 +160,12 @@ impl Navigator {
                 let minutes = settings.offset_min;
                 f64::from(minutes / 60 * 100 + minutes % 60)
             }
-            Amount::RunwayLength => f64::from(settings.nearest.length_ft) * self.foot(),
+            Amount::RunwayLength => {
+                f64::from(settings.nearest.length_ft) * settings.units.altitude.of_a_foot()
+            }
             Amount::Proximity => f64::from(settings.alerts.proximity_tenths) / 10.0,
             Amount::AltitudeBuffer => f64::from(settings.alerts.buffer_ft),
             Amount::Variation => f64::from(settings.units.variation),
-        }
-    }
-
-    /// A foot in the unit for heights and lengths.
-    const fn foot(&self) -> f64 {
-        match self.memory.settings.units.altitude {
-            AltitudeUnit::Feet => 1.0,
-            AltitudeUnit::Metres => FOOT_M,
         }
     }
 
@@ -188,8 +183,8 @@ impl Navigator {
     }
 
     fn put_amount(&mut self, amount: Amount, value: f64, sign: i16) -> Result<(), Refused> {
-        let foot = self.foot();
         let settings = &mut self.memory.settings;
+        let foot = settings.units.altitude.of_a_foot();
         let whole = (value + 0.5) as u32;
         match amount {
             Amount::LocalOffset => {

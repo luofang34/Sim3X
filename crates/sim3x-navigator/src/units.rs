@@ -78,6 +78,55 @@ choices!(
     }
 );
 
+impl AltitudeUnit {
+    /// What a foot is in it.
+    pub const fn of_a_foot(self) -> f64 {
+        match self {
+            Self::Feet => 1.0,
+            Self::Metres => 0.3048,
+        }
+    }
+}
+
+impl DistanceUnit {
+    /// What a nautical mile is in it, or a knot in that for speeds.
+    pub const fn of_a_mile(self) -> f64 {
+        match self {
+            Self::Nautical => 1.0,
+            Self::Kilometres => 1.852,
+            Self::Statute => 1.852 / 1.609_344,
+        }
+    }
+}
+
+impl PressureUnit {
+    /// What an inch of mercury is in it.
+    pub const fn of_an_inch(self) -> f64 {
+        match self {
+            Self::Inches => 1.0,
+            Self::Hectopascals | Self::Millibars => 33.863_89,
+        }
+    }
+}
+
+impl TemperatureUnit {
+    /// Degrees Celsius in it.
+    pub const fn of_celsius(self, celsius: f64) -> f64 {
+        match self {
+            Self::Celsius => celsius,
+            Self::Fahrenheit => celsius * 1.8 + 32.0,
+        }
+    }
+
+    /// Its degrees in Celsius.
+    pub(crate) const fn to_celsius(self, degrees: f64) -> f64 {
+        match self {
+            Self::Celsius => degrees,
+            Self::Fahrenheit => (degrees - 32.0) / 1.8,
+        }
+    }
+}
+
 /// Every unit that can be chosen. Which hold before anybody has chosen is assumed: those of
 /// the figures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

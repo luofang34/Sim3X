@@ -42,7 +42,7 @@ pub(super) fn keys(view: &View) -> Vec<Key> {
         PageView::Info(page) => info::keys(page, writing),
         PageView::Nearest(page) => nearest::keys(page, writing),
         PageView::Procedures(page) => procedures::keys(page),
-        PageView::Utilities(page) => utilities::keys(page),
+        PageView::Utilities(page) => utilities::keys(page, writing),
         PageView::Databases(_) | PageView::Messages(_) | PageView::GpsStatus(_) => Vec::new(),
     }
 }
@@ -119,7 +119,7 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, view: &View) {
         PageView::Info(page) => info::draw(canvas, page, writing),
         PageView::Nearest(page) => nearest::draw(canvas, page, writing),
         PageView::Procedures(page) => procedures::draw(canvas, page),
-        PageView::Utilities(page) => utilities::draw(canvas, page),
+        PageView::Utilities(page) => utilities::draw(canvas, page, writing),
     }
 }
 
@@ -139,7 +139,9 @@ const fn ground(page: &PageView) -> sim_glass::Rgba8 {
     match page {
         PageView::Guidance(GuidanceView::Course(_))
         | PageView::Procedures(ProceduresView::List(_) | ProceduresView::Channel(_))
-        | PageView::Utilities(UtilitiesView::Preset(_)) => Theme::BLACK,
+        | PageView::Utilities(UtilitiesView::Preset(_) | UtilitiesView::AirEntry(..)) => {
+            Theme::BLACK
+        }
         PageView::Info(InfoView::Menu | InfoView::Point(_))
         | PageView::Nearest(NearestView::Menu(_))
         | PageView::Databases(_)

@@ -112,6 +112,26 @@ fn a_number_keeps_to_its_places_and_is_erased_sign_by_sign() {
     assert_eq!(untouched.value(), None);
 }
 
+// 190-01004-03 Rev. P, fig. 14-42
+#[test]
+fn the_setting_of_an_altimeter_has_two_figures_after_its_point() {
+    let mut entry = NumberEntry::limited(None, [2, 2]);
+    assert!(entry.has_point());
+    entry.digit(2).unwrap();
+    entry.digit(9).unwrap();
+    assert_eq!(entry.digit(9), Err(Refused::ValueOutOfRange));
+    entry.point().unwrap();
+    for (digit, value) in [(0, 29.0), (4, 29.04)] {
+        entry.digit(digit).unwrap();
+        assert_eq!(entry.value(), Some(value));
+    }
+    assert_eq!(entry.digit(4), Err(Refused::ValueOutOfRange));
+    entry.erase();
+    entry.digit(7).unwrap();
+    assert_eq!(entry.value(), Some(29.07));
+    assert!(!NumberEntry::limited(None, [3, 0]).has_point());
+}
+
 // NPW-023, NPW-024
 #[test]
 fn full_and_tabs_fill_in_the_capacities_that_were_set_and_nothing_before() {
