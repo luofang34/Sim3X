@@ -5,7 +5,7 @@ use sim3x_navigator::{
     AirwayTouch, Annunciations, DirectTouch, Field, FieldFunction, FieldPage, Filter, Found,
     GuidanceTouch, GuidanceView, HoldTouch, Ink, KnobWords, LeftKey, MessageKey, PageView,
     ParallelTouch, PlanPageView, PlanTouch, PreviewTouch, ProceduresView, RadioWindow, Right, Side,
-    SubKey, SystemKey, SystemPage, Touch, View, Written,
+    SubKey, SystemKey, SystemPage, Touch, UtilitiesView, UtilityTouch, View, Written,
 };
 
 use super::keys::{Key, Look, Sign, Way};
@@ -138,6 +138,7 @@ fn can_enter(page: &PageView) -> bool {
         PageView::Planning(PlanPageView::Number(_, entry)) => entry.value().is_some(),
         PageView::Guidance(GuidanceView::Course(entry)) => entry.value().is_some(),
         PageView::Procedures(ProceduresView::Channel(page)) => page.found.is_some(),
+        PageView::Utilities(UtilitiesView::Preset(entry)) => entry.value().is_some(),
         _ => false,
     }
 }
@@ -173,6 +174,10 @@ fn at_the_right(view: &View) -> Vec<Key> {
         Right::LoadAirway => {
             let touch = Touch::Plan(PlanTouch::Airway(AirwayTouch::Load));
             vec![Key::words(RIGHT_KEY, "Load", touch)]
+        }
+        Right::OtherTimers => {
+            let touch = Touch::Utility(UtilityTouch::OtherTimers);
+            vec![Key::words(RIGHT_KEY, "Trip / DEP\nTimers", touch)]
         }
         Right::Zoom { closer, farther } => {
             let key = |column, words, touch| {

@@ -60,6 +60,7 @@ impl Navigator {
             Message::ParallelTurn => self.parallel_limit() == Some(ParallelLimit::Turn),
             Message::ParallelApproach => self.parallel_limit() == Some(ParallelLimit::Approach),
             Message::HoldExpired => self.plan().is_some_and(|plan| plan.is_hold_expired),
+            Message::TimerExpired => self.session.timer.has_expired(),
         }
     }
 }

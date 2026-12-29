@@ -45,7 +45,7 @@ pub(super) fn keys(page: &InfoView, writing: &Writing) -> Vec<Key> {
     match page {
         InfoView::Menu => {
             let mut all = InfoKey::ALL.into_iter();
-            let rows = core::array::from_fn(|_| core::array::from_fn(|_| all.next()));
+            let rows: [[_; 4]; 2] = core::array::from_fn(|_| core::array::from_fn(|_| all.next()));
             tiles(&rows, |key| (key.as_str(), touch(InfoTouch::Menu(key))))
         }
         InfoView::Point(page) => of_point(page, writing),

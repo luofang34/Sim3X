@@ -1,0 +1,131 @@
+//! The pages of the utilities (190-01004-03 Rev. P, sec. 14).
+
+use sim_glass::Theme;
+use sim3x_navigator::{
+    FieldData, FieldTab, HomeKey, Message, SystemKey, Touch, UtilityKey, UtilityTouch,
+};
+
+use super::bench::Bench;
+use super::planning::press;
+use super::walk::touches;
+use super::{Shots, ink, touched};
+
+fn work(bench: &mut Bench, touch: UtilityTouch) {
+    press(bench, Touch::Utility(touch));
+}
+
+fn timing() -> Bench {
+    let mut bench = Bench::new();
+    press(&mut bench, Touch::Home(HomeKey::Utilities));
+    work(&mut bench, UtilityTouch::Key(UtilityKey::Timers));
+    bench
+}
+
+/// One that has counted down from three seconds.
+fn expired() -> Bench {
+    let mut bench = timing();
+    work(&mut bench, UtilityTouch::Direction);
+    work(&mut bench, UtilityTouch::Preset);
+    press(&mut bench, Touch::Digit(3));
+    press(&mut bench, Touch::Enter);
+    work(&mut bench, UtilityTouch::Run);
+    bench.wait(3.0);
+    bench
+}
+
+/// One that runs, with its time in the field at the right too.
+fn running() -> Bench {
+    let mut bench = Bench::new();
+    let nth = FieldData::ALL
+        .iter()
+        .position(|data| *data == FieldData::GenericTimer);
+    for touch in [
+        Touch::Home(HomeKey::System),
+        Touch::System(SystemKey::UserFields),
+        Touch::Field,
+        Touch::Tab(FieldTab::Data),
+        Touch::Choice(nth.unwrap()),
+        Touch::Back,
+        Touch::Back,
+        Touch::Home(HomeKey::Utilities),
+        Touch::Utility(UtilityTouch::Key(UtilityKey::Timers)),
+        Touch::Utility(UtilityTouch::Run),
+    ] {
+        press(&mut bench, touch);
+    }
+    bench.wait(17.0);
+    bench
+}
+
+pub(super) fn shots() -> Shots {
+    let mut told = expired();
+    press(&mut told, Touch::Messages);
+    let mut typing = timing();
+    work(&mut typing, UtilityTouch::Preset);
+    for digit in [1, 3, 0] {
+        press(&mut typing, Touch::Digit(digit));
+    }
+    [
+        ("running", running()),
+        ("expired", expired()),
+        ("told", told),
+        ("typing", typing),
+    ]
+    .map(|(name, bench)| (format!("timer_{name}"), bench))
+    .into()
+}
+
+// Fig. 14-11
+#[test]
+fn the_time_stands_beside_its_four_keys() {
+    let bench = running();
+    let page = ink(&bench);
+    let times = page.words.iter().filter(|word| word.text == "00:00:17");
+    let colours: Vec<_> = times.map(|word| word.colour).collect();
+    assert_eq!(colours, [Theme::WHITE; 2], "on the page and in the field");
+    for value in ["Up", "00:30:00"] {
+        assert_eq!(page.word(value).colour, Theme::CYAN, "{value}");
+    }
+    let screen = bench.unit.screen().unwrap();
+    let touch_on = |word: &str| {
+        let at = page.word(word).over.centre();
+        touched(&screen, [at.x, at.y])
+    };
+    for (word, does) in [
+        ("Direction", UtilityTouch::Direction),
+        ("Stop", UtilityTouch::Run),
+        ("Preset", UtilityTouch::Preset),
+        ("Reset", UtilityTouch::Return),
+        ("Trip / DEP", UtilityTouch::OtherTimers),
+    ] {
+        assert_eq!(touch_on(word), Some(Touch::Utility(does)), "{word}");
+    }
+}
+
+#[test]
+fn a_timer_at_nothing_cannot_be_started_to_count_down() {
+    let bench = expired();
+    let page = ink(&bench);
+    assert_eq!(page.word("Start").colour, Theme::DISABLED);
+    let run = Touch::Utility(UtilityTouch::Run);
+    assert!(touches(&bench).iter().all(|(touch, _)| *touch != run));
+    let mut told = bench;
+    press(&mut told, Touch::Messages);
+    let title = Message::TimerExpired.title("NAV").to_string();
+    assert!(ink(&told).says(&title));
+}
+
+#[test]
+fn the_preset_is_written_as_a_time_while_it_is_typed() {
+    let mut bench = timing();
+    work(&mut bench, UtilityTouch::Preset);
+    assert!(ink(&bench).says("00:30:00"));
+    for (digit, written) in [(1, "00:00:01"), (3, "00:00:13"), (0, "00:01:30")] {
+        press(&mut bench, Touch::Digit(digit));
+        assert!(ink(&bench).says(written), "{written}");
+    }
+    for _ in 0..3 {
+        press(&mut bench, Touch::Erase);
+    }
+    assert!(ink(&bench).says("__:__:__"));
+}

@@ -34,9 +34,9 @@ pub(super) fn title(canvas: &mut Canvas<'_>, words: &str) {
     canvas.text_fitted(TITLE, style, 380.0, words);
 }
 
-/// Four keys in each of two rows.
-pub(super) fn tiles<K: Copy>(
-    rows: &[[Option<K>; 4]; 2],
+/// The keys of two rows.
+pub(super) fn tiles<K: Copy, const COLUMNS: usize>(
+    rows: &[[Option<K>; COLUMNS]; 2],
     key: impl Fn(K) -> (&'static str, Touch),
 ) -> Vec<Key> {
     let mut keys = Vec::new();
@@ -44,7 +44,7 @@ pub(super) fn tiles<K: Copy>(
         for (column, tile) in tiles.iter().enumerate() {
             if let Some(tile) = tile {
                 let (words, touch) = key(*tile);
-                let place = TILES.cell([4, 2], [column, row], TILE_GAP);
+                let place = TILES.cell([COLUMNS, 2], [column, row], TILE_GAP);
                 keys.push(Key::words(place, in_lines(words), touch));
             }
         }

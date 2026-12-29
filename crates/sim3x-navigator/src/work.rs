@@ -6,7 +6,7 @@ use crate::action::{Action, Key, Touch};
 use crate::database::{DATABASES, Databases, install, updates};
 use crate::day::Day;
 use crate::fuel::FuelField;
-use crate::home::{COLUMNS, HomeKey, ROWS_IN_VIEW};
+use crate::home::{COLUMNS, HomeKey, ROWS_IN_VIEW, UtilityPage};
 use crate::info::InfoPage;
 use crate::navigator::Navigator;
 use crate::nearest::{NearestKey, NearestPage};
@@ -123,6 +123,7 @@ impl Navigator {
             Touch::Info(touch) => self.touch_info(touch),
             Touch::Nearest(touch) => self.touch_nearest(touch),
             Touch::Procedures(touch) => self.touch_procedures(touch),
+            Touch::Utility(touch) => self.touch_utility(touch),
             _ => self.touch_system(touch),
         }
     }
@@ -155,12 +156,16 @@ impl Navigator {
                 self.open_procedures();
                 true
             }
+            HomeKey::Utilities => {
+                let page = UtilityPage::Menu(Scroll::default());
+                self.session.pages.open(Page::Utilities(page));
+                true
+            }
             HomeKey::Map
             | HomeKey::Traffic
             | HomeKey::Terrain
             | HomeKey::Weather
-            | HomeKey::Services
-            | HomeKey::Utilities => {
+            | HomeKey::Services => {
                 self.session.notice = Some(Notice::NotAvailable);
                 false
             }
@@ -244,6 +249,9 @@ impl Navigator {
             Page::System(scroll) => {
                 how(scroll, SystemKey::ALL.len().div_ceil(COLUMNS), ROWS_IN_VIEW)
             }
+            Page::Utilities(UtilityPage::Menu(scroll)) => {
+                how(scroll, UtilityPage::ROWS, ROWS_IN_VIEW)
+            }
             Page::Choice(setting, scroll) => how(scroll, setting.words().len(), CHOICES_IN_VIEW),
             Page::Messages(scroll) => how(scroll, messages, MESSAGES_IN_VIEW),
             Page::Recent(_, scroll)
@@ -281,6 +289,7 @@ impl Navigator {
             Page::Fuel(_, entry) | Page::Amount(_, entry, _) => entry.digit(digit),
             Page::Plan(PlanPage::Number(_, entry))
             | Page::Guidance(GuidancePage::Course(entry))
+            | Page::Utilities(UtilityPage::Preset(entry))
             | Page::Procedures(ProcedurePage::Channel(_, entry)) => entry.digit(digit),
             Page::Dial(dial) if dial.asks.is_none() => dial.entry.digit(digit),
             _ => Err(Refused::KeyInhibited),
@@ -296,7 +305,8 @@ impl Navigator {
             Page::OwnName(_, entry) => entry.erase(),
             Page::Plan(PlanPage::Ident(page)) => page.entry.erase(),
             Page::Plan(PlanPage::Number(_, entry))
-            | Page::Guidance(GuidancePage::Course(entry)) => entry.erase(),
+            | Page::Guidance(GuidancePage::Course(entry))
+            | Page::Utilities(UtilityPage::Preset(entry)) => entry.erase(),
             _ => return Err(Refused::KeyInhibited),
         }
         Ok(())
@@ -324,6 +334,7 @@ impl Navigator {
                 | Page::Plan(PlanPage::Ident(_) | PlanPage::Number(..))
                 | Page::Guidance(GuidancePage::Course(_))
                 | Page::Procedures(ProcedurePage::Channel(..))
+                | Page::Utilities(UtilityPage::Preset(_))
         )
     }
 
@@ -339,6 +350,7 @@ impl Navigator {
             Page::Plan(PlanPage::Number(number, entry)) => self.enter_plan_number(number, &entry),
             Page::Guidance(GuidancePage::Course(entry)) => self.hold_entered(&entry),
             Page::Procedures(ProcedurePage::Channel(..)) => self.enter_channel(),
+            Page::Utilities(UtilityPage::Preset(entry)) => self.enter_preset(&entry),
             _ => Err(Refused::KeyInhibited),
         }
     }

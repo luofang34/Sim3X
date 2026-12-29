@@ -21,6 +21,7 @@ use crate::view::nearest::NearestView;
 use crate::view::plan::PlanPageView;
 use crate::view::procedures::ProceduresView;
 use crate::view::system::{AmountView, ChoiceView, GpsStatusView, SettingsView, SystemView};
+use crate::view::utilities::UtilitiesView;
 use crate::view::{Ink, MESSAGES_IN_VIEW};
 
 /// A page, with what stands on it. Something that is not known is none, and no figure stands
@@ -85,6 +86,8 @@ pub enum PageView {
     Nearest(NearestView),
     /// One with procedures.
     Procedures(ProceduresView),
+    /// One of the utilities.
+    Utilities(UtilitiesView),
 }
 
 /// The page with software and databases (NPW-007, NPW-009).
@@ -283,6 +286,7 @@ impl Navigator {
             Page::Info(page) => PageView::Info(self.info_view(page)),
             Page::Nearest(page) => PageView::Nearest(self.nearest_view(page)),
             Page::Procedures(page) => PageView::Procedures(self.procedures_view(page)),
+            Page::Utilities(page) => PageView::Utilities(self.utilities_view(page)),
             page => return self.radio_page(page).or_else(|| self.system_page(page)),
         })
     }

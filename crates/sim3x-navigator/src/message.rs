@@ -88,6 +88,8 @@ pub enum Message {
     ParallelApproach,
     /// The crew expected to be cleared on from its hold by now (190-01004-03 Rev. P, sec. 5.8).
     HoldExpired,
+    /// The timer has counted down (190-01004-03 Rev. P, sec. 17).
+    TimerExpired,
 }
 
 /// Words with a place for the short name of the unit.
@@ -112,7 +114,7 @@ impl fmt::Display for Named {
 impl Message {
     /// Every message. Those that come in the same moment stand in the list in this order; that
     /// is assumed.
-    pub const ALL: [Self; 39] = [
+    pub const ALL: [Self; 40] = [
         Self::TalkKeyStuck,
         Self::Flag,
         Self::ComWeak,
@@ -152,6 +154,7 @@ impl Message {
         Self::ParallelTurn,
         Self::ParallelApproach,
         Self::HoldExpired,
+        Self::TimerExpired,
     ];
 
     /// Its title, for a unit that is called `name` (NMS-005).
@@ -185,6 +188,7 @@ impl Message {
             | Self::ParallelTurn
             | Self::ParallelApproach => "PARALLEL TRACK",
             Self::HoldExpired => "HOLD EXPIRED",
+            Self::TimerExpired => "TIMER",
         };
         Named { words, name }
     }
@@ -238,6 +242,7 @@ impl Message {
             Self::ParallelTurn => "No parallel track round a turn of more than 120 degrees.",
             Self::ParallelApproach => "No parallel track on an approach.",
             Self::HoldExpired => "Holding EFC time has expired.",
+            Self::TimerExpired => "The generic timer has counted down.",
         };
         Named { words, name }
     }

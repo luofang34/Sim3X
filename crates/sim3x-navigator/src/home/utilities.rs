@@ -1,0 +1,174 @@
+//! The page with the utilities, and those behind it (sec. 14).
+
+use sim3x_lines::Refused;
+
+use super::{ROWS_IN_VIEW, TimerDirection, TimerTime};
+use crate::navigator::Navigator;
+use crate::number::NumberEntry;
+use crate::pages::Page;
+use crate::scroll::Scroll;
+
+/// Keys that stand side by side (fig. 14-1).
+const COLUMNS: usize = 3;
+
+/// A row of the keys.
+pub type UtilityRow = [Option<UtilityKey>; COLUMNS];
+
+/// A key of the page with the utilities.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum UtilityKey {
+    /// The planning of a descent.
+    VerticalPlan,
+    /// The planning of a trip.
+    TripPlan,
+    /// The planning of the fuel.
+    FuelPlan,
+    /// Density altitude, true airspeed and winds.
+    AirData,
+    /// Whether satellites will be there.
+    Prediction,
+    /// The timers.
+    Timers,
+    /// Messages at a time.
+    ScheduledMessages,
+    /// Checklists.
+    Checklists,
+    /// What is written of the flight.
+    Logs,
+    /// Locks the screen for a cloth.
+    CleanScreen,
+}
+
+impl UtilityKey {
+    /// Every key, row by row (fig. 14-1).
+    pub const ROWS: [UtilityRow; 4] = [
+        [
+            Some(Self::VerticalPlan),
+            Some(Self::TripPlan),
+            Some(Self::FuelPlan),
+        ],
+        [
+            Some(Self::AirData),
+            Some(Self::Prediction),
+            Some(Self::Timers),
+        ],
+        [
+            Some(Self::ScheduledMessages),
+            Some(Self::Checklists),
+            Some(Self::Logs),
+        ],
+        [None, Some(Self::CleanScreen), None],
+    ];
+
+    /// Its name.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::VerticalPlan => "VCALC",
+            Self::TripPlan => "Trip Planning",
+            Self::FuelPlan => "Fuel Planning",
+            Self::AirData => "DALT / TAS / Winds",
+            Self::Prediction => "RAIM Prediction",
+            Self::Timers => "Flight Timers",
+            Self::ScheduledMessages => "Scheduled Messages",
+            Self::Checklists => "Checklists",
+            Self::Logs => "Logs",
+            Self::CleanScreen => "Clean Screen",
+        }
+    }
+}
+
+/// What is touched on one of these pages.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum UtilityTouch {
+    /// A key of the page with all of them.
+    Key(UtilityKey),
+    /// 'Direction' of the timer.
+    Direction,
+    /// 'Start' or 'Stop'.
+    Run,
+    /// 'Reset Timer' or 'Preset Timer'.
+    Return,
+    /// 'Preset'.
+    Preset,
+    /// 'Trip / DEP Timers'.
+    OtherTimers,
+}
+
+/// One of these pages.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum UtilityPage {
+    /// The one with all of them.
+    Menu(Scroll),
+    /// The timer.
+    Timers,
+    /// The keypad for its preset.
+    Preset(NumberEntry),
+}
+
+impl UtilityPage {
+    pub(crate) const ROWS: usize = UtilityKey::ROWS.len();
+}
+
+/// The rows in view on a page that stands at `scroll`.
+pub(crate) fn rows_in_view(scroll: Scroll) -> [UtilityRow; ROWS_IN_VIEW] {
+    let first = scroll.first(UtilityPage::ROWS, ROWS_IN_VIEW);
+    let mut rows = UtilityKey::ROWS.into_iter().skip(first);
+    core::array::from_fn(|_| rows.next().unwrap_or_default())
+}
+
+impl Navigator {
+    pub(crate) fn touch_utility(&mut self, touch: UtilityTouch) -> Result<(), Refused> {
+        let Page::Utilities(page) = self.session.pages.shown else {
+            return Err(Refused::KeyInhibited);
+        };
+        match (page, touch) {
+            (UtilityPage::Menu(_), UtilityTouch::Key(UtilityKey::Timers)) => {
+                self.open_utility(UtilityPage::Timers);
+                Ok(())
+            }
+            (UtilityPage::Menu(_), UtilityTouch::Key(_))
+            | (UtilityPage::Timers, UtilityTouch::OtherTimers) => self.not_available(),
+            (UtilityPage::Timers, touch) => self.work_timer(touch),
+            _ => Err(Refused::KeyInhibited),
+        }
+    }
+
+    fn open_utility(&mut self, page: UtilityPage) {
+        self.session.pages.open(Page::Utilities(page));
+    }
+
+    fn work_timer(&mut self, touch: UtilityTouch) -> Result<(), Refused> {
+        let set = &mut self.memory.timer;
+        let timer = &mut self.session.timer;
+        match touch {
+            // That the key leads from the one way to the other at once is assumed.
+            UtilityTouch::Direction => {
+                timer.turn_round(*set);
+                set.direction = match set.direction {
+                    TimerDirection::Up => TimerDirection::Down,
+                    TimerDirection::Down => TimerDirection::Up,
+                };
+            }
+            UtilityTouch::Run if timer.can_run(*set) => timer.run(),
+            UtilityTouch::Return => timer.begin_again(),
+            UtilityTouch::Preset => {
+                let entry = NumberEntry::of_time(set.preset.in_a_row());
+                self.open_utility(UtilityPage::Preset(entry));
+            }
+            UtilityTouch::Run | UtilityTouch::Key(_) | UtilityTouch::OtherTimers => {
+                return Err(Refused::KeyInhibited);
+            }
+        }
+        Ok(())
+    }
+
+    /// 'Enter' on the keypad for the preset. How it is typed is assumed: with the figures of the
+    /// hours, the minutes and the seconds in a row.
+    pub(crate) fn enter_preset(&mut self, entry: &NumberEntry) -> Result<(), Refused> {
+        let row = entry.value().ok_or(Refused::KeyInhibited)?;
+        let preset = TimerTime::of_row(row as u32).ok_or(Refused::ValueOutOfRange)?;
+        self.memory.timer.preset = preset;
+        self.session.pages.back();
+        Ok(())
+    }
+}

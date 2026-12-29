@@ -20,6 +20,7 @@ mod settings;
 mod speaking;
 mod start;
 mod system;
+mod timers;
 mod tuning;
 
 use std::borrow::ToOwned;

@@ -2,6 +2,7 @@
 
 use crate::action::Key;
 use crate::frequency::Side;
+use crate::home::UtilityPage;
 use crate::navigator::Navigator;
 use crate::pages::Page;
 use crate::plan::{DirectTab, GuidancePage, PlanPage};
@@ -43,7 +44,8 @@ impl Navigator {
             Page::Fuel(..)
             | Page::Amount(..)
             | Page::Plan(PlanPage::Number(..))
-            | Page::Guidance(GuidancePage::Course(_)) => ["Num Entry", "Psh Enter"],
+            | Page::Guidance(GuidancePage::Course(_))
+            | Page::Utilities(UtilityPage::Preset(_)) => ["Num Entry", "Psh Enter"],
             Page::OwnName(..) | Page::Plan(PlanPage::Ident(_)) => ["Text Entry", "Psh Enter"],
             Page::Plan(PlanPage::Direct(page)) if matches!(page.tab, DirectTab::Waypoint) => {
                 ["Edit Wpt", "Psh Activate"]

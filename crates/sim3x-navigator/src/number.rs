@@ -4,6 +4,8 @@ use sim3x_lines::Refused;
 
 /// Whole numbers have at most five figures. Assumed: the figures show up to four.
 const TOO_LARGE: u32 = 100_000;
+/// Hours, minutes and seconds have two figures each.
+const NO_TIME: u32 = 1_000_000;
 
 /// A number that is being entered.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -11,6 +13,8 @@ pub struct NumberEntry {
     /// What was there before the first figure.
     before: Option<f64>,
     typed: Option<Typed>,
+    /// The least whole number with too many figures.
+    too_large: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,6 +37,15 @@ impl NumberEntry {
         Self {
             before,
             typed: None,
+            too_large: TOO_LARGE,
+        }
+    }
+
+    /// A time, with the figures of its hours, minutes and seconds in a row.
+    pub(crate) const fn of_time(before: f64) -> Self {
+        Self {
+            too_large: NO_TIME,
+            ..Self::new(Some(before))
         }
     }
 
@@ -77,7 +90,7 @@ impl NumberEntry {
         let next = match typed.part {
             Part::None => {
                 let whole = typed.whole.unwrap_or(0) * 10 + u32::from(digit);
-                if whole >= TOO_LARGE {
+                if whole >= self.too_large {
                     return Err(Refused::ValueOutOfRange);
                 }
                 Typed {
