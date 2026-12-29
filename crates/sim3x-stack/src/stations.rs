@@ -4,6 +4,7 @@ mod airways;
 mod facts;
 mod heights;
 mod kinds;
+mod legs;
 mod nearest;
 mod places;
 mod procedures;
@@ -16,13 +17,14 @@ use sim3x_avionics::navdata::{Airport, AirportFrequency, Ident, NavDb, NavPoint,
 use sim3x_avionics::suite::fms::{FlightPlan, Navigation};
 use sim3x_lines::{ComChannel, Direction, Miles, NavChannel, StationIdent};
 use sim3x_navigator::{
-    AirwayList, AirwayRow, Answer, ENTRIES, Entry, Facts, Filter, Found, Frequency, Navigator,
-    Offer, Places, PreviewOf, Query, Side,
+    AirwayList, AirwayRow, Answer, ENTRIES, Entry, Facts, Filter, Found, Frequency, LegsAsked,
+    Navigator, Offer, Places, PreviewOf, Query, Side,
 };
 
 use crate::preview::KeptMap;
 use heights::Heights;
 use kinds::{kind, notes};
+use legs::Cleared;
 pub use second::SecondStations;
 
 pub(crate) use kinds::{cut, waypoint_kind};
@@ -96,6 +98,8 @@ pub struct Stations {
     facts: Option<Facts>,
     /// The safe heights.
     heights: Option<Heights>,
+    /// Those along the legs in the list of the plan.
+    cleared: [Option<Cleared>; LegsAsked::COUNT],
     /// The procedures of the airport that was asked about last.
     procedures: Option<procedures::Airport>,
 }

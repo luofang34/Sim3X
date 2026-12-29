@@ -3,6 +3,7 @@
 mod airway;
 mod along;
 mod banner;
+mod columns;
 mod direct;
 mod fields;
 mod guidance;

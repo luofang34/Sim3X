@@ -6,6 +6,7 @@
 
 mod airway;
 mod along;
+mod columns;
 mod course;
 mod direct;
 mod guidance;
@@ -32,6 +33,7 @@ pub use airway::{
     AirwayTouch, Airways,
 };
 pub use along::AlongTrack;
+pub use columns::{LegAltitude, LegMore, LegsAsked, PlanColumn};
 pub use course::{CourseBy, LegCourse};
 pub(crate) use direct::DirectPage;
 pub use direct::{DirectTab, DirectTouch};

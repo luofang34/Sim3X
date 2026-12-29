@@ -2,6 +2,7 @@
 
 mod airway;
 mod along;
+mod columns;
 mod direct;
 mod facts;
 mod fields;
@@ -86,6 +87,7 @@ impl Planning {
         bench.told.navigator.airways = self.stations.airways(unit, world);
         bench.told.navigator.preview = self.stations.preview(unit, &bench.suite, world);
         bench.told.navigator.safe = self.stations.safe_heights(unit, flown, world);
+        bench.told.navigator.legs = self.stations.legs(unit, &bench.suite, world);
         let clock = bench.told.navigator.clock_utc_s;
         bench.told.navigator.facts = self.stations.facts(unit, flown, clock, world);
         bench.told.navigator.procedures = bench.stack.procedures(&bench.suite);
