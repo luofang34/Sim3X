@@ -2,6 +2,7 @@
 
 use sim3x_avionics::aircraft;
 use sim3x_standby::{REFERENCES as REFERENCES_FIT, Reference, Speeds};
+use sim3x_transponder::PageSetup;
 
 use crate::Fitting;
 
@@ -25,8 +26,8 @@ const REFERENCES: [(char, f64); 3] = [('Y', 74.0), ('G', 68.0), ('X', 62.0)];
 /// display with keys and screens of their own. The second radio has a line to the display, on whose
 /// bar it stands. The bar has no box for it right after power comes, while the radio still starts.
 /// That the navigator has a line to the standby display, and one to the second radio which tells
-/// that where it is, is assumed. Otherwise the units are set up as
-/// they come.
+/// that where it is, is assumed. Otherwise the units are set up as they come, but for the
+/// transponder.
 #[must_use]
 pub fn n642sp() -> Fitting {
     Fitting {
@@ -40,8 +41,23 @@ pub fn n642sp() -> Fitting {
             has_shortcuts: true,
             ..sim3x_second_radio::Setup::default()
         }),
-        transponder: Some(sim3x_transponder::Setup::default()),
+        transponder: Some(transponder()),
         standby: Some(standby()),
+    }
+}
+
+/// How the transponder of N642SP is set up: its crew can enter the flight identification and switch
+/// the broadcast on its pages. Nothing says so of this aircraft. It is assumed because both can be
+/// set at the display, which takes the same leave of the installer (190-01499-00 Rev. H, sec. 2.5
+/// and 3.1).
+fn transponder() -> sim3x_transponder::Setup {
+    sim3x_transponder::Setup {
+        pages: PageSetup {
+            edits_flight_id: true,
+            switches_broadcast: true,
+            ..PageSetup::default()
+        },
+        ..sim3x_transponder::Setup::default()
     }
 }
 

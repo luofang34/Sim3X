@@ -14,6 +14,7 @@ use crate::stations::{Entry, Filter, Offer};
 use crate::text::Text;
 use crate::view::LINES_IN_VIEW;
 use crate::view::page::PageView;
+use crate::view::plan::Angle;
 
 /// The keypad page of a radio (NTN-015, NTN-016).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -82,7 +83,12 @@ impl RecentView {
 
 /// An entry of a list of stations or frequencies (NTN-028).
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct EntryLine(pub Entry);
+pub struct EntryLine {
+    /// What the databases have of it.
+    pub entry: Entry,
+    /// The bearing to it, counted as the crew wants it.
+    pub bearing: Option<Angle>,
+}
 
 impl EntryLine {
     /// The words of its key when it leads to several frequencies (NTN-029).
@@ -92,7 +98,7 @@ impl EntryLine {
 
     /// The frequency on its key, if it has one.
     pub const fn frequency(&self) -> Option<Frequency> {
-        match self.0.offer {
+        match self.entry.offer {
             Offer::One(frequency, _) => Some(frequency),
             Offer::Several => None,
         }
@@ -100,7 +106,7 @@ impl EntryLine {
 
     /// Whether it has the key for more.
     pub const fn has_more(&self) -> bool {
-        matches!(self.0.offer, Offer::One(_, Some(_)))
+        matches!(self.entry.offer, Offer::One(_, Some(_)))
     }
 }
 
@@ -133,11 +139,15 @@ pub struct DetailsView {
     pub details: Option<Text<48>>,
 }
 
-/// The frequencies of the flight plan. The unit has none yet.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// The stations of the flight plan (sec. 3.3.1.3).
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PlanView {
     /// The radio.
     pub side: Side,
+    /// There is a plan.
+    pub has_plan: bool,
+    /// Those in view. Without a position there are none.
+    pub lines: [Option<EntryLine>; LINES_IN_VIEW],
 }
 
 impl PlanView {
@@ -213,18 +223,22 @@ impl Navigator {
             }),
             Page::Nearest(filter, _) => PageView::Nearest(NearestView {
                 filter,
-                lines: self.in_view(self.entries()).map(|line| line.map(EntryLine)),
+                lines: self.entry_lines(),
             }),
             Page::Station(_, station, _) => PageView::Station(StationView {
                 station,
-                lines: self.in_view(self.entries()).map(|line| line.map(EntryLine)),
+                lines: self.entry_lines(),
             }),
             Page::Details(_, station, frequency) => PageView::Details(DetailsView {
                 station,
                 frequency,
                 details: self.details(station, frequency),
             }),
-            Page::PlanFrequencies(side) => PageView::Plan(PlanView { side }),
+            Page::PlanFrequencies(side, _) => PageView::Plan(PlanView {
+                side,
+                has_plan: self.plan_count() > 0,
+                lines: self.entry_lines(),
+            }),
             Page::OwnList(side, _) => PageView::Owns(OwnsView {
                 side,
                 lines: self.in_view(self.memory.radios.lists(side).own),
@@ -239,6 +253,16 @@ impl Navigator {
                 keys: self.memory.settings.keyboard.keys(self.session.key_set),
             }),
             _ => return None,
+        })
+    }
+
+    /// The stations or frequencies in view.
+    fn entry_lines(&self) -> [Option<EntryLine>; LINES_IN_VIEW] {
+        self.in_view(self.entries()).map(|entry| {
+            entry.map(|entry| EntryLine {
+                entry,
+                bearing: self.angle(entry.bearing),
+            })
         })
     }
 

@@ -3,18 +3,18 @@
 
 use sim_glass::{Canvas, PageCaps, Point, Rect, Text, Theme, polar, pt};
 use sim3x_navigator::{
-    ChoiceView, DetailsView, Entry, EntryLine, FieldTab, FindView, MessagesView, NearestView,
-    OwnView, OwnsView, PlanView, RecentView, Setting, Side, StationView, Touch,
+    ChoiceView, DetailsView, EntryLine, FieldTab, FindView, MessagesView, NearestView, OwnView,
+    OwnsView, PlanView, RecentView, Setting, Side, StationView, Touch,
 };
 
 use super::keys::{Key, Look};
-use super::writing::{Writing, degrees, in_lines};
+use super::writing::{Writing, angle, in_lines};
 use crate::faces::bold;
 
 /// Where the title of a list begins.
-const TITLE: Point = pt(84.0, 14.0);
+pub(super) const TITLE: Point = pt(84.0, 14.0);
 /// The three rows of a list.
-const ROWS: Rect = Rect::new(80.0, 28.0, 388.0, 220.0);
+pub(super) const ROWS: Rect = Rect::new(80.0, 28.0, 388.0, 220.0);
 /// The first row of the crew's own frequencies, and the three under it.
 const ADD: Rect = Rect::new(80.0, 28.0, 388.0, 46.0);
 const OWN: Rect = Rect::new(80.0, 78.0, 388.0, 170.0);
@@ -32,11 +32,11 @@ pub(super) const OWN_PITCH: f32 = (OWN.h + GAP) / 3.0;
 pub(super) const VALUE_PITCH: f32 = (VALUES.h + GAP) / 4.0;
 /// How wide the key at the end of a row is.
 const KEY: f32 = 112.0;
-const EDGE: f32 = 1.5;
+pub(super) const EDGE: f32 = 1.5;
 /// The middle of a page, for a word that stands alone on it.
 const MIDDLE: Point = pt(274.0, 140.0);
 
-fn row(rows: Rect, count: usize, nth: usize) -> Rect {
+pub(super) fn row(rows: Rect, count: usize, nth: usize) -> Rect {
     rows.cell([1, count], [0, nth], GAP)
 }
 
@@ -48,17 +48,19 @@ fn parts(row: Rect) -> [Rect; 2] {
     [room, key]
 }
 
-fn title(canvas: &mut Canvas<'_>, words: &str) {
+pub(super) fn title(canvas: &mut Canvas<'_>, words: &str) {
     let style = bold(PageCaps::ROW, Theme::WHITE).left();
     canvas.text_fitted(TITLE, style, 380.0, words);
 }
 
-fn frame(canvas: &mut Canvas<'_>, row: Rect) {
+pub(super) fn frame(canvas: &mut Canvas<'_>, row: Rect) {
     canvas.rounded(row, 5.0, Some(Theme::BLACK), Some((EDGE, Theme::RULE)));
 }
 
 /// `lines` with the place of each in the list that is shown.
-fn shown<T: Copy, const N: usize>(lines: &[Option<T>; N]) -> impl Iterator<Item = (usize, T)> {
+pub(super) fn shown<T: Copy, const N: usize>(
+    lines: &[Option<T>; N],
+) -> impl Iterator<Item = (usize, T)> {
     let lines = lines.iter().copied().enumerate();
     lines.filter_map(|(nth, line)| line.map(|line| (nth, line)))
 }
@@ -138,11 +140,15 @@ fn leads(entry: &EntryLine, writing: &Writing) -> String {
     )
 }
 
-pub(super) fn of_nearest(page: &NearestView, writing: &Writing) -> Vec<Key> {
-    let lines = shown(&page.lines);
+/// The keys of stations that stand in a list.
+pub(super) fn of_stations<const N: usize>(
+    entries: &[Option<EntryLine>; N],
+    writing: &Writing,
+) -> Vec<Key> {
+    let lines = shown(entries);
     lines
         .map(|(nth, entry)| {
-            let [_, key] = parts(row(ROWS, page.lines.len(), nth));
+            let [_, key] = parts(row(ROWS, N, nth));
             Key::words(key, leads(&entry, writing), Touch::Line(nth))
         })
         .collect()
@@ -152,8 +158,16 @@ pub(super) fn nearest(canvas: &mut Canvas<'_>, page: &NearestView, writing: &Wri
     let kind = page.filter.as_str();
     let radio = side(page.filter.side());
     title(canvas, &format!("Nearest {kind} {radio} FREQs"));
-    for (nth, EntryLine(entry)) in shown(&page.lines) {
-        let row = row(ROWS, page.lines.len(), nth);
+    stations(canvas, &page.lines, writing);
+}
+
+fn stations<const N: usize>(
+    canvas: &mut Canvas<'_>,
+    entries: &[Option<EntryLine>; N],
+    writing: &Writing,
+) {
+    for (nth, entry) in shown(entries) {
+        let row = row(ROWS, N, nth);
         frame(canvas, row);
         let [room, _] = parts(row);
         station(canvas, room, &entry, writing);
@@ -168,9 +182,10 @@ const fn side(side: Side) -> &'static str {
 }
 
 /// A station with its name, and the way to it.
-fn station(canvas: &mut Canvas<'_>, room: Rect, entry: &Entry, writing: &Writing) {
+fn station(canvas: &mut Canvas<'_>, room: Rect, line: &EntryLine, writing: &Writing) {
     /// How wide the part with the way is.
     const WAY: f32 = 96.0;
+    let entry = &line.entry;
     let rule = room.right() - WAY;
     let left = room.x + 7.0;
     let [upper, lower] = [room.y + 20.0, room.y + 49.0];
@@ -184,16 +199,14 @@ fn station(canvas: &mut Canvas<'_>, room: Rect, entry: &Entry, writing: &Writing
     let right = room.right() - 8.0;
     let distance = writing.distance(entry.distance);
     canvas.text_fitted(pt(right, upper), small.right(), WAY - 14.0, &distance);
-    // The bearing is a magnetic one whatever is chosen: the unit does not know the variation.
-    let bearing = degrees(Some(entry.bearing));
-    canvas.text_fitted(pt(right, lower), small.right(), 50.0, &bearing);
+    canvas.text_fitted(pt(right, lower), small.right(), 50.0, &angle(line.bearing));
     if let Some(ahead) = entry.ahead {
         needle(canvas, pt(rule + 20.0, lower), ahead.get() as f32);
     }
 }
 
 /// An arrow that points where a station lies, `ahead_deg` clockwise from the flight.
-fn needle(canvas: &mut Canvas<'_>, centre: Point, ahead_deg: f32) {
+pub(super) fn needle(canvas: &mut Canvas<'_>, centre: Point, ahead_deg: f32) {
     const LONG: f32 = 11.0;
     let towards = |turned_deg: f32| (ahead_deg + turned_deg).to_radians();
     let tip = polar(centre, LONG, towards(0.0));
@@ -209,7 +222,7 @@ pub(super) fn of_station(page: &StationView, writing: &Writing) -> Vec<Key> {
     for (nth, entry) in shown(&page.lines) {
         let [room, key] = parts(row(ROWS, page.lines.len(), nth));
         if entry.has_more() {
-            let name = entry.0.name.as_str().to_owned();
+            let name = entry.entry.name.as_str().to_owned();
             let look = Look::Titled(name, EntryLine::MORE);
             keys.push(Key::new(room.inset(1.0), look, Touch::MoreInformation(nth)));
         }
@@ -234,7 +247,7 @@ pub(super) fn station_page(canvas: &mut Canvas<'_>, page: &StationView) {
             let [room, _] = parts(row);
             let at = pt(room.x + 7.0, room.centre().y);
             let style = bold(PageCaps::TITLE, Theme::WHITE).left();
-            canvas.text_fitted(at, style, room.w - 14.0, entry.0.name.as_str());
+            canvas.text_fitted(at, style, room.w - 14.0, entry.entry.name.as_str());
         }
     }
 }
@@ -252,9 +265,12 @@ pub(super) fn details(canvas: &mut Canvas<'_>, page: &DetailsView) {
     }
 }
 
-pub(super) fn plan(canvas: &mut Canvas<'_>, page: &PlanView) {
+pub(super) fn plan(canvas: &mut Canvas<'_>, page: &PlanView, writing: &Writing) {
     title(canvas, &format!("Flight Plan {} FREQs", side(page.side)));
-    canvas.text(MIDDLE, bold(PageCaps::ROW, Theme::WHITE), PlanView::EMPTY);
+    if !page.has_plan {
+        canvas.text(MIDDLE, bold(PageCaps::ROW, Theme::WHITE), PlanView::EMPTY);
+    }
+    stations(canvas, &page.lines, writing);
 }
 
 /// The frequency of a line of the crew's own, and the key 'Edit' beside it.

@@ -9,6 +9,7 @@ use crate::elapsed::Lasting;
 use crate::frequency::{Frequency, Side};
 use crate::navigator::Navigator;
 use crate::pages::Page;
+use crate::plan::{DirectTab, DirectTouch, PlanPage, PlanTouch};
 use crate::speech::emergency;
 use crate::times::{EMERGENCY_HOLD_S, HIGHLIGHT_S, NAV_IN_USE_S, SWAP_HOLD_S, VOLUME_S};
 
@@ -159,8 +160,15 @@ impl Navigator {
                 Ok(())
             }
             // What they do on the other keypads no document at hand tells.
-            Page::Dial(_) | Page::Fuel(..) | Page::Amount(..) | Page::OwnName(..) => {
-                Err(Refused::KeyInhibited)
+            Page::Dial(_)
+            | Page::Fuel(..)
+            | Page::Amount(..)
+            | Page::OwnName(..)
+            | Page::Plan(PlanPage::Ident(_) | PlanPage::Course(_)) => Err(Refused::KeyInhibited),
+            // They lead to another waypoint (fig. 5-3); that the first click is only that is
+            // assumed.
+            Page::Plan(PlanPage::Direct(page)) if page.tab == DirectTab::Waypoint => {
+                self.touch_plan(PlanTouch::Direct(DirectTouch::Waypoint))
             }
             _ => {
                 let side = self.session.tuner.side;

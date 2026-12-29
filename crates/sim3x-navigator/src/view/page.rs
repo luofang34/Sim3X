@@ -15,6 +15,7 @@ use crate::view::find::{
     DetailsView, DialView, FindView, NameView, NearestView, OwnView, OwnsView, PlanView,
     RecentView, StationView,
 };
+use crate::view::plan::PlanPageView;
 use crate::view::system::{AmountView, ChoiceView, GpsStatusView, SettingsView, SystemView};
 use crate::view::{Ink, MESSAGES_IN_VIEW};
 
@@ -66,6 +67,8 @@ pub enum PageView {
     Choice(ChoiceView),
     /// The keypad of a setting.
     Amount(AmountView),
+    /// One that has to do with the flight plan.
+    Planning(PlanPageView),
 }
 
 /// The page with software and databases (NPW-007, NPW-009).
@@ -256,6 +259,7 @@ impl Navigator {
                     lines: core::array::from_fn(|_| shown.next()),
                 })
             }
+            Page::Plan(page) => PageView::Planning(self.plan_page(page)),
             page => return self.radio_page(page).or_else(|| self.system_page(page)),
         })
     }

@@ -48,7 +48,8 @@ fn asked(
     bench: &Bench,
     db: &dyn NavDb,
 ) -> (Option<Answer>, [Option<Found>; 4]) {
-    stations.answer(bench.stack.navigator().unwrap(), db)
+    let plan = &bench.suite.fms.navigator.flown.plan;
+    stations.answer(bench.stack.navigator().unwrap(), plan, db)
 }
 
 fn entries(bench: &Bench) -> Vec<Entry> {
@@ -70,8 +71,7 @@ fn the_nearest_airports_stand_in_a_list_with_the_way_to_them() {
         let off_nm = entry.distance.get() - fix.at.distance_nm(point.at);
         assert!(off_nm.abs() < 1e-6);
         let course_deg = fix.at.course_deg(point.at);
-        let magnetic = wrap_360(course_deg - world.variation_deg(fix.at));
-        assert!((entry.bearing.get() - magnetic).abs() < 1e-6);
+        assert!((entry.bearing.get() - course_deg).abs() < 1e-6);
         let ahead = wrap_360(course_deg - fix.track_deg);
         assert!((entry.ahead.unwrap().get() - ahead).abs() < 1e-6);
         assert_eq!(entry.offer, Offer::Several, "it has a broadcast too");

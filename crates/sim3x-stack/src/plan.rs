@@ -1,0 +1,169 @@
+//! The flight plan at the navigator and at the display.
+//!
+//! There is one plan of the external navigator, and the display's suite has it with the guidance
+//! along it. The unit is told what it shows of that plan, and what its crew asks for there is done
+//! to it as the same request at the display is. So neither screen can show another plan than the
+//! other.
+
+use alloc::vec::Vec;
+
+use sim3x_avionics::Suite;
+use sim3x_avionics::command::Command;
+use sim3x_avionics::earth::wrap_360;
+use sim3x_avionics::legs::Path;
+use sim3x_avionics::navdata::{NavDb, NavPoint};
+use sim3x_avionics::refusal::Refusal;
+use sim3x_avionics::suite::fms::{
+    LegKind, Navigation, NavigatorCommand, PlanCommand, PlanEdit, PlanLeg, leg_name,
+};
+use sim3x_lines::{Direction, Miles};
+use sim3x_navigator::{
+    ActiveRow, PLAN_ROWS, Plan, PlanPoint, PlanRequest, PlanRow, RowKind, Text, Waypoint,
+};
+
+use crate::Stack;
+use crate::stations::{cut, find, waypoint, waypoint_kind};
+
+/// What stands under the fix of a hold. The words are assumed.
+const HOLD: &str = "Holding pattern";
+
+impl Stack {
+    /// What the navigator is to be told of its plan, which `suite` has. None without the unit.
+    #[must_use]
+    pub fn plan(&self, suite: &Suite) -> Option<Plan> {
+        let from = self.navigator()?.plan_from();
+        Some(shown(suite, from))
+    }
+
+    /// Has `suite` do what the crew has asked of the plan at the navigator since this was last
+    /// called. The unit shows it if that cannot be done.
+    pub fn work_plan(&mut self, suite: &mut Suite, db: &dyn NavDb) {
+        let asked = self.navigator_mut().and_then(|unit| unit.take_request());
+        let Some(request) = asked else {
+            return;
+        };
+        let done = command(request, suite, db).and_then(|command| {
+            let command = Command::Navigator(NavigatorCommand::Plan(command));
+            suite.command_with(command, db, self)
+        });
+        if done.is_err()
+            && let Some(unit) = self.navigator_mut()
+        {
+            unit.refuse_request();
+        }
+    }
+}
+
+/// The rows of the plan in `suite` that stand from the place `from` on, and what is known of the
+/// whole.
+fn shown(suite: &Suite, from: usize) -> Plan {
+    let flown = &suite.fms.navigator.flown;
+    let kind = flown.leg.as_ref().map(|leg| leg.kind);
+    let direct = flown
+        .leg
+        .as_ref()
+        .filter(|leg| leg.kind == LegKind::DirectTo)
+        .and_then(|leg| leg.to.point());
+    // Away from the plan nothing stands beside its points (190-01004-03 Rev. P, sec. 5.6).
+    let figures = match direct {
+        Some(_) => Vec::new(),
+        None => flown.listed(&suite.unflown_legs(flown)),
+    };
+    let mut rows = [None; PLAN_ROWS];
+    let legs = flown.plan.legs.iter().enumerate().skip(from);
+    for (row, (place, leg)) in rows.iter_mut().zip(legs) {
+        let figures = figures.get(place).copied().unwrap_or_default();
+        let miles = |nm: Option<f64>| Miles::new(nm?).ok();
+        *row = Some(PlanRow {
+            ident: ident(leg, suite),
+            name: name(leg),
+            kind: row_kind(leg),
+            waypoint: goal(leg),
+            track: figures
+                .course_deg
+                .and_then(|deg| Direction::new(wrap_360(deg)).ok()),
+            distance: miles(figures.nm),
+            total: miles(figures.total_nm),
+            is_beside: flown.is_beside(place),
+        });
+    }
+    let name_of = |point: &NavPoint| cut(&point.ident);
+    Plan {
+        ends: flown
+            .plan
+            .ends()
+            .map(|end| end.map_or(Text::EMPTY, name_of)),
+        count: flown.plan.legs.len(),
+        from,
+        rows,
+        active: flown.active_index().map(|place| ActiveRow {
+            place,
+            is_direct: matches!(kind, Some(LegKind::DirectToPlan(_))),
+        }),
+        direct: direct.and_then(waypoint),
+    }
+}
+
+/// What the row of `leg` is called, by which a request finds it again.
+fn ident(leg: &PlanLeg, suite: &Suite) -> Text<8> {
+    cut(&leg_name(leg.leg(), suite.flight.variation_deg))
+}
+
+fn name(leg: &PlanLeg) -> Text<24> {
+    if leg.is_hold() {
+        return cut(HOLD);
+    }
+    leg.ends_at().map_or(Text::EMPTY, |point| cut(&point.name))
+}
+
+fn row_kind(leg: &PlanLeg) -> RowKind {
+    if leg.is_hold() {
+        return RowKind::Hold;
+    }
+    leg.ends_at().map_or(RowKind::Leg, |point| {
+        RowKind::Waypoint(waypoint_kind(point.kind))
+    })
+}
+
+/// The waypoint at the end of `leg` to which the aircraft can fly direct. There is none for a
+/// hold and a course reversal (190-01004-03 Rev. P, sec. 5.2).
+fn goal(leg: &PlanLeg) -> Option<Waypoint> {
+    let goes_round = matches!(leg.leg().path(), Path::Hold { .. } | Path::Reversal { .. });
+    leg.ends_at().filter(|_| !goes_round).and_then(waypoint)
+}
+
+/// `request` in the terms of the display.
+fn command(request: PlanRequest, suite: &Suite, db: &dyn NavDb) -> Result<PlanCommand, Refusal> {
+    let flown = &suite.fms.navigator.flown;
+    let place = |point: PlanPoint| place(point, flown, suite);
+    let known = |waypoint| find(waypoint, flown, db).ok_or(Refusal::NoSuchWaypoint);
+    let insert = |place: usize, waypoint: Waypoint| {
+        let point = known(waypoint)?;
+        Ok(PlanCommand::Edit(PlanEdit::Insert(place, point.into())))
+    };
+    Ok(match request {
+        PlanRequest::Append(waypoint) => return insert(flown.plan.legs.len(), waypoint),
+        PlanRequest::InsertBefore(point, waypoint) => return insert(place(point)?, waypoint),
+        PlanRequest::InsertAfter(point, waypoint) => {
+            return insert(place(point)?.saturating_add(1), waypoint);
+        }
+        PlanRequest::Remove(point) => PlanCommand::Edit(PlanEdit::Remove(place(point)?)),
+        PlanRequest::Activate(point) => PlanCommand::ActivateLeg(place(point)?),
+        PlanRequest::Invert => PlanCommand::Edit(PlanEdit::Invert),
+        PlanRequest::Delete => PlanCommand::Clear,
+        PlanRequest::DirectTo(waypoint, course) => {
+            let magnetic = |course: Direction| wrap_360(course.get() - suite.flight.variation_deg);
+            PlanCommand::DirectTo(known(waypoint)?.into(), course.map(magnetic))
+        }
+        PlanRequest::LeaveDirect => PlanCommand::CancelDirect,
+    })
+}
+
+/// Where `point` stands in the plan, if it is still there: the display can have changed it
+/// meanwhile.
+fn place(point: PlanPoint, flown: &Navigation, suite: &Suite) -> Result<usize, Refusal> {
+    let leg = flown.plan.legs.get(point.place);
+    leg.filter(|leg| ident(leg, suite) == point.ident)
+        .map(|_| point.place)
+        .ok_or(Refusal::NoSuchWaypoint)
+}

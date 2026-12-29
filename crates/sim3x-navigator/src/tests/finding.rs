@@ -39,11 +39,12 @@ fn near(bench: &Bench) -> Vec<String> {
     let lines = match bench.page() {
         PageView::Nearest(view) => view.lines,
         PageView::Station(view) => view.lines,
+        PageView::Plan(view) => view.lines,
         other => panic!("{other:?}"),
     };
     let lines = lines.into_iter().flatten();
     lines
-        .map(|line| line.0.station.as_str().to_owned())
+        .map(|line| line.entry.station.as_str().to_owned())
         .collect()
 }
 
@@ -203,9 +204,37 @@ fn more_information_opens_a_page_with_the_frequency_as_a_key() {
 #[test]
 fn without_a_plan_its_list_is_empty_and_says_so() {
     let mut bench = finding(FindKey::FlightPlan);
-    assert_eq!(bench.page(), PageView::Plan(PlanView { side: Side::Com }));
+    let PageView::Plan(page) = bench.page() else {
+        panic!("{:?}", bench.page());
+    };
+    assert_eq!((page.side, page.has_plan), (Side::Com, false));
+    assert!(near(&bench).is_empty());
     assert_eq!(PlanView::EMPTY, "No active flight plan");
     assert_eq!(bench.touch(Touch::Line(0)), Err(Refused::KeyInhibited));
+}
+
+/// 190-01004-03 Rev. P, sec. 3.3.1.3
+#[test]
+fn the_stations_of_the_plan_lead_to_their_frequencies() {
+    let mut bench = finding(FindKey::FlightPlan);
+    let of_plan = Query::Plan(Side::Com);
+    assert_eq!(bench.unit.query(), Some(of_plan));
+    let stations = [
+        entry("KAAA", Offer::Several),
+        entry("KBBB", one(122_800)),
+        None,
+        None,
+    ];
+    bench.inputs.answer = answer(of_plan, stations);
+    bench.wait(STEP_S);
+    assert_eq!(near(&bench), ["KAAA", "KBBB"]);
+    let mut several = bench;
+    several.touch(Touch::Line(0)).unwrap();
+    let station = Query::Station(Side::Com, ident("KAAA"));
+    assert_eq!(several.unit.query(), Some(station));
+    bench.touch(Touch::Line(1)).unwrap();
+    assert_eq!(bench.khz(Side::Com)[1], 122_800);
+    assert!(bench.is_home());
 }
 
 // NTN-035
@@ -242,4 +271,38 @@ fn a_frequency_that_the_radio_cannot_be_tuned_to_is_refused() {
     }
     assert_eq!(bench.khz(Side::Com), [118_000, 124_850]);
     assert_eq!(bench.khz(Side::Nav), [110_300, 113_000]);
+}
+
+// NSY-039
+#[test]
+fn a_track_and_a_bearing_count_from_the_north_that_was_chosen() {
+    let mut bench = finding(FindKey::Nearest);
+    let airports = Query::Nearest(Filter::ComAirports);
+    let mut report = report();
+    report.track = Direction::new(355.0).ok();
+    bench.inputs.satellites.report = Some(report);
+    bench.inputs.answer = answer(airports, [entry("KAAA", Offer::Several), None, None, None]);
+    bench.unit.memory.settings.field = Field::Data(FieldData::Track);
+    for (from, own, variation_deg, expected) in [
+        (NavAngle::Magnetic, 0, Some(-11.0), Some([6.0, 281.0])),
+        (NavAngle::Magnetic, 0, None, None),
+        (NavAngle::True, 0, Some(-11.0), Some([355.0, 270.0])),
+        (NavAngle::User, 20, Some(-11.0), Some([335.0, 250.0])),
+    ] {
+        let units = &mut bench.unit.memory.settings.units;
+        (units.angle, units.variation) = (from, own);
+        bench.inputs.variation_deg = variation_deg;
+        bench.wait(STEP_S);
+        let value = bench.view().field.unwrap().value;
+        let PageView::Nearest(page) = bench.page() else {
+            panic!("{:?}", bench.page());
+        };
+        let angle = |deg| Angle {
+            direction: Direction::new(deg).unwrap(),
+            from,
+        };
+        let [track, bearing] = expected.map_or([None; 2], |both| both.map(|deg| Some(angle(deg))));
+        assert_eq!(value, track.map(FieldValue::Angle));
+        assert_eq!(page.lines[0].unwrap().bearing, bearing);
+    }
 }

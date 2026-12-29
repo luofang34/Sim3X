@@ -1,11 +1,12 @@
 //! The field at the right under the windows of the radios (NUN-025, NSY-033).
 
 use serde::{Deserialize, Serialize};
-use sim3x_lines::{Direction, GroundSpeed, Height};
+use sim3x_lines::{GroundSpeed, Height};
 
 use crate::choices::choices;
 use crate::clock::Clock;
 use crate::navigator::Navigator;
+use crate::view::Angle;
 
 choices!(
     /// Values that can stand there (NSY-034). The first is the one of the figures.
@@ -205,8 +206,8 @@ pub enum FieldValue {
     Speed(GroundSpeed),
     /// A height.
     Height(Height),
-    /// A direction.
-    Direction(Direction),
+    /// A direction, counted as the crew wants it.
+    Angle(Angle),
     /// A time of day.
     Time(Clock),
     /// The flow of the fuel, in the unit that is chosen.
@@ -214,8 +215,8 @@ pub enum FieldValue {
 }
 
 impl Navigator {
-    /// The value that stands in the field. None stands for dashes: what needs a plan is not
-    /// known yet, and without a position nothing that rests on it is (NGP-022).
+    /// The value that stands in the field. None stands for dashes: of the guidance along the
+    /// plan the unit is not told, and without a position nothing that rests on it is (NGP-022).
     pub(crate) fn field_value(&self) -> Option<FieldValue> {
         let Field::Data(data) = self.memory.settings.field else {
             return None;
@@ -224,7 +225,7 @@ impl Navigator {
         match data {
             FieldData::GroundSpeed => report?.ground_speed.map(FieldValue::Speed),
             FieldData::SatelliteHeight => report?.height.map(FieldValue::Height),
-            FieldData::Track => report?.track.map(FieldValue::Direction),
+            FieldData::Track => self.angle(report?.track?).map(FieldValue::Angle),
             FieldData::Time => self.clock().map(FieldValue::Time),
             FieldData::FuelFlow => self.fuel(crate::FuelField::Flow).map(FieldValue::Flow),
             _ => None,

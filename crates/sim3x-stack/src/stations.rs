@@ -1,17 +1,24 @@
 //! What the databases tell the navigator of the stations around it.
 
 mod kinds;
+mod places;
 mod second;
 
+use alloc::vec::Vec;
+
 use sim3x_avionics::earth::{LatLon, wrap_180, wrap_360};
-use sim3x_avionics::navdata::{Airport, AirportFrequency, NavDb, PointKind};
+use sim3x_avionics::navdata::{Airport, AirportFrequency, Ident, NavDb, NavPoint, PointKind};
+use sim3x_avionics::suite::fms::FlightPlan;
 use sim3x_lines::{ComChannel, Direction, Miles, NavChannel, StationIdent};
 use sim3x_navigator::{
-    Answer, ENTRIES, Entry, Filter, Found, Frequency, Navigator, Offer, Query, Side,
+    Answer, ENTRIES, Entry, Filter, Found, Frequency, Navigator, Offer, Places, Query, Side,
 };
 
-use kinds::{cut, kind, notes};
+use kinds::{kind, notes};
 pub use second::SecondStations;
+
+pub(crate) use kinds::{cut, waypoint_kind};
+pub(crate) use places::{find, waypoint};
 
 /// How many of the nearest airports are looked at for a list. Not every one has a frequency.
 const AIRPORTS: usize = 2 * ENTRIES;
@@ -56,41 +63,65 @@ impl Here {
     }
 }
 
+/// An answer, with where the aircraft was then and which points the plan had.
+#[derive(Debug, Clone, PartialEq)]
+struct List {
+    here: Here,
+    plan: Vec<Ident>,
+    answer: Answer,
+}
+
 /// What the databases last told, so that they are not asked at every step.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Stations {
-    list: Option<(Here, Answer)>,
+    list: Option<List>,
     names: Option<(LatLon, [Frequency; 4], [Option<Found>; 4])>,
+    /// The waypoints that were looked for, round which place, without the way to them.
+    places: Option<(LatLon, Places)>,
 }
 
 impl Stations {
-    /// The answer to what `unit` wants to know, and the stations under its frequencies.
+    /// The answer to what `unit` wants to know, whose plan is `plan`, and the stations under its
+    /// frequencies.
     pub fn answer(
         &mut self,
         unit: &Navigator,
+        plan: &FlightPlan,
         db: &dyn NavDb,
     ) -> (Option<Answer>, [Option<Found>; 4]) {
         let Some(here) = Here::of(unit) else {
-            *self = Self::default();
+            (self.list, self.names) = (None, None);
             return (None, [None; 4]);
         };
         (
-            self.listed(unit.query(), here, db),
+            self.listed(unit.query(), here, plan, db),
             self.named(unit, here, db),
         )
     }
 
-    fn listed(&mut self, query: Option<Query>, here: Here, db: &dyn NavDb) -> Option<Answer> {
+    fn listed(
+        &mut self,
+        query: Option<Query>,
+        here: Here,
+        plan: &FlightPlan,
+        db: &dyn NavDb,
+    ) -> Option<Answer> {
         let query = query?;
-        let still_holds = |(since, answer): &(Here, Answer)| {
-            answer.query == query
-                && since.at.distance_nm(here.at) < LIST_NM
-                && here.has_kept_its_track(*since)
+        let points = || plan.points().map(|point| point.ident);
+        let still_holds = |list: &List| {
+            list.answer.query == query
+                && list.here.at.distance_nm(here.at) < LIST_NM
+                && here.has_kept_its_track(list.here)
+                && points().eq(list.plan.iter().copied())
         };
         if !self.list.as_ref().is_some_and(still_holds) {
-            self.list = Some((here, list(query, here, db)));
+            self.list = Some(List {
+                here,
+                plan: points().collect(),
+                answer: list(query, here, plan, db),
+            });
         }
-        self.list.map(|(_, answer)| answer)
+        self.list.as_ref().map(|list| list.answer)
     }
 
     fn named(&mut self, unit: &Navigator, here: Here, db: &dyn NavDb) -> [Option<Found>; 4] {
@@ -117,16 +148,15 @@ fn frequency(side: Side, khz: u32) -> Option<Frequency> {
     }
 }
 
-fn list(query: Query, here: Here, db: &dyn NavDb) -> Answer {
+fn list(query: Query, here: Here, plan: &FlightPlan, db: &dyn NavDb) -> Answer {
     let mut entries = [None; ENTRIES];
     let mut put = |found: &mut dyn Iterator<Item = Entry>| {
         for (place, entry) in entries.iter_mut().zip(found) {
             *place = Some(entry);
         }
     };
-    let place = |at: LatLon, ident: &str, name: &str, offer: Offer| {
-        entry(here, db.variation_deg(here.at), (at, ident, name), offer)
-    };
+    let place =
+        |at: LatLon, ident: &str, name: &str, offer: Offer| entry(here, (at, ident, name), offer);
     match query {
         Query::Nearest(filter @ (Filter::ComAirports | Filter::NavAirports)) => {
             let around = db.nearest(PointKind::Airport, here.at, AIRPORTS);
@@ -145,6 +175,17 @@ fn list(query: Query, here: Here, db: &dyn NavDb) -> Answer {
             });
             put(&mut found);
         }
+        Query::Plan(side) => {
+            let around = stations_of(plan);
+            let mut found = around.iter().filter_map(|point| {
+                let offer = match point.kind {
+                    PointKind::Airport => offer(&db.airport(&point.ident)?, side)?,
+                    _ => Offer::One(frequency(side, point.khz?)?, None),
+                };
+                place(point.at, &point.ident, &point.name, offer)
+            });
+            put(&mut found);
+        }
         Query::Station(side, station) => {
             if let Some(airport) = db.airport(station.as_str()) {
                 let at = airport.point.at;
@@ -157,6 +198,18 @@ fn list(query: Query, here: Here, db: &dyn NavDb) -> Answer {
         }
     }
     Answer { query, entries }
+}
+
+/// The points of `plan`, one to which it comes back only once.
+fn stations_of(plan: &FlightPlan) -> Vec<&NavPoint> {
+    let mut stations: Vec<&NavPoint> = Vec::new();
+    for point in plan.points() {
+        let is_it = |known: &&NavPoint| known.ident == point.ident && known.kind == point.kind;
+        if !stations.iter().any(is_it) {
+            stations.push(point);
+        }
+    }
+    stations
 }
 
 /// The kind of point that `filter` leaves in a list, for those that are no airports.
@@ -181,19 +234,14 @@ fn offer(airport: &Airport, side: Side) -> Option<Offer> {
     })
 }
 
-fn entry(
-    here: Here,
-    variation_deg: f64,
-    (at, ident, name): (LatLon, &str, &str),
-    offer: Offer,
-) -> Option<Entry> {
+fn entry(here: Here, (at, ident, name): (LatLon, &str, &str), offer: Offer) -> Option<Entry> {
     let course_deg = here.at.course_deg(at);
     let direction = |deg| Direction::new(wrap_360(deg)).ok();
     Some(Entry {
         station: StationIdent::new(ident).ok()?,
         name: cut(name),
         distance: Miles::new(here.at.distance_nm(at)).ok()?,
-        bearing: direction(course_deg - variation_deg)?,
+        bearing: direction(course_deg)?,
         ahead: here
             .track_deg
             .and_then(|track_deg| direction(course_deg - track_deg)),

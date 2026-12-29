@@ -11,6 +11,7 @@ mod keys;
 mod light;
 mod messages;
 mod own;
+mod plan;
 mod position;
 mod power;
 mod receiving;

@@ -2,11 +2,14 @@
 
 mod navigator;
 mod one_truth;
+mod plan;
 mod power;
 mod second_radio_course;
 mod second_radio_search;
 mod sound;
+mod standby;
 mod stations;
+mod transponder;
 mod without;
 
 use sim3x_avionics::Suite;

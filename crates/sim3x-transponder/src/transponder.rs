@@ -6,18 +6,20 @@ use sim3x_lines::{
 };
 
 use crate::entry::CodeEntry;
+use crate::page::Way;
+use crate::paging::Paging;
 use crate::{Figures, Inputs, Key, Memory, Order, Place, Screen, Setup};
 
 /// The transponder: all that it remembers.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Transponder {
-    setup: Setup,
+    pub(crate) setup: Setup,
     pub(crate) kept: Memory,
     is_fed: bool,
     is_on: bool,
-    entry: Option<CodeEntry>,
+    pub(crate) entry: Option<CodeEntry>,
     /// How long the key that takes figures back has been down since it was pressed.
-    clear_s: Option<f64>,
+    pub(crate) clear_s: Option<f64>,
     /// How long the identification pulse goes on.
     ident_s: f64,
     /// How long the sign of an answer stays lit.
@@ -25,6 +27,7 @@ pub struct Transponder {
     /// Where the aircraft was when that was known last.
     was_at: Option<Place>,
     pub(crate) heard: Heard,
+    pub(crate) paging: Paging,
 }
 
 /// What the lines brought in the last step.
@@ -61,6 +64,7 @@ impl Transponder {
             sign_s: 0.0,
             was_at: None,
             heard: Heard::NOTHING,
+            paging: Paging::new(&kept),
         }
     }
 
@@ -81,6 +85,7 @@ impl Transponder {
         if !self.is_on {
             return;
         }
+        let was_at = self.was_at;
         self.hear(inputs);
         let dt_s = if dt_s.is_finite() { dt_s.max(0.0) } else { 0.0 };
         self.ident_s = (self.ident_s - dt_s).max(0.0);
@@ -91,6 +96,7 @@ impl Transponder {
             self.sign_s = self.setup.limits.sign_s;
         }
         self.hold_clear(inputs.clear_is_down, dt_s);
+        self.page_on(was_at, inputs.cockpit_light, dt_s);
     }
 
     /// Does `order`. The unit and the display thereby always have one code and one mode,
@@ -154,7 +160,10 @@ impl Transponder {
             }),
             is_identifying: self.is_identifying(),
             has_replied: self.sign_s > 0.0,
-            flight_id: self.kept.flight_id,
+            has_message: self.shows_message(),
+            is_silent: self.is_silent(),
+            page: self.page(),
+            place: self.place_of_page(),
         })
     }
 
@@ -210,6 +219,9 @@ impl Transponder {
         {
             self.clear_s = None;
             self.entry = self.entry.map(|_| CodeEntry::default());
+            if self.entry.is_none() {
+                self.paging.enter_again();
+            }
         }
     }
 
@@ -230,17 +242,21 @@ impl Transponder {
             }
             Key::Visual => self.toggle_visual(),
             Key::Ident => self.identify()?,
-            Key::Digit(digit @ 0..=7) => self.enter(digit),
-            // XCD-002. Without an entry 8 and 9 turn the pages, which there are none of yet.
-            Key::Digit(_) => return Err(Refused::KeyInhibited),
-            Key::Clear => {
-                let entry = self.entry.ok_or(Refused::KeyInhibited)?;
-                self.clear_s = Some(0.0);
-                self.entry = entry.back();
-            }
-            Key::Cursor => {
-                self.entry.take().ok_or(Refused::KeyInhibited)?;
-            }
+            Key::Digit(digit) => self.figure(digit)?,
+            // What is done to a code that is being entered goes before all that is on the page.
+            Key::Clear => match self.entry {
+                Some(entry) => {
+                    self.clear_s = Some(0.0);
+                    self.entry = entry.back();
+                }
+                None => self.clear_page()?,
+            },
+            Key::Cursor => match self.entry.take() {
+                Some(_) => {}
+                None => self.move_cursor()?,
+            },
+            Key::Function => self.turn_group(),
+            Key::Enter => self.accept()?,
         }
         Ok(())
     }
@@ -254,10 +270,28 @@ impl Transponder {
             TransponderRequest::VisualCode => self.toggle_visual(),
             TransponderRequest::Mode(mode) => self.kept.mode = mode,
             TransponderRequest::Ident => self.identify()?,
-            TransponderRequest::FlightId(id) => self.kept.flight_id = id,
+            TransponderRequest::FlightId(id) => self.set_flight_id(id),
             TransponderRequest::Broadcast(on) => self.kept.broadcasts = on,
         }
         Ok(())
+    }
+
+    /// Takes the key `digit`: for an entry on the page if one is open, and otherwise for the code
+    /// or as one of the two that turn the pages (190-01499-00 Rev. H, sec. 2.3 and 2.4).
+    fn figure(&mut self, digit: u8) -> Result<(), Refused> {
+        if let Some(entered) = self.enter_on_page(digit) {
+            return entered;
+        }
+        match digit {
+            0..=7 => {
+                self.enter(digit);
+                Ok(())
+            }
+            8 if self.entry.is_none() => self.go(Way::Up),
+            9 if self.entry.is_none() => self.go(Way::Down),
+            // XCD-002.
+            _ => Err(Refused::KeyInhibited),
+        }
     }
 
     /// Puts `digit` into the next place; the fourth one puts the new code in use (XCD-005).

@@ -32,6 +32,8 @@ pub struct Cockpit {
     pub clear_is_held: bool,
     /// The key of a standby display in the panel is held.
     pub standby_power_is_held: bool,
+    /// The knob of a standby display in the panel is held in.
+    pub standby_knob_is_held: bool,
 }
 
 /// Seconds after which a key that is held has got stuck.

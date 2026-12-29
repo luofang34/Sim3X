@@ -10,6 +10,7 @@ use crate::home::{COLUMNS, HomeKey, ROWS_IN_VIEW};
 use crate::navigator::Navigator;
 use crate::number::NumberEntry;
 use crate::pages::{Page, Pages, Pending};
+use crate::plan::{DirectTab, PLAN_IN_VIEW, Places, PlanPage};
 use crate::scroll::Scroll;
 use crate::system::SystemKey;
 use crate::view::{CHOICES_IN_VIEW, LINES_IN_VIEW, MESSAGES_IN_VIEW, Notice};
@@ -57,13 +58,14 @@ impl Navigator {
                 self.session.pages = Pages::first(Page::Home(Scroll::default()));
                 Ok(())
             }
-            // The page for a direct course comes with the plan (NUN-018).
+            // It needs the databases, as every way to a waypoint does.
             Key::DirectTo if self.session.is_started => {
-                self.session.notice = Some(Notice::NotAvailable);
-                Err(Refused::KeyInhibited)
+                self.open_direct();
+                Ok(())
             }
             // The same as 'Enter', where there is one (NUN-010).
             Key::SmallKnob if self.has_enter() => self.enter(),
+            Key::SmallKnob if let Some(page) = self.direct_waypoint() => self.activate_direct(page),
             Key::SmallKnob => {
                 let side = self.session.tuner.side.other();
                 self.session.tuner.select(side);
@@ -107,6 +109,7 @@ impl Navigator {
             Touch::Tabs => self.fill_with(FuelField::Tabs),
             Touch::SetCapacities => self.open_capacities(),
             Touch::Home(_) => Err(Refused::KeyInhibited),
+            Touch::Plan(touch) => self.touch_plan(touch),
             _ => self.touch_system(touch),
         }
     }
@@ -119,12 +122,15 @@ impl Navigator {
                 self.session.pages.open(Page::System(Scroll::default()));
                 true
             }
+            HomeKey::FlightPlan => {
+                self.open_plan();
+                true
+            }
             HomeKey::Map
             | HomeKey::Traffic
             | HomeKey::Terrain
             | HomeKey::Weather
             | HomeKey::DefaultNavigation
-            | HomeKey::FlightPlan
             | HomeKey::Procedures
             | HomeKey::Nearest
             | HomeKey::WaypointInfo
@@ -167,7 +173,7 @@ impl Navigator {
     }
 
     fn go_back(&mut self) -> Result<(), Refused> {
-        if self.session.pages.back() {
+        if self.leave_question() || self.session.pages.back() {
             Ok(())
         } else {
             Err(Refused::KeyInhibited)
@@ -194,6 +200,13 @@ impl Navigator {
     ) -> Result<(), Refused> {
         let messages = self.session.messages.count();
         let list = self.list().map_or(0, |(_, rows)| rows);
+        let plan = self.plan_rows();
+        let top = self.plan_top();
+        let alike = self.places().map_or(0, Places::count);
+        let direct = match self.session.pages.shown {
+            Page::Plan(PlanPage::Direct(page)) => self.direct_rows(page.tab),
+            _ => 0,
+        };
         match &mut self.session.pages.shown {
             Page::Home(scroll) => how(scroll, HomeKey::ALL.len() / COLUMNS, ROWS_IN_VIEW),
             Page::System(scroll) => {
@@ -204,7 +217,13 @@ impl Navigator {
             Page::Recent(_, scroll)
             | Page::Nearest(_, scroll)
             | Page::Station(_, _, scroll)
+            | Page::PlanFrequencies(_, scroll)
             | Page::OwnList(_, scroll) => how(scroll, list, LINES_IN_VIEW),
+            Page::Plan(PlanPage::List(moved)) => how(moved.get_or_insert(top), plan, PLAN_IN_VIEW),
+            Page::Plan(PlanPage::Direct(page)) if page.tab != DirectTab::Waypoint => {
+                how(&mut page.scroll, direct, LINES_IN_VIEW)
+            }
+            Page::Plan(PlanPage::Several(_, scroll)) => how(scroll, alike, LINES_IN_VIEW),
             _ => Err(Refused::KeyInhibited),
         }
     }
@@ -212,6 +231,7 @@ impl Navigator {
     fn type_digit(&mut self, digit: u8) -> Result<(), Refused> {
         match &mut self.session.pages.shown {
             Page::Fuel(_, entry) | Page::Amount(_, entry, _) => entry.digit(digit),
+            Page::Plan(PlanPage::Course(entry)) => entry.digit(digit),
             Page::Dial(dial) if dial.asks.is_none() => dial.entry.digit(digit),
             _ => Err(Refused::KeyInhibited),
         }
@@ -222,6 +242,8 @@ impl Navigator {
             Page::Fuel(_, entry) | Page::Amount(_, entry, _) => entry.erase(),
             Page::Dial(dial) if dial.asks.is_none() => dial.entry.erase(),
             Page::OwnName(_, entry) => entry.erase(),
+            Page::Plan(PlanPage::Ident(page)) => page.entry.erase(),
+            Page::Plan(PlanPage::Course(entry)) => entry.erase(),
             _ => return Err(Refused::KeyInhibited),
         }
         Ok(())
@@ -240,7 +262,12 @@ impl Navigator {
     pub(crate) const fn has_enter(&self) -> bool {
         matches!(
             self.session.pages.shown,
-            Page::Fuel(..) | Page::Amount(..) | Page::Dial(_) | Page::OwnName(..) | Page::Own(..)
+            Page::Fuel(..)
+                | Page::Amount(..)
+                | Page::Dial(_)
+                | Page::OwnName(..)
+                | Page::Own(..)
+                | Page::Plan(PlanPage::Ident(_) | PlanPage::Course(_))
         )
     }
 
@@ -252,6 +279,8 @@ impl Navigator {
             Page::Dial(_) => self.confirm_or(Pending::Enter),
             Page::OwnName(_, entry) => self.take_own_name(entry.text()),
             Page::Own(side, draft) => self.store_own(side, draft),
+            Page::Plan(PlanPage::Ident(page)) => self.enter_ident(page),
+            Page::Plan(PlanPage::Course(entry)) => self.enter_course(&entry),
             _ => Err(Refused::KeyInhibited),
         }
     }

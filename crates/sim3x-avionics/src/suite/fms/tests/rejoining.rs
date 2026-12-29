@@ -238,3 +238,25 @@ fn a_point_that_was_flown_and_stays_is_not_flown_again() {
     assert_eq!(idents(&flier), ["KTST", "EXTRA", "FARAW", "FARTH"]);
     assert_eq!(flown(&flier), Some((2, "FARAW")));
 }
+
+/// Of a plan that comes to a point twice, there and back, the way to it leads on from the next of
+/// the two (navigator's guide, "Direct-To": the plan goes on from the waypoint).
+#[test]
+fn a_direct_course_to_a_point_of_a_round_trip_goes_on_from_the_next_time_there() {
+    let mut flier = eastbound();
+    insert(&mut flier, "BRAVO", 270.0, 30.0);
+    insert(&mut flier, "ALPHA", 270.0, 35.0);
+    let direct = |flier: &mut Flier, index: usize| {
+        let to = flier.suite.fms.plan.legs[index].ends_at();
+        let to = PlanCommand::DirectTo(Box::new(to.unwrap().clone()), None);
+        flier.ask(Command::Plan(to)).unwrap();
+    };
+    activate(&mut flier, 2);
+    direct(&mut flier, 0);
+    assert_eq!(flown(&flier), Some((4, "ALPHA")));
+    direct(&mut flier, 2);
+    assert_eq!(flown(&flier), Some((2, "CHARL")), "it is there once");
+    direct(&mut flier, 1);
+    assert_eq!(flown(&flier), Some((3, "BRAVO")));
+    assert!(flier.fly_until(400.0, |f| flown(f) == Some((4, "ALPHA"))));
+}

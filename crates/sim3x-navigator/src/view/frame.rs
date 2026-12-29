@@ -4,6 +4,7 @@ use crate::fuel::FuelField;
 use crate::home::{COLUMNS, HomeKey, ROWS_IN_VIEW};
 use crate::navigator::Navigator;
 use crate::pages::Page;
+use crate::plan::{DirectTab, PLAN_IN_VIEW, Places, PlanPage};
 use crate::scroll::ScrollKeys;
 use crate::system::{SystemKey, SystemPage};
 use crate::view::{CHOICES_IN_VIEW, LINES_IN_VIEW, MESSAGES_IN_VIEW};
@@ -45,6 +46,15 @@ pub enum LeftKey {
     Find,
     /// Takes an own frequency out of the list (NTN-040).
     Delete,
+    /// Opens the menu of the page (sec. 4.3).
+    Menu,
+    /// Leads to other ways to look for a waypoint (sec. 4.1).
+    FindWaypoint,
+    /// Ends the direct course, if one is flown (sec. 5.4).
+    RemoveDirect {
+        /// One is.
+        works: bool,
+    },
 }
 
 impl LeftKey {
@@ -53,8 +63,10 @@ impl LeftKey {
         match self {
             Self::SetCapacities => "Set Full/Tabs",
             Self::Providers => "SBAS",
-            Self::Find => "Find",
+            Self::Find | Self::FindWaypoint => "Find",
+            Self::Menu => "Menu",
             Self::Delete => "Delete",
+            Self::RemoveDirect { .. } => "Remove",
         }
     }
 }
@@ -103,6 +115,9 @@ pub enum Right {
     Update(bool),
     /// 'Up' and 'Down'.
     Scroll(ScrollKeys),
+    /// 'Activate' with the sign of a direct course, and whether there is a waypoint for it
+    /// (sec. 5.1).
+    ActivateDirect(bool),
 }
 
 impl Navigator {
@@ -114,6 +129,7 @@ impl Navigator {
             Page::Dial(dial) => dial.entry.is_changed(),
             Page::OwnName(_, entry) => entry.is_changed(),
             Page::Own(_, draft) => draft.is_changed,
+            Page::Plan(page) => page.is_cancelled(),
             _ => false,
         };
         Left {
@@ -122,6 +138,13 @@ impl Navigator {
                 Page::Settings(SystemPage::Main(SystemKey::GpsStatus)) => Some(LeftKey::Providers),
                 Page::Dial(dial) if self.can_find(&dial) => Some(LeftKey::Find),
                 Page::Own(_, draft) => draft.place.map(|_| LeftKey::Delete),
+                Page::Plan(PlanPage::List(_)) => Some(LeftKey::Menu),
+                Page::Plan(PlanPage::Ident(_)) => Some(LeftKey::FindWaypoint),
+                Page::Plan(PlanPage::Direct(page)) if page.tab == DirectTab::Waypoint => {
+                    Some(LeftKey::RemoveDirect {
+                        works: self.flies_direct(),
+                    })
+                }
                 _ => None,
             },
             messages: self.session.is_started.then(|| MessageKey {
@@ -141,8 +164,25 @@ impl Navigator {
             | Page::Capacities
             | Page::Find(_)
             | Page::Details(..)
-            | Page::PlanFrequencies(_)
-            | Page::Settings(_) => Right::Empty,
+            | Page::Settings(_)
+            | Page::Plan(PlanPage::Options(..) | PlanPage::Menu | PlanPage::Asks(_)) => {
+                Right::Empty
+            }
+            Page::Plan(PlanPage::Direct(page)) => match page.tab {
+                DirectTab::Waypoint => Right::ActivateDirect(page.chosen.is_some()),
+                DirectTab::Plan | DirectTab::Nearest => {
+                    let rows = self.direct_rows(page.tab);
+                    Right::Scroll(page.scroll.keys(rows, LINES_IN_VIEW))
+                }
+            },
+            Page::Plan(PlanPage::List(moved)) => {
+                let scroll = self.list_scroll(moved);
+                Right::Scroll(scroll.keys(self.plan_rows(), PLAN_IN_VIEW))
+            }
+            Page::Plan(PlanPage::Several(_, scroll)) => {
+                let alike = self.places().map_or(0, Places::count);
+                Right::Scroll(scroll.keys(alike, LINES_IN_VIEW))
+            }
             Page::System(scroll) => {
                 let rows = SystemKey::ALL.len().div_ceil(COLUMNS);
                 Right::Scroll(scroll.keys(rows, ROWS_IN_VIEW))
@@ -160,12 +200,15 @@ impl Navigator {
             | Page::Amount(..)
             | Page::Dial(_)
             | Page::Own(..)
-            | Page::OwnName(..) => Right::Enter,
-            Page::Recent(..) | Page::Nearest(..) | Page::Station(..) | Page::OwnList(..) => {
-                self.list().map_or(Right::Empty, |(scroll, rows)| {
-                    Right::Scroll(scroll.keys(rows, LINES_IN_VIEW))
-                })
-            }
+            | Page::OwnName(..)
+            | Page::Plan(PlanPage::Ident(_) | PlanPage::Course(_)) => Right::Enter,
+            Page::Recent(..)
+            | Page::Nearest(..)
+            | Page::Station(..)
+            | Page::PlanFrequencies(..)
+            | Page::OwnList(..) => self.list().map_or(Right::Empty, |(scroll, rows)| {
+                Right::Scroll(scroll.keys(rows, LINES_IN_VIEW))
+            }),
             Page::Home(scroll) => {
                 Right::Scroll(scroll.keys(HomeKey::ALL.len() / COLUMNS, ROWS_IN_VIEW))
             }

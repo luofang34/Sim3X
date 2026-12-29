@@ -2,9 +2,9 @@
 
 use alloc::vec::Vec;
 
-use sim3x_avionics::earth::LatLon;
+use sim3x_avionics::earth::{LatLon, wrap_360};
 use sim3x_avionics::navdata::{Database, Holds, NavDb, NavPoint, PointKind};
-use sim3x_lines::{ComChannel, Miles, NavChannel};
+use sim3x_lines::{ComChannel, Direction, Miles, NavChannel};
 use sim3x_navigator::{Found, Navigator};
 use sim3x_second_radio::{
     Answer, Band, ENTRIES, Edition, Entry, Frequency, KnownStation, LABEL, Labels, LookUp, Named,
@@ -201,14 +201,15 @@ fn around(
     let place = |point: &NavPoint, service: &str, offer| {
         let offered = super::Offer::Several;
         let given = (point.at, &*point.ident, &*point.name);
-        let found = entry(here, variation_deg, given, offered)?;
+        let found = entry(here, given, offered)?;
         Some(Entry {
             station: found.station,
             name: text(found.name.as_str()),
             service: text(kind(service).as_str()),
             way: Some(Way {
                 distance: found.distance,
-                bearing: found.bearing,
+                // This unit gives it from the magnetic north.
+                bearing: Direction::new(wrap_360(found.bearing.get() - variation_deg)).ok()?,
             }),
             offer,
         })

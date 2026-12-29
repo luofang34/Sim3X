@@ -4,6 +4,7 @@ use sim3x_lines::RadioRequest;
 
 use crate::field::FieldTab;
 use crate::home::HomeKey;
+use crate::plan::PlanTouch;
 use crate::stations::Filter;
 use crate::system::{Amount, Setting, SubKey, Switch, SystemKey};
 
@@ -152,6 +153,8 @@ pub enum Touch {
     },
     /// The field at the right.
     Field,
+    /// Something on a page with the flight plan.
+    Plan(PlanTouch),
 }
 
 /// A key of the page behind 'Find' (NTN-024).

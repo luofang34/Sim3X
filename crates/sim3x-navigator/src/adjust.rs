@@ -8,6 +8,7 @@ use crate::frequency::Side;
 use crate::navigator::Navigator;
 use crate::number::NumberEntry;
 use crate::pages::{Page, Pages};
+use crate::plan::PlanPage;
 use crate::scroll::Scroll;
 use crate::settings::Keyboard;
 use crate::system::{Amount, Setting, Switch, SystemKey, SystemPage};
@@ -254,6 +255,7 @@ impl Navigator {
         let opened = match page {
             FieldPage::Backlight => Page::Settings(SystemPage::Main(SystemKey::Backlight)),
             FieldPage::OwnFrequencies => Page::OwnList(Side::Com, Scroll::default()),
+            FieldPage::FlightPlan => Page::Plan(PlanPage::List(None)),
             FieldPage::Off => return Err(Refused::KeyInhibited),
             _ => {
                 self.session.notice = Some(Notice::NotAvailable);

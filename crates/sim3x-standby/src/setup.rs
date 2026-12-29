@@ -56,6 +56,17 @@ pub struct Limits {
     pub charges_in_s: f64,
     /// On the battery it says after so long how much time is left, seconds (sec. 2.1.7).
     pub estimates_after_s: f64,
+    /// Its charge is low from here down (sec. 1.6.1). That this is where its sign turns red is
+    /// assumed.
+    pub low_charge: f64,
+    /// The knob is held in for so long to take over the present value, seconds (sec. 2.1.3 and
+    /// 2.1.5; how long is assumed).
+    pub syncs_after_s: f64,
+    /// What flashes is there for so long and away for as long, seconds (assumed).
+    pub flash_s: f64,
+    /// A value that the display has just set is marked for so long, seconds, as the display marks
+    /// one that comes from here.
+    pub marks_for_s: f64,
 }
 
 impl Default for Limits {
@@ -69,6 +80,10 @@ impl Default for Limits {
             lasts_s: 4.0 * HOUR_S,
             charges_in_s: 4.0 * HOUR_S,
             estimates_after_s: 60.0,
+            low_charge: 0.2,
+            syncs_after_s: 1.0,
+            flash_s: 0.5,
+            marks_for_s: 2.0,
         }
     }
 }

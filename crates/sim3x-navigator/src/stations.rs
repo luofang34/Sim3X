@@ -65,6 +65,8 @@ impl Filter {
 pub enum Query {
     /// The nearest stations, the nearest first.
     Nearest(Filter),
+    /// The stations of the flight plan for one of the radios, in its order.
+    Plan(Side),
     /// Every frequency of a station for one of the radios.
     Station(Side, StationIdent),
 }
@@ -87,7 +89,7 @@ pub struct Entry {
     pub name: Text<24>,
     /// How far away it is.
     pub distance: Miles,
-    /// The magnetic bearing to it.
+    /// The true bearing to it.
     pub bearing: Direction,
     /// Where it lies, clockwise from the direction of flight, if that is known.
     pub ahead: Option<Direction>,
@@ -122,6 +124,7 @@ impl Navigator {
     pub fn query(&self) -> Option<Query> {
         let query = match self.session.pages.shown {
             Page::Nearest(filter, _) => Query::Nearest(filter),
+            Page::PlanFrequencies(side, _) => Query::Plan(side),
             Page::Station(side, station, _) | Page::Details(side, station, _) => {
                 Query::Station(side, station)
             }

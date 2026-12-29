@@ -2,7 +2,7 @@
 
 use sim3x_lines::Code;
 
-use crate::FlightLimits;
+use crate::{FlightLimits, MonitorLimits};
 
 /// The installer's settings. They are part of the unit and outlast its supply (XMM-004).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -16,6 +16,8 @@ pub struct Setup {
     pub visual_code: Code,
     /// From when on the aircraft counts as flying, which depends on its kind (XMD-020).
     pub flight: FlightLimits,
+    /// What there is on the pages.
+    pub pages: PageSetup,
     /// The limits of the unit.
     pub limits: Limits,
 }
@@ -29,7 +31,36 @@ impl Default for Setup {
             leaves_standby_in_flight: false,
             visual_code: Code::VISUAL,
             flight: FlightLimits::default(),
+            pages: PageSetup::default(),
             limits: Limits::default(),
+        }
+    }
+}
+
+/// What the installer allows the crew on the pages (190-01499-00 Rev. H, sec. 3 and 7.2).
+///
+/// Two more things can be set there which this unit always has as they come: at power-on it begins
+/// with its first page, and it says nothing aloud when an altitude is left.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PageSetup {
+    /// The flight identification can be entered on the unit (sec. 3.1).
+    pub edits_flight_id: bool,
+    /// The broadcast can be switched off on the unit (sec. 3.1).
+    pub switches_broadcast: bool,
+    /// The sign of a message flashes until all of them are read (sec. 7.2).
+    pub message_flashes: bool,
+    /// The limits of the watch over an altitude (sec. 3.3).
+    pub monitor: MonitorLimits,
+}
+
+/// Those of a unit that nobody has configured. That the sign flashes there is assumed.
+impl Default for PageSetup {
+    fn default() -> Self {
+        Self {
+            edits_flight_id: false,
+            switches_broadcast: false,
+            message_flashes: true,
+            monitor: MonitorLimits::default(),
         }
     }
 }
@@ -43,6 +74,10 @@ pub struct Limits {
     pub sign_s: f64,
     /// The key that takes figures back counts as held after this, seconds.
     pub held_s: f64,
+    /// Another press of the same key within this changes the sign that it entered, seconds.
+    pub sign_again_s: f64,
+    /// What flashes is there for this long and away for as long, seconds.
+    pub flash_s: f64,
 }
 
 impl Default for Limits {
@@ -54,6 +89,9 @@ impl Default for Limits {
             sign_s: 0.5,
             // XCD-009, assumed.
             held_s: 1.0,
+            // Assumed, both.
+            sign_again_s: 1.0,
+            flash_s: 0.5,
         }
     }
 }

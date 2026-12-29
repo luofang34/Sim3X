@@ -11,6 +11,7 @@ use sim_render::HeadlessGpu;
 use sim3x_avionics::command::{RadioCommand, TunerId};
 use sim3x_avionics::sensed::failures::{Failure, NavigatorFailure};
 use sim3x_avionics::sensed::units::ComFault;
+use sim3x_avionics::suite::fms::LegKind;
 use sim3x_stack::Stack;
 use simulate_app::{
     AvionicsPanel, FingerPhase, PanelFrame, ScreenPicture, ScreenPlace, ScreenTouch,
@@ -268,6 +269,66 @@ fn the_navigator_is_worked_with_a_finger_on_its_screen() {
     assert_eq!(standby(&cockpit), 121_500);
     assert!(!cockpit.tap("second_radio", window), "that has no touch");
     assert_eq!(standby(&cockpit), 121_500);
+}
+
+/// An airport is entered on the picture of the navigator, and is in the plan of the display.
+#[test]
+fn a_plan_is_made_with_a_finger_on_the_navigator() {
+    let mut cockpit = Cockpit::new();
+    let planned = |cockpit: &Cockpit| {
+        let points = suite(&cockpit.bench).fms.navigator.flown.plan.points();
+        let idents = points.map(|point| point.ident.to_string());
+        idents.collect::<Vec<_>>()
+    };
+    assert_eq!(planned(&cockpit), [""; 0]);
+    let empty = {
+        assert!(cockpit.tap("navigator", [221.0, 204.0]), "its page");
+        cockpit.lit(&[NAVIGATOR])
+    };
+    let [add, k, b, e, d, enter] = [
+        [212.0, 74.0],
+        [305.0, 183.0],
+        [161.0, 119.0],
+        [328.0, 119.0],
+        [273.0, 119.0],
+        [539.0, 228.0],
+    ];
+    for at_px in [add, k, b, e, d, enter] {
+        assert!(cockpit.tap("navigator", at_px), "{at_px:?}");
+    }
+    assert_eq!(planned(&cockpit), ["KBED"]);
+    fly(&mut cockpit.bench, 0.1);
+    assert_ne!(cockpit.lit(&[NAVIGATOR]), empty, "it stands in the list");
+}
+
+/// The key beside the screen opens the page, and the display flies the course that is made on it.
+#[test]
+fn a_direct_course_is_made_with_the_key_and_a_finger_on_the_navigator() {
+    let mut cockpit = Cockpit::new();
+    let flown = |cockpit: &Cockpit| {
+        let leg = suite(&cockpit.bench).fms.navigator.flown.leg.as_ref();
+        leg.map(|leg| (leg.kind, leg.to.ident().to_owned()))
+    };
+    assert_eq!(flown(&cockpit), None);
+    let bench = &mut cockpit.bench;
+    for work in [PRESS, ControlWork::Release] {
+        assert!(bench.work("navigator.direct_to", work));
+        fly(bench, 0.1);
+    }
+    let [waypoint, k, b, e, d, enter] = [
+        [280.0, 58.0],
+        [305.0, 183.0],
+        [161.0, 119.0],
+        [328.0, 119.0],
+        [273.0, 119.0],
+        [539.0, 228.0],
+    ];
+    let activate = enter;
+    for at_px in [waypoint, k, b, e, d, enter, activate] {
+        assert!(cockpit.tap("navigator", at_px), "{at_px:?}");
+    }
+    let there = (LegKind::DirectTo, "KBED".to_owned());
+    assert_eq!(flown(&cockpit), Some(there));
 }
 
 #[test]

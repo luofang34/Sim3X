@@ -2,11 +2,14 @@
 //! key is one.
 
 mod bench;
+mod direct;
+mod planning;
+mod route;
 mod walk;
 
 use sim_glass::{Theme, TouchPhase, UnitFrame, pt};
 use sim3x_navigator::{
-    Action, AltitudeUnit, DistanceUnit, FindKey, HomeKey, Key, Knob, PageView, Touch,
+    Action, AltitudeUnit, DistanceUnit, FindKey, HomeKey, Key, Knob, PageView, PlanView, Touch,
 };
 
 use super::faces;
@@ -19,6 +22,7 @@ use walk::{pages, touches};
 /// The pictures of the album: every page, and what else the columns can show.
 pub(super) fn shots(faces: &mut UnitFaces) -> Vec<(String, UnitFrame)> {
     let mut shown = pages();
+    shown.extend(planning::shots());
     let mut talking = Bench::new();
     talking.inputs.talks = true;
     talking.inputs.faults.fan = true;
@@ -60,7 +64,7 @@ fn ink(bench: &Bench) -> Ink {
 #[test]
 fn each_key_of_each_page_does_something() {
     let pages = pages();
-    assert!(pages.len() > 60, "only {} pages were reached", pages.len());
+    assert!(pages.len() > 75, "only {} pages were reached", pages.len());
     for (name, bench) in pages {
         for (touch, _) in touches(&bench) {
             let mut after = bench;
@@ -201,6 +205,32 @@ fn distances_and_heights_are_written_in_the_units_that_are_chosen() {
     assert!(of(&bench, DistanceUnit::Nautical).says("4.5 NM"));
     assert!(of(&bench, DistanceUnit::Kilometres).says("8.3 KM"));
     assert!(of(&bench, DistanceUnit::Statute).says("5.2 SM"));
+}
+
+/// 190-01004-03 Rev. P, sec. 3.3.1.3
+#[test]
+fn a_finger_finds_the_stations_of_the_plan() {
+    let mut bench = Bench::new();
+    for touch in [
+        Touch::StandbyWindow,
+        Touch::Find,
+        Touch::FindBy(FindKey::FlightPlan),
+    ] {
+        bench.act(Action::Touch(touch));
+        bench.wait(0.25);
+    }
+    let shown = ink(&bench);
+    assert!(shown.says("KBKE") && shown.says("KLGD"));
+    assert!(!shown.says(PlanView::EMPTY));
+    let screen = bench.unit.screen().unwrap();
+    let at = shown.word("Multiple").over.centre();
+    assert_eq!(touched(&screen, [at.x, at.y]), Some(Touch::Line(0)));
+    bench.act(Action::Touch(Touch::Line(0)));
+    bench.wait(0.25);
+    let PageView::Station(page) = bench.page() else {
+        panic!("{:?}", bench.page());
+    };
+    assert_eq!(page.station.as_str(), "KBKE");
 }
 
 /// The needle of a station shows where to turn: up is ahead.

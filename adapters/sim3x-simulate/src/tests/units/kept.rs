@@ -142,12 +142,15 @@ fn the_files_of_a_flight_long_ago_are_read_whole_and_written_alike() {
         include_str!("kept/memory.json"),
         include_str!("kept/units.json"),
     ];
-    // Who is on the intercom is not in this file, and joins the others where it is written.
+    // Who is on the intercom, and what the keys of the audio panel beside the display select, is not
+    // in this file and joins the others where it is written.
     let before = "\"intercom_3d\":false,";
-    let joined = format!("{before}\"on_intercom\":[true,true,false],");
+    let by_key = "\"marker_muted\":null,\"telephone_heard\":false,\"music_heard\":[false,false],";
+    let joined = format!("{before}\"on_intercom\":[true,true,false],{by_key}");
     assert_eq!(memory.matches(before).count(), 1);
     read_and_written::<Memory>("memory", memory, &memory.replace(before, &joined));
-    // Nor is all that the second radio keeps by now, which joins what was kept of it.
+    // Nor is what is set on the pages of the transponder, or all that the second radio keeps by
+    // now, which joins what was kept of it.
     let recent = format!(",\"recent\":[{}null]", "null,".repeat(19));
     let own = format!("{recent}{}", recent.replace("recent", "own"));
     let joins = [
@@ -158,6 +161,13 @@ fn the_files_of_a_flight_long_ago_are_read_whole_and_written_alike() {
             concat!(
                 ",\"course\":360,\"countdown\":60,\"choices\":{\"distance\":\"Nautical\",",
                 "\"soft_keys\":[\"Find\",\"NavVolume\"],\"light\":0}"
+            ),
+        ),
+        (
+            "\"is_off_by_key\":false",
+            concat!(
+                ",\"pages\":{\"flight_ids\":[null,null,null,null],\"trip_s\":0.0,",
+                "\"light_offset\":0,\"contrast_offset\":0}"
             ),
         ),
     ];

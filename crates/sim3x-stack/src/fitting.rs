@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use sim3x_avionics::sensed::{NavSignal, Satellite, Standby};
 use sim3x_lines::SupplyInput;
-use sim3x_navigator::{Answer, Found, SATELLITES};
+use sim3x_navigator::{Answer, Found, Places, Plan, SATELLITES};
 use sim3x_second_radio::KnownStation;
 
 /// Which units an aircraft has beside the display, and how its installer has set them up. One
@@ -90,6 +90,12 @@ pub struct ToNavigator {
     /// What they find under
     /// [`Navigator::looks_up`](sim3x_navigator::Navigator::looks_up).
     pub found: [Option<Found>; 4],
+    /// What it shows of its plan, which [`Stack::plan`](crate::Stack::plan) gives.
+    pub plan: Option<Plan>,
+    /// What its databases answer to [`Navigator::search`](sim3x_navigator::Navigator::search).
+    pub places: Option<Places>,
+    /// Magnetic variation where the aircraft is, degrees, east positive.
+    pub variation_deg: Option<f64>,
 }
 
 impl ToNavigator {
@@ -132,6 +138,8 @@ pub struct ToStandby {
     pub variation_deg: f64,
     /// Its key is held.
     pub power_is_down: bool,
+    /// Its knob is held in.
+    pub knob_is_down: bool,
 }
 
 /// What a host knows of the units in one step and the display has no reading for.

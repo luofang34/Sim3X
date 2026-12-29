@@ -39,12 +39,13 @@ enum Part {
     RadioKnob(Knob),
     /// A key of the transponder.
     Transponder(TransponderKey),
-    /// The knob of the standby display, which sets its altimeter.
+    /// The knob of the standby display, turned.
     StandbySetting,
-    /// The key of the standby display. The unit asks whether it is held.
+    /// The knob of the standby display, pressed. The unit asks whether it is held, as it does of
+    /// the key.
+    StandbyKnob,
+    /// The key of the standby display.
     StandbyPower,
-    /// A key that moves and does nothing, because the unit has no use for it so far.
-    Idle,
 }
 
 impl Part {
@@ -55,8 +56,8 @@ impl Part {
             Self::Navigator(_)
             | Self::Radio(_)
             | Self::Transponder(_)
-            | Self::StandbyPower
-            | Self::Idle => false,
+            | Self::StandbyKnob
+            | Self::StandbyPower => false,
         }
     }
 }
@@ -154,9 +155,12 @@ const ON_TRANSPONDER: [Line; 20] = [
     ),
     ("off", "OFF key", Part::Transponder(TransponderKey::Off)),
     ("vfr", "VFR key", Part::Transponder(TransponderKey::Visual)),
-    // Its pages are not in the unit yet, nor what this key would enter there.
-    ("function", "FUNC key", Part::Idle),
-    ("enter", "ENT key", Part::Idle),
+    (
+        "function",
+        "FUNC key",
+        Part::Transponder(TransponderKey::Function),
+    ),
+    ("enter", "ENT key", Part::Transponder(TransponderKey::Enter)),
     (
         "cursor",
         "CRSR key",
@@ -180,8 +184,7 @@ const CLEAR: Part = Part::Transponder(TransponderKey::Clear);
 
 const ON_STANDBY_DISPLAY: [Line; 3] = [
     ("setting", "Knob", Part::StandbySetting),
-    // It opens a menu that is not in the unit.
-    ("setting_push", "Knob, push", Part::Idle),
+    ("setting_push", "Knob, push", Part::StandbyKnob),
     ("power", "Power key", Part::StandbyPower),
 ];
 
@@ -300,6 +303,11 @@ impl OnUnits {
         self.is_held(Part::StandbyPower)
     }
 
+    /// Whether the knob of the standby display is held in.
+    pub(crate) fn standby_knob_is_held(&self) -> bool {
+        self.is_held(Part::StandbyKnob)
+    }
+
     fn is_held(&self, key: Part) -> bool {
         let held = (key, Stood::Key { is_in: true });
         self.parts.contains(&held)
@@ -328,7 +336,7 @@ fn work(stack: &mut Stack, part: Part, moved: Moved) -> Result<(), Refused> {
             }
             Ok(())
         }
-        Part::StandbyPower | Part::Idle => Ok(()),
+        Part::StandbyKnob | Part::StandbyPower => Ok(()),
     }
 }
 

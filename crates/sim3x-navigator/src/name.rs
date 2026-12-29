@@ -7,15 +7,15 @@ use crate::text::Text;
 /// Places of the name of an own frequency. Assumed, after the width of the field in the figure.
 pub const NAME_PLACES: usize = 8;
 
-/// A name that is being entered.
+/// A name that is being entered, of up to `N` signs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct NameEntry {
-    text: Text<NAME_PLACES>,
+pub struct NameEntry<const N: usize = NAME_PLACES> {
+    text: Text<N>,
     is_changed: bool,
 }
 
-impl NameEntry {
-    pub(crate) const fn new(before: Text<NAME_PLACES>) -> Self {
+impl<const N: usize> NameEntry<N> {
+    pub(crate) const fn new(before: Text<N>) -> Self {
         Self {
             text: before,
             is_changed: false,
@@ -23,7 +23,7 @@ impl NameEntry {
     }
 
     /// The name as it stands now.
-    pub const fn text(&self) -> Text<NAME_PLACES> {
+    pub const fn text(&self) -> Text<N> {
         self.text
     }
 

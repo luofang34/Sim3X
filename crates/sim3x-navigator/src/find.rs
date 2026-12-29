@@ -8,6 +8,7 @@ use crate::frequency::{Frequency, Side};
 use crate::name::NameEntry;
 use crate::navigator::Navigator;
 use crate::pages::{Dial, Draft, Page, Pending, Purpose};
+use crate::plan::PlanPage;
 use crate::radios::OwnFrequency;
 use crate::scroll::Scroll;
 use crate::stations::{ENTRIES, Filter, Offer};
@@ -39,13 +40,20 @@ impl Navigator {
             Touch::OwnName => self.open_own_name(),
             Touch::OwnFrequency => self.open_own_frequency(),
             Touch::DeleteOwn => self.delete_own(),
-            Touch::Sweep(by) if matches!(self.session.pages.shown, Page::OwnName(..)) => {
+            Touch::Sweep(by)
+                if matches!(
+                    self.session.pages.shown,
+                    Page::OwnName(..) | Page::Plan(PlanPage::Ident(_))
+                ) =>
+            {
                 let keyboard = self.memory.settings.keyboard;
                 self.session.key_set = keyboard.swept(self.session.key_set, by);
                 Ok(())
             }
             Touch::Sign(sign) => match &mut self.session.pages.shown {
                 Page::OwnName(_, entry) => entry.sign(sign),
+                // An identifier has no blanks.
+                Page::Plan(PlanPage::Ident(page)) if sign != ' ' => page.entry.sign(sign),
                 _ => Err(Refused::KeyInhibited),
             },
             _ => Err(Refused::KeyInhibited),
@@ -152,7 +160,7 @@ impl Navigator {
         self.session.pages.open(match key {
             FindKey::Recent => Page::Recent(side, scroll),
             FindKey::Nearest => Page::Nearest(Filter::first(side), scroll),
-            FindKey::FlightPlan => Page::PlanFrequencies(side),
+            FindKey::FlightPlan => Page::PlanFrequencies(side, scroll),
             FindKey::User => Page::OwnList(side, scroll),
         });
         Ok(())
@@ -187,7 +195,9 @@ impl Navigator {
                 let own = self.memory.radios.lists(side).own;
                 Some((scroll, own.iter().flatten().count()))
             }
-            Page::Nearest(_, scroll) | Page::Station(_, _, scroll) => {
+            Page::Nearest(_, scroll)
+            | Page::Station(_, _, scroll)
+            | Page::PlanFrequencies(_, scroll) => {
                 Some((scroll, self.entries().iter().flatten().count()))
             }
             _ => None,
@@ -221,13 +231,12 @@ impl Navigator {
         match self.offer(place).ok_or(Refused::KeyInhibited)? {
             Offer::One(frequency, _) => self.take_found(frequency),
             Offer::Several => {
-                let Page::Nearest(filter, _) = self.session.pages.shown else {
-                    return Err(Refused::KeyInhibited);
-                };
+                let side = self.session.pages.shown.side();
+                let side = side.ok_or(Refused::KeyInhibited)?;
                 let mut entries = self.entries().into_iter().flatten();
                 let entry = entries.nth(place).ok_or(Refused::KeyInhibited)?;
                 let scroll = Scroll::default();
-                let page = Page::Station(filter.side(), entry.station, scroll);
+                let page = Page::Station(side, entry.station, scroll);
                 self.session.pages.open(page);
                 Ok(())
             }

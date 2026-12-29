@@ -45,7 +45,8 @@ impl UnitFaces {
         Ok(frame.map(|frame| lit(frame, radio.light())))
     }
 
-    /// What stands on the screen of `transponder` now: nothing while it is dark.
+    /// What stands on the screen of `transponder` now, as light as the unit makes it: nothing while
+    /// it is dark. Where nobody tells the unit how light the cockpit is, it has its full light.
     ///
     /// # Errors
     ///
@@ -54,8 +55,11 @@ impl UnitFaces {
         &mut self,
         transponder: &Transponder,
     ) -> Result<Option<UnitFrame>, GlassError> {
-        let screen = transponder.screen();
-        screen.map(|it| self.transponder(&it)).transpose()
+        let Some(screen) = transponder.screen() else {
+            return Ok(None);
+        };
+        let frame = self.transponder(&screen)?;
+        Ok(Some(lit(frame, transponder.light())))
     }
 
     /// What stands on the screen of `navigator` now, as light as the unit makes it: nothing while

@@ -7,7 +7,7 @@ use sim3x_avionics::sensed::failures::Failures;
 use sim3x_lines::SupplyInput;
 use sim3x_stack::aircraft::n642sp;
 use sim3x_stack::{Feeds, Kept, Told};
-use sim3x_transponder::Figures;
+use sim3x_transponder::{Figures, Page};
 
 use super::*;
 
@@ -56,6 +56,7 @@ impl Bench {
                 ..Told::only(feeds)
             };
             told.standby.power_is_down = self.on_units.standby_power_is_held();
+            told.standby.knob_is_down = self.on_units.standby_knob_is_held();
             let mut sensed = Sensed::default();
             self.stack
                 .step(&told, &Failures::default(), &mut sensed, STEP_S);
@@ -162,10 +163,26 @@ fn the_keys_of_the_transponder_dial_a_code_and_choose_the_mode() {
     bench.press("transponder.altitude");
     assert!(bench.stack.transponder().unwrap().is_on());
     assert_eq!(memory(&bench).mode, TransponderMode::Altitude);
-    let before = bench.stack.transponder().copied();
+}
+
+/// 190-01499-00 Rev. H, table 2-4.
+#[test]
+fn the_function_keys_of_the_transponder_work_its_pages() {
+    let mut bench = Bench::new();
+    let page = |bench: &Bench| bench.stack.transponder().unwrap().screen().unwrap().page;
+    assert!(matches!(page(&bench), Page::FlightId(_)));
     bench.press("transponder.function");
+    assert_eq!(page(&bench), Page::UpCounter(0));
     bench.press("transponder.enter");
-    assert_eq!(bench.stack.transponder().copied(), before, "nothing");
+    bench.stand(&[], 2.5);
+    assert_eq!(page(&bench), Page::UpCounter(2), "it was started");
+    bench.press("transponder.digit_9");
+    assert!(matches!(page(&bench), Page::DownCounter { .. }));
+    bench.press("transponder.cursor");
+    assert_eq!(page(&bench), Page::DownCounterEntry([None; 6]));
+    bench.press("transponder.clear");
+    bench.press("transponder.digit_8");
+    assert!(matches!(page(&bench), Page::UpCounter(_)));
 }
 
 #[test]
@@ -275,19 +292,45 @@ fn the_navigator_is_told_when_its_keys_go_down_and_when_they_are_let_go() {
     assert_eq!(knobs(&bench).1, sim3x_navigator::Side::Nav);
 }
 
-/// The knob sets the altimeter, a hundredth of an inch with each click, and its push does nothing.
+/// The knob sets the altimeter, a hundredth of an inch with each click, and its push opens the menu,
+/// in which it sets what was chosen there (190-01112-12 Rev. M, sec. 1.5.2).
 #[test]
-fn the_knob_of_the_standby_display_sets_its_altimeter() {
+fn the_knob_of_the_standby_display_sets_its_altimeter_and_works_its_menu() {
+    use sim3x_standby::{MenuItem, Window};
+
     let mut bench = Bench::new();
     let set = |bench: &Bench| bench.stack.standby().unwrap().setting_inhg();
+    let window = |bench: &Bench| bench.stack.standby().unwrap().view().unwrap().window;
     assert_eq!(set(&bench), 29.92);
-    bench.stand(&[("standby_display.setting", 4.0)], 0.1);
+    let turned = |to: f64| ("standby_display.setting", to);
+    bench.stand(&[turned(4.0)], STEP_S);
     assert_eq!(set(&bench), 29.96);
-    let shown = |bench: &Bench| bench.stack.standby().unwrap().view().unwrap();
-    let before = shown(&bench);
-    let turned = ("standby_display.setting", 4.0);
-    bench.stand(&[turned, ("standby_display.setting_push", 1.0)], 0.1);
-    assert_eq!(shown(&bench), before);
+    // Pressed while it stands where it was turned to.
+    let push = |bench: &mut Bench, at: f64| {
+        bench.stand(&[turned(at), ("standby_display.setting_push", 1.0)], STEP_S);
+        bench.stand(&[turned(at)], STEP_S);
+    };
+    push(&mut bench, 4.0);
+    assert_eq!(window(&bench), Some(Window::Menu(MenuItem::Back)));
+    bench.stand(&[turned(5.0)], STEP_S);
+    push(&mut bench, 5.0);
+    assert_eq!(window(&bench), Some(Window::Heading));
+    bench.stand(&[turned(2.0)], STEP_S);
+    let heading = bench.stack.standby().unwrap().selected_heading();
+    assert_eq!(heading, Some(357), "three to the left of north");
+    push(&mut bench, 2.0);
+    assert_eq!((window(&bench), set(&bench)), (None, 29.96));
+}
+
+/// 190-01112-12 Rev. M, sec. 1.4.2.
+#[test]
+fn a_press_of_the_key_of_the_standby_display_lets_the_knob_set_its_light() {
+    let mut bench = Bench::new();
+    let light = |bench: &Bench| bench.stack.standby().unwrap().light();
+    assert_eq!(light(&bench), None);
+    bench.press("standby_display.power");
+    bench.stand(&[("standby_display.setting", -4.0)], STEP_S);
+    assert_eq!(light(&bench), Some(0.8));
 }
 
 /// Without the bus it lives on, until its key has been held.

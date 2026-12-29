@@ -11,6 +11,7 @@ use sim3x_navigator::{
     Query, Radios, Satellite, Satellites, Screen, Setup, Side, Text, Touch, Tracking,
 };
 
+use super::route::{places, plan};
 use crate::UnitFaces;
 
 /// A step, seconds. Sums of it are exact.
@@ -173,6 +174,8 @@ fn inputs() -> Inputs {
             None,
         ],
         answers: std::array::from_fn(|place| place == 0),
+        plan: Some(plan()),
+        variation_deg: Some(15.0),
         ..Inputs::only(true)
     }
 }
@@ -256,6 +259,8 @@ impl Bench {
         for _ in 0..(for_s / STEP_S) as u32 {
             self.unit.step(&self.inputs, STEP_S);
             self.inputs.answer = self.unit.query().map(answer);
+            self.inputs.places = self.unit.search().map(places);
+            self.unit.take_request();
             self.unit.step(&self.inputs, 0.0);
         }
     }
@@ -281,7 +286,7 @@ impl Bench {
 fn answer(query: Query) -> Answer {
     let side = match query {
         Query::Nearest(filter) => filter.side(),
-        Query::Station(side, _) => side,
+        Query::Plan(side) | Query::Station(side, _) => side,
     };
     let frequency = |nth: u32| match side {
         Side::Com => Frequency::Com(com(122_000 + 500 * nth)),
@@ -290,7 +295,7 @@ fn answer(query: Query) -> Answer {
     let more = Text::new("MON-SUN: 06:00-22:00, or by request at the desk").ok();
     let offers = [
         match query {
-            Query::Nearest(_) => Offer::Several,
+            Query::Nearest(_) | Query::Plan(_) => Offer::Several,
             Query::Station(..) => Offer::One(frequency(0), more),
         },
         Offer::One(frequency(1), None),

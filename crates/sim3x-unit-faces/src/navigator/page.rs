@@ -5,7 +5,7 @@ use sim3x_navigator::{HomeView, PageView, Right, View};
 
 use super::keys::Key;
 use super::writing::Writing;
-use super::{entries, pads, settings, sky, start};
+use super::{entries, pads, plan, settings, sky, start};
 
 /// The page.
 const PAGE: Rect = Rect::new(68.0, 0.0, 412.0, 252.0);
@@ -21,7 +21,8 @@ pub(super) fn keys(view: &View) -> Vec<Key> {
         PageView::Dial(page) => pads::of_frequency(page),
         PageView::Find(page) => entries::of_finding(page),
         PageView::Recent(page) => entries::of_recent(page, writing),
-        PageView::Nearest(page) => entries::of_nearest(page, writing),
+        PageView::Nearest(page) => entries::of_stations(&page.lines, writing),
+        PageView::Plan(page) => entries::of_stations(&page.lines, writing),
         PageView::Station(page) => entries::of_station(page, writing),
         PageView::Details(page) => entries::of_details(page, writing),
         PageView::Owns(page) => entries::of_owns(page, writing),
@@ -31,10 +32,8 @@ pub(super) fn keys(view: &View) -> Vec<Key> {
         PageView::Settings(page) => settings::of_page(page, writing),
         PageView::Choice(page) => entries::of_choice(page),
         PageView::Amount(page) => pads::of_amount(page),
-        PageView::Databases(_)
-        | PageView::Messages(_)
-        | PageView::Plan(_)
-        | PageView::GpsStatus(_) => Vec::new(),
+        PageView::Planning(page) => plan::keys(page),
+        PageView::Databases(_) | PageView::Messages(_) | PageView::GpsStatus(_) => Vec::new(),
     }
 }
 
@@ -48,10 +47,12 @@ pub(super) fn pitch(view: &View) -> Option<f32> {
         PageView::Home(_) | PageView::System(_) => Some(settings::TILE_PITCH),
         PageView::Owns(_) => Some(entries::OWN_PITCH),
         PageView::Choice(_) => Some(entries::VALUE_PITCH),
+        PageView::Planning(_) => Some(entries::ROW_PITCH),
         PageView::Messages(_)
         | PageView::Recent(_)
         | PageView::Nearest(_)
-        | PageView::Station(_) => Some(entries::ROW_PITCH),
+        | PageView::Station(_)
+        | PageView::Plan(_) => Some(entries::ROW_PITCH),
         PageView::Databases(_)
         | PageView::Updates(_)
         | PageView::SelfTest(_)
@@ -60,7 +61,6 @@ pub(super) fn pitch(view: &View) -> Option<f32> {
         | PageView::Dial(_)
         | PageView::Find(_)
         | PageView::Details(_)
-        | PageView::Plan(_)
         | PageView::Own(_)
         | PageView::OwnName(_)
         | PageView::Settings(_)
@@ -87,7 +87,7 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, view: &View) {
         PageView::Nearest(page) => entries::nearest(canvas, page, writing),
         PageView::Station(page) => entries::station_page(canvas, page),
         PageView::Details(page) => entries::details(canvas, page),
-        PageView::Plan(page) => entries::plan(canvas, page),
+        PageView::Plan(page) => entries::plan(canvas, page, writing),
         PageView::Owns(page) => entries::owns(canvas, page),
         PageView::Own(page) => entries::own(canvas, page),
         PageView::OwnName(page) => pads::name(canvas, page),
@@ -96,6 +96,7 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, view: &View) {
         PageView::GpsStatus(page) => sky::draw(canvas, page, writing),
         PageView::Choice(page) => entries::choice(canvas, page),
         PageView::Amount(page) => pads::amount(canvas, page, writing),
+        PageView::Planning(page) => plan::draw(canvas, page, writing),
     }
 }
 
@@ -131,6 +132,7 @@ const fn ground(page: &PageView) -> sim_glass::Rgba8 {
         | PageView::Own(_)
         | PageView::OwnName(_)
         | PageView::Choice(_)
+        | PageView::Planning(_)
         | PageView::Amount(_) => Theme::BLACK,
     }
 }

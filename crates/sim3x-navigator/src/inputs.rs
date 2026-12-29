@@ -3,6 +3,7 @@
 use sim3x_lines::{ComChannel, Direction, NavSignal, PressureAltitude};
 
 use crate::database::{Card, DATABASES, Databases};
+use crate::plan::{Places, Plan};
 use crate::position::Satellites;
 use crate::setup::CONNECTED;
 use crate::stations::{Answer, Found};
@@ -36,6 +37,12 @@ pub struct Inputs {
     pub answer: Option<Answer>,
     /// The nearest stations with the frequencies that it looks up.
     pub found: [Option<Found>; 4],
+    /// The flight plan, from the row on that the unit wants. None while nobody flies by one.
+    pub plan: Option<Plan>,
+    /// What the databases answer to the waypoint that it looks for.
+    pub places: Option<Places>,
+    /// The magnetic variation where the aircraft is, degrees, east positive.
+    pub variation_deg: Option<f64>,
     /// The databases that do not go together. What counts as that no document at hand tells, so
     /// whoever has them decides.
     pub conflicts: Databases,
@@ -68,6 +75,9 @@ impl Inputs {
             nav_received: None,
             answer: None,
             found: [None; 4],
+            plan: None,
+            places: None,
+            variation_deg: None,
             conflicts: [None; DATABASES],
             answers: [false; CONNECTED],
             cockpit_light: None,

@@ -67,6 +67,7 @@ pub(in crate::unit::tests) fn much_fails(sensed: &mut Sensed) {
         air: sensed.air.take(),
         attitude: sensed.attitude.take(),
         baro_inhg: None,
+        bugs: None,
     });
 }
 
@@ -292,6 +293,7 @@ pub(super) const SHOTS: &[Shot] = &[
                 air: None,
                 attitude: other,
                 baro_inhg: None,
+                bugs: None,
             });
         });
         crew.pass(8.0);

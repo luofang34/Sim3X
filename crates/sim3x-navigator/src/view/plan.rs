@@ -1,0 +1,347 @@
+//! What stands on the pages with the flight plan (190-01004-03 Rev. P, sec. 4).
+
+use sim3x_lines::{Direction, Miles};
+
+use crate::keyboard::KeySet;
+use crate::name::NameEntry;
+use crate::navigator::Navigator;
+use crate::plan::{
+    IDENT_PLACES, PLAN_IN_VIEW, Place, PlanField, PlanKey, PlanPage, PlanPoint, PlanQuestion,
+    PlanRow, RowKind, Waypoint, WaypointKey,
+};
+use crate::scroll::Scroll;
+use crate::text::Text;
+use crate::units::NavAngle;
+use crate::view::LINES_IN_VIEW;
+use crate::view::direct::{CourseView, DirectView};
+
+/// A page that has to do with the plan.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum PlanPageView {
+    /// The list of its points.
+    List(PlanListView),
+    /// What can be done with one of them.
+    Options(WaypointView),
+    /// What can be done with the whole.
+    Menu(PlanMenuView),
+    /// The question before something is done.
+    Asks(QuestionView),
+    /// The keypad for an identifier.
+    Ident(IdentView),
+    /// The waypoints that have it.
+    Several(SeveralView),
+    /// The page for a direct course.
+    Direct(DirectView),
+    /// The keypad for that course.
+    Course(CourseView),
+}
+
+/// The list of the points of the plan (sec. 4.2).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PlanListView {
+    /// Where the plan begins and where it ends, for the title.
+    pub ends: [Text<8>; 2],
+    /// The point outside the plan to which the aircraft flies, which stands there instead
+    /// (sec. 5.6).
+    pub direct: Option<Waypoint>,
+    /// What the two columns of figures show.
+    pub columns: [PlanField; 2],
+    /// Those in view.
+    pub lines: [Option<PlanLine>; PLAN_IN_VIEW],
+}
+
+/// A line of the list.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum PlanLine {
+    /// A point of the plan.
+    Point(PointLine),
+    /// The key for one more.
+    Add,
+}
+
+impl PlanLine {
+    /// The words of that key.
+    pub const ADD: &str = "Add Waypoint";
+}
+
+/// A point of the plan in its line, which is a key.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PointLine {
+    /// Its identifier, or what is flown until a leg ends that ends at no point.
+    pub ident: Text<8>,
+    /// Its name, which a hold has not.
+    pub name: Text<24>,
+    /// What the line stands for.
+    pub kind: RowKind,
+    /// The figures beside it.
+    pub values: [PlanValue; 2],
+    /// The leg that is flown begins or ends there.
+    pub leg: Option<LegMark>,
+    /// The leg is flown beside the plan (sec. 4.3.5).
+    pub is_beside: bool,
+}
+
+/// The mark of the leg that is flown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LegMark {
+    /// It begins there.
+    From,
+    /// It ends there.
+    To,
+    /// The aircraft flies to the point by itself.
+    Direct,
+}
+
+/// A figure beside a point. None stands for dashes.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum PlanValue {
+    /// A course.
+    Angle(Option<Angle>),
+    /// A distance.
+    Distance(Option<Miles>),
+}
+
+/// An angle as the crew wants it counted.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Angle {
+    /// It.
+    pub direction: Direction,
+    /// What it is counted from.
+    pub from: NavAngle,
+}
+
+/// The options of a waypoint (sec. 4.2.1).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct WaypointView {
+    /// The waypoint.
+    pub point: PlanPoint,
+    /// What its row stands for.
+    pub kind: RowKind,
+    /// The keys that are there, and whether they do anything now.
+    pub keys: [Option<(WaypointKey, bool)>; WaypointKey::ALL.len()],
+}
+
+impl WaypointView {
+    /// What stands behind the identifier in the title.
+    pub const fn title(&self) -> &'static str {
+        match self.kind {
+            RowKind::Hold => "Hold Options",
+            RowKind::Waypoint(_) | RowKind::Leg => "Waypoint Options",
+        }
+    }
+}
+
+/// The menu of the plan (sec. 4.3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PlanMenuView {
+    /// Its keys, and whether they do anything now.
+    pub keys: [(PlanKey, bool); PlanKey::ALL.len()],
+}
+
+impl PlanMenuView {
+    /// Its title.
+    pub const TITLE: &str = "Active Flight Plan Menu";
+}
+
+/// The question before something is done.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct QuestionView {
+    /// It.
+    pub question: PlanQuestion,
+    /// Where the leg begins that would be flown.
+    pub from: Option<Text<8>>,
+}
+
+impl QuestionView {
+    /// Its words. Those for a leg and for a hold are of the guide, the others are ours.
+    pub const fn words(&self) -> &'static str {
+        match self.question {
+            PlanQuestion::Activate(_) => "Activate Leg?",
+            PlanQuestion::Remove(_) => "Remove Waypoint?",
+            PlanQuestion::RemoveHold(_) => "Remove Holding Pattern?",
+            PlanQuestion::Delete => "Delete Flight Plan?",
+        }
+    }
+
+    /// The row that it is about.
+    pub const fn point(&self) -> Option<PlanPoint> {
+        match self.question {
+            PlanQuestion::Activate(point)
+            | PlanQuestion::Remove(point)
+            | PlanQuestion::RemoveHold(point) => Some(point),
+            PlanQuestion::Delete => None,
+        }
+    }
+}
+
+/// The keypad for an identifier (sec. 1.12 and 4.1).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct IdentView {
+    /// What was entered.
+    pub entry: NameEntry<IDENT_PLACES>,
+    /// The keys in view.
+    pub keys: KeySet,
+    /// The waypoint in the field: that which is called so, or the first in the alphabet that
+    /// begins so.
+    pub found: Option<Place>,
+    /// Several are called so.
+    pub has_several: bool,
+    /// The nearest that begins so, on a key of its own.
+    pub predicted: Option<Place>,
+}
+
+impl IdentView {
+    /// What stands under the field when several are called so.
+    pub const SEVERAL: &str = "Duplicates found";
+    /// What stands there when none begins so. The words are ours.
+    pub const NONE: &str = "Not found";
+    /// The name of the key with the nearest.
+    pub const PREDICTED: &str = "FastFind";
+}
+
+/// The waypoints that are called alike.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SeveralView {
+    /// How they are called.
+    pub ident: Text<8>,
+    /// Those in view.
+    pub lines: [Option<Place>; LINES_IN_VIEW],
+}
+
+impl SeveralView {
+    /// Its title, which is that of the same window on the display.
+    pub const TITLE: &str = "Duplicates Found";
+}
+
+impl Navigator {
+    pub(super) fn plan_page(&self, page: PlanPage) -> PlanPageView {
+        match page {
+            PlanPage::List(moved) => PlanPageView::List(self.plan_list(self.list_scroll(moved))),
+            PlanPage::Direct(page) => PlanPageView::Direct(self.direct_view(page)),
+            PlanPage::Course(entry) => PlanPageView::Course(CourseView { entry }),
+            PlanPage::Options(point, kind) => PlanPageView::Options(WaypointView {
+                point,
+                kind,
+                keys: WaypointKey::ALL.map(|key| key.at(point, kind).map(|works| (key, works))),
+            }),
+            PlanPage::Menu => PlanPageView::Menu(PlanMenuView {
+                keys: PlanKey::ALL.map(|key| (key, self.plan_key_works(key))),
+            }),
+            PlanPage::Asks(question) => {
+                let view = QuestionView {
+                    question,
+                    from: None,
+                };
+                let before = view.point().and_then(|point| point.place.checked_sub(1));
+                let row = before.and_then(|place| self.plan()?.row(place));
+                PlanPageView::Asks(QuestionView {
+                    from: row.map(|row| row.ident),
+                    ..view
+                })
+            }
+            PlanPage::Ident(page) => {
+                let places = self.places();
+                PlanPageView::Ident(IdentView {
+                    entry: page.entry,
+                    keys: self.memory.settings.keyboard.keys(self.session.key_set),
+                    found: places.and_then(|places| places.found.into_iter().next().flatten()),
+                    has_several: places.is_some_and(|places| places.count() > 1),
+                    predicted: places.and_then(|places| places.predicted),
+                })
+            }
+            PlanPage::Several(page, scroll) => {
+                let mut shown = self.several_from(scroll);
+                let ident = Text::new(page.entry.text().as_str());
+                PlanPageView::Several(SeveralView {
+                    ident: ident.unwrap_or(Text::EMPTY),
+                    lines: core::array::from_fn(|_| shown.next()),
+                })
+            }
+        }
+    }
+
+    fn plan_list(&self, scroll: Scroll) -> PlanListView {
+        let columns = PlanField::USUAL;
+        let plan = self.plan();
+        let first = scroll.first(self.plan_rows(), PLAN_IN_VIEW);
+        let line = |nth: usize| {
+            let place = first.saturating_add(nth);
+            if place == self.plan_count() {
+                return Some(PlanLine::Add);
+            }
+            let row = plan?.row(place)?;
+            Some(PlanLine::Point(PointLine {
+                ident: row.ident,
+                name: row.name,
+                kind: row.kind,
+                values: columns.map(|column| self.plan_value(column, &row)),
+                leg: self.leg_mark(place),
+                is_beside: row.is_beside,
+            }))
+        };
+        PlanListView {
+            ends: plan.map_or([Text::EMPTY; 2], |plan| plan.ends),
+            direct: plan.and_then(|plan| plan.direct),
+            columns,
+            lines: core::array::from_fn(line),
+        }
+    }
+
+    fn leg_mark(&self, place: usize) -> Option<LegMark> {
+        let active = self.plan()?.active?;
+        if active.place == place {
+            return Some(if active.is_direct {
+                LegMark::Direct
+            } else {
+                LegMark::To
+            });
+        }
+        let begins = !active.is_direct && active.place.checked_sub(1) == Some(place);
+        begins.then_some(LegMark::From)
+    }
+
+    fn plan_value(&self, column: PlanField, row: &PlanRow) -> PlanValue {
+        match column {
+            PlanField::DesiredTrack => {
+                PlanValue::Angle(row.track.and_then(|track| self.angle(track)))
+            }
+            PlanField::Distance => PlanValue::Distance(row.distance),
+            PlanField::Total => PlanValue::Distance(row.total),
+        }
+    }
+
+    /// The `true_one` as the crew wants its angles counted (NSY-039). None while the variation
+    /// is not known.
+    pub(crate) fn angle(&self, true_one: Direction) -> Option<Angle> {
+        Some(Angle {
+            direction: turned(true_one, -self.north_deg()?)?,
+            from: self.memory.settings.units.angle,
+        })
+    }
+
+    /// The true direction of one that the crew has counted as it wants its angles.
+    pub(crate) fn true_one(&self, shown: Direction) -> Option<Direction> {
+        turned(shown, self.north_deg()?)
+    }
+
+    /// How far to the east of the true north the one lies from which the crew counts, degrees.
+    pub(crate) fn north_deg(&self) -> Option<f64> {
+        let units = &self.memory.settings.units;
+        match units.angle {
+            NavAngle::Magnetic => self.inputs.variation_deg,
+            NavAngle::True => Some(0.0),
+            NavAngle::User => Some(f64::from(units.variation)),
+        }
+    }
+}
+
+/// `direction` turned by `by_deg` to the right.
+fn turned(direction: Direction, by_deg: f64) -> Option<Direction> {
+    let turned = direction.get() + by_deg;
+    let turned = match turned {
+        _ if turned < 0.0 => turned + 360.0,
+        _ if turned >= 360.0 => turned - 360.0,
+        _ => turned,
+    };
+    Direction::new(turned).ok()
+}

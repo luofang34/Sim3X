@@ -260,15 +260,24 @@ fn a_file_without_the_time_of_a_clearance_is_read() {
 }
 
 /// A panel whose memory does not say who is on the intercom has the crew on it, as a new one has.
+/// Nor need it say what is heard of what is plugged into the panel, or that a beacon is silenced.
 #[test]
 fn a_file_without_who_is_on_the_intercom_is_read() {
     let now = include_str!("memory.json");
     let places =
         ",\n      \"on_intercom\": [\n        true,\n        true,\n        false\n      ]";
-    let older = now.replace(places, "");
-    assert_ne!(older, now);
-    let folder = tempfile::tempdir().unwrap();
-    let memory = read(folder.path(), older.as_bytes());
-    assert_eq!(memory, serde_json::from_str(now).unwrap());
-    assert_eq!(told(memory), [""; 0]);
+    let silenced = ",\n      \"marker_muted\": null";
+    let plugged_in = ",\n      \"telephone_heard\": false,\n      \"music_heard\": [\n        \
+                      false,\n        false\n      ]";
+    for lacks in [vec![places], vec![places, silenced, plugged_in]] {
+        let mut older = now.to_owned();
+        for it in lacks {
+            assert!(older.contains(it), "{it}");
+            older = older.replace(it, "");
+        }
+        let folder = tempfile::tempdir().unwrap();
+        let memory = read(folder.path(), older.as_bytes());
+        assert_eq!(memory, serde_json::from_str(now).unwrap());
+        assert_eq!(told(memory), [""; 0]);
+    }
 }

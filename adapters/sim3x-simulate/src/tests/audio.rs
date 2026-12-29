@@ -31,7 +31,7 @@ fn its_keys_select_what_the_display_has_selected() {
     fly(&mut bench, 0.2);
     let mut expected = AudioPanel::default();
     assert_eq!(*audio(&bench), expected);
-    let steps: [Step; 17] = [
+    let steps: [Step; 21] = [
         ("hear_com2", |panel| panel.com_heard = [true; 2]),
         ("mic_com2", |panel| panel.mic = 1),
         ("hear_com1", |panel| panel.com_heard = [false, true]),
@@ -48,6 +48,10 @@ fn its_keys_select_what_the_display_has_selected() {
         ("speaker", |panel| panel.speaker = true),
         ("speaker", |panel| panel.speaker = false),
         ("play", |panel| panel.played = 1),
+        ("telephone", |panel| panel.telephone_heard = true),
+        ("music1", |panel| panel.music_heard = [true, false]),
+        ("music2", |panel| panel.music_heard = [true; 2]),
+        ("telephone", |panel| panel.telephone_heard = false),
         ("intercom_passengers", |panel| panel.on_intercom = [true; 3]),
         ("intercom_pilot", |panel| {
             panel.on_intercom = [false, true, true];
@@ -75,14 +79,7 @@ fn what_the_avionics_have_no_use_for_moves_and_does_nothing() {
         (radios.audio.clone(), radios.com.clone(), radios.nav.clone())
     };
     let before = set(&bench);
-    for key in [
-        "telephone",
-        "music1",
-        "music2",
-        "hear_auxiliary",
-        "squelch",
-        "audio_push",
-    ] {
+    for key in ["hear_auxiliary", "squelch", "audio_push"] {
         press(&mut bench, key);
     }
     for ring in ["audio_large", "audio_small"] {

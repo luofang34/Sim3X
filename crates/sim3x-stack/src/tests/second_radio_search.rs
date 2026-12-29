@@ -302,7 +302,8 @@ fn both_radios_find_the_same_station_on_a_frequency() {
         [station, " ", kind, more].concat()
     };
     let navigator = bench.stack.navigator().unwrap();
-    let (_, found) = Stations::default().answer(navigator, &world);
+    let plan = &bench.suite.fms.navigator.flown.plan;
+    let (_, found) = Stations::default().answer(navigator, plan, &world);
     assert_eq!(name.as_str(), words(found[0].unwrap()));
     assert!(name.as_str().starts_with(near.ident.as_str()), "{name:?}");
     let name = nav.name.unwrap().value;

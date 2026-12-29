@@ -4,6 +4,7 @@ use crate::action::Key;
 use crate::frequency::Side;
 use crate::navigator::Navigator;
 use crate::pages::Page;
+use crate::plan::{DirectTab, PlanPage};
 
 /// What the knobs do at the moment (NUN-010): what turning does, and what a press does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -40,7 +41,11 @@ impl Navigator {
         match self.shown() {
             Page::Dial(_) => [turning, "Psh Enter"],
             Page::Fuel(..) | Page::Amount(..) => ["Num Entry", "Psh Enter"],
-            Page::OwnName(..) => ["Text Entry", "Psh Enter"],
+            Page::OwnName(..) | Page::Plan(PlanPage::Ident(_)) => ["Text Entry", "Psh Enter"],
+            Page::Plan(PlanPage::Course(_)) => ["Num Entry", "Psh Enter"],
+            Page::Plan(PlanPage::Direct(page)) if matches!(page.tab, DirectTab::Waypoint) => {
+                ["Edit Wpt", "Psh Activate"]
+            }
             Page::Own(..) => [turning, "Psh Enter"],
             _ => match side {
                 Side::Com => [turning, "Psh Nav"],

@@ -2,8 +2,9 @@
 
 use sim_glass::{Canvas, PageCaps, Point, Rect, Rgba8, Theme, pt};
 use sim3x_navigator::{
-    Field, FieldPage, Filter, Found, Ink, KnobWords, LeftKey, MessageKey, PageView, RadioWindow,
-    Right, Side, SubKey, SystemKey, SystemPage, Touch, View, Written,
+    DirectTouch, Field, FieldPage, Filter, Found, Ink, KnobWords, LeftKey, MessageKey, PageView,
+    PlanPageView, PlanTouch, RadioWindow, Right, Side, SubKey, SystemKey, SystemPage, Touch, View,
+    Written,
 };
 
 use super::keys::{Key, Look, Way};
@@ -37,8 +38,9 @@ pub(super) fn keys(view: &View) -> Vec<Key> {
     if let Some((words, touch)) = of_the_page(view) {
         // A keypad that asks something wants its answer first.
         let asks = matches!(&view.page, PageView::Dial(page) if page.asks);
+        let is_dead = asks || view.left.key == Some(LeftKey::RemoveDirect { works: false });
         let key = Key::words(PAGE_KEY, words, touch).sized(PageCaps::LABEL);
-        keys.push(key.working(!asks));
+        keys.push(key.working(!is_dead));
     }
     if let Some(MessageKey { blinks }) = view.left.messages {
         // The picture stands still, so a message that waits lights the key.
@@ -74,6 +76,9 @@ fn of_the_page(view: &View) -> Option<(String, Touch)> {
         LeftKey::Providers => Touch::Sub(SubKey::Providers),
         LeftKey::Find => Touch::Find,
         LeftKey::Delete => Touch::DeleteOwn,
+        LeftKey::Menu => Touch::Plan(PlanTouch::Menu),
+        LeftKey::FindWaypoint => Touch::Plan(PlanTouch::Find),
+        LeftKey::RemoveDirect { .. } => Touch::Plan(PlanTouch::Direct(DirectTouch::Remove)),
     };
     Some((in_lines(key.as_str()), touch))
 }
@@ -115,6 +120,8 @@ fn can_enter(page: &PageView) -> bool {
         PageView::Dial(page) => page.entry.frequency().is_some() && !page.asks,
         PageView::OwnName(page) => !page.entry.text().is_empty(),
         PageView::Own(page) => page.frequency.is_some() && !page.name.is_empty(),
+        PageView::Planning(PlanPageView::Ident(page)) => page.found.is_some(),
+        PageView::Planning(PlanPageView::Course(page)) => page.entry.value().is_some(),
         _ => false,
     }
 }
@@ -128,6 +135,10 @@ fn at_the_right(view: &View) -> Vec<Key> {
         }
         Right::Update(is_chosen) => {
             vec![Key::words(RIGHT_KEY, "Update", Touch::Update).working(is_chosen)]
+        }
+        Right::ActivateDirect(has_waypoint) => {
+            let touch = Touch::Plan(PlanTouch::Direct(DirectTouch::Activate));
+            vec![Key::new(RIGHT_KEY, Look::Direct("Activate"), touch).working(has_waypoint)]
         }
         Right::Scroll(ways) => {
             let half = |column| RIGHT_KEY.cell([2, 1], [column, 0], 2.0);

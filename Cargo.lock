@@ -7185,6 +7185,7 @@ dependencies = [
  "sim3x-second-radio",
  "sim3x-speaker",
  "sim3x-stack",
+ "sim3x-standby",
  "sim3x-transponder",
  "sim3x-unit-faces",
  "simulate-app",
@@ -7235,6 +7236,7 @@ name = "sim3x-standby"
 version = "0.1.0"
 dependencies = [
  "avionics-base",
+ "avionics-systems",
  "serde",
  "sim3x-units",
 ]
@@ -7253,6 +7255,7 @@ dependencies = [
  "serde",
  "sim3x-avionics",
  "sim3x-lines",
+ "sim3x-units",
 ]
 
 [[package]]

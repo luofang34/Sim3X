@@ -2,8 +2,8 @@
 
 use sim3x_lines::{ComSpacing, Direction, Miles};
 use sim3x_navigator::{
-    AltitudeUnit, Amount, AmountView, DistanceUnit, FieldValue, Frequency, FuelField, FuelUnit,
-    Side, Units, View,
+    AltitudeUnit, Amount, AmountView, Angle, DistanceUnit, FieldValue, Frequency, FuelField,
+    FuelUnit, NavAngle, Side, Units, View,
 };
 
 const FOOT_M: f64 = 0.3048;
@@ -42,12 +42,22 @@ impl Writing {
         frequency.map_or_else(|| dashes.to_owned(), |known| self.frequency(known))
     }
 
-    pub(super) fn distance(&self, miles: Miles) -> String {
-        let (one, unit) = match self.units.distance {
+    /// What a mile is in the unit of distances, and the name of that unit.
+    const fn mile(&self) -> (f64, &'static str) {
+        match self.units.distance {
             DistanceUnit::Nautical => (1.0, "NM"),
             DistanceUnit::Kilometres => (NAUTICAL_KM, "KM"),
             DistanceUnit::Statute => (NAUTICAL_STATUTE, "SM"),
-        };
+        }
+    }
+
+    pub(super) fn distance_or_dashes(&self, miles: Option<Miles>) -> String {
+        let (_, unit) = self.mile();
+        miles.map_or_else(|| format!("{DASHES} {unit}"), |miles| self.distance(miles))
+    }
+
+    pub(super) fn distance(&self, miles: Miles) -> String {
+        let (one, unit) = self.mile();
         let far = miles.get() * one;
         if far < WHOLE {
             format!("{far:.1} {unit}")
@@ -93,14 +103,13 @@ impl Writing {
         }
     }
 
-    /// The value of the field at the right. A track is true: the unit does not know the
-    /// variation.
+    /// The value of the field at the right.
     pub(super) fn field(&self, value: Option<FieldValue>) -> String {
         match value {
             None => DASHES.to_owned(),
             Some(FieldValue::Speed(speed)) => self.speed(speed.get()),
             Some(FieldValue::Height(height)) => self.height(height.get()),
-            Some(FieldValue::Direction(track)) => format!("{}T", degrees(Some(track))),
+            Some(FieldValue::Angle(track)) => angle(Some(track)),
             Some(FieldValue::Time(clock)) => clock.to_string(),
             Some(FieldValue::Flow(flow)) => fuel(FuelField::Flow, Some(flow), self.units.fuel),
         }
@@ -127,6 +136,16 @@ pub(super) fn degrees(direction: Option<Direction>) -> String {
         degrees => degrees,
     };
     format!("{whole:03}\u{b0}")
+}
+
+/// An angle with what it is counted from (sec. 16.6.3): nothing stands for the magnetic north.
+pub(super) fn angle(angle: Option<Angle>) -> String {
+    let from = match angle.map(|angle| angle.from) {
+        None | Some(NavAngle::Magnetic) => "",
+        Some(NavAngle::True) => "T",
+        Some(NavAngle::User) => "u",
+    };
+    format!("{}{from}", degrees(angle.map(|angle| angle.direction)))
 }
 
 /// `words` in two lines if they are long, as the keys of the pages have them.

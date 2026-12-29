@@ -27,9 +27,9 @@ pub enum AudioLamp {
     Speaker,
     /// Somebody who is on the intercom.
     Intercom(Seat),
-    /// The telephone, which the avionics have not.
+    /// The telephone. What is plugged in lights it, and nothing is linked without a wire.
     Telephone,
-    /// A source of music, 0 or 1, which the avionics have not.
+    /// A source of music, 0 or 1, lit likewise.
     Music(u8),
     /// The recording of what was received, of which the avionics know when it begins and not
     /// whether it still plays.
@@ -80,11 +80,9 @@ impl Radios {
             AudioLamp::Speaker => audio.speaker,
             AudioLamp::Intercom(seat) => audio.is_on_intercom(seat),
             AudioLamp::Marker(beacon) => sensed.marker == Some(beacon),
-            AudioLamp::Auxiliary
-            | AudioLamp::Telephone
-            | AudioLamp::Music(_)
-            | AudioLamp::Recording
-            | AudioLamp::Squelch => false,
+            AudioLamp::Telephone => audio.telephone_heard,
+            AudioLamp::Music(n) => is_on(audio.music_heard, n),
+            AudioLamp::Auxiliary | AudioLamp::Recording | AudioLamp::Squelch => false,
         }
     }
 }

@@ -49,6 +49,8 @@ pub enum MutedBy {
     ActiveFrequency,
     /// Somebody is received on the radio that is talked on.
     RadioInUse,
+    /// The crew has silenced it.
+    Crew,
 }
 
 /// A source as one listener hears it.
@@ -278,7 +280,10 @@ impl Radios {
             }
         }
         if audio.marker_heard {
-            hears.push(heard(AudioSource::Marker, MARKER_VOLUME));
+            hears.push(Heard {
+                muted: audio.marker_muted.map(|_| MutedBy::Crew),
+                ..heard(AudioSource::Marker, MARKER_VOLUME)
+            });
         }
     }
 

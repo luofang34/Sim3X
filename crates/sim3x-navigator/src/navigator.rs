@@ -12,6 +12,7 @@ use crate::keys::Keys;
 use crate::memory::Memory;
 use crate::message::Messages;
 use crate::pages::{Page, Pages};
+use crate::plan::PlanRequest;
 use crate::position::{Fix, Navigation};
 use crate::scroll::Scroll;
 use crate::setup::Setup;
@@ -64,6 +65,8 @@ pub(crate) struct Session {
     pub(crate) tuner: Tuner,
     /// Where the keyboard was swept to.
     pub(crate) key_set: usize,
+    /// What is asked to be done to the plan, until somebody takes it.
+    pub(crate) request: Option<PlanRequest>,
 }
 
 impl Session {
@@ -88,6 +91,7 @@ impl Session {
             notice: None,
             tuner: Tuner::default(),
             key_set: 0,
+            request: None,
         }
     }
 }

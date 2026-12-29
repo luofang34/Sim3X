@@ -28,13 +28,17 @@ impl Navigation {
         Ok(())
     }
 
-    /// Which leg of the plan ends at `point`.
+    /// Which leg of the plan ends at `point`. Where the plan comes to it more than once, the
+    /// next one from the active leg on.
     pub(super) fn place_of(&self, point: &NavPoint) -> Option<usize> {
-        let ends_there = |leg: &PlanLeg| {
+        let active = self.active_index().unwrap_or(0);
+        let legs = self.plan.legs.iter().enumerate();
+        let mut there = legs.filter(|(_, leg)| {
             leg.ends_at()
                 .is_some_and(|end| end.ident == point.ident && end.kind == point.kind)
-        };
-        self.plan.legs.iter().position(ends_there)
+        });
+        let ahead = there.clone().find(|(index, _)| *index >= active);
+        ahead.or_else(|| there.next()).map(|(index, _)| index)
     }
 
     /// Flies direct to the first place at which the plan's leg `index` or one behind it ends.

@@ -107,10 +107,15 @@ impl Installation {
         let [course_deg, _] = self.suite.selections.course_deg;
         let (antenna, around) = (&readings.sensors.antenna, readings.sensors.around);
         let monitored = second.listening.nav_standby_khz;
+        let flown = &self.suite.fms.navigator.flown;
         let navigator = self.stack.navigator();
-        let (answer, found) = navigator
-            .map(|unit| self.stations.answer(unit, db))
-            .unwrap_or_default();
+        let (answer, found, places) = match navigator {
+            Some(unit) => {
+                let (answer, found) = self.stations.answer(unit, &flown.plan, db);
+                (answer, found, self.stations.places(unit, flown, db))
+            }
+            None => Default::default(),
+        };
         let second_radio = self.stack.second_radio();
         let second_radio = second_radio
             .map(|unit| self.second_stations.answer(unit, navigator, db))
@@ -124,6 +129,9 @@ impl Installation {
                 selected_course_deg: Some(course_deg),
                 answer,
                 found,
+                plan: self.stack.plan(&self.suite),
+                places,
+                variation_deg: Some(self.suite.flight.variation_deg),
                 ..ToNavigator::default()
             }
             .seeing(satellites),
