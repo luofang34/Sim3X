@@ -102,7 +102,8 @@ fn a_plan_of_one_point_has_no_picture() {
 fn the_scale_becomes_shorter_and_longer_step_by_step() {
     let mut bench = of_plan(3);
     let mut seen = vec!["40 NM"];
-    while bench.zoom(PreviewTouch::In).is_ok() {
+    for _ in MapRange::all().take_while(|range| range.nautical_miles() < 40.0) {
+        bench.zoom(PreviewTouch::In).unwrap();
         bench.look(3);
         seen.push(shown(&bench).map.unwrap().range.as_str());
     }
@@ -110,11 +111,14 @@ fn the_scale_becomes_shorter_and_longer_step_by_step() {
     assert_eq!(seen.last(), Some(&"250 FT"));
     let ends = |closer, farther| Right::Zoom { closer, farther };
     assert_eq!(bench.view().right, ends(false, true));
-    while bench.zoom(PreviewTouch::Out).is_ok() {
+    assert_eq!(bench.zoom(PreviewTouch::In), REFUSED);
+    for _ in MapRange::all().skip(1) {
+        bench.zoom(PreviewTouch::Out).unwrap();
         bench.look(3);
     }
     assert_eq!(shown(&bench).map.unwrap().range.as_str(), "400 NM");
     assert_eq!(bench.view().right, ends(true, false));
+    assert_eq!(bench.zoom(PreviewTouch::Out), REFUSED);
 }
 
 #[test]
@@ -193,6 +197,14 @@ fn an_airway_is_looked_at_and_loaded_from_its_picture() {
     };
     let named = [airway.as_str(), entry.ident.as_str(), exit.as_str()];
     assert_eq!(named, ["V165", "UBG", "OLM"]);
+    // What was told of the plan is no picture of the airway.
+    let of_plan = PreviewAsked {
+        of: PreviewOf::Plan,
+        ..asked
+    };
+    bench.inputs.preview = Some(picture(of_plan, 9, 40.0));
+    bench.wait(STEP_S);
+    assert!(shown(&bench).map.is_none() && rows(&bench).is_empty());
     bench.look(9);
     assert_eq!(shown(&bench).of, asked.of);
     assert_eq!(rows(&bench).len(), 8);

@@ -128,16 +128,19 @@ fn the_plan_stands_beside_its_map_with_the_leg_that_is_flown() {
     for word in ["N", "40 NM", "KSLE", "NOONS", "KOLM"] {
         assert!(words.iter().any(|shown| shown == word), "{word}: {words:?}");
     }
-    let lines = |colour| {
-        let lines = page
-            .strokes
-            .iter()
-            .filter(move |line| line.colour == colour);
-        lines
-            .filter(|line| PLAN[1].contains(line.over.centre()))
-            .count()
+    let on = |colour| {
+        let strokes = page.strokes.iter();
+        let strokes = strokes.filter(move |stroke| stroke.colour == colour);
+        strokes.filter(|stroke| PLAN[1].contains(stroke.over.centre()))
     };
-    assert!(lines(Theme::MAGENTA) > 0 && lines(Theme::WHITE) > 0);
+    // The other signs in magenta are lower than the leg.
+    let mut flown = on(Theme::MAGENTA).filter(|stroke| stroke.over.h > 20.0);
+    let leg = flown.next().unwrap().over;
+    assert!(flown.next().is_none(), "one leg is flown");
+    let meets = |one: f32, other: f32| (one - other).abs() < 0.1;
+    let mut others = on(Theme::WHITE).map(|stroke| stroke.over);
+    assert!(others.clone().any(|line| meets(line.bottom(), leg.y)));
+    assert!(others.any(|line| meets(line.y, leg.bottom())));
     let closer = PlanTouch::Preview(PreviewTouch::In);
     press_word(&mut bench, "In", closer);
     assert!(on_map(&ink(&bench), PLAN[1]).contains(&"25 NM".to_owned()));
