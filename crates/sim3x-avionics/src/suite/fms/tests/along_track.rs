@@ -26,6 +26,12 @@ fn a_waypoint_lies_along_the_plan_from_another() {
     add(&mut flier, 1, 4).unwrap();
     let all = ["ALPHA", "BRAVO", "BRAVO+4", "CHARL-3", "CHARL"];
     assert_eq!(idents(&flier), all);
+    let legs = &flier.suite.fms.plan.legs;
+    let is_one = [0, 1, 2, 3, 4].map(|place| legs[place].is_along_track());
+    assert_eq!(is_one, [false, false, true, true, false]);
+    let name = |place: usize| legs[place].ends_at().unwrap().name;
+    assert_eq!(name(2).as_str(), "4.0 NM After BRAVO");
+    assert_eq!(name(3).as_str(), "3.0 NM Before CHARL");
     assert!((west_nm(&flier, 2) - 26.0).abs() < 0.01);
     assert!((west_nm(&flier, 3) - 23.0).abs() < 0.01);
     // It stays there when the other one goes.

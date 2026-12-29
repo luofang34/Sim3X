@@ -12,17 +12,17 @@ use alloc::vec::Vec;
 use sim3x_avionics::Suite;
 use sim3x_avionics::command::{Command, NavCommand};
 use sim3x_avionics::earth::wrap_360;
-use sim3x_avionics::legs::Path;
+use sim3x_avionics::legs::{Path, Side};
 use sim3x_avionics::navdata::{NavDb, NavPoint};
 use sim3x_avionics::refusal::Refusal;
 use sim3x_avionics::suite::fms::{
-    LegKind, Navigation, NavigatorCommand, PlanCommand, PlanEdit, PlanLeg, leg_name,
+    self, LegKind, Navigation, NavigatorCommand, PlanCommand, PlanEdit, PlanLeg, leg_name,
 };
 use sim3x_avionics::suite::nav::{NAVIGATOR_RECEIVER, NavSource};
-use sim3x_lines::{Direction, Miles};
+use sim3x_lines::{Direction, Miles, Seconds};
 use sim3x_navigator::{
-    ActiveRow, Apart, CourseSource, PLAN_ROWS, Plan, PlanPoint, PlanRequest, PlanRow, RowKind,
-    Text, Waypoint,
+    ActiveRow, Apart, Beside, CourseSource, Hand, PLAN_ROWS, ParallelTrack, Plan, PlanPoint,
+    PlanRequest, PlanRow, PointName, RowKind, Text, Waypoint,
 };
 
 use crate::Stack;
@@ -36,8 +36,8 @@ impl Stack {
     /// What the navigator is to be told of its plan, which `suite` has. None without the unit.
     #[must_use]
     pub fn plan(&self, suite: &Suite) -> Option<Plan> {
-        let from = self.navigator()?.plan_from();
-        Some(shown(suite, from))
+        let unit = self.navigator()?;
+        Some(shown(suite, unit.plan_from(), unit.parallel_track()))
     }
 
     /// Has `suite` do what the crew has asked of the plan at the navigator since this was last
@@ -58,8 +58,8 @@ impl Stack {
 }
 
 /// The rows of the plan in `suite` that stand from the place `from` on, and what is known of the
-/// whole.
-fn shown(suite: &Suite, from: usize) -> Plan {
+/// whole. The crew looks at the course `track` beside it.
+fn shown(suite: &Suite, from: usize, track: Option<ParallelTrack>) -> Plan {
     let flown = &suite.fms.navigator.flown;
     let kind = flown.leg.as_ref().map(|leg| leg.kind);
     let direct = flown
@@ -87,7 +87,8 @@ fn shown(suite: &Suite, from: usize) -> Plan {
                 .and_then(|deg| Direction::new(wrap_360(deg)).ok()),
             distance: miles(figures.nm),
             total: miles(figures.total_nm),
-            is_beside: flown.is_beside(place),
+            // The leg beside the plan begins at such a point as well (fig. 4-52).
+            is_beside: flown.is_beside(place) || flown.is_beside(place.saturating_add(1)),
         });
     }
     let name_of = |point: &NavPoint| cut(&point.ident);
@@ -105,6 +106,33 @@ fn shown(suite: &Suite, from: usize) -> Plan {
         }),
         direct: direct.and_then(waypoint),
         airport: from_airport(flown, suite),
+        beside: beside(suite, track),
+    }
+}
+
+/// What there is of a course beside the plan of `suite`, of which the crew looks at `track`.
+fn beside(suite: &Suite, track: Option<ParallelTrack>) -> Beside {
+    let unit = &suite.fms.navigator;
+    if unit.flown.parallel().is_some() {
+        let left_s = unit.advice.parallel_ends_s;
+        return Beside::Flown(left_s.and_then(|left_s| Seconds::new(left_s).ok()));
+    }
+    let could_be = track.is_some_and(|track| unit.flown.could_fly_beside(course_of(track)));
+    if could_be {
+        Beside::Possible
+    } else {
+        Beside::Impossible
+    }
+}
+
+/// `track` in the terms of the display.
+fn course_of(track: ParallelTrack) -> fms::ParallelTrack {
+    fms::ParallelTrack {
+        side: match track.side {
+            Hand::Left => Side::Left,
+            Hand::Right => Side::Right,
+        },
+        nm: f64::from(track.miles),
     }
 }
 
@@ -119,8 +147,19 @@ fn from_airport(flown: &Navigation, suite: &Suite) -> Option<Apart> {
 }
 
 /// What the row of `leg` is called, by which a request finds it again.
-fn ident(leg: &PlanLeg, suite: &Suite) -> Text<8> {
-    cut(&leg_name(leg.leg(), suite.flight.variation_deg))
+fn ident(leg: &PlanLeg, suite: &Suite) -> PointName {
+    let name = leg_name(leg.leg(), suite.flight.variation_deg);
+    // A radial at which a leg ends has such a sign as well.
+    if leg.is_along_track() {
+        point_name(&name)
+    } else {
+        cut(&name)
+    }
+}
+
+/// What a waypoint is called. The unit has a gap before its distance from another (fig. 4-15).
+fn point_name(name: &str) -> PointName {
+    cut(&name.replace('-', " -").replace('+', " +"))
 }
 
 fn name(leg: &PlanLeg) -> Text<24> {
@@ -133,6 +172,9 @@ fn name(leg: &PlanLeg) -> Text<24> {
 fn row_kind(leg: &PlanLeg) -> RowKind {
     if leg.is_hold() {
         return RowKind::Hold;
+    }
+    if leg.is_along_track() {
+        return RowKind::AlongTrack;
     }
     leg.ends_at().map_or(RowKind::Leg, |point| {
         RowKind::Waypoint(waypoint_kind(point.kind))
@@ -162,6 +204,9 @@ fn command(request: PlanRequest, suite: &Suite, db: &dyn NavDb) -> Result<Comman
         PlanRequest::InsertAfter(point, waypoint) => {
             insert(place(point)?.saturating_add(1), waypoint)?
         }
+        PlanRequest::AlongTrack(point, nm) => {
+            PlanCommand::Edit(PlanEdit::AlongTrack(place(point)?, nm))
+        }
         PlanRequest::Remove(point) => PlanCommand::Edit(PlanEdit::Remove(place(point)?)),
         PlanRequest::Activate(point) => PlanCommand::ActivateLeg(place(point)?),
         PlanRequest::Invert => PlanCommand::Edit(PlanEdit::Invert),
@@ -174,6 +219,7 @@ fn command(request: PlanRequest, suite: &Suite, db: &dyn NavDb) -> Result<Comman
         PlanRequest::Release => PlanCommand::Obs(None),
         PlanRequest::Suspend => PlanCommand::Suspend,
         PlanRequest::Resume => PlanCommand::Resume,
+        PlanRequest::Parallel(track) => PlanCommand::Parallel(track.map(course_of)),
         PlanRequest::Follow(source) => return follow(source, suite),
         PlanRequest::Procedure(request) => return Ok(procedures::command(request)),
     };

@@ -105,7 +105,10 @@ fn a_course_that_was_entered_is_counted_from_the_north_of_the_crew() {
     ] {
         let mut bench = with_waypoint();
         bench.direct(DirectTouch::Course).unwrap();
-        assert!(matches!(page(&bench), PlanPageView::Course(_)));
+        assert!(matches!(
+            page(&bench),
+            PlanPageView::Number(PlanNumber::Course, _)
+        ));
         assert_eq!(bench.view().right, Right::Enter);
         bench.digits(&digits);
         bench.touch(Touch::Enter).unwrap();

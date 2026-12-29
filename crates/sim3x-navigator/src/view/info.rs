@@ -6,7 +6,7 @@ use crate::frequency::Frequency;
 use crate::info::{AirportKey, Facts, InfoPage, RunwayFacts, Service};
 use crate::navigator::Navigator;
 use crate::place::WrittenAngle;
-use crate::plan::{Place, Waypoint, WaypointKind};
+use crate::plan::{Place, PointName, Waypoint, WaypointKind};
 use crate::text::Text;
 use crate::view::direct::DirectView;
 use crate::view::plan::Angle;
@@ -80,7 +80,7 @@ pub struct PointView {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct BesideView {
     /// Its identifier.
-    pub ident: Text<8>,
+    pub ident: PointName,
     /// What it is.
     pub kind: WaypointKind,
     /// How far it is.
@@ -125,7 +125,7 @@ pub struct AirportView {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RunwayView {
     /// The airport.
-    pub airport: Text<8>,
+    pub airport: PointName,
     /// The runway.
     pub runway: RunwayFacts,
 }
@@ -147,7 +147,7 @@ impl RunwaysView {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ServicesView {
     /// The airport.
-    pub airport: Text<8>,
+    pub airport: PointName,
     /// Those in view.
     pub lines: [Option<Service>; LINES_IN_VIEW],
 }

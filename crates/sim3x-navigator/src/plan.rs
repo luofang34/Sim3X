@@ -4,8 +4,11 @@
 //! the part that it looks at ([`Navigator::plan_from`]) and does what it asks
 //! ([`Navigator::take_request`]). So every screen that shows the plan shows the same one.
 
+mod along;
 mod direct;
 mod guidance;
+mod keys;
+mod parallel;
 mod places;
 mod work;
 
@@ -19,18 +22,25 @@ use crate::scroll::Scroll;
 use crate::text::Text;
 use crate::view::Notice;
 
+pub use along::AlongTrack;
 pub(crate) use direct::DirectPage;
 pub use direct::{DirectTab, DirectTouch};
 pub(crate) use guidance::GuidancePage;
 pub use guidance::{
     CourseSource, Destination, Guidance, GuidanceTouch, Leg, LegBegin, Sequence, Stop,
 };
+pub use keys::{PlanKey, WaypointKey};
+pub use parallel::{Beside, Hand, ParallelTouch, ParallelTrack};
 pub use places::{Around, FOUND, NEAREST_NM, Place, Places, Search};
 pub(crate) use work::{IdentPage, PlanPage, Purpose};
-pub use work::{PlanKey, PlanQuestion, PlanTouch, WaypointKey};
+pub use work::{PlanNumber, PlanQuestion, PlanTouch};
 
 /// Places of an identifier on the keypad (sec. 4.1).
 pub const IDENT_PLACES: usize = 6;
+
+/// What a point of the plan is called. One that lies along the plan from another has the longest
+/// name (fig. 4-15).
+pub type PointName = Text<12>;
 
 /// Rows of the plan that the unit is told at once.
 pub const PLAN_ROWS: usize = 16;
@@ -42,7 +52,7 @@ pub(crate) const PLAN_IN_VIEW: usize = 3;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Plan {
     /// The points at which it begins and ends. A plan of one point only ends.
-    pub ends: [Text<8>; 2],
+    pub ends: [PointName; 2],
     /// How many legs it has.
     pub count: usize,
     /// The place in the plan of the first of the rows.
@@ -55,6 +65,8 @@ pub struct Plan {
     pub direct: Option<Waypoint>,
     /// Where the aircraft is from the last airport of the plan.
     pub airport: Option<Apart>,
+    /// What there is of a course beside it.
+    pub beside: Beside,
 }
 
 /// Where the aircraft is from a place, straight over the ground.
@@ -79,7 +91,7 @@ pub struct ActiveRow {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PlanRow {
     /// The point at its end, or what is flown until it ends at none.
-    pub ident: Text<8>,
+    pub ident: PointName,
     /// The name of that point.
     pub name: Text<24>,
     /// What is flown there.
@@ -101,6 +113,9 @@ pub struct PlanRow {
 pub enum RowKind {
     /// The way to a waypoint.
     Waypoint(WaypointKind),
+    /// The way to a point that the crew has put on it, before or behind a waypoint
+    /// (sec. 4.2.1.4).
+    AlongTrack,
     /// A holding pattern at the point before.
     Hold,
     /// A leg that ends at no point.
@@ -114,14 +129,14 @@ pub struct PlanPoint {
     /// Its place in the plan.
     pub place: usize,
     /// The name of the row.
-    pub ident: Text<8>,
+    pub ident: PointName,
 }
 
 /// A waypoint as the databases have it.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Waypoint {
     /// Its identifier.
-    pub ident: Text<8>,
+    pub ident: PointName,
     /// What it is.
     pub kind: WaypointKind,
     /// Its latitude.
@@ -170,6 +185,9 @@ pub enum PlanRequest {
     InsertBefore(PlanPoint, Waypoint),
     /// Puts a point behind another (sec. 4.2.1.3).
     InsertAfter(PlanPoint, Waypoint),
+    /// Puts a point so many nautical miles behind another on the way, or before it where that is
+    /// negative (sec. 4.2.1.4).
+    AlongTrack(PlanPoint, i16),
     /// Takes a row out (sec. 4.2.1.5).
     Remove(PlanPoint),
     /// Flies the leg to a row (sec. 4.2.1.1).
@@ -190,6 +208,8 @@ pub enum PlanRequest {
     Suspend,
     /// Lets it go on.
     Resume,
+    /// Flies beside the plan, or along it again (sec. 4.3.5).
+    Parallel(Option<ParallelTrack>),
     /// Shows the other source on the course indicator (sec. 8.4).
     Follow(CourseSource),
     /// Does something with a procedure (sec. 6).

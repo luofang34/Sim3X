@@ -2,7 +2,7 @@
 
 use sim_glass::{Canvas, PageCaps, Point, Rect, Rgba8, Theme, pt};
 use sim3x_navigator::{
-    CourseView, DirectLine, DirectList, DirectTab, DirectTouch, DirectView, NearestLine, PlanTouch,
+    DirectLine, DirectList, DirectTab, DirectTouch, DirectView, NearestLine, PlanNumber, PlanTouch,
     RowKind, Touch,
 };
 
@@ -74,7 +74,7 @@ pub(super) fn keys(page: &DirectView) -> Vec<Key> {
             let value = |name: &str, value| Look::Value(name.to_owned(), value);
             let to = Key::new(
                 course_to,
-                value(CourseView::TITLE, angle(*course)),
+                value(PlanNumber::Course.as_str(), angle(*course)),
                 touch(DirectTouch::Course),
             );
             keys.push(to.working(chosen.is_some() && course.is_some()));
@@ -164,7 +164,7 @@ fn of_plan(canvas: &mut Canvas<'_>, key: Rect, shown: &DirectLine) {
     body(canvas, key);
     let kind = match shown.kind {
         RowKind::Waypoint(kind) => Some(kind),
-        RowKind::Hold | RowKind::Leg => None,
+        RowKind::AlongTrack | RowKind::Hold | RowKind::Leg => None,
     };
     let ink = if shown.works {
         Theme::WHITE

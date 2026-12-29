@@ -2,9 +2,9 @@
 
 use sim3x_lines::{ComChannel, Direction, Latitude, Longitude, Miles, NavChannel, Seconds};
 use sim3x_navigator::{
-    ActiveRow, Apart, Destination, FOUND, Frequency, Guidance, Leg, LegBegin, Listed, PLAN_ROWS,
-    Place, Places, Plan, PlanRow, RowKind, Search, Sequence, Stop, Text, ToFrom, Waypoint,
-    WaypointKind,
+    ActiveRow, Apart, Beside, Destination, FOUND, Frequency, Guidance, Leg, LegBegin, Listed,
+    PLAN_ROWS, Place, Places, Plan, PlanRow, RowKind, Search, Sequence, Stop, Text, ToFrom,
+    Waypoint, WaypointKind,
 };
 
 fn text<const N: usize>(words: &str) -> Text<N> {
@@ -47,7 +47,7 @@ pub(super) fn plan() -> Plan {
                 kind,
                 waypoint: match kind {
                     RowKind::Waypoint(kind) => Some(waypoint(ident, kind)),
-                    RowKind::Hold | RowKind::Leg => None,
+                    RowKind::Hold | RowKind::AlongTrack | RowKind::Leg => None,
                 },
                 track: Direction::new(20.0 * nth as f64 + 34.0)
                     .ok()
@@ -72,6 +72,7 @@ pub(super) fn plan() -> Plan {
             direction: Direction::new(105.0).unwrap(),
             distance: Miles::new(46.7).unwrap(),
         }),
+        beside: Beside::Possible,
     }
 }
 

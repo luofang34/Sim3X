@@ -1,12 +1,14 @@
 //! The screen of the navigator: every page that a finger reaches is drawn, and what is drawn as a
 //! key is one.
 
+mod along;
 mod bench;
 mod direct;
 mod fields;
 mod guidance;
 mod info;
 mod nearest;
+mod parallel;
 mod planning;
 mod procedures;
 mod route;

@@ -9,7 +9,7 @@ use crate::number::NumberEntry;
 use crate::pages::{Page, Pages};
 use crate::scroll::Scroll;
 
-use super::{PLAN_IN_VIEW, PlanPage, PlanRequest, Purpose, Waypoint};
+use super::{PLAN_IN_VIEW, PlanNumber, PlanPage, PlanRequest, Purpose, Waypoint};
 
 choices!(
     /// A tab at the left edge of the page.
@@ -72,7 +72,7 @@ impl Navigator {
     const fn stands_on_direct(&self) -> bool {
         matches!(
             self.session.pages.shown,
-            Page::Plan(PlanPage::Direct(_) | PlanPage::Course(_))
+            Page::Plan(PlanPage::Direct(_) | PlanPage::Number(PlanNumber::Course, _))
         ) || matches!(self.ident_page(), Some(page) if matches!(page.purpose, Purpose::Direct))
     }
 
@@ -192,7 +192,7 @@ impl Navigator {
             return Err(Refused::KeyInhibited);
         }
         let shown = self.direct_course(page).map(Direction::get);
-        self.open(PlanPage::Course(NumberEntry::new(shown)));
+        self.open_number(PlanNumber::Course, shown);
         Ok(())
     }
 
@@ -206,7 +206,7 @@ impl Navigator {
     }
 
     /// 'Enter' on the keypad for the course.
-    pub(crate) fn enter_course(&mut self, entry: &NumberEntry) -> Result<(), Refused> {
+    pub(super) fn enter_course(&mut self, entry: &NumberEntry) -> Result<(), Refused> {
         let entered = self.entered_course(entry)?;
         self.session.pages.back();
         if let Page::Plan(PlanPage::Direct(page)) = &mut self.session.pages.shown {

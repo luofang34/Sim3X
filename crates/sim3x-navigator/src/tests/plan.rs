@@ -1,10 +1,12 @@
 //! The pages with the flight plan.
 
+mod along;
 mod direct;
 mod fields;
 mod guidance;
 mod info;
 mod nearest;
+mod parallel;
 
 use sim3x_lines::{GroundSpeed, Miles};
 
@@ -48,6 +50,7 @@ pub(super) fn plan(idents: &[&str], active: Option<usize>) -> Plan {
         }),
         direct: None,
         airport: None,
+        beside: Beside::Impossible,
     }
 }
 

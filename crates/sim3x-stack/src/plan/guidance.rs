@@ -6,11 +6,9 @@ use sim3x_avionics::earth::wrap_360;
 use sim3x_avionics::suite::fms::{ActiveLeg, GpsGuidance, LegKind, Navigation};
 use sim3x_avionics::suite::nav::NavSource;
 use sim3x_lines::{Direction, Miles, Seconds};
-use sim3x_navigator::{
-    CourseSource, Destination, Guidance, Leg, LegBegin, Sequence, Stop, Text, ToFrom,
-};
+use sim3x_navigator::{CourseSource, Destination, Guidance, Leg, LegBegin, Sequence, Stop, ToFrom};
 
-use super::ident;
+use super::{ident, point_name};
 use crate::Stack;
 use crate::stations::cut;
 
@@ -47,7 +45,7 @@ fn begin(leg: &ActiveLeg) -> LegBegin {
     if matches!(leg.kind, LegKind::DirectTo | LegKind::DirectToPlan(_)) {
         return LegBegin::Direct;
     }
-    let from: Text<8> = cut(&leg.from_ident);
+    let from = point_name(&leg.from_ident);
     if from.is_empty() {
         LegBegin::Nowhere
     } else {

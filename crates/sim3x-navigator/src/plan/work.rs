@@ -11,8 +11,8 @@ use crate::text::Text;
 use crate::view::{LINES_IN_VIEW, Notice};
 
 use super::{
-    Around, DirectPage, DirectTouch, IDENT_PLACES, Place, PlanPoint, PlanRequest, RowKind,
-    Waypoint, WaypointKind,
+    AlongTrack, Around, DirectPage, DirectTouch, IDENT_PLACES, ParallelTouch, ParallelTrack, Place,
+    PlanKey, PlanPoint, PlanRequest, RowKind, Waypoint, WaypointKey, WaypointKind,
 };
 
 /// A page that has to do with the plan.
@@ -32,8 +32,32 @@ pub(crate) enum PlanPage {
     Several(IdentPage, Scroll),
     /// The page for a direct course.
     Direct(DirectPage),
-    /// The keypad for that course.
-    Course(NumberEntry),
+    /// A course beside the plan, before it is flown.
+    Parallel(ParallelTrack),
+    /// The keypad for a number on one of these pages.
+    Number(PlanNumber, NumberEntry),
+}
+
+/// A number that the crew enters on a page with the plan.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlanNumber {
+    /// The direct course (fig. 5-2).
+    Course,
+    /// How far a course lies beside the plan (sec. 4.3.5).
+    Offset,
+    /// How far a point lies from another along the plan (fig. 4-16).
+    AlongTrack(AlongTrack),
+}
+
+impl PlanNumber {
+    /// The name of its key, and the title of its keypad.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Course => "Course To",
+            Self::Offset => "Offset",
+            Self::AlongTrack(_) => "Along Track Offset",
+        }
+    }
 }
 
 /// The keypad for an identifier.
@@ -74,49 +98,6 @@ pub enum PlanQuestion {
     Delete,
 }
 
-/// A key of the options of a waypoint (sec. 4.2.1).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum WaypointKey {
-    /// Flies the leg to it.
-    Activate,
-    /// Loads a procedure of it.
-    LoadProcedure,
-    /// Puts another before it.
-    InsertBefore,
-    /// Puts another behind it.
-    InsertAfter,
-    /// Shows what is known of it.
-    Info,
-    /// Puts a point before or behind it on the way.
-    AlongTrack,
-    /// Holds at it.
-    Hold,
-    /// Flies on along an airway.
-    LoadAirway,
-    /// Takes it out.
-    Remove,
-}
-
-/// A key of the menu of the plan (sec. 4.3). Those for the descent and for the temperature are
-/// missing: an installer has to enable them, and none is known to have done so.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum PlanKey {
-    /// The plans in memory.
-    Catalog,
-    /// Keeps this one there.
-    Store,
-    /// Takes it away.
-    Delete,
-    /// Chooses what stands beside its points.
-    DataFields,
-    /// Shows it on a map.
-    Preview,
-    /// Flies beside it.
-    ParallelTrack,
-    /// Turns it round.
-    Invert,
-}
-
 /// A touch of a page with the plan.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PlanTouch {
@@ -124,6 +105,8 @@ pub enum PlanTouch {
     Point(usize),
     /// 'Add Waypoint'.
     Add,
+    /// 'Mode', which has the point lie on the other side of the waypoint.
+    Mode,
     /// 'Menu'.
     Menu,
     /// A key of the options of a waypoint.
@@ -140,15 +123,23 @@ pub enum PlanTouch {
     Find,
     /// Something on the page for a direct course.
     Direct(DirectTouch),
+    /// Something on the page for a course beside the plan.
+    Parallel(ParallelTouch),
 }
 
 impl PlanPage {
-    /// Whether its key at the bottom left throws something away (sec. 4.1, 4.2.1.1, 5.1).
+    /// Whether its key at the bottom left throws something away (sec. 4.1, 4.2.1.1, 4.3.5 and 5.1).
     pub(crate) const fn is_cancelled(self) -> bool {
-        matches!(
-            self,
-            Self::Asks(_) | Self::Ident(_) | Self::Direct(_) | Self::Course(_)
-        )
+        match self {
+            // Fig. 4-16.
+            Self::Number(PlanNumber::AlongTrack(_), _) => false,
+            Self::Asks(_)
+            | Self::Ident(_)
+            | Self::Direct(_)
+            | Self::Parallel(_)
+            | Self::Number(..) => true,
+            _ => false,
+        }
     }
 }
 
@@ -169,80 +160,6 @@ impl Purpose {
             Self::Info(kind) => Some(kind),
             Self::Procedures => Some(WaypointKind::Airport),
             Self::Append | Self::Before(_) | Self::After(_) | Self::Direct => None,
-        }
-    }
-}
-
-impl WaypointKey {
-    /// Every key, as they stand on the page.
-    pub const ALL: [Self; 9] = [
-        Self::Activate,
-        Self::LoadProcedure,
-        Self::InsertBefore,
-        Self::InsertAfter,
-        Self::Info,
-        Self::AlongTrack,
-        Self::Hold,
-        Self::LoadAirway,
-        Self::Remove,
-    ];
-
-    /// Its words.
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Activate => "Activate Leg",
-            Self::LoadProcedure => "Load PROC",
-            Self::InsertBefore => "Insert Before",
-            Self::InsertAfter => "Insert After",
-            Self::Info => "Waypoint Info",
-            Self::AlongTrack => "Along Track",
-            Self::Hold => "Hold at WPT",
-            Self::LoadAirway => "Load Airway",
-            Self::Remove => "Remove",
-        }
-    }
-
-    /// Whether the key is there for a row of `kind`, and then whether it does something. The
-    /// options of a hold are only to take it out (sec. 4.2.3.2). Procedures are those of
-    /// airports, and airways lead over other points (fig. 4-1). The first point of a plan has no
-    /// leg that leads to it (fig. 4-4).
-    pub const fn at(self, point: PlanPoint, kind: RowKind) -> Option<bool> {
-        let is_airport = matches!(kind, RowKind::Waypoint(WaypointKind::Airport));
-        let is_point = matches!(kind, RowKind::Waypoint(_));
-        match (self, kind) {
-            (Self::Remove, _) => Some(true),
-            (_, RowKind::Hold) => None,
-            (Self::LoadProcedure, _) if !is_airport => None,
-            (Self::LoadAirway, _) if is_airport => None,
-            (Self::Activate | Self::AlongTrack, _) if point.place == 0 => Some(false),
-            (Self::LoadAirway | Self::Info | Self::AlongTrack | Self::Hold, _) => Some(is_point),
-            _ => Some(true),
-        }
-    }
-}
-
-impl PlanKey {
-    /// Every key, as they stand on the page.
-    pub const ALL: [Self; 7] = [
-        Self::Catalog,
-        Self::Store,
-        Self::Delete,
-        Self::Preview,
-        Self::ParallelTrack,
-        Self::Invert,
-        Self::DataFields,
-    ];
-
-    /// Its words.
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Catalog => "Catalog",
-            Self::Store => "Store",
-            Self::Delete => "Delete",
-            Self::DataFields => "Edit Data Fields",
-            Self::Preview => "Preview",
-            Self::ParallelTrack => "Parallel Track",
-            Self::Invert => "Invert",
         }
     }
 }
@@ -277,8 +194,14 @@ impl Navigator {
                 let place = self.several_from(scroll).nth(line);
                 self.take_place(page.purpose, place.filter(|_| line < LINES_IN_VIEW))
             }
+            (PlanPage::Number(PlanNumber::AlongTrack(along), entry), PlanTouch::Mode) => {
+                self.turn_along(along, entry)
+            }
             (PlanPage::Ident(_), PlanTouch::Find) => self.not_available(),
             (PlanPage::Direct(page), PlanTouch::Direct(touch)) => self.touch_direct(page, touch),
+            (PlanPage::Parallel(track), PlanTouch::Parallel(touch)) => {
+                self.touch_parallel(track, touch)
+            }
             _ => Err(Refused::KeyInhibited),
         }
     }
@@ -328,15 +251,17 @@ impl Navigator {
             WaypointKey::Activate => self.open(PlanPage::Asks(PlanQuestion::Activate(point))),
             WaypointKey::Remove => self.open(PlanPage::Asks(match kind {
                 RowKind::Hold => PlanQuestion::RemoveHold(point),
-                RowKind::Waypoint(_) | RowKind::Leg => PlanQuestion::Remove(point),
+                RowKind::Waypoint(_) | RowKind::AlongTrack | RowKind::Leg => {
+                    PlanQuestion::Remove(point)
+                }
             })),
             WaypointKey::InsertBefore => self.open_ident(Purpose::Before(point))?,
             WaypointKey::InsertAfter => self.open_ident(Purpose::After(point))?,
             WaypointKey::Info => self.show_info(waypoint.ok_or(Refused::KeyInhibited)?)?,
-            WaypointKey::LoadProcedure
-            | WaypointKey::AlongTrack
-            | WaypointKey::Hold
-            | WaypointKey::LoadAirway => return self.not_available(),
+            WaypointKey::AlongTrack => self.open_along(point),
+            WaypointKey::LoadProcedure | WaypointKey::Hold | WaypointKey::LoadAirway => {
+                return self.not_available();
+            }
         }
         Ok(())
     }
@@ -345,7 +270,7 @@ impl Navigator {
     pub(crate) fn plan_key_works(&self, key: PlanKey) -> bool {
         match key {
             PlanKey::Delete => self.plan_count() > 0,
-            PlanKey::Invert | PlanKey::Preview => self.plan_count() > 1,
+            PlanKey::Invert | PlanKey::Preview | PlanKey::ParallelTrack => self.plan_count() > 1,
             _ => true,
         }
     }
@@ -361,11 +286,10 @@ impl Navigator {
             }
             // The guide has no question before it (sec. 4.3.2).
             PlanKey::Invert => self.request(PlanRequest::Invert),
-            PlanKey::Catalog
-            | PlanKey::Store
-            | PlanKey::DataFields
-            | PlanKey::Preview
-            | PlanKey::ParallelTrack => self.not_available(),
+            PlanKey::ParallelTrack => self.open_parallel(),
+            PlanKey::Catalog | PlanKey::Store | PlanKey::DataFields | PlanKey::Preview => {
+                self.not_available()
+            }
         }
     }
 
@@ -380,7 +304,7 @@ impl Navigator {
     }
 
     /// Asks for `request` and shows the plan again.
-    fn request(&mut self, request: PlanRequest) -> Result<(), Refused> {
+    pub(super) fn request(&mut self, request: PlanRequest) -> Result<(), Refused> {
         self.ask_for(request)?;
         self.back_to_plan();
         // The end of the plan stays in view while it grows.
@@ -418,6 +342,24 @@ impl Navigator {
             self.back_to_plan();
         }
         asks
+    }
+
+    /// Opens the keypad for `number`, which `is` there until another is entered.
+    pub(super) fn open_number(&mut self, number: PlanNumber, is: Option<f64>) {
+        self.open(PlanPage::Number(number, NumberEntry::new(is)));
+    }
+
+    /// 'Enter' on the keypad for a number.
+    pub(crate) fn enter_plan_number(
+        &mut self,
+        number: PlanNumber,
+        entry: &NumberEntry,
+    ) -> Result<(), Refused> {
+        match number {
+            PlanNumber::Course => self.enter_course(entry),
+            PlanNumber::Offset => self.enter_offset(entry),
+            PlanNumber::AlongTrack(along) => self.enter_along(along, entry),
+        }
     }
 
     /// 'Enter' on the keypad takes the waypoint in the field. If several are called so the crew

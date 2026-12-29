@@ -2,9 +2,9 @@
 
 use sim_glass::{Align, Canvas, PageCaps, Point, Rect, Text, Theme, pt};
 use sim3x_navigator::{
-    CourseView, IdentView, LegMark, Place, PlanKey, PlanLine, PlanListView, PlanMenuView,
-    PlanPageView, PlanTouch, PlanValue, PointLine, QuestionView, RowKind, SeveralView, Touch,
-    WaypointKey, WaypointView,
+    IdentView, LegMark, Place, PlanKey, PlanLine, PlanListView, PlanMenuView, PlanPageView,
+    PlanTouch, PlanValue, PointLine, QuestionView, RowKind, SeveralView, Touch, WaypointKey,
+    WaypointView,
 };
 
 use super::entries::{EDGE, ROWS, TITLE, frame, row, shown, title};
@@ -47,7 +47,8 @@ pub(super) fn keys(page: &PlanPageView) -> Vec<Key> {
             lines.map(key).collect()
         }
         PlanPageView::Direct(page) => super::direct::keys(page),
-        PlanPageView::Course(_) => pads::digits(),
+        PlanPageView::Parallel(page) => super::parallel::keys(page),
+        PlanPageView::Number(number, _) => pads::keys_of_plan(*number),
     }
 }
 
@@ -63,7 +64,8 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, page: &PlanPageView, writing: &Writi
         PlanPageView::Ident(page) => identifier(canvas, page),
         PlanPageView::Several(page) => several(canvas, page, writing),
         PlanPageView::Direct(page) => super::direct::draw(canvas, page, writing),
-        PlanPageView::Course(page) => pads::course(canvas, CourseView::TITLE, &page.entry),
+        PlanPageView::Parallel(page) => super::parallel::draw(canvas, page),
+        PlanPageView::Number(number, entry) => pads::of_plan(canvas, *number, entry),
     }
 }
 
@@ -127,7 +129,7 @@ fn of_plan(canvas: &mut Canvas<'_>, nth: usize, shown: &PointLine, writing: &Wri
     body(canvas, place);
     let kind = match shown.kind {
         RowKind::Waypoint(kind) => Some(kind),
-        RowKind::Hold | RowKind::Leg => None,
+        RowKind::AlongTrack | RowKind::Hold | RowKind::Leg => None,
     };
     let colours = [of(Theme::CYAN), Theme::WHITE];
     waypoint(
@@ -237,7 +239,7 @@ fn of_menu(page: &PlanMenuView) -> Vec<Key> {
             }
         };
         let touch = Touch::Plan(PlanTouch::Key(*key));
-        Key::words(place, in_lines(key.as_str()), touch).working(*works)
+        Key::words(place, in_lines(page.words(*key)), touch).working(*works)
     };
     page.keys.iter().map(key).collect()
 }

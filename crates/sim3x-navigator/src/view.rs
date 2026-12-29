@@ -8,12 +8,13 @@ mod info;
 mod knobs;
 mod nearest;
 mod page;
+mod parallel;
 mod plan;
 mod procedures;
 mod radio;
 mod system;
 
-pub use direct::{CourseView, DirectLine, DirectList, DirectView, NearestLine};
+pub use direct::{DirectLine, DirectList, DirectView, NearestLine};
 pub use find::{
     DetailsView, DialView, EntryLine, FindView, NameView, NearestFrequenciesView, OwnView,
     OwnsView, PlanView, RecentView, StationView,
@@ -30,6 +31,7 @@ pub use page::{
     CapacitiesView, DatabaseLine, DatabasesView, FuelKey, HomeView, MessagesView, NumberView,
     PageView, SelfTestLine, SelfTestView, UpdateLine, UpdatesView,
 };
+pub use parallel::ParallelView;
 pub use plan::{
     Angle, IdentView, LegMark, PlanLine, PlanListView, PlanMenuView, PlanPageView, PlanValue,
     PointLine, QuestionView, SeveralView, WaypointView,
