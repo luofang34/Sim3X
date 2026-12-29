@@ -178,7 +178,8 @@ impl Navigation {
     /// The place of the first leg of the approach.
     fn first_of_approach(&self) -> Result<usize, Refusal> {
         self.takes_procedures()?;
-        self.plan.begin_of_approach().ok_or(Refusal::NoApproach)
+        let begin = self.plan.begin_of(ProcedureKind::Approach);
+        begin.ok_or(Refusal::NoApproach)
     }
 
     /// The final course to the final approach fix, from far out.

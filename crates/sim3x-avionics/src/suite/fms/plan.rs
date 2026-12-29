@@ -192,11 +192,12 @@ impl FlightPlan {
         self.legs.iter().position(|leg| leg.origin == approach)
     }
 
-    /// The place at which the approach in the plan begins, behind a missed approach that stays
-    /// before it.
-    pub(super) fn begin_of_approach(&self) -> Option<usize> {
-        let approach = PointOrigin::Procedure(ProcedureKind::Approach);
-        let is_first = |leg: &PlanLeg| leg.origin == approach && !leg.role().is_missed();
+    /// The place at which the procedure of `kind` in the plan begins: that of an approach is
+    /// behind a missed approach that stays before it.
+    #[must_use]
+    pub fn begin_of(&self, kind: ProcedureKind) -> Option<usize> {
+        let origin = PointOrigin::Procedure(kind);
+        let is_first = |leg: &PlanLeg| leg.origin == origin && !leg.role().is_missed();
         self.legs.iter().position(is_first)
     }
 
@@ -298,7 +299,8 @@ impl FlightPlan {
     ) {
         let kind = loaded.kind;
         let stay: Vec<PlanLeg> = if how.keeps_missed && kind == ProcedureKind::Approach {
-            let before = self.begin_of_approach().unwrap_or(self.legs.len());
+            let before = self.begin_of(ProcedureKind::Approach);
+            let before = before.unwrap_or(self.legs.len());
             let legs = self.legs.iter().take(before);
             legs.filter(|leg| leg.role().is_missed()).cloned().collect()
         } else {
@@ -317,7 +319,7 @@ impl FlightPlan {
             }
             ProcedureKind::Arrival => {
                 self.replace_destination();
-                self.begin_of_approach()
+                self.begin_of(ProcedureKind::Approach)
                     .or_else(|| self.legs.iter().rposition(served))
                     .unwrap_or(self.legs.len())
             }

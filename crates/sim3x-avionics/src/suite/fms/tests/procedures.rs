@@ -114,6 +114,13 @@ fn between_an_arrival_and_its_approach_the_destination_gives_way() {
         }
         assert_eq!(idents(&flier), whole, "{order:?}");
         assert_eq!(flier.suite.fms.plan.title(), "ALPHA-KTST");
+        let kinds = [
+            ProcedureKind::Departure,
+            ProcedureKind::Arrival,
+            ProcedureKind::Approach,
+        ];
+        let begins = kinds.map(|kind| flier.suite.fms.plan.begin_of(kind));
+        assert_eq!(begins, [None, Some(3), Some(5)], "{order:?}");
         flier
             .ask(edit(PlanEdit::RemoveProcedure(ProcedureKind::Approach)))
             .unwrap();

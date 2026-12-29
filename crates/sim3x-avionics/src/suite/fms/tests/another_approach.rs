@@ -8,7 +8,7 @@ use super::steering::at_navigator;
 use super::{idents, insert_airport};
 use crate::command::Command;
 use crate::demo::{Flier, World};
-use crate::navdata::FixRole;
+use crate::navdata::{FixRole, ProcedureKind};
 use crate::suite::afcs::AfcsKey;
 use crate::suite::fms::{LegKind, PlanCommand};
 
@@ -71,6 +71,8 @@ fn the_missed_approach_that_is_flown_stays_before_another_approach() {
     let stay = &idents(&flier)[first..first + old.len()];
     assert_eq!(stay, &old[..]);
     assert!(!row[first + old.len()], "the new approach follows");
+    let begin = flier.suite.fms.plan.begin_of(ProcedureKind::Approach);
+    assert_eq!(begin, Some(first + old.len()));
     let active = flier.suite.fms.active_index().unwrap();
     assert_eq!(active, first + old.len() - 2);
     // Once more: nothing of the second one stays.
