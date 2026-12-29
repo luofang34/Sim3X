@@ -151,10 +151,21 @@ impl PlanLines {
         before.iter().chain(&self.active).chain(behind)
     }
 
+    /// Whether what is drawn of these lines is still what was drawn of `before`.
+    #[must_use]
+    pub fn are_still(&self, before: &Self) -> bool {
+        self.are_kept_since(before) && self.strokes() == before.strokes()
+    }
+
     /// Whether the legs that are not flown have the very lines that they had in `before`.
-    #[cfg(test)]
     pub(super) fn are_kept_since(&self, before: &Self) -> bool {
         Arc::ptr_eq(&self.others, &before.others)
+    }
+
+    /// What the leg that is flown is drawn with. How far there is to go on it changes in every
+    /// step and is not drawn.
+    fn strokes(&self) -> Option<&[Stroke]> {
+        self.active.as_ref().map(|line| &*line.strokes)
     }
 }
 
@@ -171,7 +182,7 @@ impl Navigation {
 
     /// Works out the lines of the legs that are not flown, if others than those that are kept are
     /// to be drawn now.
-    pub(super) fn keep_lines(&mut self, fix: Option<&GpsFix>, aboard: Aboard<'_>) {
+    pub(in crate::suite) fn keep_lines(&mut self, fix: Option<&GpsFix>, aboard: Aboard<'_>) {
         let flight = self.flight(fix, aboard);
         if self.kept.of(self, &flight).is_none() {
             self.kept = KeptLines::new(Arc::new(self.others(flight)));

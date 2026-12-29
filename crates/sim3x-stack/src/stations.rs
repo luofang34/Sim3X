@@ -20,6 +20,7 @@ use sim3x_navigator::{
     Offer, Places, PreviewOf, Query, Side,
 };
 
+use crate::preview::KeptMap;
 use heights::Heights;
 use kinds::{kind, notes};
 pub use second::SecondStations;
@@ -89,6 +90,8 @@ pub struct Stations {
     airways: Option<(AirwayList, Vec<AirwayRow>)>,
     /// The way along an airway of which a picture was asked for last.
     pub(crate) way: Option<(PreviewOf, Navigation)>,
+    /// The map of the last picture.
+    pub(crate) map: KeptMap,
     /// What is known of the waypoint that was asked about last, without the way to it.
     facts: Option<Facts>,
     /// The safe heights.

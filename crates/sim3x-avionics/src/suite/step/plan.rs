@@ -45,4 +45,12 @@ impl Suite {
         let aboard = Aboard::of(&self.flight, &self.aircraft.autopilot, attitude);
         flown.lines(self.flight.last_fix.as_ref(), aboard)
     }
+
+    /// Has a plan that nobody flies here keep its lines for whoever draws it again and again, as
+    /// those that are flown do.
+    pub fn keep_lines_along(&self, plan: &mut Navigation) {
+        let attitude = self.sensed.attitude;
+        let aboard = Aboard::of(&self.flight, &self.aircraft.autopilot, attitude);
+        plan.keep_lines(self.flight.last_fix.as_ref(), aboard);
+    }
 }

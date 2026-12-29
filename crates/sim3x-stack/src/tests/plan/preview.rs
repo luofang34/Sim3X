@@ -3,6 +3,7 @@
 use std::string::String;
 
 use sim3x_avionics::navdata::Ident;
+use sim3x_avionics::suite::fms::ParallelTrack;
 use sim3x_navigator::{
     AirwayChoice, AirwayTouch, MapRange, PREVIEW_CORNERS, Preview, PreviewCorner, PreviewMark,
     PreviewTouch,
@@ -210,4 +211,93 @@ fn the_longest_scale_is_taken_for_a_plan_round_the_world() {
     planning.step();
     let longest = MapRange::all().last();
     assert_eq!(Some(planning.look().map.range), longest);
+}
+
+/// The picture that is shown now, and as it is without a map that was drawn before.
+fn shown_and_new(planning: &mut Planning) -> [Preview; 2] {
+    let unit = planning.bench.stack.navigator().unwrap();
+    let (suite, world) = (&planning.bench.suite, &planning.world);
+    let mut without = Stations::default();
+    [&mut planning.stations, &mut without]
+        .map(|stations| stations.preview(unit, suite, world).unwrap())
+}
+
+#[test]
+fn only_the_aircraft_moves_on_the_map_while_it_flies_on() {
+    let mut planning = Planning::with(&["ALPHA", "KTST", "KFAR"]);
+    planning.look();
+    let begun = planning.stations.map.clone();
+    let mut before = None;
+    for _ in 0..20 {
+        let fix = planning.bench.readings.navigator.fix.as_mut().unwrap();
+        fix.at = fix.at.moved(fix.track_deg, 0.01);
+        planning.step();
+        let [shown, new] = shown_and_new(&mut planning);
+        assert_eq!(shown, new);
+        assert!(planning.stations.map.is_that_of(&begun));
+        assert_ne!(before.replace(shown.map.aircraft), Some(shown.map.aircraft));
+    }
+}
+
+#[test]
+fn a_map_that_is_no_longer_right_is_drawn_again_in_the_same_step() {
+    type Change = fn(&mut Planning);
+    let changes: [(&str, Change); 5] = [
+        ("a shorter scale", |planning| {
+            planning.plan(PlanTouch::Preview(PreviewTouch::In));
+        }),
+        ("another leg flown", |planning| {
+            planning.display(PlanCommand::ActivateLeg(1)).unwrap();
+        }),
+        ("a leg less", |planning| {
+            let less = PlanCommand::Edit(PlanEdit::Remove(0));
+            planning.display(less).unwrap();
+        }),
+        ("a leg more", |planning| {
+            let more = planning.named("BRAVO");
+            let more = PlanCommand::Edit(PlanEdit::Insert(1, more.into()));
+            planning.display(more).unwrap();
+        }),
+        ("beside the plan", |planning| {
+            let track = ParallelTrack {
+                side: Side::Left,
+                nm: 5.0,
+            };
+            let track = PlanCommand::Parallel(Some(track));
+            planning.display(track).unwrap();
+        }),
+    ];
+    for (told, change) in changes {
+        let mut planning = Planning::with(&["ALPHA", "KTST", "KFAR"]);
+        planning.display(PlanCommand::ActivateLeg(2)).unwrap();
+        planning.step();
+        planning.look();
+        let [begun, _] = shown_and_new(&mut planning);
+        let drawn = planning.stations.map.clone();
+        change(&mut planning);
+        let [shown, new] = shown_and_new(&mut planning);
+        assert_eq!(shown, new, "{told}");
+        assert_ne!(shown.map, begun.map, "{told}");
+        assert!(!planning.stations.map.is_that_of(&drawn), "{told}");
+    }
+}
+
+/// Nobody flies along the airway yet, so it is no part of the avionics.
+#[test]
+fn the_map_of_an_airway_stays_too_and_is_not_that_of_the_plan() {
+    let mut planning = Planning::over(&["KTST", "CHARL", "KFAR"]);
+    planning.look();
+    let of_plan = planning.stations.map.clone();
+    planning.touch(Touch::Back);
+    planning.show(1);
+    planning.plan(PlanTouch::Waypoint(WaypointKey::LoadAirway));
+    planning.take("V1");
+    planning.take("TSV");
+    planning.airway(AirwayTouch::Preview);
+    let drawn = planning.stations.map.clone();
+    assert!(!drawn.is_that_of(&of_plan));
+    planning.step();
+    let [shown, new] = shown_and_new(&mut planning);
+    assert_eq!(shown, new);
+    assert!(planning.stations.map.is_that_of(&drawn));
 }
