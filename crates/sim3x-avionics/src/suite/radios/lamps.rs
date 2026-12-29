@@ -9,7 +9,7 @@ use super::mix::Seat;
 use crate::command::TunerId;
 use crate::sensed::Sensed;
 use crate::suite::Suite;
-use crate::suite::lamps::{Lamps, flashes};
+use crate::suite::lamps::{Lamps, dimmed_by, flashes};
 
 /// How long all lamps are lit as the power comes on, seconds: 190-02177-03, section 4.5.
 const SELF_TEST_S: f64 = 2.0;
@@ -96,14 +96,15 @@ impl Suite {
     #[must_use]
     pub fn audio_lamps(&self) -> AudioLamps {
         let on_for_s = self.sensed.uptime_s - self.audio_panel_dark_s;
-        let is_testing = (0.0..SELF_TEST_S).contains(&on_for_s);
-        let lights = |lamp| is_testing || self.radios.lights(lamp, &self.sensed);
-        let lamps = Lamps::new(AUDIO_LAMPS, lights, self.sensed.cockpit_lux);
+        let lights = |lamp| self.radios.lights(lamp, &self.sensed);
+        let lamps = Lamps::new(AUDIO_LAMPS, lights, dimmed_by(self.sensed.cockpit_lux));
         let is_fitted = self.aircraft.fitted.audio_panel.is_fitted();
-        if is_fitted && self.sensed.audio_panel_works() {
-            lamps
-        } else {
+        if !is_fitted || !self.sensed.audio_panel_works() {
             lamps.dark()
+        } else if (0.0..SELF_TEST_S).contains(&on_for_s) {
+            lamps.all_lit()
+        } else {
+            lamps
         }
     }
 
