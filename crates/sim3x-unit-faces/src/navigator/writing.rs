@@ -1,8 +1,8 @@
 //! How values are written, in the units that the crew has chosen.
 
-use sim3x_lines::{ComSpacing, Direction, Miles, Seconds};
+use sim3x_lines::{ComSpacing, Direction, Height, Miles, Seconds};
 use sim3x_navigator::{
-    AltitudeUnit, Amount, AmountView, Angle, CourseView, DistanceUnit, Field, FieldData,
+    AltitudeUnit, Amount, AmountView, Angle, Clock, CourseView, DistanceUnit, Field, FieldData,
     FieldValue, FieldView, Frequency, FuelField, FuelUnit, NavAngle, Received, Side,
     TemperatureUnit, Units, View,
 };
@@ -74,6 +74,17 @@ impl Writing {
         }
     }
 
+    pub(super) fn height_or_dashes(&self, height: Option<Height>) -> String {
+        let unit = match self.units.altitude {
+            AltitudeUnit::Feet => "FT",
+            AltitudeUnit::Metres => "M",
+        };
+        height.map_or_else(
+            || format!("{DASHES} {unit}"),
+            |height| self.height(height.get()),
+        )
+    }
+
     fn speed(&self, knots: f64) -> String {
         match self.units.distance {
             DistanceUnit::Nautical => format!("{knots:.0} KT"),
@@ -120,11 +131,11 @@ impl Writing {
             Some(FieldValue::Speed(speed)) => self.speed(speed.get()),
             Some(FieldValue::Height(height)) => self.height(height.get()),
             Some(FieldValue::Angle(track)) => angle(Some(track)),
-            Some(FieldValue::Time(clock)) => clock.to_string(),
+            Some(FieldValue::Time(clock)) => time_of_day(Some(clock)),
             Some(FieldValue::Flow(flow)) => fuel(FuelField::Flow, Some(flow), self.units.fuel),
             Some(FieldValue::Name(name)) => name.as_str().to_owned(),
             Some(FieldValue::Distance(miles)) => self.distance(miles),
-            Some(FieldValue::Duration(time)) => duration(time),
+            Some(FieldValue::Duration(time)) => duration(Some(time)),
             Some(FieldValue::Apart(direction, far)) => {
                 format!("{} {}", angle(Some(direction)), self.distance(far))
             }
@@ -168,7 +179,7 @@ impl Writing {
                 | FieldData::Track
                 | FieldData::TrackError,
             ) => angle(None),
-            Field::Data(FieldData::Enroute | FieldData::DestinationEnroute) => "__:__".to_owned(),
+            Field::Data(FieldData::Enroute | FieldData::DestinationEnroute) => duration(None),
             _ => DASHES.to_owned(),
         }
     }
@@ -195,8 +206,15 @@ pub(super) fn sixties(in_a_row: Option<f64>) -> String {
     )
 }
 
+pub(super) fn time_of_day(clock: Option<Clock>) -> String {
+    clock.map_or_else(|| DASHES.to_owned(), |clock| clock.to_string())
+}
+
 /// Minutes and seconds, and from an hour on hours and minutes (fig. 1-22 and 8-48).
-fn duration(time: Seconds) -> String {
+pub(super) fn duration(time: Option<Seconds>) -> String {
+    let Some(time) = time else {
+        return "__:__".to_owned();
+    };
     let seconds = time.get().max(0.0).round() as u64;
     let [large, small] = if seconds < 3_600 {
         [seconds / 60, seconds % 60]

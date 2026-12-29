@@ -4,11 +4,13 @@
 //! The course and the distances come with every row of the plan. What takes more work comes only
 //! for the legs in view, and only while a column shows it.
 
-use sim3x_lines::{Height, Seconds};
+use sim3x_lines::{Height, Refused, Seconds};
 
 use crate::choices::choices;
 use crate::navigator::Navigator;
 use crate::pages::Page;
+use crate::scroll::Scroll;
+use crate::system::Setting;
 
 use super::{PLAN_IN_VIEW, PlanPage};
 
@@ -62,6 +64,15 @@ impl PlanColumn {
     }
 }
 
+/// A touch of the page on which they are chosen (fig. 4-54).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ColumnTouch {
+    /// The key of a column, by its place.
+    Field(usize),
+    /// 'Restore Defaults'.
+    Restore,
+}
+
 /// The legs of which the unit wants to know more than their rows tell.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LegsAsked {
@@ -110,6 +121,21 @@ pub enum LegAltitude {
 }
 
 impl Navigator {
+    pub(super) fn touch_columns(&mut self, touch: ColumnTouch) -> Result<(), Refused> {
+        let settings = &mut self.memory.settings;
+        match touch {
+            ColumnTouch::Field(place) => {
+                let setting = Setting::PlanColumn(place);
+                let chosen = setting.chosen(settings).ok_or(Refused::KeyInhibited)?;
+                // Fig. 4-55 has the one that holds in the middle.
+                let scroll = Scroll::at(chosen.saturating_sub(1));
+                self.session.pages.open(Page::Choice(setting, scroll));
+            }
+            ColumnTouch::Restore => settings.plan_columns = PlanColumn::USUAL,
+        }
+        Ok(())
+    }
+
     /// The legs of which the list of the plan shows more than their rows tell.
     pub fn asks_legs(&self) -> Option<LegsAsked> {
         let Page::Plan(PlanPage::List(moved)) = self.session.pages.shown else {

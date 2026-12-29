@@ -4,8 +4,9 @@
 use sim3x_avionics::navdata::{AltitudeLimit, EmptyNavDb};
 use sim3x_avionics::suite::fms::{ListedLeg, PlanLeg};
 use sim3x_avionics::suite::safe::SafeAltitudes;
-use sim3x_navigator::{LegAltitude, LegMore, PlanColumn};
+use sim3x_navigator::{ColumnTouch, FieldValue, LegAltitude, LegMore, PlanColumn};
 
+use super::guidance::guided;
 use super::*;
 
 impl Planning {
@@ -166,4 +167,37 @@ fn a_leg_has_the_height_that_clears_everything_along_it() {
     let mut without = kept;
     without[active] = None;
     assert_eq!(again(&mut planning).to_vec(), without);
+}
+
+/// The way from the page of the unit to the figures of the display's plan and back.
+#[test]
+fn what_the_crew_chooses_at_the_navigator_stands_beside_the_points() {
+    let mut planning = guided();
+    planning.bench.told.navigator.clock_utc_s = Some(1_798_200_000.0);
+    planning.step();
+    // The page Default Navigation has the same two for the leg that is flown.
+    let of_guidance = ["ETE", "ETA"].map(|name| planning.value(name).unwrap());
+    planning.touch(Touch::Back);
+    planning.touch(Touch::Home(HomeKey::FlightPlan));
+    planning.plan(PlanTouch::Menu);
+    planning.plan(PlanTouch::Key(PlanKey::DataFields));
+    for (place, letters) in ["ETE", "ETA"].into_iter().enumerate() {
+        planning.plan(PlanTouch::Column(ColumnTouch::Field(place)));
+        let mut all = PlanColumn::ALL.iter();
+        let nth = all.position(|column| column.letters() == letters);
+        planning.touch(Touch::Choice(nth.unwrap()));
+    }
+    planning.touch(Touch::Back);
+    planning.touch(Touch::Back);
+    let active = planning.flown().active_index().unwrap();
+    let line = planning.lines()[active];
+    let [
+        PlanValue::Duration(Some(enroute)),
+        PlanValue::Time(Some(arrival)),
+    ] = line.values
+    else {
+        panic!("{line:?}");
+    };
+    let beside = [FieldValue::Duration(enroute), FieldValue::Time(arrival)];
+    assert_eq!(beside, of_guidance);
 }

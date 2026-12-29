@@ -2,7 +2,7 @@
 
 use sim_glass::Theme;
 use sim3x_navigator::{
-    Action, HomeKey, PlanField, PlanKey, PlanLine, PlanPageView, PlanTouch, Text, Touch,
+    Action, HomeKey, PlanColumn, PlanKey, PlanLine, PlanPageView, PlanTouch, Text, Touch,
     WaypointKey, WaypointKind,
 };
 
@@ -170,5 +170,5 @@ fn a_point_outside_the_plan_stands_in_its_title() {
     let PageView::Planning(PlanPageView::List(list)) = bench.page() else {
         panic!("{:?}", bench.page());
     };
-    assert_eq!(list.columns, PlanField::USUAL);
+    assert_eq!(list.columns, PlanColumn::USUAL);
 }

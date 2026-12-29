@@ -239,6 +239,7 @@ fn kind_of_plan(page: &PlanPageView) -> String {
         }
         .to_owned(),
         PlanPageView::Parallel(_) => "parallel".to_owned(),
+        PlanPageView::Columns(_) => "columns".to_owned(),
         PlanPageView::Hold(_) => "hold".to_owned(),
         PlanPageView::AirwayOptions(page) if page.is_collapsed => "options_airway_on".to_owned(),
         PlanPageView::AirwayOptions(_) => "options_airway".to_owned(),

@@ -125,6 +125,7 @@ impl Installation {
             navigator.airways = self.stations.airways(unit, db);
             navigator.preview = self.stations.preview(unit, &self.suite, db);
             navigator.safe = self.stations.safe_heights(unit, flown, db);
+            navigator.legs = self.stations.legs(unit, &self.suite, db);
             navigator.facts = self.stations.facts(unit, flown, clock_utc_s, db);
             navigator.procedure_answer = self.stations.procedures(unit, db);
         }

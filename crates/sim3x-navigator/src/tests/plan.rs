@@ -221,7 +221,7 @@ fn it_opens_with_the_leg_that_is_flown() {
     assert_eq!(shown.ends, [text("KA"), text("KE")]);
     assert_eq!(
         shown.columns,
-        [PlanField::DesiredTrack, PlanField::Distance]
+        [PlanColumn::DesiredTrack, PlanColumn::Distance]
     );
     assert_eq!(
         marks(&bench),

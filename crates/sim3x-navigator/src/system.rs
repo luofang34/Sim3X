@@ -5,7 +5,7 @@ use crate::clock::TimeFormat;
 use crate::field::{Field, FieldData, FieldFunction, FieldPage, FieldPlace, FieldTab};
 use crate::fuel::FuelUnit;
 use crate::pages::Page;
-use crate::plan::GuidancePage;
+use crate::plan::{GuidancePage, PlanColumn, PlanPage};
 use crate::satellites::Provider;
 use crate::settings::{Airspace, CourseScale, Settings, SurfaceLimit};
 use crate::units::{
@@ -110,6 +110,8 @@ pub enum Setting {
     Temperature,
     /// What stands in a field, from one of the lists for it.
     Field(FieldPlace, FieldTab),
+    /// What stands in a column beside the points of the plan, by its place.
+    PlanColumn(usize),
 }
 
 impl Setting {
@@ -127,6 +129,7 @@ impl Setting {
             Self::Pressure => PressureUnit::WORDS,
             Self::Temperature => TemperatureUnit::WORDS,
             Self::Field(_, tab) => tab.words(),
+            Self::PlanColumn(_) => PlanColumn::WORDS,
         }
     }
 
@@ -144,6 +147,7 @@ impl Setting {
             Self::Field(FieldPlace::Navigation(_), _) => {
                 return Page::Guidance(GuidancePage::Fields);
             }
+            Self::PlanColumn(_) => return Page::Plan(PlanPage::Columns),
             Self::Scale => SystemPage::Sub(SubKey::Course),
             Self::TimeFormat => SystemPage::Sub(SubKey::DateTime),
             Self::Surface => SystemPage::Sub(SubKey::NearestAirport),
@@ -183,6 +187,7 @@ impl Setting {
                 (FieldTab::Page, Field::Page(page)) => place(FieldPage::ALL, &page),
                 _ => None,
             },
+            Self::PlanColumn(of) => place(PlanColumn::ALL, settings.plan_columns.get(of)?),
         }
     }
 
@@ -214,6 +219,10 @@ impl Setting {
                 }
                 _ => false,
             },
+            Self::PlanColumn(of) => {
+                let column = settings.plan_columns.get_mut(of);
+                column.is_some_and(|column| set(column, PlanColumn::ALL, place))
+            }
         }
     }
 }

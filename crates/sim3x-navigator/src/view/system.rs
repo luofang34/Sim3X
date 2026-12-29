@@ -18,6 +18,8 @@ use crate::view::page::{DatabaseLine, PageView};
 
 /// Values of a list in view at once. Assumed.
 pub(crate) const CHOICES_IN_VIEW: usize = 4;
+/// The same of the list for a column beside the points of the plan (fig. 4-55).
+const COLUMNS_IN_VIEW: usize = 3;
 /// Lines that a page has at most.
 const LINES: usize = 8;
 
@@ -73,6 +75,16 @@ pub struct ChoiceView {
     /// Those in view: the place in the whole list, the words, and whether it is the one that
     /// holds.
     pub lines: [Option<(usize, &'static str, bool)>; CHOICES_IN_VIEW],
+}
+
+impl Setting {
+    /// How many values of its list are in view at once.
+    pub const fn in_view(self) -> usize {
+        match self {
+            Self::PlanColumn(_) => COLUMNS_IN_VIEW,
+            _ => CHOICES_IN_VIEW,
+        }
+    }
 }
 
 /// The keypad for a setting.
@@ -134,8 +146,9 @@ impl Navigator {
             Page::Choice(setting, scroll) => {
                 let words = setting.words();
                 let chosen = setting.chosen(&self.memory.settings);
-                let first = scroll.first(words.len(), CHOICES_IN_VIEW);
-                let mut shown = words.iter().enumerate().skip(first);
+                let in_view = setting.in_view();
+                let first = scroll.first(words.len(), in_view);
+                let mut shown = words.iter().enumerate().skip(first).take(in_view);
                 PageView::Choice(ChoiceView {
                     setting,
                     lines: core::array::from_fn(|_| {

@@ -10,7 +10,7 @@ use crate::plan::{Beside, DirectTab, GuidancePage, PLAN_IN_VIEW, Places, PlanPag
 use crate::procedures::ProcedurePage;
 use crate::scroll::{Scroll, ScrollKeys};
 use crate::system::{SystemKey, SystemPage};
-use crate::view::{CHOICES_IN_VIEW, LINES_IN_VIEW, MESSAGES_IN_VIEW};
+use crate::view::{LINES_IN_VIEW, MESSAGES_IN_VIEW};
 
 /// The colour something stands in, by what it means.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -221,7 +221,7 @@ impl Navigator {
             }
             Page::Utilities(UtilityPage::Timers) => Right::OtherTimers,
             Page::Choice(setting, scroll) => {
-                Right::Scroll(scroll.keys(setting.words().len(), CHOICES_IN_VIEW))
+                Right::Scroll(scroll.keys(setting.words().len(), setting.in_view()))
             }
             Page::Databases | Page::SelfTest => Right::Continue,
             Page::Updates { chosen } => {
@@ -265,6 +265,7 @@ impl Navigator {
             PlanPage::Options(..)
             | PlanPage::Menu
             | PlanPage::Asks(_)
+            | PlanPage::Columns
             | PlanPage::AirwayOptions(..)
             | PlanPage::Airway(_) => Right::Empty,
             PlanPage::Ident(_) | PlanPage::Number(..) => Right::Enter,

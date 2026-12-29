@@ -2,6 +2,7 @@
 
 mod airway;
 mod angle;
+mod columns;
 mod course;
 mod direct;
 mod find;
@@ -22,6 +23,7 @@ mod utilities;
 
 pub use airway::{AirwayListView, AirwayOptionsView, AirwayView};
 pub use angle::Angle;
+pub use columns::PlanValue;
 pub use course::CourseView;
 pub use direct::{DirectLine, DirectList, DirectView, NearestLine};
 pub use find::{
@@ -46,7 +48,7 @@ pub use page::{
 pub use parallel::ParallelView;
 pub use plan::{
     Branch, Head, HeadLine, IdentView, LegMark, PlanLine, PlanListView, PlanMenuView, PlanPageView,
-    PlanValue, PointLine, QuestionView, SeveralView, WaypointView,
+    PointLine, QuestionView, SeveralView, WaypointView,
 };
 pub use preview::{PreviewLine, PreviewView};
 pub use procedures::{

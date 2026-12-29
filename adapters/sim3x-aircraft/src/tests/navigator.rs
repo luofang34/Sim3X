@@ -9,9 +9,10 @@ use sim3x_avionics::sensed::units::ComFault;
 use sim3x_avionics::suite::fms::{NavigatorCommand, PlanCommand, PlanEdit};
 use sim3x_lines::ComChannel;
 use sim3x_navigator::{
-    Action, AirportKey, FindKey, HomeKey, InfoKey, InfoTouch, InfoView, Key, Navigator, PageView,
-    PlanLine, PlanPageView, PlanTouch, PlanValue, PointLine, ProcedureKind, ProcedureTouch,
-    ProceduresView, RadioSign, Screen, SelectionKey, Setup, Touch, View, WaypointKind,
+    Action, AirportKey, ColumnTouch, FindKey, HomeKey, InfoKey, InfoTouch, InfoView, Key,
+    Navigator, PageView, PlanColumn, PlanKey, PlanLine, PlanPageView, PlanTouch, PlanValue,
+    PointLine, ProcedureKind, ProcedureTouch, ProceduresView, RadioSign, Screen, SelectionKey,
+    Setup, Touch, View, WaypointKind,
 };
 use sim3x_stack::aircraft::n642sp;
 use sim3x_stack::{Fitting, Kept};
@@ -243,4 +244,37 @@ fn an_approach_goes_from_the_databases_into_the_plan_of_the_display() {
     };
     let [.., (_, approach)] = page.kinds;
     assert_eq!(approach.unwrap().name.as_str(), "RNAV 09");
+}
+
+/// What the rows of the plan do not have is told by the installation, from the plan of the display
+/// and from the databases.
+#[test]
+fn the_times_and_the_safe_heights_of_the_legs_reach_the_page() {
+    let mut flown = fitted();
+    for (place, ident) in ["KTST", "ALPHA"].into_iter().enumerate() {
+        let point = flown.world.named(ident, FIELD).remove(0);
+        let insert = PlanCommand::Edit(PlanEdit::Insert(place, point.into()));
+        let command = Command::Navigator(NavigatorCommand::Plan(insert));
+        flown.deck.command(command, &flown.world).unwrap();
+    }
+    flown.touch(Touch::Home(HomeKey::FlightPlan));
+    flown.touch(Touch::Plan(PlanTouch::Menu));
+    flown.touch(Touch::Plan(PlanTouch::Key(PlanKey::DataFields)));
+    for (place, column) in [PlanColumn::Enroute, PlanColumn::SafeAltitude]
+        .iter()
+        .enumerate()
+    {
+        flown.touch(Touch::Plan(PlanTouch::Column(ColumnTouch::Field(place))));
+        let nth = PlanColumn::ALL.iter().position(|one| one == column);
+        flown.touch(Touch::Choice(nth.unwrap()));
+    }
+    flown.touch(Touch::Back);
+    flown.touch(Touch::Back);
+    let [.., last] = flown.planned()[..] else {
+        panic!("the plan has points");
+    };
+    let [PlanValue::Duration(enroute), PlanValue::Height(safe)] = last.values else {
+        panic!("{last:?}");
+    };
+    assert!(enroute.is_some() && safe.is_some(), "{last:?}");
 }

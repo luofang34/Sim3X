@@ -32,6 +32,12 @@ const GAP: f32 = 4.0;
 pub(super) const ROW_PITCH: f32 = (ROWS.h + GAP) / 3.0;
 pub(super) const OWN_PITCH: f32 = (OWN.h + GAP) / 3.0;
 pub(super) const VALUE_PITCH: f32 = (VALUES.h + GAP) / 4.0;
+
+/// The same of the values of a setting.
+pub(super) fn choice_pitch(page: &ChoiceView) -> f32 {
+    (VALUES.h + GAP) / page.setting.in_view() as f32
+}
+
 /// How wide the key at the end of a row is.
 const KEY: f32 = 112.0;
 pub(super) const EDGE: f32 = 1.5;
@@ -381,7 +387,7 @@ pub(super) fn of_choice(page: &ChoiceView) -> Vec<Key> {
     }
     for (nth, (place, words, is_chosen)) in shown(&page.lines) {
         let look = Look::Words(words.to_owned(), is_chosen);
-        let row = row(values, page.lines.len(), nth);
+        let row = row(values, page.setting.in_view(), nth);
         keys.push(Key::new(row, look, Touch::Choice(place)));
     }
     keys
@@ -401,6 +407,7 @@ pub(super) fn choice(canvas: &mut Canvas<'_>, page: &ChoiceView) {
         Setting::Pressure => "Pressure Units",
         Setting::Temperature => "Temperature Units",
         Setting::Field(..) => "User Field",
+        Setting::PlanColumn(_) => "Field Type",
     };
     title(canvas, &format!("Select {of}"));
 }

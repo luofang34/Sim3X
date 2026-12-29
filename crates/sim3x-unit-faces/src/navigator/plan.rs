@@ -3,18 +3,19 @@
 use sim_glass::{Align, Canvas, PageCaps, Point, Rect, Rgba8, Text, Theme, pt};
 use sim3x_navigator::{
     ApproachFix, Branch, Head, HeadLine, IdentView, LegMark, Place, PlanKey, PlanLine,
-    PlanListView, PlanMenuView, PlanPageView, PlanTouch, PlanValue, PointLine, QuestionView,
-    RowKind, SeveralView, Touch, WaypointKey, WaypointView,
+    PlanListView, PlanMenuView, PlanPageView, PlanTouch, PointLine, QuestionView, RowKind,
+    SeveralView, Touch, WaypointKey, WaypointView,
 };
 
 use super::airway;
+use super::columns::{self, VALUES};
 use super::entries::{EDGE, ROWS, TITLE, frame, row, shown, title};
 use super::keys::Key;
 use super::pads;
 use super::preview;
 use super::procedures;
 use super::signs::{bare, body, direct, head, symbol, waypoint};
-use super::writing::{Writing, angle, course, in_lines};
+use super::writing::{Writing, course, in_lines};
 use crate::faces::bold;
 
 /// The end of the title, where the columns have their names.
@@ -26,7 +27,6 @@ const POINT: [f32; 2] = [98.0, 230.0];
 /// How far a point on an airway stands to the right, and where the line to these points runs.
 const INSIDE: f32 = 22.0;
 const BRANCH: f32 = 108.0;
-const VALUES: [f32; 2] = [334.0, 126.0];
 /// The options of a waypoint and the keys of the menu, in three rows.
 const OPTIONS: Rect = Rect::new(76.0, 28.0, 396.0, 218.0);
 /// What stands on the page while something is asked, and its key.
@@ -58,6 +58,7 @@ pub(super) fn keys(page: &PlanPageView) -> Vec<Key> {
         PlanPageView::AirwayOptions(page) => airway::of_options(page),
         PlanPageView::Airway(page) => airway::keys(page),
         PlanPageView::AirwayList(page) => airway::of_list(page),
+        PlanPageView::Columns(columns) => columns::keys(*columns),
         PlanPageView::Preview(_) => Vec::new(),
         PlanPageView::Number(number, _) => pads::keys_of_plan(*number),
     }
@@ -80,6 +81,7 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, page: &PlanPageView, writing: &Writi
         PlanPageView::AirwayOptions(_) => airway::options(canvas),
         PlanPageView::Airway(page) => airway::draw(canvas, page),
         PlanPageView::AirwayList(page) => airway::list(canvas, page),
+        PlanPageView::Columns(columns) => columns::draw(canvas, *columns),
         PlanPageView::Preview(page) => preview::draw(canvas, page),
         PlanPageView::Number(number, entry) => pads::of_plan(canvas, *number, entry),
     }
@@ -151,9 +153,8 @@ fn list(canvas: &mut Canvas<'_>, page: &PlanListView, writing: &Writing) {
         let [from, to] = page.ends.map(|ident| end(ident.as_str()));
         canvas.text_fitted(TITLE, style.left(), 240.0, &format!("{from} / {to}"));
     }
-    let [first, second] = page.columns.map(|column| column.as_str());
     let small = bold(PageCaps::SMALL, Theme::LABEL).right();
-    canvas.text(COLUMNS, small, &format!("{first} / {second}"));
+    canvas.text(COLUMNS, small, &columns::names(page.columns));
     for (nth, shown) in shown(&page.lines) {
         match shown {
             PlanLine::Point(shown) => {
@@ -229,15 +230,7 @@ fn of_plan(canvas: &mut Canvas<'_>, nth: usize, shown: &PointLine, writing: &Wri
         style,
         &marks.join(" "),
     );
-    let [x, wide] = VALUES;
-    let style = bold(PageCaps::TITLE, of(Theme::WHITE)).right();
-    for (value, y) in shown.values.iter().zip([place.y + 19.0, place.y + 48.0]) {
-        let written = match value {
-            PlanValue::Angle(value) => angle(*value),
-            PlanValue::Distance(value) => writing.distance_or_dashes(*value),
-        };
-        canvas.text_fitted(pt(x + wide, y), style, wide - 6.0, &written);
-    }
+    columns::figures(canvas, place.y, &shown.values, is_next, writing);
 }
 
 /// A leg that leads to no waypoint: what is flown stands over what ends it (fig. 6-7).

@@ -19,7 +19,6 @@ mod work;
 
 use sim3x_lines::{Direction, Latitude, Longitude, Miles};
 
-use crate::choices::choices;
 use crate::navigator::Navigator;
 use crate::pages::Page;
 use crate::procedures::{ApproachFix, ProcedureKind, ProcedureRequest};
@@ -33,7 +32,7 @@ pub use airway::{
     AirwayTouch, Airways,
 };
 pub use along::AlongTrack;
-pub use columns::{LegAltitude, LegMore, LegsAsked, PlanColumn};
+pub use columns::{ColumnTouch, LegAltitude, LegMore, LegsAsked, PlanColumn};
 pub use course::{CourseBy, LegCourse};
 pub(crate) use direct::DirectPage;
 pub use direct::{DirectTab, DirectTouch};
@@ -296,23 +295,6 @@ pub enum PlanRequest {
     Follow(CourseSource),
     /// Does something with a procedure (sec. 6).
     Procedure(ProcedureRequest),
-}
-
-choices!(
-    /// What a column of figures beside the points shows (sec. 4.3.6).
-    PlanField {
-        /// The desired track.
-        DesiredTrack => "DTK",
-        /// The length of the leg.
-        Distance => "DIS",
-        /// The distance over all legs up to there.
-        Total => "CUM",
-    }
-);
-
-impl PlanField {
-    /// Those that a new unit has (sec. 4.2).
-    pub const USUAL: [Self; 2] = [Self::DesiredTrack, Self::Distance];
 }
 
 impl Plan {
