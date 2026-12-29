@@ -4,8 +4,8 @@ use serde::{Deserialize, Serialize};
 use sim3x_avionics::sensed::{NavSignal, Satellite, Standby};
 use sim3x_lines::SupplyInput;
 use sim3x_navigator::{
-    Air, Airways, Answer, CourseSource, Facts, Found, Leg, LegMore, LegsAsked, Places, Plan,
-    Preview, ProcedureAnswer, Procedures, SATELLITES, SafeHeights,
+    Airways, Answer, CourseSource, Facts, Found, Leg, LegMore, LegsAsked, Places, Plan, Preview,
+    ProcedureAnswer, Procedures, SATELLITES, SafeHeights, Sensors,
 };
 use sim3x_second_radio::KnownStation;
 
@@ -119,8 +119,9 @@ pub struct ToNavigator {
     pub procedure_answer: Option<ProcedureAnswer>,
     /// Magnetic variation where the aircraft is, degrees, east positive.
     pub variation_deg: Option<f64>,
-    /// What the display tells it of the air, which [`Stack::air`](crate::Stack::air) gives.
-    pub air: Air,
+    /// What the display tells it of its sensors, which
+    /// [`Stack::sensors`](crate::Stack::sensors) gives.
+    pub sensors: Sensors,
     /// What its databases tell while it
     /// [shows safe heights](sim3x_navigator::Navigator::shows_safe_heights).
     pub safe: SafeHeights,

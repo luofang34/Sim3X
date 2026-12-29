@@ -19,7 +19,7 @@ fn work(bench: &mut Bench, touch: DescentTouch) {
 /// at the end of its plan.
 fn at(altitude_ft: f64, ahead_nm: f64) -> Bench {
     let mut bench = Bench::new();
-    bench.inputs.air.altitude_ft = Some(altitude_ft);
+    bench.inputs.sensors.altitude_ft = Some(altitude_ft);
     let report = bench.inputs.satellites.report.as_mut().unwrap();
     report.ground_speed = GroundSpeed::new(120.0).ok();
     let plan = bench.inputs.plan.as_mut().unwrap();

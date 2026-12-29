@@ -16,7 +16,7 @@ fn air(bench: &mut Bench, touch: AirTouch) -> Result<(), Refused> {
 /// the nose points.
 fn told(bench: &mut Bench) {
     bench.inputs.pressure_altitude = PressureAltitude::new(5_000.0).ok();
-    bench.inputs.air = Air {
+    bench.inputs.sensors = Sensors {
         static_c: Some(7.0),
         total_c: Some(9.0),
         true_kt: None,
@@ -131,7 +131,7 @@ fn it_works_out_the_air_and_the_wind_from_what_it_is_told() {
     assert_eq!(shown.along(), "Head Wind Component");
     assert_eq!(bench.view().right, Right::EditData);
     // The aircraft flies on.
-    bench.inputs.air.indicated_kt = Some(110.0);
+    bench.inputs.sensors.indicated_kt = Some(110.0);
     bench.wait(STEP_S);
     work(&mut bench, UtilityTouch::Compute).unwrap();
     let shown = results(&mut bench);
@@ -168,7 +168,7 @@ fn the_crew_enters_other_values_once_the_sensors_are_off() {
     let told = AirTouch::Input(AirInput::PressureAltitude);
     assert_eq!(air(&mut bench, told), Err(Refused::KeyInhibited));
     // What it is told does not matter now.
-    bench.inputs.air = Air::NONE;
+    bench.inputs.sensors = Sensors::NONE;
     bench.inputs.pressure_altitude = None;
     bench.wait(STEP_S);
     assert_eq!(values(&bench), begun);
@@ -294,7 +294,7 @@ fn what_nobody_tells_is_missing_only_in_what_follows_from_it() {
     let shown = results(&mut bench);
     is_as_dense_as_in_the_figure(&shown, 1.0);
     assert_eq!(whole(&shown), [Some(135), None, None, None]);
-    bench.inputs.air.total_c = None;
+    bench.inputs.sensors.total_c = None;
     bench.wait(STEP_S);
     work(&mut bench, UtilityTouch::Compute).unwrap();
     let shown = results(&mut bench);

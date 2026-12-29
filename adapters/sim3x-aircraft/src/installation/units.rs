@@ -116,7 +116,7 @@ impl Installation {
             course_source: self.stack.course_source(&self.suite),
             procedures: self.stack.procedures(&self.suite),
             variation_deg: Some(self.suite.flight.variation_deg),
-            air: self.stack.air(&self.suite),
+            sensors: self.stack.sensors(&self.suite),
             ..ToNavigator::default()
         };
         if let Some(unit) = self.stack.navigator() {

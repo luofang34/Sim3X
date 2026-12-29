@@ -166,14 +166,14 @@ impl Navigator {
 
     /// What the unit is told. The airspeed is the indicated one.
     fn sensed(&self, input: AirInput) -> Option<f64> {
-        let air = self.inputs.air;
+        let told = self.inputs.sensors;
         let direction = |true_one| Some(self.angle(true_one)?.direction.get());
         match input {
             AirInput::PressureAltitude => self.inputs.pressure_altitude.map(PressureAltitude::get),
-            AirInput::IndicatedAltitude => air.altitude_ft,
-            AirInput::Setting => air.setting_inhg,
-            AirInput::Airspeed => air.indicated_kt,
-            AirInput::Temperature => air.total_c,
+            AirInput::IndicatedAltitude => told.altitude_ft,
+            AirInput::Setting => told.setting_inhg,
+            AirInput::Airspeed => told.indicated_kt,
+            AirInput::Temperature => told.total_c,
             AirInput::Track => direction(self.position()?.track?),
             AirInput::Heading => direction(self.true_heading()?),
             AirInput::GroundSpeed => Some(self.position()?.ground_speed?.get()),

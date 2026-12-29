@@ -55,8 +55,8 @@ pub struct Inputs {
     pub preview: Option<Preview>,
     /// The magnetic variation where the aircraft is, degrees, east positive.
     pub variation_deg: Option<f64>,
-    /// What the display tells of the air.
-    pub air: Air,
+    /// What the display tells of its sensors.
+    pub sensors: Sensors,
     /// How high the ground around the aircraft and its way wants it to be, while the unit
     /// [shows that](crate::Navigator::shows_safe_heights).
     pub safe: SafeHeights,
@@ -109,7 +109,7 @@ impl Inputs {
             procedures: None,
             procedure_answer: None,
             variation_deg: None,
-            air: Air::NONE,
+            sensors: Sensors::NONE,
             safe: SafeHeights::NONE,
             conflicts: [None; DATABASES],
             answers: [false; CONNECTED],
@@ -121,14 +121,15 @@ impl Inputs {
     }
 }
 
-/// The air as the display measures it, which tells the unit so (190-01115-01 Rev. BA, sec. 31.4.22).
+/// What the sensors of the display measure, which tells the unit so (190-01115-01 Rev. BA,
+/// sec. 31.4.22).
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
-pub struct Air {
-    /// Its temperature, Celsius.
+pub struct Sensors {
+    /// The temperature of the air, Celsius.
     pub static_c: Option<f64>,
     /// That with the heat of the speed, Celsius.
     pub total_c: Option<f64>,
-    /// How fast the aircraft goes through it, knots.
+    /// How fast the aircraft goes through the air, knots.
     pub true_kt: Option<f64>,
     /// The airspeed that is indicated, knots.
     pub indicated_kt: Option<f64>,
@@ -138,8 +139,8 @@ pub struct Air {
     pub setting_inhg: Option<f64>,
 }
 
-impl Air {
-    /// Nobody tells anything of it.
+impl Sensors {
+    /// Nobody tells anything.
     pub const NONE: Self = Self {
         static_c: None,
         total_c: None,

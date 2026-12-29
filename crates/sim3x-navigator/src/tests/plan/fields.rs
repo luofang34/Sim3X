@@ -120,7 +120,7 @@ fn it_tells_the_temperatures_that_the_display_measures() {
     let mut bench = Bench::new();
     let both = |bench: &Bench| ["OAT (static)", "OAT (total)"].map(|name| value(bench, name));
     assert_eq!(both(&bench), [None, None]);
-    bench.inputs.air = Air {
+    bench.inputs.sensors = Sensors {
         static_c: Some(7.5),
         total_c: Some(9.0),
         true_kt: None,
@@ -141,7 +141,7 @@ fn the_wind_is_what_the_aircraft_does_not_do_by_itself() {
     let mut bench = flying(leg(), setup());
     let mut wind = |nose_deg: f64, true_kt: f64, (track_deg, ground_kt): (f64, f64)| {
         bench.inputs.heading = Direction::new(nose_deg).ok();
-        bench.inputs.air.true_kt = Some(true_kt);
+        bench.inputs.sensors.true_kt = Some(true_kt);
         let report = bench.inputs.satellites.report.as_mut().unwrap();
         report.track = Direction::new(track_deg).ok();
         report.ground_speed = GroundSpeed::new(ground_kt).ok();
@@ -162,7 +162,7 @@ fn the_wind_is_what_the_aircraft_does_not_do_by_itself() {
         wind(11.0, 100.0, (drift, 100.0_f64.hypot(30.0))),
         [281.0, 30.0],
     );
-    bench.inputs.air.true_kt = None;
+    bench.inputs.sensors.true_kt = None;
     bench.wait(STEP_S);
     assert_eq!(value(&bench, "Wind"), None);
 }

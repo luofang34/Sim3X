@@ -111,8 +111,10 @@ impl Navigator {
                 Some(FieldValue::Radios(both.map(|channels| channels.active)))
             }
             FieldData::Receiver => self.received().map(FieldValue::Received),
-            FieldData::StaticTemperature => self.inputs.air.static_c.map(FieldValue::Temperature),
-            FieldData::TotalTemperature => self.inputs.air.total_c.map(FieldValue::Temperature),
+            FieldData::StaticTemperature => {
+                self.inputs.sensors.static_c.map(FieldValue::Temperature)
+            }
+            FieldData::TotalTemperature => self.inputs.sensors.total_c.map(FieldValue::Temperature),
             FieldData::Wind => self.wind(),
             FieldData::GenericTimer => {
                 let time = self.session.timer.time(self.memory.timer);
@@ -134,7 +136,7 @@ impl Navigator {
     fn wind(&self) -> Option<FieldValue> {
         let report = self.position()?;
         let ground = (report.track?.get(), report.ground_speed?.get());
-        let through = (self.true_heading()?.get(), self.inputs.air.true_kt?);
+        let through = (self.true_heading()?.get(), self.inputs.sensors.true_kt?);
         let (from, knots) = wind(ground, through);
         let from = Direction::new(from).ok()?;
         Some(FieldValue::Wind(self.angle(from)?, knots))
