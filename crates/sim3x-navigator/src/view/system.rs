@@ -4,7 +4,7 @@ use sim3x_lines::ComSpacing;
 
 use crate::clock::Clock;
 use crate::database::{Databases, waiting};
-use crate::field::{Field, FieldPlace, FieldTab, FieldValue};
+use crate::field::{Field, FieldValue};
 use crate::home::{COLUMNS, ROWS_IN_VIEW};
 use crate::navigator::Navigator;
 use crate::number::NumberEntry;
@@ -50,6 +50,9 @@ pub enum Line {
     Switch(Switch, &'static str, bool),
     /// A key that goes on to the next value.
     Next(Switch, &'static str, &'static str),
+    /// 'Restore Defaults', under words that tell the crew to touch the field at the right
+    /// (fig. 15-39).
+    Restore,
     /// A key with a number, which opens a keypad. The last tells whether it can be edited.
     Amount(Amount, &'static str, f64, bool),
     /// A level in percent between two arrows, and whether each of them does anything.
@@ -229,14 +232,7 @@ impl Navigator {
                 self.amount_line(Amount::Proximity, "Proximity"),
                 Line::Page(SubKey::AirspaceOptions),
             ]),
-            SystemKey::UserFields => {
-                let setting = Setting::Field(FieldPlace::Side, FieldTab::Data);
-                filled([Line::Choice(
-                    setting,
-                    "User Fields",
-                    settings.field.as_str(),
-                )])
-            }
+            SystemKey::UserFields => filled([Line::Restore]),
             SystemKey::Units => self.unit_lines(),
             SystemKey::Audio => {
                 let click = settings.click;

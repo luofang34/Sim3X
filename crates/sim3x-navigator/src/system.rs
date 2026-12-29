@@ -257,6 +257,8 @@ pub enum Switch {
     Airspace(Airspace),
     /// A provider of corrections.
     Provider(Provider),
+    /// 'Restore Defaults' of the field at the right.
+    UsualField,
 }
 
 impl Switch {
@@ -268,6 +270,7 @@ impl Switch {
             Self::Arrival => SystemPage::Main(SystemKey::Alerts),
             Self::Airspace(_) => SystemPage::Sub(SubKey::AirspaceOptions),
             Self::Provider(_) => SystemPage::Sub(SubKey::Providers),
+            Self::UsualField => SystemPage::Main(SystemKey::UserFields),
         }
     }
 }

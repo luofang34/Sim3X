@@ -2,9 +2,9 @@
 
 use sim_glass::{Canvas, PageCaps, Point, Rect, Rgba8, Theme, pt};
 use sim3x_navigator::{
-    AirwayTouch, Annunciations, DescentTouch, DescentView, DirectTouch, Field, FieldFunction,
-    FieldPage, Filter, Found, FuelView, GuidanceTouch, GuidanceView, HoldTouch, Ink, KnobWords,
-    LeftKey, MessageKey, PageView, ParallelTouch, PlanPageView, PlanTouch, PreviewTouch,
+    AirwayTouch, Annunciations, DescentTouch, DescentView, DirectTouch, Field, FieldData,
+    FieldFunction, FieldPage, Filter, Found, FuelView, GuidanceTouch, GuidanceView, HoldTouch, Ink,
+    KnobWords, LeftKey, MessageKey, PageView, ParallelTouch, PlanPageView, PlanTouch, PreviewTouch,
     ProceduresView, RadioWindow, RemindersView, Right, Side, SubKey, SystemKey, SystemPage,
     TimeView, Touch, TripPlanView, UtilitiesView, UtilityTouch, View, Written,
 };
@@ -63,7 +63,7 @@ pub(super) fn keys(view: &View) -> Vec<Key> {
     keys.push(Key::new(ACTIVE, Look::Bare, Touch::ActiveWindow).working(works));
     let dials = works && !is_of_a_radio(&view.page);
     keys.push(Key::new(STANDBY, Look::Bare, Touch::StandbyWindow).working(dials));
-    if view.field.is_some() {
+    if view.field.is_some() || chooses_the_field(view) {
         keys.push(Key::new(FIELD, Look::Bare, Touch::Field).working(field_leads_on(view)));
     }
     keys.extend(at_the_right(view));
@@ -113,12 +113,16 @@ const fn is_of_a_radio(page: &PageView) -> bool {
     )
 }
 
-/// Whether the field at the right can be touched (sec. 16.7).
-fn field_leads_on(view: &View) -> bool {
-    let is_chosen_here = matches!(
+/// Whether the page is the one on which the crew chooses what the field at the right shows.
+fn chooses_the_field(view: &View) -> bool {
+    matches!(
         &view.page,
         PageView::Settings(page) if page.page == SystemPage::Main(SystemKey::UserFields)
-    );
+    )
+}
+
+/// Whether the field at the right can be touched (sec. 15.6).
+fn field_leads_on(view: &View) -> bool {
     let field = view.field.map(|shown| shown.field);
     let holds_a_key = match field {
         Some(Field::Page(page)) => page != FieldPage::Off,
@@ -126,7 +130,7 @@ fn field_leads_on(view: &View) -> bool {
         Some(Field::Data(_)) | None => false,
     };
     // The key 'MSG' is there once the start pages are over.
-    is_chosen_here || (holds_a_key && view.left.messages.is_some())
+    chooses_the_field(view) || (holds_a_key && view.left.messages.is_some())
 }
 
 /// Whether there is something that 'Enter' takes.
@@ -246,6 +250,10 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, view: &View) {
             let written = Writing::of(view).field(&field);
             measured(canvas, pt(at.x, FIELD.y + 38.0), value, room, &written);
         }
+    } else if chooses_the_field(view) {
+        // Else nothing would tell where to touch. No figure shows it.
+        let style = bold(PageCaps::VALUE, Theme::WHITE);
+        canvas.text(FIELD.centre(), style, FieldData::Off.as_str());
     }
     bar(canvas, view);
 }

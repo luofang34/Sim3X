@@ -3,7 +3,7 @@
 use sim3x_lines::{ComSpacing, Refused};
 
 use crate::action::Touch;
-use crate::field::{FieldPage, FieldPlace, FieldTab};
+use crate::field::{Field, FieldPage, FieldPlace, FieldTab};
 use crate::frequency::Side;
 use crate::home::{DescentPage, FuelPage, ReminderPage, TripPlanPage, UtilityPage};
 use crate::info::InfoPage;
@@ -131,6 +131,10 @@ impl Navigator {
                     ComSpacing::Wide => ComSpacing::Narrow,
                     ComSpacing::Narrow => ComSpacing::Wide,
                 };
+                None
+            }
+            Switch::UsualField => {
+                settings.field = Field::default();
                 None
             }
             Switch::Keyboard => {

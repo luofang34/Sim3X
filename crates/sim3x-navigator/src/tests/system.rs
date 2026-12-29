@@ -316,6 +316,12 @@ fn the_field_at_the_right_shows_what_was_chosen_for_it_or_dashes() {
     bench.touch(Touch::Field).unwrap();
     bench.touch(Touch::Choice(place(FieldData::Off))).unwrap();
     assert_eq!(bench.view().field, None);
+    assert_eq!(lines(&bench), [Line::Restore]);
+    let restore = Touch::Switch(Switch::UsualField);
+    bench.touch(restore).unwrap();
+    assert_eq!(field(&bench).field, Field::default());
+    bench.touch(Touch::Back).unwrap();
+    assert_eq!(bench.touch(restore), Err(Refused::KeyInhibited));
 }
 
 // NSY-035, NSY-036

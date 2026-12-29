@@ -1,7 +1,9 @@
 //! The pages of the system against the figures of the guide, 190-01004-03 Rev. P.
 
 use sim_glass::{Point, Rect, Theme};
-use sim3x_navigator::{Action, HomeKey, Provider, Setting, SubKey, Switch, SystemKey, Touch};
+use sim3x_navigator::{
+    Action, FieldData, HomeKey, Provider, Setting, SubKey, Switch, SystemKey, Touch,
+};
 
 use super::bench::Bench;
 use super::planning::press;
@@ -187,4 +189,29 @@ fn the_offset_of_the_light_stands_between_its_arrows_under_the_level() {
     }
     press(&mut bench, Touch::Arrow { is_up: false });
     assert_eq!(ink(&bench).word("-5.0%").colour, Theme::CYAN);
+}
+
+// Fig. 15-39.
+#[test]
+fn the_field_at_the_right_is_chosen_where_it_stands() {
+    let mut bench = on(SystemKey::UserFields);
+    let page = ink(&bench);
+    let lines = ["Touch the field at the right", "to choose what it shows"];
+    stand_in_a_column(&page, &[lines[0], lines[1]]);
+    assert!(middle(&page, lines[1]).y < middle(&page, "Restore").y);
+    let field = middle(&page, "ETE");
+    let screen = |bench: &Bench| bench.unit.screen().unwrap();
+    let touched_there = |bench: &Bench| touched(&screen(bench), [field.x, field.y + 10.0]);
+    assert_eq!(touched_there(&bench), Some(Touch::Field));
+    let nth = FieldData::ALL.iter().position(|it| *it == FieldData::Off);
+    press(&mut bench, Touch::Field);
+    press(&mut bench, Touch::Choice(nth.unwrap()));
+    assert!(ink(&bench).says("OFF"), "it tells where the empty field is");
+    assert_eq!(touched_there(&bench), Some(Touch::Field));
+    press(&mut bench, Touch::Switch(Switch::UsualField));
+    assert!(ink(&bench).says("ETE"));
+    for touch in [Touch::Field, Touch::Choice(nth.unwrap()), Touch::Back] {
+        press(&mut bench, touch);
+    }
+    assert!(!ink(&bench).says("OFF"), "on any other page it is empty");
 }

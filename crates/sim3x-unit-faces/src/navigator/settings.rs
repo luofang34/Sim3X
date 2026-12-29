@@ -42,6 +42,9 @@ const OPTIONS: Rect = Rect::new(188.0, 166.0, 172.0, 64.0);
 const VOLUME: Rect = Rect::new(107.0, 48.0, 334.0, 78.0);
 const LIGHT: Rect = Rect::new(140.0, 36.0, 268.0, 62.0);
 const OFFSET: Rect = Rect::new(140.0, 110.0, 268.0, 74.0);
+/// The key of the page 'User Fields', and the two lines over it (fig. 15-39).
+const RESTORE: Rect = Rect::new(204.0, 130.0, 140.0, 60.0);
+const LINES_OVER_RESTORE: [f32; 2] = [58.0, 82.0];
 /// The two parts of the page about the unit: its own numbers, and under them the versions, which
 /// have no more room than this (fig. 15-5).
 const NUMBERS: Rect = Rect::new(84.0, 32.0, 380.0, 60.0);
@@ -131,6 +134,7 @@ fn place(page: SystemPage, count: usize, nth: usize) -> Rect {
         (SystemPage::Main(SystemKey::Audio), _) => VOLUME,
         (SystemPage::Main(SystemKey::Backlight), 0) => LIGHT,
         (SystemPage::Main(SystemKey::Backlight), _) => OFFSET,
+        (SystemPage::Main(SystemKey::UserFields), _) => RESTORE,
         (SystemPage::Sub(SubKey::SystemInfo), 0 | 1) => {
             NUMBERS.inset(3.0).cell([1, 2], [0, nth], 0.0)
         }
@@ -185,6 +189,10 @@ pub(super) fn of_page(page: &SettingsView, writing: &Writing) -> Vec<Key> {
             }
             Line::Next(switch, name, words) => {
                 keys.push(value(name, (*words).to_owned(), Touch::Switch(*switch)));
+            }
+            Line::Restore => {
+                let touch = Touch::Switch(Switch::UsualField);
+                keys.push(Key::words(place, "Restore\nDefaults", touch));
             }
             Line::Switch(switch, name, is_on) => {
                 let name = match switch {
@@ -278,6 +286,13 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, page: &SettingsView) {
             Line::Words(name, words) => words_of(canvas, place, &format!("{name}:"), words),
             Line::Unit(name, answers) => unit(canvas, place, name, *answers),
             Line::Database(line) => database(canvas, table(nth).inset(4.0), line),
+            Line::Restore => {
+                let words = ["Touch the field at the right", "to choose what it shows"];
+                let style = bold(PageCaps::ROW, Theme::WHITE);
+                for (y, line) in LINES_OVER_RESTORE.into_iter().zip(words) {
+                    canvas.text_fitted(pt(TITLE.x, y), style, BODY.w - 16.0, line);
+                }
+            }
             Line::Page(_)
             | Line::Choice(..)
             | Line::Next(..)
