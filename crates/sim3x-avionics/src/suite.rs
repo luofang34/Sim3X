@@ -17,6 +17,7 @@ pub mod flight;
 pub mod fms;
 pub mod glide;
 pub mod hazards;
+pub mod lamps;
 pub mod load;
 pub mod log_row;
 pub mod logs;

@@ -120,6 +120,14 @@ impl DisplaySetup {
     /// The least backlight, by which the display can still be read in the dark.
     pub const DIMMEST: f32 = 0.05;
 
+    /// The share of its full brightness that suits something on the panel while its photocell
+    /// has so much light, lux: zero to one, and no less than what can still be seen in the dark.
+    #[must_use]
+    pub fn by_photocell(lux: f32) -> f32 {
+        // The eye judges light by its ratio.
+        (log10f(lux.max(1.0)) / log10f(BRIGHT_LUX)).clamp(Self::DIMMEST, 1.0)
+    }
+
     /// The backlight to give now, zero to one, with `light_bus` the cockpit's dimmer and
     /// `cockpit_lux` the light on the bezel. What is not there leaves it to the pilot's
     /// own setting.
@@ -128,8 +136,7 @@ impl DisplaySetup {
     /// day, and not that the display is to be dark: the light on the bezel decides then.
     #[must_use]
     pub fn brightness(&self, light_bus: Option<f32>, cockpit_lux: Option<f32>) -> f32 {
-        // The eye judges light by its ratio.
-        let by_the_light = cockpit_lux.map(|lux| log10f(lux.max(1.0)) / log10f(BRIGHT_LUX));
+        let by_the_light = cockpit_lux.map(Self::by_photocell);
         let followed = match self.backlight_control {
             BacklightControl::Manual => None,
             BacklightControl::LightBus => light_bus.and_then(|dimmer| {

@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use sim_avionics_bay::{AvionicsMaker, InstalledAvionics, PanelControl, PowerOn, Tail};
+use sim_avionics_bay::{AvionicsMaker, InstalledAvionics, PanelControl, PanelLamp, PowerOn, Tail};
 use sim3x_avionics::aircraft::{Aircraft, c172s, n642sp};
 use sim3x_stack::{Fitting, aircraft};
 use simulate_app::Equipment;
@@ -75,6 +75,10 @@ impl AvionicsMaker for Maker {
     /// An aircraft has them built in or it has not: its model knows.
     fn controls(&self, tail: &Tail<'_>) -> Vec<PanelControl> {
         controls::named(&beside_in(tail))
+    }
+
+    fn lamps(&self, _tail: &Tail<'_>) -> Vec<PanelLamp> {
+        controls::lamps::named()
     }
 
     fn switch_on(&self, tail: &Tail<'_>, power: PowerOn) -> Box<dyn InstalledAvionics> {

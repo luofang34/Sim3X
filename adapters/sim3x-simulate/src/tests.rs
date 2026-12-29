@@ -9,6 +9,7 @@ mod disk;
 mod elsewhere;
 mod faults;
 mod flight;
+mod lamps;
 mod on_screen;
 mod pictures;
 mod route;

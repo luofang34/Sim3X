@@ -5,8 +5,7 @@ use std::f32::consts::TAU;
 use sim_glass::{Canvas, FaceId, Knob, LayerId, Point, Rect, Rgba8, Text, polar, pt};
 
 use crate::unit::Key;
-use crate::unit::style::flash;
-use sim3x_avionics::suite::afcs::{Afcs, AfcsKey, Lateral, Vertical};
+use sim3x_avionics::suite::afcs::{Afcs, AfcsKey};
 
 use super::layout::{
     CARD, CONTROLLER, CREDITS, DISCONNECT, DISPLAY, GLIDE, Grip, HANDS, INNER_RADIUS, KEYS,
@@ -48,7 +47,7 @@ pub(super) struct Look {
 impl Look {
     pub(super) fn of(face: &Face, afcs: &Afcs) -> Self {
         Self {
-            lit: MODE_KEYS.map(|(key, _, _)| lit(key, afcs)),
+            lit: MODE_KEYS.map(|(key, _, _)| afcs.lights(key)),
             pressed: face
                 .fingers
                 .iter()
@@ -71,71 +70,6 @@ impl Look {
 
     fn pressed(&self, grip: Grip) -> bool {
         self.pressed.contains(&grip)
-    }
-}
-
-/// Whether the light beside a button of the controller is on: its mode flies or is armed.
-/// A mode that lost its source flashes.
-fn lit(key: AfcsKey, afcs: &Afcs) -> bool {
-    lost_for_s(key, afcs).map_or_else(|| works(key, afcs), flash)
-}
-
-/// How long the mode of a button still flashes because it lost its source, seconds.
-fn lost_for_s(key: AfcsKey, afcs: &Afcs) -> Option<f64> {
-    let flashing = &afcs.flashing;
-    let lateral = flashing
-        .lost_lateral
-        .map(|(mode, left_s)| (mode.key(), left_s));
-    let vertical = flashing
-        .lost_vertical
-        .map(|(mode, left_s)| (mode.key(), left_s));
-    let of_key = [lateral, vertical]
-        .into_iter()
-        .flatten()
-        .find(|(lost, _)| *lost == Some(key));
-    of_key.map(|(_, left_s)| left_s)
-}
-
-fn works(key: AfcsKey, afcs: &Afcs) -> bool {
-    let lateral = |modes: &[Lateral]| {
-        afcs.director
-            && (modes.contains(&afcs.lateral)
-                || afcs
-                    .lateral_armed
-                    .is_some_and(|armed| modes.contains(&armed)))
-    };
-    let vertical = |modes: &[Vertical]| {
-        afcs.director
-            && (modes.contains(&afcs.vertical)
-                || afcs.vertical_armed().any(|armed| modes.contains(&armed)))
-    };
-    let on_glidepath = || vertical(&[Vertical::Glidepath, Vertical::Glideslope]);
-    match key {
-        AfcsKey::Autopilot => afcs.engaged,
-        AfcsKey::Director => afcs.director,
-        AfcsKey::Level => afcs.director && afcs.lateral == Lateral::Level,
-        AfcsKey::Heading => afcs.director && afcs.lateral == Lateral::Heading,
-        AfcsKey::Track => afcs.director && afcs.lateral == Lateral::Track,
-        AfcsKey::Nav => {
-            let courses = [
-                Lateral::Gps,
-                Lateral::Vor,
-                Lateral::Localizer,
-                Lateral::BackCourse,
-            ];
-            !on_glidepath() && lateral(&courses)
-        }
-        AfcsKey::Approach => on_glidepath(),
-        AfcsKey::Altitude => afcs.director && afcs.vertical == Vertical::Altitude,
-        AfcsKey::VerticalSpeed => afcs.director && afcs.vertical == Vertical::VerticalSpeed,
-        AfcsKey::Airspeed => {
-            afcs.director && matches!(afcs.vertical, Vertical::Airspeed | Vertical::Glide)
-        }
-        AfcsKey::VerticalNav => vertical(&[Vertical::Profile]),
-        AfcsKey::TakeoffGoAround => {
-            afcs.director && matches!(afcs.lateral, Lateral::Takeoff | Lateral::GoAround)
-        }
-        _ => false,
     }
 }
 

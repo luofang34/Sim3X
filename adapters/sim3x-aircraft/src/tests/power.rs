@@ -2,7 +2,7 @@
 
 use avionics_base::readings::{Amperes, Volts};
 use sim3x_avionics::command::{RadioCommand, TunerId};
-use sim3x_avionics::sensed::failures::Failure;
+use sim3x_avionics::sensed::failures::{DisplayFailure, Failure};
 use sim3x_avionics::suite::selections::STANDARD_INHG;
 use sim3x_avionics::suite::{DisplayPower, Reversion};
 
@@ -120,4 +120,46 @@ fn the_meters_show_what_the_aeroplane_tells() {
     flown.step();
     let engine = &flown.deck.suite.sensed.engine;
     assert_eq!([engine.volts, engine.amps], [Some(24.6), Some(-18.0)]);
+}
+
+/// The keys whose lamps are lit.
+fn lamps(flown: &Flown) -> Vec<AfcsKey> {
+    flown.deck.mode_lamps().lit().collect()
+}
+
+#[test]
+fn the_mode_controller_is_dark_on_a_dead_bus() {
+    let mut flown = engaged();
+    let lit = [
+        AfcsKey::Autopilot,
+        AfcsKey::Director,
+        AfcsKey::Heading,
+        AfcsKey::Altitude,
+    ];
+    assert_eq!(lamps(&flown), lit);
+    flown.bus(0.0);
+    flown.fly(1.0);
+    for _ in 0..12 {
+        flown.fly(0.1);
+        assert_eq!(lamps(&flown), []);
+    }
+    flown.bus(LIVE_V);
+    flown.fly(60.0);
+    assert_eq!(lamps(&flown), [], "nothing is engaged yet");
+    flown.press(AfcsKey::Autopilot);
+    flown.step();
+    assert_eq!(lamps(&flown), [AfcsKey::Autopilot, AfcsKey::Director]);
+}
+
+/// It has its own supply: a display that has failed takes the modes away, which live in it.
+#[test]
+fn without_the_display_no_mode_is_lit() {
+    let mut flown = engaged();
+    assert!(lamps(&flown).contains(&AfcsKey::Autopilot));
+    flown
+        .deck
+        .failures
+        .fail(Failure::Display(DisplayFailure::Power));
+    flown.fly(1.0);
+    assert_eq!(lamps(&flown), []);
 }

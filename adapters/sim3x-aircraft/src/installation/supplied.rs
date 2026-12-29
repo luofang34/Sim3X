@@ -2,7 +2,7 @@
 
 use sim3x_avionics::navdata::NavDb;
 use sim3x_avionics::sensed::Sensed;
-use sim3x_avionics::suite::afcs::ServoCommands;
+use sim3x_avionics::suite::afcs::{ModeLamps, ServoCommands};
 use tracing::info;
 
 use super::{
@@ -23,6 +23,18 @@ impl Installation {
     #[must_use]
     pub const fn has_started(&self) -> bool {
         self.has_started
+    }
+
+    /// How the lamps of the mode controller are lit. It is on the bus of the avionics, as all
+    /// units are taken to be, and dark without them.
+    #[must_use]
+    pub fn mode_lamps(&self) -> ModeLamps {
+        let lamps = self.suite.mode_lamps();
+        if self.power.is_on() {
+            lamps
+        } else {
+            lamps.dark()
+        }
     }
 
     /// The avionics without power: every display is dark, and time stands still for them. What

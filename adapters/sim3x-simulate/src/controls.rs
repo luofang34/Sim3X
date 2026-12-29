@@ -6,6 +6,7 @@
 //! the simulator works them. An aircraft without any is worked by the panel in the window.
 
 mod audio;
+pub(crate) mod lamps;
 mod units;
 
 use avionics_simulate::{Fitted, Hands, OnYoke};
