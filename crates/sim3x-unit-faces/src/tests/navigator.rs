@@ -22,6 +22,7 @@ mod planning;
 mod prediction;
 mod preview;
 mod procedures;
+mod reminders;
 mod route;
 mod trip_plan;
 mod utilities;
@@ -64,6 +65,7 @@ pub(super) fn shots(faces: &mut UnitFaces) -> Vec<(String, UnitFrame)> {
         prediction::shots,
         trip_plan::shots,
         catalog::shots,
+        reminders::shots,
         columns,
     ];
     let shown = kinds.iter().flat_map(|shots| shots());

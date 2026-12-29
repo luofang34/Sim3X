@@ -5,8 +5,8 @@ use sim3x_navigator::{
     AirwayTouch, Annunciations, DescentTouch, DescentView, DirectTouch, Field, FieldFunction,
     FieldPage, Filter, Found, FuelView, GuidanceTouch, GuidanceView, HoldTouch, Ink, KnobWords,
     LeftKey, MessageKey, PageView, ParallelTouch, PlanPageView, PlanTouch, PreviewTouch,
-    ProceduresView, RadioWindow, Right, Side, SubKey, SystemKey, SystemPage, TimeView, Touch,
-    TripPlanView, UtilitiesView, UtilityTouch, View, Written,
+    ProceduresView, RadioWindow, RemindersView, Right, Side, SubKey, SystemKey, SystemPage,
+    TimeView, Touch, TripPlanView, UtilitiesView, UtilityTouch, View, Written,
 };
 
 use super::keys::{Key, Look, Sign, Way};
@@ -147,8 +147,13 @@ fn can_enter(page: &PageView) -> bool {
             | UtilitiesView::Descent(DescentView::Number(_, entry, _))
             | UtilitiesView::Fuel(FuelView::Number(_, entry))
             | UtilitiesView::Time(TimeView { entry, .. })
+            | UtilitiesView::Reminders(RemindersView::Timer(entry))
             | UtilitiesView::TripPlan(TripPlanView::GroundSpeed(entry)),
         ) => entry.value().is_some(),
+        PageView::Utilities(UtilitiesView::Reminders(RemindersView::Draft(page))) => page.is_whole,
+        PageView::Utilities(UtilitiesView::Reminders(RemindersView::Words(entry, _))) => {
+            !entry.text().as_str().trim().is_empty()
+        }
         PageView::Utilities(UtilitiesView::Date(page)) => page.list.is_none(),
         _ => false,
     }
@@ -163,7 +168,13 @@ fn at_the_right(view: &View) -> Vec<Key> {
         Right::Empty => Vec::new(),
         Right::Continue => vec![Key::words(RIGHT_KEY, "Continue", Touch::Continue)],
         Right::Enter => {
-            vec![Key::words(RIGHT_KEY, "Enter", Touch::Enter).working(can_enter(&view.page))]
+            let enter = Key::words(RIGHT_KEY, "Enter", Touch::Enter);
+            // Fig. 14-50: it is lit while there is nothing yet that it would take.
+            let is_lit = matches!(
+                &view.page,
+                PageView::Utilities(UtilitiesView::Reminders(RemindersView::Draft(_)))
+            );
+            vec![enter.working(can_enter(&view.page)).lit(is_lit)]
         }
         Right::Update(is_chosen) => {
             vec![Key::words(RIGHT_KEY, "Update", Touch::Update).working(is_chosen)]

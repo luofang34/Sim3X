@@ -9,8 +9,8 @@ use sim3x_navigator::{
 use super::keys::Key;
 use super::writing::Writing;
 use super::{
-    entries, guidance, info, nearest, pads, plan, prediction, procedures, settings, sky, start,
-    utilities,
+    entries, guidance, info, nearest, pads, plan, prediction, procedures, reminders, settings, sky,
+    start, utilities,
 };
 
 /// The page.
@@ -33,7 +33,7 @@ pub(super) fn keys(view: &View) -> Vec<Key> {
         PageView::Details(page) => entries::of_details(page, writing),
         PageView::Owns(page) => entries::of_owns(page, writing),
         PageView::Own(page) => entries::of_own(page, view.radio.side, writing),
-        PageView::OwnName(page) => pads::of_name(page),
+        PageView::OwnName(page) => pads::of_words(&page.keys),
         PageView::System(page) => settings::of_system(page),
         PageView::Settings(page) => settings::of_page(page, writing),
         PageView::Choice(page) => entries::of_choice(page),
@@ -59,6 +59,7 @@ pub(super) fn pitch(view: &View) -> Option<f32> {
             Some(entries::ROW_PITCH)
         }
         PageView::Utilities(UtilitiesView::Date(_)) => Some(prediction::LIST_PITCH),
+        PageView::Utilities(UtilitiesView::Reminders(_)) => Some(reminders::LINE_PITCH),
         PageView::Home(_)
         | PageView::System(_)
         | PageView::Nearest(NearestView::Menu(_))
@@ -113,7 +114,9 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, view: &View) {
         PageView::Plan(page) => entries::plan(canvas, page, writing),
         PageView::Owns(page) => entries::owns(canvas, page),
         PageView::Own(page) => entries::own(canvas, page),
-        PageView::OwnName(page) => pads::name(canvas, page),
+        PageView::OwnName(page) => {
+            pads::words(canvas, "User Frequency Name", &page.entry, &page.keys);
+        }
         PageView::System(_) => settings::title(canvas, "System"),
         PageView::Settings(page) => settings::draw(canvas, page),
         PageView::GpsStatus(page) => sky::draw(canvas, page, writing),
@@ -150,6 +153,7 @@ const fn ground(page: &PageView) -> sim_glass::Rgba8 {
             | UtilitiesView::Descent(DescentView::Number(..) | DescentView::Targets(_))
             | UtilitiesView::Fuel(FuelView::Number(..))
             | UtilitiesView::Stretch(_)
+            | UtilitiesView::Reminders(_)
             | UtilitiesView::Date(_)
             | UtilitiesView::Time(_)
             | UtilitiesView::TripPlan(TripPlanView::GroundSpeed(_)),

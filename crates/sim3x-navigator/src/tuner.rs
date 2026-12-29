@@ -168,7 +168,7 @@ impl Navigator {
             | Page::Plan(PlanPage::Ident(_) | PlanPage::Number(..))
             | Page::Guidance(GuidancePage::Course(_))
             | Page::Procedures(ProcedurePage::Channel(..)) => Err(Refused::KeyInhibited),
-            Page::Utilities(page) if page.entry().is_some() => Err(Refused::KeyInhibited),
+            Page::Utilities(page) if page.is_typed_on() => Err(Refused::KeyInhibited),
             // They lead to another waypoint (fig. 5-3); that the first click is only that is
             // assumed.
             Page::Plan(PlanPage::Direct(page)) if page.tab == DirectTab::Waypoint => {

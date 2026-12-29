@@ -1,5 +1,5 @@
 //! The pages on which the crew chooses a day and a time for something that it plans
-//! (190-01004-03 Rev. P, sec. 14.3 and 14.4.1, fig. 14-18 and 14-19).
+//! (190-01004-03 Rev. P, sec. 14.3, 14.4.1 and 14.8, fig. 14-18 and 14-19).
 //!
 //! Until it does the time is the present one (190-02327-03 Rev. H, "Arrival Date & Time"). Both
 //! are in the format in which the unit writes the time. Assumed: nothing can be chosen before the
@@ -28,6 +28,8 @@ pub enum TimeOf {
     Arrival,
     /// The departure of a trip.
     Departure,
+    /// The moment at which a message is shown.
+    Reminder,
 }
 
 impl TimeOf {
@@ -36,13 +38,14 @@ impl TimeOf {
         match self {
             Self::Arrival => ["Arrival Date", "Arrival Time"],
             Self::Departure => ["Departure Date", "Departure Time"],
+            Self::Reminder => ["Date", "Time"],
         }
     }
 
     /// Those on their keys (fig. 14-13 and 14-22).
     pub const fn names(self) -> [&'static str; 2] {
         match self {
-            Self::Arrival => self.titles(),
+            Self::Arrival | Self::Reminder => self.titles(),
             Self::Departure => ["Depart Date", "Depart Time"],
         }
     }
@@ -133,22 +136,26 @@ impl Navigator {
     /// The moment that is chosen, or the present one.
     pub(crate) fn chosen_time(&self, of: TimeOf) -> Option<Seconds> {
         match of {
-            TimeOf::Arrival => self.session.arrival.utc,
-            TimeOf::Departure => self.session.trip_plan.departs,
+            TimeOf::Arrival => self.session.arrival.utc.or_else(|| self.present()),
+            TimeOf::Departure => self.session.trip_plan.departs.or_else(|| self.present()),
+            TimeOf::Reminder => {
+                let chosen = self.session.draft.reminder.at();
+                chosen.or_else(|| self.event_clock())
+            }
         }
-        .or_else(|| self.present())
     }
 
     fn choose_time(&mut self, of: TimeOf, day: Day, minutes: u16) -> Result<(), Refused> {
         let settings = &self.memory.settings;
         let utc = Clock::utc_of(day, minutes, settings.time_format, settings.offset_min);
-        let utc = Some(utc.ok_or(Refused::ValueOutOfRange)?);
+        let utc = utc.ok_or(Refused::ValueOutOfRange)?;
         match of {
             TimeOf::Arrival => {
-                self.session.arrival.utc = utc;
+                self.session.arrival.utc = Some(utc);
                 self.session.arrival.prediction = Prediction::Unknown;
             }
-            TimeOf::Departure => self.session.trip_plan.departs = utc,
+            TimeOf::Departure => self.session.trip_plan.departs = Some(utc),
+            TimeOf::Reminder => self.session.draft.reminder.set_at(utc),
         }
         self.session.pages.back();
         Ok(())

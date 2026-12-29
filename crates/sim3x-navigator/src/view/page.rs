@@ -5,8 +5,8 @@ use sim3x_lines::{Direction, Seconds};
 use crate::database::DATABASES;
 use crate::day::Day;
 use crate::fuel::{FuelField, FuelUnit};
-use crate::home::{COLUMNS, HomeKey, ROWS_IN_VIEW};
-use crate::message::Message;
+use crate::home::{COLUMNS, HomeKey, REMINDER_PLACES, ROWS_IN_VIEW};
+use crate::message::{Message, Told};
 use crate::navigator::Navigator;
 use crate::number::NumberEntry;
 use crate::pages::Page;
@@ -215,13 +215,22 @@ impl HomeView {
     pub const TITLE: &str = "Home";
 }
 
+/// A line in the list of messages.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MessageLine {
+    /// The unit tells it.
+    Unit(Message),
+    /// The crew has written these words for itself.
+    Crew(Text<REMINDER_PLACES>),
+}
+
 /// The list of messages.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MessagesView {
     /// What they call the unit.
     pub name: &'static str,
     /// The messages in view.
-    pub lines: [Option<Message>; MESSAGES_IN_VIEW],
+    pub lines: [Option<MessageLine>; MESSAGES_IN_VIEW],
     /// How long the course beside the plan goes on, once it is close to its end.
     pub parallel_ends: Option<Seconds>,
 }
@@ -229,6 +238,9 @@ pub struct MessagesView {
 impl MessagesView {
     /// Its title.
     pub const TITLE: &str = "Messages";
+    /// The title of a message that the crew has written (190-02327-03 Rev. H, "Pilot-specified
+    /// Advisories").
+    pub const OF_THE_CREW: &str = "SCHEDULED MESSAGE";
 }
 
 impl Navigator {
@@ -274,7 +286,10 @@ impl Navigator {
             Page::Messages(scroll) => {
                 let messages = &self.session.messages;
                 let first = scroll.first(messages.count(), MESSAGES_IN_VIEW);
-                let mut shown = messages.from(first);
+                let mut shown = messages.from(first).map(|told| match told {
+                    Told::Unit(message) => MessageLine::Unit(message),
+                    Told::Crew(place) => MessageLine::Crew(self.words_of(usize::from(place))),
+                });
                 PageView::Messages(MessagesView {
                     name: self.setup.product.short_name,
                     lines: core::array::from_fn(|_| shown.next()),

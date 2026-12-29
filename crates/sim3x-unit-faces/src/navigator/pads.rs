@@ -2,8 +2,8 @@
 
 use sim_glass::{Canvas, PageCaps, Point, Rect, Theme, pt};
 use sim3x_navigator::{
-    AlongTrack, Amount, AmountView, DialView, FuelField, KeySet, NameView, NumberEntry, NumberView,
-    PlanNumber, PlanTouch, Touch,
+    AlongTrack, Amount, AmountView, DialView, FuelField, KeySet, NameEntry, NumberEntry,
+    NumberView, PlanNumber, PlanTouch, Touch,
 };
 
 use super::hold;
@@ -226,9 +226,10 @@ fn field(canvas: &mut Canvas<'_>, place: Rect, value: &str, is_changed: bool) {
     measured(canvas, within.centre(), style, within.w - 8.0, value);
 }
 
-pub(super) fn of_name(page: &NameView) -> Vec<Key> {
+/// The keyboard with the blank.
+pub(super) fn of_words(set: &KeySet) -> Vec<Key> {
     let mut keys = vec![Key::words(ERASE, "BKSP", Touch::Erase)];
-    keys.extend(letters(&page.keys));
+    keys.extend(letters(set));
     let [_, _, blank, _] = foot(true);
     keys.push(Key::words(blank, "Space", Touch::Sign(' ')));
     keys.extend(sweeps());
@@ -286,12 +287,17 @@ fn foot(has_blank: bool) -> [Rect; 4] {
     [back, Rect::new(from, y, to - from, h), blank, on]
 }
 
-pub(super) fn name(canvas: &mut Canvas<'_>, page: &NameView) {
-    let entry = page.entry;
+/// The words that are being entered, what they are called, and the name of the set of keys.
+pub(super) fn words<const N: usize>(
+    canvas: &mut Canvas<'_>,
+    name: &str,
+    entry: &NameEntry<N>,
+    keys: &KeySet,
+) {
     field(canvas, NAME, entry.text().as_str(), entry.is_changed());
     let label = bold(PageCaps::LABEL, Theme::WHITE).left();
-    canvas.text(NAME_LABEL, label, "User Frequency Name");
-    slider(canvas, &page.keys, true);
+    canvas.text(NAME_LABEL, label, name);
+    slider(canvas, keys, true);
 }
 
 /// The name of the set of keys between the two arrows.

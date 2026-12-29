@@ -12,6 +12,7 @@ use super::air::{AirResultsView, AirView};
 use super::descent::DescentView;
 use super::fuel_plan::FuelView;
 use super::prediction::{DateView, PredictionView, TimeView};
+use super::reminders::RemindersView;
 use super::stretch::StretchList;
 use super::trip_plan::TripPlanView;
 
@@ -41,6 +42,8 @@ pub enum UtilitiesView {
     Stretch(StretchList),
     /// Whether satellites will be there.
     Prediction(PredictionView),
+    /// The messages that the crew writes for itself.
+    Reminders(RemindersView),
     /// The day of something that the crew plans.
     Date(DateView),
     /// The keypad for its time.
@@ -136,6 +139,7 @@ impl Navigator {
             UtilityPage::Fuel(page) => UtilitiesView::Fuel(self.fuel_view(page)),
             UtilityPage::Stretch(page) => UtilitiesView::Stretch(self.stretch_list(page)),
             UtilityPage::Prediction => UtilitiesView::Prediction(self.prediction_view()),
+            UtilityPage::Reminders(page) => UtilitiesView::Reminders(self.reminders_view(page)),
             UtilityPage::Date(page) => UtilitiesView::Date(self.date_view(page)),
             UtilityPage::Time(page) => UtilitiesView::Time(self.time_view(page)),
             UtilityPage::TripPlan(page) => UtilitiesView::TripPlan(self.trip_plan_view(page)),

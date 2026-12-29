@@ -5,6 +5,7 @@ use sim3x_lines::Refused;
 use crate::action::{FindKey, Touch};
 use crate::dial::FrequencyEntry;
 use crate::frequency::{Frequency, Side};
+use crate::home::{ReminderPage, UtilityPage};
 use crate::name::NameEntry;
 use crate::navigator::Navigator;
 use crate::nearest::NearestPage;
@@ -44,7 +45,9 @@ impl Navigator {
             Touch::Sweep(by)
                 if matches!(
                     self.session.pages.shown,
-                    Page::OwnName(..) | Page::Plan(PlanPage::Ident(_))
+                    Page::OwnName(..)
+                        | Page::Plan(PlanPage::Ident(_))
+                        | Page::Utilities(UtilityPage::Reminders(ReminderPage::Words(_)))
                 ) =>
             {
                 let keyboard = self.memory.settings.keyboard;
@@ -55,6 +58,7 @@ impl Navigator {
                 Page::OwnName(_, entry) => entry.sign(sign),
                 // An identifier has no blanks.
                 Page::Plan(PlanPage::Ident(page)) if sign != ' ' => page.entry.sign(sign),
+                Page::Utilities(page) => page.words_mut().ok_or(Refused::KeyInhibited)?.sign(sign),
                 _ => Err(Refused::KeyInhibited),
             },
             _ => Err(Refused::KeyInhibited),

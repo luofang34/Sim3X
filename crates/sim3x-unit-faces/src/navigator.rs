@@ -33,6 +33,7 @@ mod planning;
 mod prediction;
 mod preview;
 mod procedures;
+mod reminders;
 mod settings;
 mod signs;
 mod sky;

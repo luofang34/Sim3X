@@ -177,7 +177,8 @@ fn the_newest_message_stands_at_the_top_and_three_are_in_view() {
     let PageView::Messages(list) = bench.page() else {
         panic!("{:?}", bench.page());
     };
-    let top = [Message::Hot, Message::ClockBattery, Message::Fan].map(Some);
+    let top =
+        [Message::Hot, Message::ClockBattery, Message::Fan].map(|m| Some(MessageLine::Unit(m)));
     assert_eq!(list.lines, top);
     bench.touch(Touch::Down).unwrap();
     // The list gets shorter while it is moved down.
@@ -187,7 +188,10 @@ fn the_newest_message_stands_at_the_top_and_three_are_in_view() {
     let PageView::Messages(list) = bench.page() else {
         panic!("{:?}", bench.page());
     };
-    assert_eq!(list.lines, [Some(Message::Hot), None, None]);
+    assert_eq!(
+        list.lines,
+        [Some(MessageLine::Unit(Message::Hot)), None, None]
+    );
 }
 
 // NMS-005

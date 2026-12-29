@@ -23,6 +23,7 @@ mod prediction;
 mod preview;
 mod procedures;
 mod radio;
+mod reminders;
 mod stretch;
 mod system;
 mod trip_plan;
@@ -53,8 +54,8 @@ pub use info::{
 pub use knobs::KnobWords;
 pub use nearest::{NearestStations, NearestView, NearestWaypoints, PlaceLine};
 pub use page::{
-    CapacitiesView, DatabaseLine, DatabasesView, FuelKey, HomeView, MessagesView, NumberView,
-    PageView, SelfTestLine, SelfTestView, UpdateLine, UpdatesView,
+    CapacitiesView, DatabaseLine, DatabasesView, FuelKey, HomeView, MessageLine, MessagesView,
+    NumberView, PageView, SelfTestLine, SelfTestView, UpdateLine, UpdatesView,
 };
 pub use parallel::ParallelView;
 pub use plan::{
@@ -68,6 +69,9 @@ pub use procedures::{
     WindowView,
 };
 pub use radio::{RadioSign, RadioWindow};
+pub use reminders::{
+    DraftView, ReminderLine, ReminderList, ReminderMenu, ReminderTime, RemindersView,
+};
 pub use stretch::{StretchLine, StretchList, StretchView};
 pub use system::{
     AmountView, ChoiceView, FieldView, GpsStatusView, Line, SettingsView, SystemView,

@@ -4,9 +4,10 @@ use sim3x_lines::Refused;
 
 use super::{
     AirInput, AirTouch, DatePage, DescentPage, DescentTouch, FuelPage, FuelTouch, PredictionTouch,
-    ROWS_IN_VIEW, StretchPage, StretchTouch, TimeOf, TimePage, TimerDirection, TimerTime,
-    TripPlanPage, TripPlanTouch, TripTouch, WhenTouch,
+    REMINDER_PLACES, ROWS_IN_VIEW, ReminderPage, ReminderTouch, StretchPage, StretchTouch, TimeOf,
+    TimePage, TimerDirection, TimerTime, TripPlanPage, TripPlanTouch, TripTouch, WhenTouch,
 };
+use crate::name::NameEntry;
 use crate::navigator::Navigator;
 use crate::number::NumberEntry;
 use crate::pages::Page;
@@ -111,6 +112,8 @@ pub enum UtilityTouch {
     Stretch(StretchTouch),
     /// A key of the page that tells whether satellites will be there.
     Prediction(PredictionTouch),
+    /// Something that has to do with a message that the crew writes for itself.
+    Reminder(ReminderTouch),
     /// Something that has to do with a day or a time.
     When(WhenTouch),
     /// 'Compute Data' or 'Edit Input Data'.
@@ -144,6 +147,8 @@ pub(crate) enum UtilityPage {
     Stretch(StretchPage),
     /// Whether satellites will be there.
     Prediction,
+    /// The messages that it writes for itself.
+    Reminders(ReminderPage),
     /// The day of something that the crew plans.
     Date(DatePage),
     /// The keypad for its time.
@@ -161,6 +166,7 @@ impl UtilityPage {
             | Self::Descent(DescentPage::Number(_, entry, _))
             | Self::Fuel(FuelPage::Number(_, entry))
             | Self::TripPlan(TripPlanPage::GroundSpeed(entry))
+            | Self::Reminders(ReminderPage::Timer(entry))
             | Self::Time(TimePage { entry, .. }) => Some(entry),
             _ => None,
         }
@@ -174,14 +180,53 @@ impl UtilityPage {
             | Self::Descent(DescentPage::Number(_, entry, _))
             | Self::Fuel(FuelPage::Number(_, entry))
             | Self::TripPlan(TripPlanPage::GroundSpeed(entry))
+            | Self::Reminders(ReminderPage::Timer(entry))
             | Self::Time(TimePage { entry, .. }) => Some(entry),
             _ => None,
         }
     }
 
+    /// The words that are typed on it, if it is a keyboard.
+    pub(crate) const fn words_mut(&mut self) -> Option<&mut NameEntry<REMINDER_PLACES>> {
+        match self {
+            Self::Reminders(ReminderPage::Words(entry)) => Some(entry),
+            _ => None,
+        }
+    }
+
+    /// Whether it is a keypad or a keyboard.
+    pub(crate) const fn is_typed_on(&self) -> bool {
+        self.entry().is_some() || matches!(self, Self::Reminders(ReminderPage::Words(_)))
+    }
+
+    /// Takes the last sign back.
+    pub(crate) fn erase(&mut self) -> Result<(), Refused> {
+        if let Some(words) = self.words_mut() {
+            words.erase();
+        } else {
+            self.entry_mut().ok_or(Refused::KeyInhibited)?.erase();
+        }
+        Ok(())
+    }
+
+    /// Whether the way back from it drops something. The page on which a message is written says
+    /// so from the beginning (fig. 14-50).
+    pub(crate) fn is_changed(&self) -> bool {
+        match self {
+            Self::Reminders(ReminderPage::Draft) => true,
+            Self::Reminders(ReminderPage::Words(entry)) => entry.is_changed(),
+            _ => self.entry().is_some_and(NumberEntry::is_changed),
+        }
+    }
+
     /// Whether it has 'Enter'.
     pub(crate) const fn has_enter(&self) -> bool {
-        self.entry().is_some() || matches!(self, Self::Date(DatePage { list: None, .. }))
+        self.entry().is_some()
+            || matches!(
+                self,
+                Self::Date(DatePage { list: None, .. })
+                    | Self::Reminders(ReminderPage::Draft | ReminderPage::Words(_))
+            )
     }
 
     /// Which side of nothing or half of the day is typed, where a key changes that.
@@ -202,6 +247,7 @@ impl UtilityPage {
             Self::Menu(scroll)
             | Self::Descent(DescentPage::Targets(scroll))
             | Self::Stretch(StretchPage::Legs(scroll))
+            | Self::Reminders(ReminderPage::List(scroll))
             | Self::Date(DatePage {
                 list: Some((_, scroll)),
                 ..
@@ -236,6 +282,9 @@ impl Navigator {
                     UtilityKey::FuelPlan => UtilityPage::Fuel(FuelPage::Shown),
                     UtilityKey::TripPlan => UtilityPage::TripPlan(TripPlanPage::Shown),
                     UtilityKey::Prediction => UtilityPage::Prediction,
+                    UtilityKey::ScheduledMessages => {
+                        UtilityPage::Reminders(ReminderPage::List(Scroll::default()))
+                    }
                     _ => return self.not_available(),
                 };
                 self.open_utility(page);
@@ -282,6 +331,14 @@ impl Navigator {
                 self.open_time(TimeOf::Arrival, touch)
             }
             (UtilityPage::Date(page), UtilityTouch::When(touch)) => self.touch_date(page, touch),
+            (UtilityPage::Reminders(page), UtilityTouch::Reminder(touch)) => {
+                self.touch_reminders(page, touch)
+            }
+            (UtilityPage::Reminders(ReminderPage::Draft), UtilityTouch::When(touch))
+                if !self.session.draft.reminder.has_timer() =>
+            {
+                self.open_time(TimeOf::Reminder, touch)
+            }
             _ => Err(Refused::KeyInhibited),
         }
     }
@@ -305,6 +362,9 @@ impl Navigator {
             UtilityPage::Descent(DescentPage::Targets(_)) => [self.targets(), LINES_IN_VIEW],
             UtilityPage::Stretch(StretchPage::Legs(_)) => [self.stretch_lines(), LINES_IN_VIEW],
             UtilityPage::Date(page) => [self.values_in_list(page), LINES_IN_VIEW],
+            UtilityPage::Reminders(ReminderPage::List(_)) => {
+                [self.reminders().count(), LINES_IN_VIEW]
+            }
             _ => [0; 2],
         }
     }
@@ -327,6 +387,7 @@ impl Navigator {
             }
             UtilityPage::Date(page) if page.list.is_none() => self.enter_date(page),
             UtilityPage::Time(page) => self.enter_time(page),
+            UtilityPage::Reminders(page) => self.enter_reminder(page),
             _ => Err(Refused::KeyInhibited),
         }
     }

@@ -3,8 +3,8 @@
 use sim3x_avionics::earth::wrap_360;
 use sim3x_avionics::legs::Path;
 use sim3x_navigator::{
-    Action as Work, DirectTouch, HoldNumber, HoldTouch, HomeKey, Key, Message, PlanNumber, Setting,
-    SystemKey,
+    Action as Work, DirectTouch, HoldNumber, HoldTouch, HomeKey, Key, Message, MessageLine,
+    PlanNumber, Setting, SystemKey,
 };
 
 use super::*;
@@ -135,7 +135,8 @@ fn the_unit_reminds_the_crew_of_its_clearance() {
         let PageView::Messages(page) = reads.page() else {
             panic!("{:?}", reads.page());
         };
-        page.lines.contains(&Some(Message::HoldExpired))
+        page.lines
+            .contains(&Some(MessageLine::Unit(Message::HoldExpired)))
     };
     assert!(!reminds(&mut planning, since_midnight_s + 120.0));
     assert!(!reminds(&mut planning, 86_400.0 + 6.9 * 3_600.0));

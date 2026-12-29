@@ -4,7 +4,7 @@
 use sim_glass::{Canvas, PageCaps, Point, Rect, Text, Theme, polar, pt};
 use sim3x_lines::{Direction, Miles};
 use sim3x_navigator::{
-    Angle, ChoiceView, DetailsView, EntryLine, FieldTab, FindView, Frequency, Message,
+    Angle, ChoiceView, DetailsView, EntryLine, FieldTab, FindView, Frequency, Message, MessageLine,
     MessagesView, NearestFrequenciesView, OwnView, OwnsView, PlanView, RecentView, Setting, Side,
     StationView, Touch,
 };
@@ -76,24 +76,35 @@ pub(super) fn shown<T: Copy, const N: usize>(
 
 pub(super) fn messages(canvas: &mut Canvas<'_>, page: &MessagesView) {
     title(canvas, MessagesView::TITLE);
-    for (nth, message) in shown(&page.lines) {
+    for (nth, line) in shown(&page.lines) {
         let row = row(ROWS, page.lines.len(), nth);
         frame(canvas, row);
         let style = bold(PageCaps::ROW, Theme::WHITE).left();
         let (left, room) = (row.x + 10.0, row.w - 20.0);
-        let named = message.title(page.name).to_string();
+        let [named, text] = message(page, &line);
         canvas.text_fitted(pt(left, row.y + 15.0), style, room, &named);
         let small = bold(PageCaps::SMALL, Theme::LABEL).left();
-        let mut text = message.text(page.name).to_string();
-        if let (Message::ParallelEnds, Some(left)) = (message, page.parallel_ends) {
-            text.truncate(text.trim_end_matches('.').len());
-            text.push_str(&format!(" in {:.0} seconds.", left.get()));
-        }
         for (nth, line) in wrapped(canvas, small, room, &text).iter().enumerate() {
             let y = row.y + 36.0 + 17.0 * nth as f32;
             canvas.text_fitted(pt(left, y), small, room, line);
         }
     }
+}
+
+/// The title of a line in the list, and the text under it.
+fn message(page: &MessagesView, line: &MessageLine) -> [String; 2] {
+    let message = match line {
+        MessageLine::Unit(message) => *message,
+        MessageLine::Crew(words) => {
+            return [MessagesView::OF_THE_CREW, words.as_str()].map(str::to_owned);
+        }
+    };
+    let mut text = message.text(page.name).to_string();
+    if let (Message::ParallelEnds, Some(left)) = (message, page.parallel_ends) {
+        text.truncate(text.trim_end_matches('.').len());
+        text.push_str(&format!(" in {:.0} seconds.", left.get()));
+    }
+    [message.title(page.name).to_string(), text]
 }
 
 /// `text` in lines no wider than `room`.
