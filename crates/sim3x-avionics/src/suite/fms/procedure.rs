@@ -23,6 +23,16 @@ const EXTENSION_NM: f64 = 30.0;
 /// A procedure's airport, the database's name for it, and the transition.
 pub(super) type Chosen = (String, String, Option<String>);
 
+/// How the final course leads to the final approach fix.
+struct WayToFinal {
+    /// The place in the plan of the leg to that fix.
+    index: usize,
+    /// That leg, flown straight.
+    to: PlanLeg,
+    fix: LatLon,
+    inbound_deg: f64,
+}
+
 impl FlightPlan {
     /// Loads a procedure where one of its kind belongs, `how` a unit does. Returns its kind.
     pub(super) fn load_chosen(
@@ -148,17 +158,35 @@ impl Navigation {
         self.plan.legs.iter().position(role)
     }
 
-    /// Direct to the first fix, which also ends vectors to the final course.
-    pub(super) fn activate_approach(&mut self, here: Here) -> Result<(), Refusal> {
-        self.takes_procedures()?;
-        let first = self.plan.begin_of_approach().ok_or(Refusal::NoApproach)?;
-        let at = here.at.ok_or(Refusal::NoPosition)?;
-        self.fly_direct_to_leg(first, at).ok_or(Refusal::NoApproach)
+    /// The approach in the plan can be flown from its first fix, and is not on the way from there
+    /// already.
+    #[must_use]
+    pub fn offers_approach(&self) -> bool {
+        let is_flown = self.approach_active() && !self.on_vectors() && !self.on_missed();
+        self.first_of_approach().is_ok() && !is_flown
     }
 
-    /// The final course is flown to the final approach fix from far out. While that fix lies
-    /// behind, the plan waits (navigator's guide, "Points to Remember for All Procedures").
-    pub(super) fn vectors_to_final(&mut self, here: Here) -> Result<(), Refusal> {
+    /// Its final course can be flown to from vectors, and is not already.
+    #[must_use]
+    pub fn offers_vectors(&self) -> bool {
+        self.way_to_final().is_ok() && !self.on_vectors()
+    }
+
+    /// Its missed approach can be flown: from its point, or by going on from there without another
+    /// word.
+    #[must_use]
+    pub fn offers_missed(&self) -> bool {
+        self.takes_procedures().is_ok() && !self.goes_missed && self.has_missed_ahead()
+    }
+
+    /// The place of the first leg of the approach.
+    fn first_of_approach(&self) -> Result<usize, Refusal> {
+        self.takes_procedures()?;
+        self.plan.begin_of_approach().ok_or(Refusal::NoApproach)
+    }
+
+    /// The final course to the final approach fix, from far out.
+    fn way_to_final(&self) -> Result<WayToFinal, Refusal> {
         self.takes_procedures()?;
         let index = self
             .first_with(|leg| leg.role() == FixRole::Final)
@@ -167,18 +195,42 @@ impl Navigation {
         let to = to.ok_or(Refusal::NoApproach)?;
         let fix = to.place().ok_or(Refusal::NoApproach)?;
         let next = self.plan.legs.get(index + 1);
-        let inbound = next
+        let inbound_deg = next
             .and_then(|next| next.figures(Some(fix), true).course_deg)
             .or(self.final_path.map(|path| path.course_deg))
             .ok_or(Refusal::NoFinalCourse)?;
-        let back = wrap_360(inbound + 180.0);
+        Ok(WayToFinal {
+            index,
+            to,
+            fix,
+            inbound_deg,
+        })
+    }
+
+    /// Direct to the first fix, which also ends vectors to the final course.
+    pub(super) fn activate_approach(&mut self, here: Here) -> Result<(), Refusal> {
+        let first = self.first_of_approach()?;
+        let at = here.at.ok_or(Refusal::NoPosition)?;
+        self.fly_direct_to_leg(first, at).ok_or(Refusal::NoApproach)
+    }
+
+    /// The final course is flown to the final approach fix from far out. While that fix lies
+    /// behind, the plan waits (navigator's guide, "Points to Remember for All Procedures").
+    pub(super) fn vectors_to_final(&mut self, here: Here) -> Result<(), Refusal> {
+        let WayToFinal {
+            index,
+            to,
+            fix,
+            inbound_deg,
+        } = self.way_to_final()?;
+        let back = wrap_360(inbound_deg + 180.0);
         self.begin(ActiveLeg {
             kind: LegKind::Vectors(index),
             from: Some(fix.moved(back, EXTENSION_NM)),
             from_ident: String::new(),
             to,
         });
-        let is_beyond = |at: LatLon| at.about(fix, inbound).along_nm > 0.0;
+        let is_beyond = |at: LatLon| at.about(fix, inbound_deg).along_nm > 0.0;
         if here.at.is_some_and(is_beyond) {
             self.change_sequence(SequenceEvent::BegunBeyond);
         }
@@ -190,7 +242,7 @@ impl Navigation {
     /// Approach").
     pub(super) fn fly_missed(&mut self, here: Here) -> Result<(), Refusal> {
         self.takes_procedures()?;
-        if self.goes_missed || !self.has_missed_ahead() {
+        if !self.offers_missed() {
             return Err(Refusal::NoMissedApproach);
         }
         let is_there = self.waits_at_end() && self.sequence == Sequence::Suspended;
