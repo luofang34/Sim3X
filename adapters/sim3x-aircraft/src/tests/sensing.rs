@@ -9,6 +9,7 @@ use sim3x_avionics::sensed::failures::{AirDataFailure, Failure, StandbyFailure};
 use super::*;
 use crate::satellites;
 
+const HALF_A_DAY_S: f64 = 43_200.0;
 const NO_STANDBY: Failure = Failure::Standby(StandbyFailure::Lost);
 
 #[test]
@@ -158,6 +159,27 @@ fn the_photocell_feels_the_day() {
     let at = flown.position();
     let place = LatLon::new(at.lat_rad.to_degrees(), at.lon_rad.to_degrees());
     assert!((lux - sim3x_stations::on_the_panel_lux(place, START_UNIX_S)).abs() < 0.1 * lux);
+}
+
+/// The user can choose an hour for the sky by hand. The screens dim by what is seen outside, and the
+/// clock goes on by the flight.
+#[test]
+fn the_photocell_feels_the_sky_that_is_drawn() {
+    let mut flown = Flown::at(FIELD, 0.0);
+    let read = |flown: &Flown| {
+        let sensed = &flown.deck.suite.sensed;
+        (sensed.cockpit_lux.unwrap(), sensed.utc_s.unwrap())
+    };
+    let (day, before_s) = read(&flown);
+    flown.chosen_sky_s = Some(START_UNIX_S + HALF_A_DAY_S);
+    flown.step();
+    let (night, after_s) = read(&flown);
+    assert!(night < 1.0 && day > 1_000.0, "{day} lx, then {night} lx");
+    assert!((0.0..1.0).contains(&(after_s - before_s)), "the clock");
+    flown.chosen_sky_s = None;
+    flown.step();
+    let (day_again, _) = read(&flown);
+    assert!((day_again - day).abs() < 0.01 * day);
 }
 
 #[test]
