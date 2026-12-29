@@ -3,12 +3,15 @@
 
 use sim3x_avionics::Suite;
 use sim3x_avionics::earth::wrap_360;
-use sim3x_avionics::suite::fms::{ActiveLeg, GpsGuidance, LegKind, Navigation};
+use sim3x_avionics::suite::fms::{ActiveLeg, GpsGuidance, LegKind, Navigation, PlanLeg};
 use sim3x_avionics::suite::nav::NavSource;
 use sim3x_lines::{Direction, Miles, Seconds};
-use sim3x_navigator::{CourseSource, Destination, Guidance, Leg, LegBegin, Sequence, Stop, ToFrom};
+use sim3x_navigator::{
+    CourseSource, Destination, Guidance, Leg, LegBegin, LegPoint, Sequence, Stop, ToFrom,
+};
 
-use super::{ident, point_name};
+use super::fixes::fix_at;
+use super::{course, ident, point_name};
 use crate::Stack;
 use crate::stations::cut;
 
@@ -20,10 +23,23 @@ impl Stack {
         self.navigator()?;
         let flown = &suite.fms.navigator.flown;
         let leg = flown.leg.as_ref()?;
+        let point = |leg: &PlanLeg, place: Option<usize>| {
+            let behind = place.and_then(|place| place.checked_add(1));
+            LegPoint {
+                ident: ident(
+                    leg,
+                    behind.and_then(|next| flown.plan.legs.get(next)),
+                    suite,
+                ),
+                fix: place.and_then(|place| fix_at(&flown.plan, place)),
+                course: course(leg),
+            }
+        };
+        let next = flown.next_leg();
         Some(Leg {
             begin: begin(leg),
-            to: ident(&leg.to, suite),
-            next: flown.next_leg().map(|next| ident(&next, suite)),
+            to: point(&leg.to, flown.active_index()),
+            next: next.map(|next| point(&next, flown.next_index())),
             sequence: sequence(flown, suite),
             guidance: flown.guidance.and_then(|now| guidance(&now, flown, suite)),
         })

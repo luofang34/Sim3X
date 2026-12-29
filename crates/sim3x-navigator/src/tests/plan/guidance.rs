@@ -13,12 +13,20 @@ fn magnetic(deg: f64) -> FieldValue {
     })
 }
 
+fn to(ident: &str) -> LegPoint {
+    LegPoint {
+        ident: text(ident),
+        fix: None,
+        course: None,
+    }
+}
+
 /// The leg from KTWF to KPUC and on to KDEN, 100 degrees by the map, which goes on by itself.
 pub(super) fn leg() -> Leg {
     Leg {
         begin: LegBegin::At(text("KTWF")),
-        to: text("KPUC"),
-        next: Some(text("KDEN")),
+        to: to("KPUC"),
+        next: Some(to("KDEN")),
         sequence: Sequence::Runs(Some(Stop::Course)),
         guidance: Some(Guidance {
             phase: text("TERM"),
@@ -105,7 +113,8 @@ fn it_shows_the_leg_that_is_flown_and_six_values() {
     assert_eq!(values(&bench), known.map(Some));
     let leg = page.leg.unwrap();
     assert_eq!(leg.begin, BeginView::Leg(LegBegin::At(text("KTWF"))));
-    assert_eq!((leg.to, leg.next), (text("KPUC"), Some(text("KDEN"))));
+    let at = |ident| EndView::At(text(ident), None);
+    assert_eq!((leg.to, leg.next), (at("KPUC"), Some(at("KDEN"))));
     let needle = NeedleView {
         right: Some(-0.4),
         to_from: Some(ToFrom::To),
@@ -393,4 +402,43 @@ fn the_line_along_the_bottom_tells_of_it_once_the_unit_has_started() {
         (bar.state, bar.navigation),
         (None, Annunciations::default())
     );
+}
+
+/// Where it begins gives way to what is flown, as it does to a course that is held.
+#[test]
+fn a_leg_without_a_waypoint_tells_what_is_flown() {
+    let heading = |is_all| LegCourse {
+        by: CourseBy::Heading,
+        direction: degrees(117.0),
+        is_all,
+    };
+    let flown = |is_all| Leg {
+        to: LegPoint {
+            course: Some(heading(is_all)),
+            ..to("4551FT")
+        },
+        ..leg()
+    };
+    let written = CourseView {
+        by: CourseBy::Heading,
+        angle: Some(Angle {
+            direction: degrees(128.0),
+            from: NavAngle::Magnetic,
+        }),
+    };
+    let page = |leg| shown(&guided(leg)).leg.unwrap();
+    let climb = page(flown(false));
+    assert_eq!(climb.begin, BeginView::Flown(written));
+    assert_eq!(climb.to, EndView::At(text("4551FT"), None));
+
+    // Nothing else is to be told of one that ends with the turn onto the next.
+    let turn = page(flown(true));
+    assert_eq!(turn.begin, BeginView::Leg(LegBegin::At(text("KTWF"))));
+    assert_eq!(turn.to, EndView::Turn(written));
+
+    let held = Leg {
+        sequence: Sequence::Held(degrees(100.0)),
+        ..flown(false)
+    };
+    assert!(matches!(page(held).begin, BeginView::Held(Some(_))));
 }

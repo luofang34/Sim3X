@@ -6,7 +6,7 @@ use crate::navigator::Navigator;
 use crate::pages::Page;
 use crate::scroll::Scroll;
 
-use super::{AirwayName, AirwayPage, PlanPage, PointName, RowKind, Waypoint};
+use super::{AirwayName, AirwayPage, LegCourse, PlanPage, PointName, RowKind, Waypoint};
 
 /// Rows of the list beside the map that the unit is told at once.
 pub const PREVIEW_ROWS: usize = 16;
@@ -97,12 +97,14 @@ pub struct Preview {
 }
 
 /// A point of the way.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PreviewRow {
     /// What it is called.
     pub ident: PointName,
     /// What it is.
     pub kind: RowKind,
+    /// What is flown on a leg that ends at no point.
+    pub course: Option<LegCourse>,
     /// The aircraft flies there now.
     pub is_active: bool,
 }

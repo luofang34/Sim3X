@@ -2,7 +2,10 @@
 
 use crate::navigator::Navigator;
 use crate::plan::{PREVIEW_IN_VIEW, PreviewMap, PreviewOf, PreviewPage, PreviewRow, PreviewTouch};
+use crate::text::Text;
 use crate::view::Right;
+
+use super::course::CourseView;
 
 /// The picture of the plan or of an airway (fig. 4-26 and 4-70).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -10,9 +13,18 @@ pub struct PreviewView {
     /// What it shows.
     pub of: PreviewOf,
     /// The rows of the list in view.
-    pub lines: [Option<PreviewRow>; PREVIEW_IN_VIEW],
+    pub lines: [Option<PreviewLine>; PREVIEW_IN_VIEW],
     /// The map beside it, once that is known.
     pub map: Option<PreviewMap>,
+}
+
+/// A row of the list.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PreviewLine {
+    /// The point, or what ends a leg that ends at none.
+    pub row: PreviewRow,
+    /// The heading or the course of such a leg (fig. 4-82).
+    pub course: Option<CourseView>,
 }
 
 impl PreviewView {
@@ -28,7 +40,14 @@ impl Navigator {
         let first = page.scroll.first(self.preview_count(), PREVIEW_IN_VIEW);
         let line = |line: usize| {
             let nth = first.checked_add(line)?.checked_sub(shown?.from)?;
-            shown?.rows.get(nth).copied().flatten()
+            let mut row = shown?.rows.get(nth).copied().flatten()?;
+            if row.course.is_some_and(|course| course.is_all) {
+                row.ident = Text::EMPTY;
+            }
+            Some(PreviewLine {
+                row,
+                course: row.course.map(|course| self.course_view(course)),
+            })
         };
         PreviewView {
             of: page.of().unwrap_or(PreviewOf::Plan),

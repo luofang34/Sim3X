@@ -13,6 +13,8 @@ use super::*;
 
 mod banner;
 mod beside;
+mod courses;
+mod fixes;
 mod routes;
 
 /// How far the aircraft goes in a step, nautical miles: fast enough for a test, and slow enough

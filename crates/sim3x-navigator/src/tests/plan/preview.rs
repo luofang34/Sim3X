@@ -1,12 +1,14 @@
 //! The picture of the plan and of an airway (190-01004-03 Rev. P, sec. 4.2.2 and 4.3.9).
 
 use super::*;
+use crate::view::PreviewLine;
 
 /// The whole of `asked`, a way over so many points, on a map whose scale is so long.
 fn picture(asked: PreviewAsked, count: usize, miles: f64) -> Preview {
     let point = |nth: usize| PreviewRow {
         ident: text(&format!("P{nth}")),
         kind: RowKind::Waypoint(WaypointKind::Intersection),
+        course: None,
         is_active: nth == 1,
     };
     let mut rows = (asked.from..count).map(point);
@@ -33,7 +35,9 @@ fn shown(bench: &Bench) -> PreviewView {
 
 fn rows(bench: &Bench) -> Vec<String> {
     let lines = shown(bench).lines.into_iter().flatten();
-    lines.map(|row| row.ident.as_str().to_owned()).collect()
+    lines
+        .map(|line| line.row.ident.as_str().to_owned())
+        .collect()
 }
 
 /// The picture of a plan over `count` points, told on a scale of 40 miles unless the crew has
@@ -219,4 +223,31 @@ fn an_airway_is_looked_at_and_loaded_from_its_picture() {
         PlanRequest::LoadAirway(AirwayAt::Behind(point(1, "UBG")), text("V165"), text("OLM"));
     assert_eq!(bench.unit.take_request(), Some(request));
     assert_eq!(idents(&bench), ["KA", "UBG", "KC"]);
+}
+
+/// Fig. 4-82.
+#[test]
+fn what_is_flown_stands_in_the_list_with_what_ends_it() {
+    let mut bench = of_plan(2);
+    let mut given = bench.inputs.preview.unwrap();
+    let course = |is_all| LegCourse {
+        by: CourseBy::Heading,
+        direction: Direction::new(118.0).unwrap(),
+        is_all,
+    };
+    for (row, is_all) in given.rows.iter_mut().flatten().zip([false, true]) {
+        row.course = Some(course(is_all));
+    }
+    bench.inputs.preview = Some(given);
+    bench.inputs.variation_deg = Some(-10.0);
+    bench.wait(STEP_S);
+    let [Some(first), Some(second), ..] = shown(&bench).lines else {
+        panic!("{:?}", shown(&bench).lines);
+    };
+    let told = |line: PreviewLine| {
+        let angle = line.course.unwrap().angle.unwrap();
+        (line.row.ident, angle.direction.get())
+    };
+    assert_eq!(told(first), (text("P0"), 128.0));
+    assert_eq!(told(second), (Text::EMPTY, 128.0));
 }

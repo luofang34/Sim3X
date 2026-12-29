@@ -45,6 +45,22 @@ fn a_course_beside_the_plan_is_set_and_flown() {
     press_word(&mut bench, "Activate", touch(ParallelTouch::Activate));
 }
 
+// Fig. 4-52.
+#[test]
+fn the_mark_of_a_leg_beside_the_plan_is_magenta_only_where_the_aircraft_flies_to() {
+    let mut bench = planning();
+    let mut plan = bench.inputs.plan.unwrap();
+    for row in plan.rows.iter_mut().flatten() {
+        row.is_beside = true;
+    }
+    bench.inputs.plan = Some(plan);
+    bench.wait(0.25);
+    let page = ink(&bench);
+    let marks = page.words.iter().filter(|word| word.text == "-P");
+    let marks: Vec<_> = marks.map(|word| word.colour).collect();
+    assert_eq!(marks, [Theme::WHITE, Theme::MAGENTA, Theme::WHITE]);
+}
+
 #[test]
 fn the_message_counts_the_seconds_that_are_left() {
     let mut bench = planning();

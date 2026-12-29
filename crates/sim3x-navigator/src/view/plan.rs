@@ -1,6 +1,6 @@
 //! What stands on the pages with the flight plan (190-01004-03 Rev. P, sec. 4).
 
-use sim3x_lines::{Direction, Miles};
+use sim3x_lines::Miles;
 
 use crate::keyboard::KeySet;
 use crate::name::NameEntry;
@@ -10,12 +10,13 @@ use crate::plan::{
     Beside, IDENT_PLACES, PLAN_IN_VIEW, Place, PlanField, PlanKey, PlanNumber, PlanPage, PlanPoint,
     PlanQuestion, PlanRow, PointName, RowKind, Waypoint, WaypointKey,
 };
-use crate::procedures::{LoadedProcedure, ProcedureKind};
+use crate::procedures::{ApproachFix, LoadedProcedure, ProcedureKind};
 use crate::scroll::Scroll;
 use crate::text::Text;
-use crate::units::NavAngle;
 use crate::view::LINES_IN_VIEW;
 use crate::view::airway::{AirwayListView, AirwayOptionsView, AirwayView};
+use crate::view::angle::Angle;
+use crate::view::course::CourseView;
 use crate::view::direct::DirectView;
 use crate::view::hold::HoldView;
 use crate::view::parallel::ParallelView;
@@ -115,12 +116,17 @@ pub enum Head {
 /// A point of the plan in its line, which is a key.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PointLine {
-    /// Its identifier, or what is flown until a leg ends that ends at no point.
+    /// Its identifier, or what ends a leg that ends at no point. Empty where that is the turn
+    /// onto the next leg.
     pub ident: PointName,
+    /// The heading or the course of a leg that ends at no point (fig. 6-7).
+    pub course: Option<CourseView>,
     /// Its name, which a hold has not.
     pub name: Text<24>,
     /// What the line stands for.
     pub kind: RowKind,
+    /// What the point is for in the approach (fig. 4-47 and 6-22).
+    pub fix: Option<ApproachFix>,
     /// The figures beside it.
     pub values: [PlanValue; 2],
     /// The leg that is flown begins or ends there.
@@ -159,15 +165,6 @@ pub enum PlanValue {
     Angle(Option<Angle>),
     /// A distance.
     Distance(Option<Miles>),
-}
-
-/// An angle as the crew wants it counted.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Angle {
-    /// It.
-    pub direction: Direction,
-    /// What it is counted from.
-    pub from: NavAngle,
 }
 
 /// The options of a waypoint (sec. 4.2.1).
@@ -369,9 +366,14 @@ impl Navigator {
                 }));
             }
             Some(PlanLine::Point(PointLine {
-                ident: row.ident,
+                ident: match row.course {
+                    Some(course) if course.is_all => Text::EMPTY,
+                    _ => row.ident,
+                },
+                course: row.course.map(|course| self.course_view(course)),
                 name: row.name,
                 kind: row.kind,
+                fix: row.fix,
                 values: columns.map(|column| self.plan_value(column, &row)),
                 leg: self.leg_mark(&row),
                 is_beside: row.is_beside,
@@ -448,53 +450,4 @@ impl Navigator {
             PlanField::Total => PlanValue::Distance(row.total),
         }
     }
-
-    /// The `true_one` as the crew wants its angles counted (NSY-039). None while the variation
-    /// is not known.
-    pub(crate) fn angle(&self, true_one: Direction) -> Option<Angle> {
-        self.angle_from(true_one, self.north_deg()?)
-    }
-
-    /// The same at a place where the compass has its north `variation_deg` to the east of the
-    /// true one.
-    pub(crate) fn angle_there(&self, true_one: Direction, variation_deg: f64) -> Option<Angle> {
-        self.angle_from(true_one, self.north_with(Some(variation_deg))?)
-    }
-
-    fn angle_from(&self, true_one: Direction, north_deg: f64) -> Option<Angle> {
-        Some(Angle {
-            direction: turned(true_one, -north_deg)?,
-            from: self.memory.settings.units.angle,
-        })
-    }
-
-    /// The true direction of one that the crew has counted as it wants its angles.
-    pub(crate) fn true_one(&self, shown: Direction) -> Option<Direction> {
-        turned(shown, self.north_deg()?)
-    }
-
-    /// How far to the east of the true north the one lies from which the crew counts, degrees.
-    pub(crate) fn north_deg(&self) -> Option<f64> {
-        self.north_with(self.inputs.variation_deg)
-    }
-
-    fn north_with(&self, variation_deg: Option<f64>) -> Option<f64> {
-        let units = &self.memory.settings.units;
-        match units.angle {
-            NavAngle::Magnetic => variation_deg,
-            NavAngle::True => Some(0.0),
-            NavAngle::User => Some(f64::from(units.variation)),
-        }
-    }
-}
-
-/// `direction` turned by `by_deg` to the right.
-fn turned(direction: Direction, by_deg: f64) -> Option<Direction> {
-    let turned = direction.get() + by_deg;
-    let turned = match turned {
-        _ if turned < 0.0 => turned + 360.0,
-        _ if turned >= 360.0 => turned - 360.0,
-        _ => turned,
-    };
-    Direction::new(turned).ok()
 }
