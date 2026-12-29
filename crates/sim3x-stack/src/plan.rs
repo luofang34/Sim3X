@@ -11,7 +11,7 @@ mod fixes;
 mod guidance;
 mod holds;
 mod rows;
-pub(crate) mod stretch;
+mod stretch;
 
 use alloc::vec::Vec;
 
@@ -46,7 +46,10 @@ impl Stack {
     #[must_use]
     pub fn plan(&self, suite: &Suite) -> Option<Plan> {
         let unit = self.navigator()?;
-        Some(shown(suite, unit))
+        Some(Plan {
+            stretch: self.stretch(suite),
+            ..shown(suite, unit)
+        })
     }
 
     /// Has `suite` do what the crew has asked of the plan at the navigator since this was last
@@ -72,7 +75,8 @@ impl Stack {
     }
 }
 
-/// The rows of the plan in `suite` that `unit` wants, and what is known of the whole.
+/// The rows of the plan in `suite` that `unit` wants, and what is known of the whole but for the
+/// stretch that the crew plans.
 fn shown(suite: &Suite, unit: &Navigator) -> Plan {
     let flown = &suite.fms.navigator.flown;
     let kind = flown.leg.as_ref().map(|leg| leg.kind);
@@ -112,9 +116,6 @@ fn shown(suite: &Suite, unit: &Navigator) -> Plan {
             .messages
             .contains(&NavigatorMessage::HoldExpired),
         descent: descent::target(unit.descent_point(), flown, &figures, suite),
-        stretch: unit
-            .stretch()
-            .map(|stretch| stretch::facts(stretch, unit.trip_day(), suite)),
         ..plan
     }
 }

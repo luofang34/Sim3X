@@ -74,7 +74,7 @@ pub use radio::{RadioSign, RadioWindow};
 pub use reminders::{
     DraftView, ReminderLine, ReminderList, ReminderMenu, ReminderTime, RemindersView,
 };
-pub use stretch::{StretchLine, StretchList, StretchView};
+pub use stretch::{PlanChoiceLine, StretchLine, StretchList, StretchView};
 pub use system::{
     AmountView, ChoiceView, FieldView, GpsStatusView, Line, SettingsView, SystemView,
 };

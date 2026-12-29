@@ -6,15 +6,15 @@ use sim3x_lines::{
     PositionReport, PressureAltitude, Seconds, StationIdent, Volume,
 };
 use sim3x_navigator::{
-    Action, Airspaces, Answer, Card, CourseSource, Database, DatabaseKind, Databases, Day, ENTRIES,
-    Entry, Found, Frequency, Inputs, LegsAsked, Memory, Navigator, Offer, OwnFrequency, PageView,
-    Pair, Procedures, Product, Provider, Quality, Query, Radios, Satellite, Satellites, Screen,
-    Setup, Side, Text, Touch, Tracking, Variation,
+    Action, Airspaces, Answer, Card, Catalog, CourseSource, Database, DatabaseKind, Databases, Day,
+    ENTRIES, Entry, Found, Frequency, Inputs, LegsAsked, Memory, Navigator, Offer, OwnFrequency,
+    PageView, Pair, Procedures, Product, Provider, Quality, Query, Radios, Satellite, Satellites,
+    Screen, Setup, Side, Text, Touch, Tracking, Variation,
 };
 
 use super::airspace::airspaces;
 use super::airway::airways;
-use super::catalog::catalog;
+use super::catalog::{catalog, route};
 use super::figures;
 use super::info::facts;
 use super::prediction;
@@ -201,6 +201,8 @@ pub(super) struct Bench {
     pub(super) inputs: Box<Inputs>,
     /// Its databases tell of the waypoints that the crew looks at.
     pub(super) knows_places: bool,
+    /// The unit has plans in its memory.
+    pub(super) has_catalog: bool,
     /// How many satellites stand round any place at any time, beside the one overhead.
     pub(super) satellites_there: u8,
 }
@@ -220,6 +222,7 @@ impl Bench {
             unit: Box::new(Navigator::remembered(memory(), setup)),
             inputs: Box::new(inputs()),
             knows_places: true,
+            has_catalog: true,
             satellites_there: 6,
         };
         bench.wait(STEP_S);
@@ -295,14 +298,20 @@ impl Bench {
             let asked = self.unit.asks_procedures();
             self.inputs.procedure_answer = asked.map(procedures::answer);
             let (asked, day) = (self.unit.stretch(), self.unit.trip_day());
+            let listed = self.unit.lists().and_then(route);
             if let Some(plan) = &mut self.inputs.plan {
-                plan.stretch = asked.map(|stretch| stretch_of(plan, stretch, day));
+                let along = listed.map_or(*plan, |route| route.plan);
+                plan.stretch = asked.map(|stretch| stretch_of(&along, stretch, day));
             }
             let asked = self.unit.asks_sky();
             let sky = asked.map(|asked| prediction::sky(asked, self.satellites_there));
             self.inputs.satellites.predicted = sky;
             let from = self.unit.catalog_from();
-            self.inputs.catalog = self.unit.looks_at_catalog().then(|| catalog(from));
+            let is_told = self.has_catalog && self.unit.looks_at_catalog();
+            self.inputs.catalog = is_told.then(|| Catalog {
+                listed,
+                ..catalog(from)
+            });
             self.unit.take_request();
             self.unit.step(&self.inputs, 0.0);
         }

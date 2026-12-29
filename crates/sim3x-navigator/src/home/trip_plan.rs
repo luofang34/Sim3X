@@ -10,9 +10,10 @@ use sim3x_lines::{Direction, Height, Miles, Refused, Seconds};
 use crate::day::Day;
 use crate::navigator::Navigator;
 use crate::number::NumberEntry;
+use crate::plan::Stretch;
 
 use super::stretch::Planner;
-use super::{StretchMode, StretchPlan, TimeOf, UtilityPage};
+use super::{StretchPlan, TimeOf, UtilityPage};
 
 const HOUR_S: f64 = 3_600.0;
 /// How many figures the ground speed has at most, before the point and after it (fig. 14-20).
@@ -119,15 +120,15 @@ impl Navigator {
         let ground_kt = self.trip_kt().filter(|kt| *kt > 0.0);
         let lasts_s = |way: Option<Miles>| Some(way?.get() / ground_kt? * HOUR_S);
         // Along the plan that is flown the aircraft is under way already, and has the legs before
-        // the chosen one still to fly.
-        let [begins, until_s] = match self.session.trip_plan.stretch.mode {
-            StretchMode::Points => [
-                self.chosen_time(TimeOf::Departure).map(Seconds::get),
-                lasts_s(facts.distance),
-            ],
-            StretchMode::Plan => [self.present().map(Seconds::get), lasts_s(facts.total)],
+        // the chosen one still to fly. Along another it has all of them before it when it departs.
+        let departs = self.chosen_time(TimeOf::Departure);
+        let (begins, until) = match facts.stretch {
+            Stretch::Between(_) => (departs, facts.distance),
+            Stretch::Plan(Some(_), _) => (departs, facts.total),
+            Stretch::Plan(None, _) => (self.present(), facts.total),
         };
-        let arrives = begins.zip(until_s).map(|(begins, until)| begins + until);
+        let arrives = begins.zip(lasts_s(until));
+        let arrives = arrives.map(|(begins, lasts_s)| begins.get() + lasts_s);
         let sun = facts.sun.filter(|sun| Some(sun.day) == self.trip_day());
         TripResults {
             distance: facts.distance,

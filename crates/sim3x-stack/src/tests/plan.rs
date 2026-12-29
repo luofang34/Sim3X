@@ -100,7 +100,8 @@ impl Planning {
         bench.told.navigator.procedure_answer = self.stations.procedures(unit, world);
         let mut plan = bench.stack.plan(&bench.suite);
         if let Some(plan) = &mut plan {
-            self.stations.clear_trip(unit, &bench.suite, plan, world);
+            self.stations
+                .clear_trip(&bench.stack, &bench.suite, plan, world);
         }
         bench.told.navigator.plan = plan;
         bench.told.navigator.catalog = bench.stack.catalog(&bench.suite);

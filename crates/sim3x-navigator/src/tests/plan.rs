@@ -4,7 +4,7 @@ mod airspace;
 mod airway;
 mod along;
 mod banner;
-mod catalog;
+pub(super) mod catalog;
 mod columns;
 mod direct;
 mod fields;

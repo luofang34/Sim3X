@@ -45,6 +45,12 @@ fn along_the_plan() -> Bench {
     then(entered(), &[stretch(StretchTouch::Mode)])
 }
 
+/// Along the first plan of the catalogue.
+fn along_a_stored_one() -> Bench {
+    let list = stretch(StretchTouch::Plan);
+    then(along_the_plan(), &[list, stretch(StretchTouch::Line(1))])
+}
+
 pub(super) fn shots() -> Shots {
     let shots = [
         ("begun", begun()),
@@ -54,6 +60,12 @@ pub(super) fn shots() -> Shots {
         ("from_here_results", then(from_here(), &[COMPUTE])),
         ("plan", along_the_plan()),
         ("plan_results", then(along_the_plan(), &[COMPUTE])),
+        (
+            "plans",
+            then(along_the_plan(), &[stretch(StretchTouch::Plan)]),
+        ),
+        ("stored", along_a_stored_one()),
+        ("stored_results", then(along_a_stored_one(), &[COMPUTE])),
         ("leg_results", {
             let next = stretch(StretchTouch::Behind);
             then(along_the_plan(), &[COMPUTE, next, next, next, next])
