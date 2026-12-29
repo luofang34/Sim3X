@@ -120,3 +120,16 @@ fn what_lies_on_no_leg_beside_the_waypoint_is_refused() {
     let only = Err(PlanRefusal::NavigatorOnly.into());
     assert_eq!(add(&mut flier, 1, 1), only);
 }
+
+/// 190-01004-03 Rev. P, sec. 4.3.2. The aircraft flies to the first of the two.
+#[test]
+fn a_plan_that_is_turned_round_has_none_any_more() {
+    let mut flier = eastbound();
+    add(&mut flier, 2, -3).unwrap();
+    add(&mut flier, 1, -2).unwrap();
+    assert_eq!(flier.suite.fms.active_index(), Some(1));
+    let invert = PlanCommand::Edit(PlanEdit::Invert);
+    flier.ask(plan(invert)).unwrap();
+    assert_eq!(idents(&flier), ["CHARL", "BRAVO", "ALPHA"]);
+    assert_eq!(flier.suite.fms.active_index(), Some(2), "back to ALPHA");
+}
