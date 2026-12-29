@@ -5,6 +5,7 @@ use sim3x_lines::RadioRequest;
 use crate::field::FieldTab;
 use crate::home::HomeKey;
 use crate::info::InfoTouch;
+use crate::nearest::NearestTouch;
 use crate::plan::{GuidanceTouch, PlanTouch};
 use crate::stations::Filter;
 use crate::system::{Amount, Setting, SubKey, Switch, SystemKey};
@@ -160,6 +161,8 @@ pub enum Touch {
     Guidance(GuidanceTouch),
     /// Something on a page with what is known of a waypoint.
     Info(InfoTouch),
+    /// Of a page with what is nearest to the aircraft.
+    Nearest(NearestTouch),
 }
 
 /// A key of the page behind 'Find' (NTN-024).

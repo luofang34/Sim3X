@@ -3,6 +3,7 @@
 mod direct;
 mod guidance;
 mod info;
+mod nearest;
 
 use sim3x_lines::{GroundSpeed, Miles};
 
@@ -61,6 +62,7 @@ fn place(ident: &str, name: &str) -> Place {
         distance: miles(7.0),
         bearing: Direction::new(30.0).ok(),
         ahead: Direction::new(300.0).ok(),
+        listed: Listed::Nothing,
     }
 }
 

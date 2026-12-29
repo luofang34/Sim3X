@@ -14,7 +14,7 @@ const SUMMER_S: f64 = 1_814_443_200.0;
 
 impl Planning {
     /// In a country with airports and stations, whose tables tell all there is.
-    fn abroad() -> Self {
+    pub(super) fn abroad() -> Self {
         let mut planning = Self::new();
         planning.world = World::country();
         planning.touch(Touch::Back);
@@ -54,7 +54,7 @@ impl Planning {
         }
     }
 
-    fn named(&self, ident: &str) -> NavPoint {
+    pub(super) fn named(&self, ident: &str) -> NavPoint {
         self.world.named(ident, self.at()).remove(0)
     }
 }

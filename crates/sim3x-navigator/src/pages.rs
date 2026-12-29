@@ -8,6 +8,7 @@ use crate::frequency::{Frequency, Side};
 use crate::fuel::FuelField;
 use crate::info::InfoPage;
 use crate::name::{NAME_PLACES, NameEntry};
+use crate::nearest::NearestPage;
 use crate::number::NumberEntry;
 use crate::plan::{GuidancePage, PlanPage};
 use crate::scroll::Scroll;
@@ -47,7 +48,7 @@ pub(crate) enum Page {
     /// Those that were tuned lately.
     Recent(Side, Scroll),
     /// Those of the nearest stations.
-    Nearest(Filter, Scroll),
+    NearestFrequencies(Filter, Scroll),
     /// Those of one station.
     Station(Side, StationIdent, Scroll),
     /// All that is known of one of them.
@@ -74,6 +75,8 @@ pub(crate) enum Page {
     Guidance(GuidancePage),
     /// One with what is known of a waypoint.
     Info(InfoPage),
+    /// One with what is nearest to the aircraft.
+    Nearest(NearestPage),
 }
 
 impl Page {
@@ -89,7 +92,7 @@ impl Page {
             | Self::OwnList(side, _)
             | Self::Own(side, _)
             | Self::OwnName(side, _) => Some(side),
-            Self::Nearest(filter, _) => Some(filter.side()),
+            Self::NearestFrequencies(filter, _) => Some(filter.side()),
             Self::Copyright
             | Self::Databases
             | Self::Updates { .. }
@@ -104,7 +107,8 @@ impl Page {
             | Self::Amount(..)
             | Self::Plan(_)
             | Self::Guidance(_)
-            | Self::Info(_) => None,
+            | Self::Info(_)
+            | Self::Nearest(_) => None,
         }
     }
 }

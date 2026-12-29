@@ -6,6 +6,7 @@ mod frame;
 mod guidance;
 mod info;
 mod knobs;
+mod nearest;
 mod page;
 mod plan;
 mod radio;
@@ -13,8 +14,8 @@ mod system;
 
 pub use direct::{CourseView, DirectLine, DirectList, DirectView, NearestLine};
 pub use find::{
-    DetailsView, DialView, EntryLine, FindView, NameView, NearestView, OwnView, OwnsView, PlanView,
-    RecentView, StationView,
+    DetailsView, DialView, EntryLine, FindView, NameView, NearestFrequenciesView, OwnView,
+    OwnsView, PlanView, RecentView, StationView,
 };
 pub use frame::{BackKey, Ink, Left, LeftKey, MessageKey, Right};
 pub use guidance::{Annunciations, BeginView, GuidanceShown, GuidanceView, LegView, NeedleView};
@@ -23,6 +24,7 @@ pub use info::{
     ServicesView,
 };
 pub use knobs::KnobWords;
+pub use nearest::{NearestStations, NearestView, NearestWaypoints, PlaceLine};
 pub use page::{
     CapacitiesView, DatabaseLine, DatabasesView, FuelKey, HomeView, MessagesView, NumberView,
     PageView, SelfTestLine, SelfTestView, UpdateLine, UpdatesView,

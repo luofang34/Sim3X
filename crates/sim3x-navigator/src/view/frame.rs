@@ -4,6 +4,7 @@ use crate::fuel::FuelField;
 use crate::home::{COLUMNS, HomeKey, ROWS_IN_VIEW};
 use crate::info::InfoPage;
 use crate::navigator::Navigator;
+use crate::nearest::{NearestKey, NearestPage};
 use crate::pages::Page;
 use crate::plan::{DirectTab, GuidancePage, PLAN_IN_VIEW, Places, PlanPage};
 use crate::scroll::ScrollKeys;
@@ -194,9 +195,14 @@ impl Navigator {
                 let scroll = self.list_scroll(moved);
                 Right::Scroll(scroll.keys(self.plan_rows(), PLAN_IN_VIEW))
             }
-            Page::Plan(PlanPage::Several(_, scroll)) => {
-                let alike = self.places().map_or(0, Places::count);
-                Right::Scroll(scroll.keys(alike, LINES_IN_VIEW))
+            Page::Plan(PlanPage::Several(_, scroll))
+            | Page::Nearest(NearestPage::Waypoints(_, scroll)) => {
+                let found = self.places().map_or(0, Places::count);
+                Right::Scroll(scroll.keys(found, LINES_IN_VIEW))
+            }
+            Page::Nearest(NearestPage::Menu(scroll)) => {
+                let rows = NearestKey::ALL.len().div_ceil(COLUMNS);
+                Right::Scroll(scroll.keys(rows, ROWS_IN_VIEW))
             }
             Page::System(scroll) => {
                 let rows = SystemKey::ALL.len().div_ceil(COLUMNS);
@@ -219,12 +225,15 @@ impl Navigator {
             | Page::Plan(PlanPage::Ident(_) | PlanPage::Course(_))
             | Page::Guidance(GuidancePage::Course(_)) => Right::Enter,
             Page::Recent(..)
-            | Page::Nearest(..)
+            | Page::NearestFrequencies(..)
             | Page::Station(..)
             | Page::PlanFrequencies(..)
-            | Page::OwnList(..) => self.list().map_or(Right::Empty, |(scroll, rows)| {
-                Right::Scroll(scroll.keys(rows, LINES_IN_VIEW))
-            }),
+            | Page::OwnList(..)
+            | Page::Nearest(NearestPage::Stations(..)) => {
+                self.list().map_or(Right::Empty, |(scroll, rows)| {
+                    Right::Scroll(scroll.keys(rows, LINES_IN_VIEW))
+                })
+            }
             Page::Home(scroll) => {
                 Right::Scroll(scroll.keys(HomeKey::ALL.len() / COLUMNS, ROWS_IN_VIEW))
             }

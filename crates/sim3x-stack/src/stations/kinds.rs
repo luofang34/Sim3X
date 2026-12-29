@@ -61,6 +61,18 @@ pub(super) const fn named_kind(kind: PointKind) -> Option<WaypointKind> {
     }
 }
 
+/// The points of the databases that are waypoints of `kind`.
+pub(super) const fn point_kind(kind: WaypointKind) -> PointKind {
+    match kind {
+        WaypointKind::Airport => PointKind::Airport,
+        WaypointKind::Vor => PointKind::Vor,
+        WaypointKind::Ndb => PointKind::Ndb,
+        WaypointKind::Intersection => PointKind::Fix,
+        WaypointKind::Visual => PointKind::VisualPoint,
+        WaypointKind::User => PointKind::User,
+    }
+}
+
 /// What else is published of a frequency, in one line.
 pub(super) fn notes<'a>(notes: impl IntoIterator<Item = &'a String>) -> Option<Text<48>> {
     let notes: Vec<&str> = notes.into_iter().map(String::as_str).collect();

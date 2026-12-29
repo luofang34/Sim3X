@@ -12,11 +12,12 @@ use crate::number::NumberEntry;
 use crate::pages::Page;
 use crate::text::Text;
 use crate::view::find::{
-    DetailsView, DialView, FindView, NameView, NearestView, OwnView, OwnsView, PlanView,
+    DetailsView, DialView, FindView, NameView, NearestFrequenciesView, OwnView, OwnsView, PlanView,
     RecentView, StationView,
 };
 use crate::view::guidance::GuidanceView;
 use crate::view::info::InfoView;
+use crate::view::nearest::NearestView;
 use crate::view::plan::PlanPageView;
 use crate::view::system::{AmountView, ChoiceView, GpsStatusView, SettingsView, SystemView};
 use crate::view::{Ink, MESSAGES_IN_VIEW};
@@ -46,7 +47,7 @@ pub enum PageView {
     /// The frequencies that were tuned lately.
     Recent(RecentView),
     /// The nearest stations.
-    Nearest(NearestView),
+    NearestFrequencies(NearestFrequenciesView),
     /// The frequencies of a station.
     Station(StationView),
     /// All that is known of a frequency.
@@ -75,6 +76,8 @@ pub enum PageView {
     Guidance(GuidanceView),
     /// One with what is known of a waypoint.
     Info(InfoView),
+    /// One with what is nearest to the aircraft.
+    Nearest(NearestView),
 }
 
 /// The page with software and databases (NPW-007, NPW-009).
@@ -268,6 +271,7 @@ impl Navigator {
             Page::Plan(page) => PageView::Planning(self.plan_page(page)),
             Page::Guidance(page) => PageView::Guidance(self.guidance_view(page)),
             Page::Info(page) => PageView::Info(self.info_view(page)),
+            Page::Nearest(page) => PageView::Nearest(self.nearest_view(page)),
             page => return self.radio_page(page).or_else(|| self.system_page(page)),
         })
     }

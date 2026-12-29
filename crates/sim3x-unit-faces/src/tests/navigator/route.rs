@@ -1,9 +1,9 @@
 //! The flight plan of the bench, and what its databases know of waypoints.
 
-use sim3x_lines::{Direction, Latitude, Longitude, Miles, Seconds};
+use sim3x_lines::{ComChannel, Direction, Latitude, Longitude, Miles, NavChannel, Seconds};
 use sim3x_navigator::{
-    ActiveRow, Destination, FOUND, Guidance, Leg, LegBegin, PLAN_ROWS, Place, Places, Plan,
-    PlanRow, RowKind, Search, Sequence, Stop, Text, ToFrom, Waypoint, WaypointKind,
+    ActiveRow, Destination, FOUND, Frequency, Guidance, Leg, LegBegin, Listed, PLAN_ROWS, Place,
+    Places, Plan, PlanRow, RowKind, Search, Sequence, Stop, Text, ToFrom, Waypoint, WaypointKind,
 };
 
 fn text<const N: usize>(words: &str) -> Text<N> {
@@ -103,6 +103,7 @@ fn place(waypoint: Waypoint, name: &str, nth: u32) -> Place {
         distance: Miles::new(12.5 + 80.0 * f64::from(nth)).ok(),
         bearing: Direction::new(40.0).ok(),
         ahead: Direction::new(310.0).ok(),
+        listed: Listed::Nothing,
     }
 }
 
@@ -118,21 +119,43 @@ pub(super) fn places(search: Search) -> Places {
             called(search, ident.as_str(), kind)
         }
         Search::Chosen(waypoint) => only(place(waypoint, "Aurora State", 0)),
-        Search::NearestAirports(_) => {
-            let airport = |nth: usize| {
-                let ident = format!("K{nth:02}S");
-                place(
-                    waypoint(&ident, WaypointKind::Airport),
-                    "Some Field",
-                    nth as u32,
-                )
-            };
-            Places {
-                search,
-                found: std::array::from_fn(|nth| Some(airport(nth))),
-                predicted: None,
+        Search::NearestAirports(_) => nearest(search, WaypointKind::Airport),
+        Search::Nearest(kind) => nearest(search, kind),
+        Search::NearestWeather => {
+            let mut places = nearest(search, WaypointKind::Airport);
+            let atis = Frequency::Com(ComChannel::new(125_900).unwrap());
+            for place in places.found.iter_mut().flatten() {
+                place.listed = Listed::Sends(atis, text("ATIS"));
             }
+            places
         }
+    }
+}
+
+fn nearest(search: Search, kind: WaypointKind) -> Places {
+    let listed = match kind {
+        WaypointKind::Airport => Listed::Landing {
+            approach: text("ILS"),
+            runway_ft: Some(10_000.0),
+        },
+        WaypointKind::Vor => {
+            let channel = NavChannel::new(117_100).unwrap();
+            Listed::Sends(Frequency::Nav(channel), Text::EMPTY)
+        }
+        WaypointKind::Ndb => Listed::Beacon(344),
+        _ => Listed::Nothing,
+    };
+    let found = |nth: usize| {
+        let waypoint = waypoint(&format!("K{nth:02}S"), kind);
+        Place {
+            listed,
+            ..place(waypoint, "Some Field", nth as u32)
+        }
+    };
+    Places {
+        search,
+        found: std::array::from_fn(|nth| Some(found(nth))),
+        predicted: None,
     }
 }
 

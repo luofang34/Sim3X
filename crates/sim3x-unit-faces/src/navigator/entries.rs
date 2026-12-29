@@ -2,9 +2,11 @@
 //! 16.6 and 18).
 
 use sim_glass::{Canvas, PageCaps, Point, Rect, Text, Theme, polar, pt};
+use sim3x_lines::{Direction, Miles};
 use sim3x_navigator::{
-    ChoiceView, DetailsView, EntryLine, FieldTab, FindView, Frequency, MessagesView, NearestView,
-    OwnView, OwnsView, PlanView, RecentView, Setting, Side, StationView, Touch,
+    Angle, ChoiceView, DetailsView, EntryLine, FieldTab, FindView, Frequency, MessagesView,
+    NearestFrequenciesView, OwnView, OwnsView, PlanView, RecentView, Setting, Side, StationView,
+    Touch,
 };
 
 use super::keys::{Key, Look};
@@ -133,7 +135,7 @@ pub(super) fn recent(canvas: &mut Canvas<'_>, page: &RecentView) {
 }
 
 /// The key at the end of an entry: its frequency, or the way to its several ones.
-fn leads(entry: &EntryLine, writing: &Writing) -> String {
+pub(super) fn leads(entry: &EntryLine, writing: &Writing) -> String {
     entry.frequency().map_or_else(
         || in_lines(EntryLine::SEVERAL),
         |frequency| writing.frequency(frequency),
@@ -154,7 +156,7 @@ pub(super) fn of_stations<const N: usize>(
         .collect()
 }
 
-pub(super) fn nearest(canvas: &mut Canvas<'_>, page: &NearestView, writing: &Writing) {
+pub(super) fn nearest(canvas: &mut Canvas<'_>, page: &NearestFrequenciesView, writing: &Writing) {
     let kind = page.filter.as_str();
     let radio = side(page.filter.side());
     title(canvas, &format!("Nearest {kind} {radio} FREQs"));
@@ -181,10 +183,11 @@ const fn side(side: Side) -> &'static str {
     }
 }
 
+/// How wide the part of a row with the way to a station is.
+pub(super) const WAY: f32 = 96.0;
+
 /// A station with its name, and the way to it.
 fn station(canvas: &mut Canvas<'_>, room: Rect, line: &EntryLine, writing: &Writing) {
-    /// How wide the part with the way is.
-    const WAY: f32 = 96.0;
     let entry = &line.entry;
     let rule = room.right() - WAY;
     let left = room.x + 7.0;
@@ -196,12 +199,27 @@ fn station(canvas: &mut Canvas<'_>, room: Rect, line: &EntryLine, writing: &Writ
     canvas.text_fitted(pt(left, lower), small.left(), wide, entry.name.as_str());
     let ends = [pt(rule, room.y + 5.0), pt(rule, room.bottom() - 5.0)];
     canvas.path(&ends, EDGE, Theme::RULE);
-    let right = room.right() - 8.0;
-    let distance = writing.distance(entry.distance);
-    canvas.text_fitted(pt(right, upper), small.right(), WAY - 14.0, &distance);
-    canvas.text_fitted(pt(right, lower), small.right(), 50.0, &angle(line.bearing));
-    if let Some(ahead) = entry.ahead {
-        needle(canvas, pt(rule + 20.0, lower), ahead.get() as f32);
+    let place = Rect::new(rule, room.y, WAY, room.h);
+    let to = (Some(entry.distance), line.bearing, entry.ahead);
+    way(canvas, place, to, writing);
+}
+
+/// How far away something is, the bearing to it, and an arrow for where it lies from the way the
+/// aircraft flies.
+pub(super) fn way(
+    canvas: &mut Canvas<'_>,
+    place: Rect,
+    (distance, bearing, ahead): (Option<Miles>, Option<Angle>, Option<Direction>),
+    writing: &Writing,
+) {
+    let right = place.right() - 8.0;
+    let [upper, lower] = [place.y + 20.0, place.y + 49.0];
+    let style = bold(PageCaps::LABEL, Theme::WHITE).right();
+    let far = writing.distance_or_dashes(distance);
+    canvas.text_fitted(pt(right, upper), style, place.w - 14.0, &far);
+    canvas.text_fitted(pt(right, lower), style, 50.0, &angle(bearing));
+    if let Some(ahead) = ahead {
+        needle(canvas, pt(place.x + 20.0, lower), ahead.get() as f32);
     }
 }
 

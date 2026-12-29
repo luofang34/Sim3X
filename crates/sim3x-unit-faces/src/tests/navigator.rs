@@ -5,6 +5,7 @@ mod bench;
 mod direct;
 mod guidance;
 mod info;
+mod nearest;
 mod planning;
 mod route;
 mod walk;

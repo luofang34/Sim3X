@@ -36,6 +36,7 @@ mod memory;
 mod message;
 mod name;
 mod navigator;
+mod nearest;
 mod number;
 mod output;
 mod pages;
@@ -78,6 +79,7 @@ pub use memory::Memory;
 pub use message::{Message, Named};
 pub use name::{NAME_PLACES, NameEntry};
 pub use navigator::Navigator;
+pub use nearest::*;
 pub use number::NumberEntry;
 pub use output::{CourseOutput, ToFrom};
 pub use place::WrittenAngle;
@@ -87,9 +89,7 @@ pub use radios::{Kept, Lists, OWN, OwnFrequency, RECENT, Radios};
 pub use receiver::NavSound;
 pub use satellites::{BarInk, Provider, Quality, SATELLITES, Satellite, Solution, Tracking};
 pub use scroll::ScrollKeys;
-pub use settings::{
-    Airspace, Alerts, CourseScale, Keyboard, NearestAirports, Settings, Surface, SurfaceLimit,
-};
+pub use settings::*;
 pub use setup::{CONNECTED, Product, Setup};
 pub use sim3x_tuning::Pair;
 pub use speech::{ComSound, Heard, Transmission};

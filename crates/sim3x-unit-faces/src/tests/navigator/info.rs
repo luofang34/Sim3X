@@ -4,7 +4,8 @@ use sim_glass::{Rect, Theme};
 use sim3x_lines::{ComChannel, Direction, Latitude, Longitude, Miles, NavChannel};
 use sim3x_navigator::{
     AirportFacts, AirportKey, Facts, Frequency, HomeKey, InfoKey, InfoTouch, InfoView, Lights,
-    Place, RUNWAYS, RunwayFacts, SERVICES, Service, Text, Touch, Traffic, Waypoint, WaypointKind,
+    Listed, Place, RUNWAYS, RunwayFacts, SERVICES, Service, Text, Touch, Traffic, Waypoint,
+    WaypointKind,
 };
 
 use super::super::ink::Ink;
@@ -28,6 +29,7 @@ pub(super) fn facts(asked: Waypoint) -> Facts {
             distance: Miles::new(9.1).ok(),
             bearing: Direction::new(50.0).ok(),
             ahead: Direction::new(310.0).ok(),
+            listed: Listed::Nothing,
         },
         what: Text::EMPTY,
         city: text("Twin Falls, ID"),
@@ -170,7 +172,7 @@ fn press_word(bench: &mut Bench, word: &str, touch: InfoTouch) {
 }
 
 /// Every one of `words` stands there, and none of them over another.
-fn says_all(ink: &Ink, words: &[&str]) {
+pub(super) fn says_all(ink: &Ink, words: &[&str]) {
     let places: Vec<Rect> = words.iter().map(|word| ink.word(word).over).collect();
     for (nth, place) in places.iter().enumerate() {
         for (other, beside) in places.iter().enumerate().skip(nth + 1) {

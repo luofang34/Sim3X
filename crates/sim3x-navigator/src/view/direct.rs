@@ -131,7 +131,7 @@ impl Navigator {
                 DirectView::List(DirectList::Plan(core::array::from_fn(line)))
             }
             DirectTab::Nearest => {
-                let mut places = self.nearest_from(page.scroll);
+                let mut places = self.places_from(page.scroll);
                 let lines = core::array::from_fn(|_| places.next().map(NearestLine::from));
                 DirectView::List(DirectList::Nearest(lines))
             }

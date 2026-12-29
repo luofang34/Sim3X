@@ -1,15 +1,15 @@
 //! What the databases tell the navigator of the waypoints that it asks for.
 
 use sim3x_avionics::earth::{LatLon, wrap_360};
-use sim3x_avionics::navdata::{AirportCriteria, NavDb, NavPoint, WantedSurface};
+use sim3x_avionics::navdata::{NavDb, NavPoint};
 use sim3x_avionics::suite::fms::{FlightPlan, Navigation, PlanLeg};
 use sim3x_lines::{Direction, Latitude, Longitude, Miles};
 use sim3x_navigator::{
-    Around, FOUND, Navigator, NearestAirports, Place, Places, Search, SurfaceLimit, Text, Waypoint,
-    WaypointKind,
+    Around, FOUND, Listed, Navigator, Place, Places, Search, Text, Waypoint, WaypointKind,
 };
 
 use super::kinds::{cut, named_kind, waypoint_kind};
+use super::nearest;
 use super::{Here, LIST_NM, NAMES_NM, Stations};
 
 /// Where waypoints are looked for while nobody knows where the aircraft is: one place is as good
@@ -31,7 +31,9 @@ impl Stations {
         let from_here = here.map(|here| here.at);
         let (near, holds_for_nm) = match search {
             Search::Called { around, .. } => (middle(around, &flown.plan).or(from_here), NAMES_NM),
-            Search::NearestAirports(_) => (from_here, LIST_NM),
+            Search::NearestAirports(_) | Search::Nearest(_) | Search::NearestWeather => {
+                (from_here, LIST_NM)
+            }
             Search::Chosen(_) => (None, f64::INFINITY),
         };
         let near = near.unwrap_or(ANYWHERE);
@@ -44,10 +46,16 @@ impl Stations {
                     called(search, (ident.as_str(), kind), near, db)
                 }
                 Search::NearestAirports(wanted) => {
-                    let from = from_here.into_iter();
-                    let around =
-                        from.flat_map(|here| db.nearest_airports(here, &criteria(wanted), FOUND));
-                    answer(search, around.filter_map(|airport| place(&airport.point)))
+                    let airports = from_here.map(|here| nearest::airports(here, wanted, db));
+                    answer(search, airports.into_iter().flatten())
+                }
+                Search::Nearest(kind) => {
+                    let points = from_here.map(|here| nearest::points(here, kind, db));
+                    answer(search, points.into_iter().flatten())
+                }
+                Search::NearestWeather => {
+                    let reports = from_here.map(|here| nearest::weather(here, db));
+                    answer(search, reports.into_iter().flatten())
                 }
                 Search::Chosen(waypoint) => {
                     answer(search, core::iter::once(chosen(waypoint, flown, db)))
@@ -73,23 +81,6 @@ fn middle(around: Around, plan: &FlightPlan) -> Option<LatLon> {
     match (before, at(place)) {
         (Some(from), Some(to)) => Some(from.moved(from.course_deg(to), from.distance_nm(to) / 2.0)),
         (from, to) => from.or(to),
-    }
-}
-
-/// What the crew wants to see of the nearest airports, in the terms of the database. No setting
-/// of the unit leaves private ones out (190-01004-03 Rev. P, sec. 15.4.3). That heliports are not
-/// among them is assumed.
-fn criteria(wanted: NearestAirports) -> AirportCriteria {
-    AirportCriteria {
-        surface: match wanted.surface {
-            SurfaceLimit::Any => WantedSurface::Any,
-            SurfaceLimit::Hard => WantedSurface::HardOnly,
-            SurfaceLimit::HardOrSoft => WantedSurface::HardOrSoft,
-            SurfaceLimit::Water => WantedSurface::WaterOnly,
-        },
-        runway_ft: f64::from(wanted.length_ft),
-        private: true,
-        heliports: false,
     }
 }
 
@@ -168,6 +159,7 @@ pub(super) const fn bare(waypoint: Waypoint) -> Place {
         distance: None,
         bearing: None,
         ahead: None,
+        listed: Listed::Nothing,
     }
 }
 

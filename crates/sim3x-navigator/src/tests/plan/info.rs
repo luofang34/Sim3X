@@ -1,5 +1,6 @@
 //! The pages with what is known of a waypoint (190-01004-03 Rev. P, sec. 7).
 
+use super::direct::magnetic;
 use super::*;
 
 const NOT_THERE: Result<(), Refused> = Err(Refused::KeyInhibited);
@@ -116,7 +117,7 @@ fn at_airport() -> Bench {
     })
 }
 
-fn info(bench: &Bench) -> InfoView {
+pub(super) fn info(bench: &Bench) -> InfoView {
     match bench.page() {
         PageView::Info(view) => view,
         page => panic!("{page:?}"),
@@ -213,10 +214,6 @@ fn a_range_has_its_frequency_on_a_key_and_the_nearest_airport_beside_it() {
         ..facts(waypoint("PIE", WaypointKind::Vor))
     });
     let shown = point_page(&bench);
-    let magnetic = |deg| Angle {
-        direction: Direction::new(deg).unwrap(),
-        from: NavAngle::Magnetic,
-    };
     assert_eq!(shown.bearing, Some(magnetic(41.0)), "north at the aircraft");
     let beside = shown.nearest.unwrap();
     assert_eq!(beside.bearing, Some(magnetic(318.0)), "north there");

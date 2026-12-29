@@ -16,6 +16,7 @@ mod finger;
 mod guidance;
 mod info;
 mod keys;
+mod nearest;
 mod pads;
 mod page;
 mod plan;

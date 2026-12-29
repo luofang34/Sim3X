@@ -2,6 +2,7 @@
 
 mod facts;
 mod kinds;
+mod nearest;
 mod places;
 
 use alloc::vec::Vec;

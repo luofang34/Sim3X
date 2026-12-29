@@ -1,11 +1,11 @@
 //! The page between the columns: each kind of page has its keys and what stands beneath them.
 
 use sim_glass::{Canvas, Rect, Theme};
-use sim3x_navigator::{GuidanceView, HomeView, InfoView, PageView, Right, View};
+use sim3x_navigator::{GuidanceView, HomeView, InfoView, NearestView, PageView, Right, View};
 
 use super::keys::Key;
 use super::writing::Writing;
-use super::{entries, guidance, info, pads, plan, settings, sky, start};
+use super::{entries, guidance, info, nearest, pads, plan, settings, sky, start};
 
 /// The page.
 const PAGE: Rect = Rect::new(68.0, 0.0, 412.0, 252.0);
@@ -21,7 +21,7 @@ pub(super) fn keys(view: &View) -> Vec<Key> {
         PageView::Dial(page) => pads::of_frequency(page),
         PageView::Find(page) => entries::of_finding(page),
         PageView::Recent(page) => entries::of_recent(page, writing),
-        PageView::Nearest(page) => entries::of_stations(&page.lines, writing),
+        PageView::NearestFrequencies(page) => entries::of_stations(&page.lines, writing),
         PageView::Plan(page) => entries::of_stations(&page.lines, writing),
         PageView::Station(page) => entries::of_station(page, writing),
         PageView::Details(page) => entries::of_details(page, writing),
@@ -35,6 +35,7 @@ pub(super) fn keys(view: &View) -> Vec<Key> {
         PageView::Planning(page) => plan::keys(page),
         PageView::Guidance(page) => guidance::keys(page, writing),
         PageView::Info(page) => info::keys(page, writing),
+        PageView::Nearest(page) => nearest::keys(page, writing),
         PageView::Databases(_) | PageView::Messages(_) | PageView::GpsStatus(_) => Vec::new(),
     }
 }
@@ -46,14 +47,17 @@ pub(super) fn pitch(view: &View) -> Option<f32> {
         return None;
     };
     match &view.page {
-        PageView::Home(_) | PageView::System(_) => Some(settings::TILE_PITCH),
+        PageView::Home(_) | PageView::System(_) | PageView::Nearest(NearestView::Menu(_)) => {
+            Some(settings::TILE_PITCH)
+        }
         PageView::Owns(_) => Some(entries::OWN_PITCH),
         PageView::Choice(_) | PageView::Info(InfoView::Runways(_)) => Some(entries::VALUE_PITCH),
         PageView::Planning(_)
         | PageView::Info(_)
+        | PageView::Nearest(_)
         | PageView::Messages(_)
         | PageView::Recent(_)
-        | PageView::Nearest(_)
+        | PageView::NearestFrequencies(_)
         | PageView::Station(_)
         | PageView::Plan(_) => Some(entries::ROW_PITCH),
         PageView::Databases(_)
@@ -88,7 +92,7 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, view: &View) {
         PageView::Dial(page) => pads::frequency(canvas, page, writing),
         PageView::Find(page) => entries::finding(canvas, page),
         PageView::Recent(page) => entries::recent(canvas, page),
-        PageView::Nearest(page) => entries::nearest(canvas, page, writing),
+        PageView::NearestFrequencies(page) => entries::nearest(canvas, page, writing),
         PageView::Station(page) => entries::station_page(canvas, page),
         PageView::Details(page) => entries::details(canvas, page),
         PageView::Plan(page) => entries::plan(canvas, page, writing),
@@ -103,6 +107,7 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, view: &View) {
         PageView::Planning(page) => plan::draw(canvas, page, writing),
         PageView::Guidance(page) => guidance::draw(canvas, page, writing),
         PageView::Info(page) => info::draw(canvas, page, writing),
+        PageView::Nearest(page) => nearest::draw(canvas, page, writing),
     }
 }
 
@@ -121,6 +126,7 @@ const fn ground(page: &PageView) -> sim_glass::Rgba8 {
     match page {
         PageView::Guidance(GuidanceView::Course(_)) => Theme::BLACK,
         PageView::Info(InfoView::Menu | InfoView::Point(_))
+        | PageView::Nearest(NearestView::Menu(_))
         | PageView::Databases(_)
         | PageView::Updates(_)
         | PageView::SelfTest(_)
@@ -135,7 +141,7 @@ const fn ground(page: &PageView) -> sim_glass::Rgba8 {
         | PageView::Dial(_)
         | PageView::Find(_)
         | PageView::Recent(_)
-        | PageView::Nearest(_)
+        | PageView::NearestFrequencies(_)
         | PageView::Station(_)
         | PageView::Details(_)
         | PageView::Plan(_)
@@ -145,6 +151,7 @@ const fn ground(page: &PageView) -> sim_glass::Rgba8 {
         | PageView::Choice(_)
         | PageView::Planning(_)
         | PageView::Info(_)
+        | PageView::Nearest(_)
         | PageView::Amount(_) => Theme::BLACK,
     }
 }
