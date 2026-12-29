@@ -16,7 +16,8 @@ use sim3x_avionics::suite::fms::{
     FlightPlan, LoadedProcedure as Loaded, NavigatorCommand, PlanCommand, PlanEdit,
 };
 use sim3x_navigator::{
-    FlyKey, ForRunway, LoadedProcedure, ProcedureKind, ProcedureRequest, Procedures, Text,
+    FlyKey, ForRunway, LoadedProcedure, ProcedureKind, ProcedureRequest, ProcedureWay, Procedures,
+    Text,
 };
 
 use crate::stations::cut;
@@ -133,6 +134,12 @@ pub(crate) const fn kind_of(kind: ProcedureKind) -> Kind {
     }
 }
 
+/// What the databases call the procedure of `way`.
+pub(crate) fn key_of(way: &ProcedureWay) -> String {
+    let runway = way.runway.as_ref().map(Text::as_str);
+    PublishedRoute::key(way.key.as_str(), runway)
+}
+
 /// `request` in the terms of the display.
 pub(crate) fn command(request: ProcedureRequest) -> Command {
     let owned = |text: &str| text.to_owned();
@@ -140,16 +147,10 @@ pub(crate) fn command(request: ProcedureRequest) -> Command {
         ProcedureRequest::RemainSuspended => {
             return Command::Navigator(NavigatorCommand::RemainSuspended);
         }
-        ProcedureRequest::Load {
-            airport,
-            key,
-            transition,
-            runway,
-            activates,
-        } => PlanCommand::Load {
-            airport: owned(airport.as_str()),
-            key: PublishedRoute::key(key.as_str(), runway.as_ref().map(|it| it.as_str())),
-            transition: transition.map(|ident| owned(ident.as_str())),
+        ProcedureRequest::Load { way, activates } => PlanCommand::Load {
+            airport: owned(way.airport.as_str()),
+            key: key_of(&way),
+            transition: way.transition.map(|ident| owned(ident.as_str())),
             activate: activates,
         },
         ProcedureRequest::Fly(FlyKey::Approach) => PlanCommand::ActivateApproach,

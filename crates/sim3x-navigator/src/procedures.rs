@@ -211,19 +211,26 @@ pub enum ProcedureTouch {
     Accept,
 }
 
+/// A procedure with the whole way that is flown along it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ProcedureWay {
+    /// Its airport.
+    pub airport: Text<8>,
+    /// The name that the databases have for it.
+    pub key: Text<KEY_PLACES>,
+    /// Where it is joined or left. An approach without one is flown from vectors.
+    pub transition: Option<Text<8>>,
+    /// The runway that a departure or an arrival is for, if it is not the same for all.
+    pub runway: Option<Text<8>>,
+}
+
 /// What is asked to be done with a procedure.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum ProcedureRequest {
     /// Puts one into the plan (sec. 6.2 to 6.4).
     Load {
-        /// Its airport.
-        airport: Text<8>,
-        /// The name that the databases have for it.
-        key: Text<KEY_PLACES>,
-        /// Where it is joined or left. An approach without one is flown from vectors.
-        transition: Option<Text<8>>,
-        /// The runway that a departure or an arrival is for, if it is not the same for all.
-        runway: Option<Text<8>>,
+        /// It.
+        way: ProcedureWay,
         /// Flies it at once.
         activates: bool,
     },

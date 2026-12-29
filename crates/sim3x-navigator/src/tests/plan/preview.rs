@@ -4,11 +4,13 @@ use super::*;
 use crate::view::PreviewLine;
 
 /// The whole of `asked`, a way over so many points, on a map whose scale is so long.
-fn picture(asked: PreviewAsked, count: usize, miles: f64) -> Preview {
+pub(in crate::tests) fn picture(asked: PreviewAsked, count: usize, miles: f64) -> Preview {
     let point = |nth: usize| PreviewRow {
         ident: text(&format!("P{nth}")),
         kind: RowKind::Waypoint(WaypointKind::Intersection),
+        fix: None,
         course: None,
+        is_arc: false,
         is_active: nth == 1,
     };
     let mut rows = (asked.from..count).map(point);

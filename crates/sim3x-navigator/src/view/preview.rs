@@ -4,12 +4,14 @@ use crate::navigator::Navigator;
 use crate::plan::{
     PREVIEW_IN_VIEW, PreviewMap, PreviewOf, PreviewPage, PreviewRow, PreviewTouch, PreviewWay,
 };
+use crate::procedures::Selection;
 use crate::text::Text;
 use crate::view::{Right, ScrollKeys};
 
 use super::course::CourseView;
+use super::procedures::SelectionView;
 
-/// The picture of the plan or of an airway (fig. 4-26 and 4-70).
+/// The picture of a plan, of an airway or of a procedure (fig. 4-26, 4-70 and 6-20).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PreviewView {
     /// What it shows.
@@ -20,6 +22,8 @@ pub struct PreviewView {
     pub scroll: ScrollKeys,
     /// The map beside it, once that is known.
     pub map: Option<PreviewMap>,
+    /// The procedure, if it shows one.
+    pub procedure: Option<SelectionView>,
 }
 
 /// A row of the list.
@@ -32,10 +36,15 @@ pub struct PreviewLine {
 }
 
 impl PreviewView {
-    /// The title of that of the plan. That of an airway has its ends and its name.
+    /// The title of that of the plan. That of an airway has its ends and its name, and that of a
+    /// procedure all that was chosen.
     pub const TITLE: &str = "Flight Plan Preview";
-    /// What stands over the points of an airway.
+    /// What stands over the points of an airway and of a procedure.
     pub const SEQUENCE: &str = "Sequence";
+    /// The row of a hold there (fig. 6-20).
+    pub const HOLD: &str = "Hold";
+    /// That of an arc round a station (fig. 6-6).
+    pub const ARC: &str = "DME Arc";
 }
 
 impl Navigator {
@@ -60,13 +69,21 @@ impl Navigator {
             lines: core::array::from_fn(line),
             scroll,
             map: shown.map(|preview| preview.map),
+            procedure: match page.way {
+                PreviewWay::Procedure(selection) => Some(self.selection_view(&selection)),
+                _ => None,
+            },
         }
     }
 
     /// The key at the right of it.
     pub(super) fn right_of_preview(&self, page: PreviewPage) -> Right {
-        if matches!(page.way, PreviewWay::Airway(_)) {
-            return Right::LoadAirway;
+        match page.way {
+            PreviewWay::Plan | PreviewWay::Stored(_) => {}
+            PreviewWay::Airway(_) => return Right::LoadAirway,
+            PreviewWay::Procedure(Selection { kind, .. }) => {
+                return Right::LoadProcedure(kind, self.key_of_preview(kind));
+            }
         }
         let [closer, farther] =
             [PreviewTouch::In, PreviewTouch::Out].map(|touch| self.preview_turns(touch));

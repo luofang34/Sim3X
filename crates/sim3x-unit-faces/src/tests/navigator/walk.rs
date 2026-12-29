@@ -5,9 +5,10 @@ use std::collections::VecDeque;
 use sim3x_navigator::{
     Action, AirwayRows, CatalogLine, CatalogView, DescentView, DirectList, DirectView, FuelView,
     GuidanceView, Head, InfoView, Key, Line, NearestList, NearestView, PageView, PlacedBy,
-    PlanLine, PlanListView, PlanPageView, PreviewOf, ProcedureList, ProceduresView, RemindersView,
-    Right, RowKind, Screen, SoughtView, StretchList, StretchMode, StretchView, TimerDirection,
-    Touch, TripPlanView, UserQuestion, UserView, UtilitiesView, WaypointKind, WindowView,
+    PlanLine, PlanListView, PlanPageView, PreviewOf, ProcedureKind, ProcedureList, ProceduresView,
+    RemindersView, Right, RowKind, Screen, SoughtView, StretchList, StretchMode, StretchView,
+    TimerDirection, Touch, TripPlanView, UserQuestion, UserView, UtilitiesView, WaypointKind,
+    WindowView,
 };
 
 use super::Shots;
@@ -379,6 +380,11 @@ fn kind_of_plan(page: &PlanPageView) -> String {
             PreviewOf::Plan => "preview",
             PreviewOf::Stored(_) => "preview_stored",
             PreviewOf::Airway { .. } => "preview_airway",
+            PreviewOf::Procedure(_) => match page.procedure.map(|shown| shown.kind) {
+                Some(ProcedureKind::Approach) => "preview_approach",
+                Some(ProcedureKind::Arrival) => "preview_arrival",
+                _ => "preview_departure",
+            },
         }
         .to_owned(),
         PlanPageView::Catalog(page) => kind_of_catalog(page),

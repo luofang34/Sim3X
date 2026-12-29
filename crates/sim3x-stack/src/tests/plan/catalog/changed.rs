@@ -98,6 +98,8 @@ fn an_approach_is_loaded_into_it_and_not_into_the_active_one() {
     let dead = Touch::Procedures(select(SelectionKey::LoadAndActivate));
     let unit = planning.bench.stack.navigator_mut().unwrap();
     assert!(unit.act(Work::Touch(dead)).is_err(), "nobody flies it");
+    // So its picture has the key that only loads it.
+    procedure(&mut planning, select(SelectionKey::Preview));
     procedure(&mut planning, select(SelectionKey::Load));
     let catalog = planning.bench.stack.stored_plans().unwrap();
     let kept = catalog.plans()[0].plan();

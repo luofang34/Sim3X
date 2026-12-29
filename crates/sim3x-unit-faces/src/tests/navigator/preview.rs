@@ -11,6 +11,7 @@ use sim3x_navigator::{
 use super::super::ink::Ink;
 use super::airway::from_ubg;
 use super::bench::Bench;
+use super::picture;
 use super::planning::{planning, press, press_word};
 use super::route::text;
 use super::{Shots, ink};
@@ -29,6 +30,9 @@ const WAY: [(&str, WaypointKind, [f32; 2]); 6] = [
 
 /// What the bench has to show: that way, whose leg to the third point is flown in the plan.
 pub(super) fn preview(asked: PreviewAsked) -> Preview {
+    if let PreviewOf::Procedure(way) = asked.of {
+        return picture::preview(asked, way.key.as_str());
+    }
     let is_plan = asked.of == PreviewOf::Plan;
     let range = asked.range.unwrap_or(MapRange::of_at_least(40.0));
     let miles = range.nautical_miles() as f32;
@@ -36,19 +40,26 @@ pub(super) fn preview(asked: PreviewAsked) -> Preview {
         let row = PreviewRow {
             ident: text(ident),
             kind: RowKind::Waypoint(*kind),
+            fix: None,
             course: None,
+            is_arc: false,
             is_active: is_plan && nth == 2,
         };
         (row, at.map(|to| to / miles))
     });
     let mut rows = points.clone().map(|(row, _)| row).skip(asked.from);
-    let mut marks = points.clone().map(|(point, at)| PreviewMark { at, point });
+    let mut marks = points.clone().map(|(point, at)| PreviewMark {
+        at,
+        point,
+        is_aside: false,
+    });
     // The leg that is flown is a line of its own.
     let mut corners = points.clone().enumerate().flat_map(|(nth, (row, at))| {
         let corner = |begins, is_active| PreviewCorner {
             at,
             begins,
             is_active,
+            is_aside: false,
         };
         let is_turned = is_plan && (nth == 1 || nth == 2);
         let again = is_turned.then_some(corner(true, false));

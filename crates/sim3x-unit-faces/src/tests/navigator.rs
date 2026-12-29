@@ -20,6 +20,7 @@ mod info;
 mod measured;
 mod nearest;
 mod parallel;
+mod picture;
 mod planning;
 mod prediction;
 mod preview;

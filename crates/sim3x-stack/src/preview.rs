@@ -1,24 +1,27 @@
 //! What the navigator shows of a way before it is flown: its points and a map with its line
 //! (190-01004-03 Rev. P, sec. 4.2.2 and 4.3.9.1).
 
+use alloc::string::String;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::array;
 use core::cmp::Reverse;
+use core::iter::once;
 
 use sim3x_avionics::Suite;
 use sim3x_avionics::earth::{LatLon, wrap_360};
-use sim3x_avionics::legs::Segment;
-use sim3x_avionics::navdata::NavDb;
-use sim3x_avionics::suite::fms::{Navigation, Phase, PlanLeg, PlanLines};
+use sim3x_avionics::legs::{About, Path, Segment};
+use sim3x_avionics::navdata::{NavDb, ProcedureKind};
+use sim3x_avionics::suite::fms::{Catalog, Navigation, Phase, PlanLeg, PlanLines};
 use sim3x_lines::Direction;
 use sim3x_navigator::{
     MapRange, PointName, Preview, PreviewAsked, PreviewCorner, PreviewMap, PreviewMark, PreviewOf,
-    PreviewRow,
+    PreviewRow, Text,
 };
 
 use crate::Stack;
-use crate::plan::{course, ident_at, row_kind};
+use crate::plan::{course, fix_in_row, ident_at, row_kind};
+use crate::procedures::key_of;
 use crate::stations::{Here, Stations};
 
 /// What stays free at both sides of the way and over and under it, for the words at its points,
@@ -39,43 +42,33 @@ impl Stations {
         let own = stack.navigator.as_ref()?;
         let unit = &own.main.unit;
         let asked = unit.preview()?;
-        let way = match asked.of {
-            PreviewOf::Plan => &suite.fms.navigator.flown,
-            PreviewOf::Stored(number) => {
-                let plan = own.stored.plans().plan(number).ok()?;
-                let is_it = |way: &Navigation| way.plan == *plan;
-                if !matches!(&self.way, Some((of, way)) if *of == asked.of && is_it(way)) {
-                    // Its lines are those of the unit that would fly it, round holds and arcs.
-                    let mut way = suite.fms.navigator.flown.emptied();
-                    way.plan = plan.clone();
-                    self.way = Some((asked.of, way));
-                }
-                let way = &mut self.way.as_mut()?.1;
+        let flown = &suite.fms.navigator.flown;
+        let (way, asides) = if asked.of == PreviewOf::Plan {
+            (flown, &[][..])
+        } else {
+            let plans = own.stored.plans();
+            let kept = self.way.take();
+            let kept = kept.filter(|kept| kept.is_still(asked.of, plans));
+            let looked = kept.or_else(|| Looked::at(asked.of, plans, flown, db))?;
+            let looked = self.way.insert(looked);
+            for way in once(&mut looked.way).chain(&mut looked.asides) {
                 suite.keep_lines_along(way);
-                way
             }
-            PreviewOf::Airway {
-                airway,
-                entry,
-                exit,
-            } => {
-                if !matches!(&self.way, Some((of, _)) if *of == asked.of) {
-                    let ends = [entry.ident.as_str(), exit.as_str()];
-                    self.way = Some((asked.of, along(airway.as_str(), ends, db)));
-                }
-                let way = &mut self.way.as_mut()?.1;
-                suite.keep_lines_along(way);
-                way
-            }
+            (&looked.way, looked.asides.as_slice())
         };
         let rows: Vec<PreviewRow> = rows(way, suite).collect();
         let mut wanted = rows.iter().skip(asked.from).copied();
         let shown = array::from_fn(|_| wanted.next());
         let count = rows.len();
-        let lines = suite.lines_along(way);
+        let lines = once(way).chain(asides).map(|way| suite.lines_along(way));
+        let lines: Vec<PlanLines> = lines.collect();
         let kept = self.map.0.as_ref();
         if !kept.is_some_and(|kept| kept.fits(asked, &rows, &lines)) {
-            let drawn = Drawn::new(way, asked, rows, lines);
+            let points = asides
+                .iter()
+                .map(|aside| self::rows(aside, suite).collect());
+            let points = once(rows).chain(points).collect();
+            let drawn = Drawn::new(way, asides, asked, (points, lines));
             self.map = KeptMap(drawn.map(Arc::new));
         }
         Some(Preview {
@@ -86,6 +79,89 @@ impl Stations {
             map: self.map.0.as_ref()?.with(Here::of(unit)),
         })
     }
+}
+
+/// A way that is no plan of the suite, kept so that the databases are not asked again in every
+/// step.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Looked {
+    of: PreviewOf,
+    way: Navigation,
+    /// The ways to it over the transitions that the crew has not chosen (fig. 6-20).
+    asides: Vec<Navigation>,
+}
+
+impl Looked {
+    /// What `of` is, with the plans in `catalog`. A procedure leads as the navigator would load it
+    /// that has `flown`. None for a plan that is not there.
+    fn at(of: PreviewOf, catalog: &Catalog, flown: &Navigation, db: &dyn NavDb) -> Option<Self> {
+        let mut asides = Vec::new();
+        let way = match of {
+            PreviewOf::Plan => return None,
+            PreviewOf::Stored(number) => {
+                // Its lines are those of the unit that would fly it, round holds and arcs.
+                let mut way = flown.emptied();
+                way.plan = catalog.plan(number).ok()?.clone();
+                way
+            }
+            PreviewOf::Airway {
+                airway,
+                entry,
+                exit,
+            } => {
+                let ends = [entry.ident.as_str(), exit.as_str()];
+                along(airway.as_str(), ends, db)
+            }
+            PreviewOf::Procedure(chosen) => {
+                let (airport, key) = (chosen.airport.as_str(), key_of(&chosen));
+                let transition = chosen.transition.as_ref().map(Text::as_str);
+                let way = flown.along_procedure((airport, &key), transition, db);
+                let way = way.unwrap_or_default();
+                asides = asides_of(&way, (airport, &key), transition, (flown, db));
+                way
+            }
+        };
+        Some(Self { of, way, asides })
+    }
+
+    /// Whether it is what `of` is now. The crew can change a plan in `catalog`.
+    fn is_still(&self, of: PreviewOf, catalog: &Catalog) -> bool {
+        let is_plan = |number| {
+            catalog
+                .plan(number)
+                .is_ok_and(|plan| *plan == self.way.plan)
+        };
+        self.of == of && !matches!(of, PreviewOf::Stored(number) if !is_plan(number))
+    }
+}
+
+/// The ways to `way` over the other transitions of an approach than the one that is `chosen`, each
+/// as far as the first point that it shares with it.
+fn asides_of(
+    way: &Navigation,
+    (airport, key): (&str, &str),
+    chosen: Option<&str>,
+    (flown, db): (&Navigation, &dyn NavDb),
+) -> Vec<Navigation> {
+    let head = db.procedure_head(airport, key);
+    let head = head.filter(|head| head.kind == ProcedureKind::Approach);
+    let others = head.map(|head| head.transitions).unwrap_or_default();
+    let others = others.iter().map(String::as_str);
+    let others = others.filter(|other| chosen != Some(*other));
+    let along = |other| {
+        let mut aside = flown
+            .along_procedure((airport, key), Some(other), db)
+            .ok()?;
+        let place = |leg: &PlanLeg| leg.ends_at().map(|point| (point.ident, point.at));
+        let is_shared = |leg: &PlanLeg| {
+            let mut points = way.plan.legs.iter().filter_map(place);
+            place(leg).is_some_and(|own| points.any(|point| point == own))
+        };
+        let joins = aside.plan.legs.iter().position(is_shared)?;
+        aside.plan.legs.truncate(joins.saturating_add(1));
+        (joins > 0).then_some(aside)
+    };
+    others.filter_map(along).collect()
 }
 
 /// The way along `airway` between its points `ends`.
@@ -102,9 +178,22 @@ fn rows<'a>(way: &'a Navigation, suite: &'a Suite) -> impl Iterator<Item = Previ
     legs.map(move |(place, leg)| PreviewRow {
         ident: ident_at(&way.plan, place, suite).unwrap_or(PointName::EMPTY),
         kind: row_kind(leg),
+        fix: fix_in_row(&way.plan, place),
         course: course(leg),
+        is_arc: is_arc(leg),
         is_active: active == Some(place),
     })
+}
+
+/// Whether `leg` leads round a station.
+fn is_arc(leg: &PlanLeg) -> bool {
+    matches!(
+        leg.leg().path(),
+        Path::Arc {
+            about: About::Station,
+            ..
+        }
+    )
 }
 
 /// The map that was drawn last. It is nothing that the databases told: without it, it is drawn
@@ -132,8 +221,10 @@ impl PartialEq for KeptMap {
 struct Drawn {
     of: PreviewOf,
     range: Option<MapRange>,
-    rows: Vec<PreviewRow>,
-    lines: PlanLines,
+    /// The points of the way, and those of the ways to it that were not chosen.
+    points: Vec<Vec<PreviewRow>>,
+    /// The lines of each of them.
+    lines: Vec<PlanLines>,
     sheet: Sheet,
     /// The map without the aircraft, which is elsewhere in every step.
     map: PreviewMap,
@@ -193,17 +284,18 @@ impl Sheet {
 }
 
 impl Drawn {
-    /// The map of `way`, which has these rows and is drawn with these lines.
+    /// The map of `way` with the `asides` that lead to it, each of which has these points and is
+    /// drawn with these lines. All of `way` is on it, and what there is room for of the others.
     fn new(
         way: &Navigation,
+        asides: &[Navigation],
         asked: PreviewAsked,
-        rows: Vec<PreviewRow>,
-        lines: PlanLines,
+        (points, lines): (Vec<Vec<PreviewRow>>, Vec<PlanLines>),
     ) -> Option<Self> {
         let window = asked.of.window();
         let ends = way.plan.legs.iter().filter_map(PlanLeg::ends_at);
         let mut places: Vec<LatLon> = ends.map(|point| point.at).collect();
-        places.extend(strokes(&lines).flat_map(|(_, places)| places));
+        places.extend(strokes(lines.first()?).flat_map(|(_, places)| places));
         let whole = Sheet::around(&places, window)?;
         let range = asked.range;
         let range = range.unwrap_or_else(|| MapRange::of_at_least(whole.scale_nm));
@@ -211,10 +303,17 @@ impl Drawn {
             scale_nm: range.nautical_miles(),
             ..whole
         };
-        let mut marks = marks(way, &rows, &sheet)
-            .into_iter()
-            .filter(|mark| is_on(window, [mark.at; 2]));
-        let mut corners = corners(&lines, &sheet, window).into_iter();
+        let ways = once(way).chain(asides).zip(&points).enumerate();
+        let marks = ways.flat_map(|(nth, (way, points))| marks(way, points, &sheet, nth > 0));
+        let mut marks = marks.filter(|mark| is_on(window, [mark.at; 2]));
+        let lined = lines.iter().enumerate();
+        let mut corners = lined.flat_map(|(nth, lines)| {
+            let corners = corners(lines, &sheet, window).into_iter();
+            corners.map(move |corner| PreviewCorner {
+                is_aside: nth > 0,
+                ..corner
+            })
+        });
         let map = PreviewMap {
             range,
             marks: array::from_fn(|_| marks.next()),
@@ -224,23 +323,30 @@ impl Drawn {
         Some(Self {
             of: asked.of,
             range: asked.range,
-            rows,
+            points,
             lines,
             sheet,
             map,
         })
     }
 
-    fn fits(&self, asked: PreviewAsked, rows: &[PreviewRow], lines: &PlanLines) -> bool {
+    /// The points of the ways that were not chosen change only with their lines.
+    fn fits(&self, asked: PreviewAsked, rows: &[PreviewRow], lines: &[PlanLines]) -> bool {
         self.of == asked.of
             && self.range == asked.range
-            && self.rows == rows
-            && self.lines.are_still(lines)
+            && self.points.first().is_some_and(|points| points == rows)
+            && self.lines.len() == lines.len()
+            && self
+                .lines
+                .iter()
+                .zip(lines)
+                .all(|(own, now)| own.are_still(now))
     }
 
-    /// The map with the aircraft. The figure of an airway has none on it.
+    /// The map with the aircraft. The figures of an airway and of procedures have none on it.
     fn with(&self, here: Option<Here>) -> PreviewMap {
-        let here = here.filter(|_| !matches!(self.of, PreviewOf::Airway { .. }));
+        let is_plan = matches!(self.of, PreviewOf::Plan | PreviewOf::Stored(_));
+        let here = here.filter(|_| is_plan);
         PreviewMap {
             aircraft: here.map(|Here { at, track_deg }| {
                 let track = track_deg.and_then(|deg| Direction::new(wrap_360(deg)).ok());
@@ -251,16 +357,23 @@ impl Drawn {
     }
 }
 
-/// The points of `way`: the one that is flown to, its ends and then the others.
-fn marks(way: &Navigation, rows: &[PreviewRow], sheet: &Sheet) -> Vec<PreviewMark> {
+/// The points of `way`: the one that is flown to, its ends and then the others. One that was not
+/// chosen `is_aside`, and its last point is on the one that was.
+fn marks(way: &Navigation, rows: &[PreviewRow], sheet: &Sheet, is_aside: bool) -> Vec<PreviewMark> {
     let last = way.plan.legs.len().saturating_sub(1);
     let legs = way.plan.legs.iter().zip(rows.iter().copied()).enumerate();
-    let waypoints = legs.filter(|(_, (leg, _))| !leg.is_hold());
+    let is_shared = |place| is_aside && place == last;
+    let waypoints = legs.filter(|(place, (leg, _))| !leg.is_hold() && !is_shared(*place));
     let mut marks: Vec<(bool, PreviewMark)> = waypoints
         .filter_map(|(place, (leg, point))| {
             let at = sheet.at(leg.ends_at()?.at);
             let is_end = place == 0 || place == last;
-            Some((is_end, PreviewMark { at, point }))
+            let mark = PreviewMark {
+                at,
+                point,
+                is_aside,
+            };
+            Some((is_end, mark))
         })
         .collect();
     marks.sort_by_key(|(is_end, mark)| Reverse((mark.point.is_active, *is_end)));
@@ -315,6 +428,7 @@ fn corners(lines: &PlanLines, sheet: &Sheet, window: [f32; 2]) -> Vec<PreviewCor
                 at,
                 begins,
                 is_active,
+                is_aside: false,
             };
             if begins {
                 corners.push(corner(*from, true));

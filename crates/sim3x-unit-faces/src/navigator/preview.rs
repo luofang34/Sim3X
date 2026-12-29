@@ -1,20 +1,21 @@
-//! The picture of a way before it is flown (fig. 4-26 and 4-70). The map has no ground: nobody
+//! The picture of a way before it is flown (fig. 4-26, 4-70 and 6-20). The map has no ground: nobody
 //! tells the unit what lies there.
 
 use sim_glass::{Canvas, PageCaps, Point, Rect, Theme, pt};
 use sim3x_navigator::{
-    PreviewCorner, PreviewLine, PreviewMap, PreviewMark, PreviewOf, PreviewRow, PreviewView,
-    RowKind,
+    CourseView, PreviewCorner, PreviewLine, PreviewMap, PreviewMark, PreviewOf, PreviewRow,
+    PreviewView, ProcedureKind, RowKind, SelectionView,
 };
 
 use super::entries::shown;
 use super::measured::{leg_end, measured};
-use super::signs::symbol;
+use super::procedures;
+use super::signs::{fix_disc, symbol};
 use super::slider::Window;
 use super::writing::course;
 use crate::faces::bold;
 
-/// The list and the map of the plan, and those of an airway.
+/// The list and the map of the plan, and those of an airway and of a procedure.
 pub(crate) const PLAN: [Rect; 2] = [
     Rect::new(74.0, 29.0, 168.0, 220.8),
     Rect::new(248.0, 29.0, 230.0, 220.8),
@@ -23,10 +24,14 @@ pub(crate) const AIRWAY: [Rect; 2] = [
     Rect::new(74.0, 29.0, 124.0, 220.8),
     Rect::new(202.0, 29.0, 276.0, 220.8),
 ];
-/// How much of the list of an airway stands over its rows.
+/// How much of the list stands over its rows, where that has a heading.
 const SEQUENCE: f32 = 20.0;
 /// Where the title stands.
 const TITLE: f32 = 14.0;
+/// How far from the end of a row the last sign in it stands, and that of the point where the
+/// points of an approach have a disc behind it (fig. 6-20).
+const SIGN: f32 = 14.0;
+const BEFORE_DISC: f32 = 34.0;
 /// How wide the line of a leg is, and that of the one being flown.
 const LEG: f32 = 2.0;
 const ACTIVE: f32 = 3.5;
@@ -38,8 +43,13 @@ const PLATE: f32 = 17.0;
 const fn parts(of: &PreviewOf) -> [Rect; 2] {
     match of {
         PreviewOf::Plan | PreviewOf::Stored(_) => PLAN,
-        PreviewOf::Airway { .. } => AIRWAY,
+        PreviewOf::Airway { .. } | PreviewOf::Procedure(_) => AIRWAY,
     }
+}
+
+/// The list has the legs in their order, under a title that says so.
+const fn is_sequence(of: &PreviewOf) -> bool {
+    matches!(of, PreviewOf::Airway { .. } | PreviewOf::Procedure(_))
 }
 
 /// The window of the list, whose slider stands between it and the map. No figure has a list that is
@@ -47,7 +57,7 @@ const fn parts(of: &PreviewOf) -> [Rect; 2] {
 pub(super) fn window(page: &PreviewView) -> Window {
     let [list, _] = parts(&page.of);
     let mut rows = list.inset(3.0);
-    if let PreviewOf::Airway { .. } = page.of {
+    if is_sequence(&page.of) {
         rows = rows.split_top(SEQUENCE).1;
     }
     Window {
@@ -61,6 +71,7 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, page: &PreviewView) {
     let [list, map] = parts(&page.of);
     let title = match &page.of {
         PreviewOf::Plan | PreviewOf::Stored(_) => PreviewView::TITLE.to_owned(),
+        PreviewOf::Procedure(_) => String::new(),
         PreviewOf::Airway {
             airway,
             entry,
@@ -72,6 +83,9 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, page: &PreviewView) {
     };
     let style = bold(PageCaps::ROW, Theme::WHITE);
     canvas.text_fitted(pt(274.0, TITLE), style, 380.0, &title);
+    if let Some(chosen) = &page.procedure {
+        procedures::chosen(canvas, pt(274.0, TITLE), 380.0, chosen);
+    }
     rows(canvas, page, list);
     canvas.fill(map, Theme::BLACK);
     if let Some(shown) = &page.map {
@@ -82,16 +96,23 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, page: &PreviewView) {
 
 fn rows(canvas: &mut Canvas<'_>, page: &PreviewView, list: Rect) {
     canvas.rounded(list, 5.0, Some(Theme::BLACK), Some((1.5, Theme::EDGE)));
-    if let PreviewOf::Airway { .. } = page.of {
+    let is_sequence = is_sequence(&page.of);
+    if is_sequence {
         let (head, _) = list.inset(3.0).split_top(SEQUENCE);
-        let style = bold(PageCaps::LABEL, Theme::WHITE);
+        let style = bold(PageCaps::LABEL, Theme::LABEL);
         canvas.text_fitted(head.centre(), style, head.w, PreviewView::SEQUENCE);
     }
+    let is_approach = |shown: &SelectionView| shown.kind == ProcedureKind::Approach;
+    let has_discs = page.procedure.as_ref().is_some_and(is_approach);
+    let sign = if has_discs { BEFORE_DISC } else { SIGN };
     for (nth, PreviewLine { row, course: flown }) in shown(&page.lines) {
         let rows = window(page).rows;
         let place = rows.cell([1, page.of.rows_in_view()], [0, nth], 0.0);
-        let (at, room) = (pt(place.x + 5.0, place.centre().y), place.w - 34.0);
-        if let Some(flown) = &flown {
+        let at = pt(place.x + 5.0, place.centre().y);
+        let room = place.w - sign - 20.0;
+        if is_sequence {
+            in_sequence(canvas, at, room, &row, flown.as_ref());
+        } else if let Some(flown) = &flown {
             // Smaller than the name of a waypoint, so that there is a gap between the two lines.
             let [upper, lower] = [PageCaps::SMALL, PageCaps::LABEL];
             let style = bold(upper, Theme::WHITE).left();
@@ -104,13 +125,38 @@ fn rows(canvas: &mut Canvas<'_>, page: &PreviewView, list: Rect) {
                 room,
                 row.ident.as_str(),
             );
-            continue;
+        } else {
+            let style = bold(PageCaps::ROW, colour(&row)).left();
+            leg_end(canvas, at, style, room, row.ident.as_str());
         }
-        let style = bold(PageCaps::ROW, colour(&row)).left();
-        leg_end(canvas, at, style, room, row.ident.as_str());
-        if let RowKind::Waypoint(kind) = row.kind {
-            symbol(canvas, pt(place.right() - 14.0, at.y), kind);
+        if let (RowKind::Waypoint(kind), false) = (row.kind, is_sequence && row.is_arc) {
+            symbol(canvas, pt(place.right() - sign, at.y), kind);
         }
+        if let Some(fix) = row.fix.filter(|_| has_discs) {
+            fix_disc(canvas, pt(place.right() - SIGN, at.y), fix, Theme::MAGENTA);
+        }
+    }
+}
+
+/// A row of a sequence has one line, and names an arc and a hold and not the points where they
+/// end (fig. 6-6 and 6-20).
+fn in_sequence(
+    canvas: &mut Canvas<'_>,
+    at: Point,
+    room: f32,
+    row: &PreviewRow,
+    flown: Option<&CourseView>,
+) {
+    let style = bold(PageCaps::ROW, colour(row)).left();
+    match flown {
+        _ if row.kind == RowKind::Hold => {
+            canvas.text_fitted(at, style, room, PreviewView::HOLD);
+        }
+        _ if row.is_arc => canvas.text_fitted(at, style, room, PreviewView::ARC),
+        Some(flown) if row.ident.is_empty() => {
+            canvas.text_fitted(at, style, room, &course(flown));
+        }
+        _ => leg_end(canvas, at, style, room, row.ident.as_str()),
     }
 }
 
@@ -147,12 +193,14 @@ fn chart(canvas: &mut Canvas<'_>, page: &PreviewView, shown: &PreviewMap, map: R
         let words = (airway.as_str(), Theme::WHITE);
         words_beside(canvas, &mut taken, at(half), words, map);
     }
-    for mark in marks() {
+    // The points of the ways that were not chosen have no names (fig. 6-20).
+    for mark in marks().filter(|mark| !mark.is_aside) {
         plate(canvas, &mut taken, at(mark.at), mark, map);
     }
 }
 
-/// The lines, and that of the leg being flown over the others.
+/// The lines: over those of the ways that were not chosen the others, and over them that of the
+/// leg being flown.
 fn lines(
     canvas: &mut Canvas<'_>,
     corners: &[Option<PreviewCorner>],
@@ -160,13 +208,17 @@ fn lines(
 ) {
     let corners: Vec<PreviewCorner> = corners.iter().flatten().copied().collect();
     let lines = || corners.chunk_by(|_, next| !next.begins);
-    for is_active in [false, true] {
-        let (wide, colour) = if is_active {
-            (ACTIVE, Theme::MAGENTA)
-        } else {
-            (LEG, Theme::WHITE)
+    let looks = [
+        ((true, false), LEG, Theme::DISABLED),
+        ((false, false), LEG, Theme::WHITE),
+        ((false, true), ACTIVE, Theme::MAGENTA),
+    ];
+    for (which, wide, colour) in looks {
+        let is_it = |line: &&[PreviewCorner]| {
+            let any = |of: fn(&PreviewCorner) -> bool| line.iter().any(of);
+            (any(|to| to.is_aside), any(|to| to.is_active)) == which
         };
-        for line in lines().filter(|line| line.iter().any(|to| to.is_active) == is_active) {
+        for line in lines().filter(is_it) {
             let points: Vec<Point> = line.iter().map(|corner| at(corner.at)).collect();
             canvas.path(&points, wide, colour);
         }
