@@ -6,6 +6,7 @@ use sim3x_avionics::suite::fms::{FlightPlan, Navigation, PlanLeg};
 use sim3x_lines::{Direction, Latitude, Longitude, Miles};
 use sim3x_navigator::{
     Around, FOUND, Navigator, NearestAirports, Place, Places, Search, SurfaceLimit, Text, Waypoint,
+    WaypointKind,
 };
 
 use super::kinds::{cut, named_kind, waypoint_kind};
@@ -39,7 +40,9 @@ impl Stations {
         };
         if !self.places.as_ref().is_some_and(still_holds) {
             let places = match search {
-                Search::Called { ident, .. } => called(search, ident.as_str(), near, db),
+                Search::Called { ident, kind, .. } => {
+                    called(search, (ident.as_str(), kind), near, db)
+                }
                 Search::NearestAirports(wanted) => {
                     let from = from_here.into_iter();
                     let around =
@@ -98,15 +101,21 @@ fn answer(search: Search, mut found: impl Iterator<Item = Place>) -> Places {
     }
 }
 
-fn called(search: Search, ident: &str, near: LatLon, db: &dyn NavDb) -> Places {
+fn called(
+    search: Search,
+    (ident, wanted): (&str, Option<WaypointKind>),
+    near: LatLon,
+    db: &dyn NavDb,
+) -> Places {
+    let callable = |point: &&NavPoint| {
+        let kind = named_kind(point.kind);
+        kind.is_some() && (wanted.is_none() || kind == wanted)
+    };
     let begins_so = db.starting_with(ident, near, usize::MAX);
-    let offered = begins_so
-        .iter()
-        .filter(|point| named_kind(point.kind).is_some());
+    let offered = begins_so.iter().filter(callable);
     // One that is called so comes before all that are called longer.
     let first = offered.map(|point| point.ident.as_str()).min();
     let named = first.map(|ident| db.named(ident, near)).unwrap_or_default();
-    let callable = |point: &&NavPoint| named_kind(point.kind).is_some();
     Places {
         predicted: begins_so.iter().filter(callable).find_map(place),
         ..answer(search, named.iter().filter(callable).filter_map(place))
@@ -151,7 +160,7 @@ pub(crate) fn waypoint(point: &NavPoint) -> Option<Waypoint> {
     })
 }
 
-const fn bare(waypoint: Waypoint) -> Place {
+pub(super) const fn bare(waypoint: Waypoint) -> Place {
     Place {
         waypoint,
         name: Text::EMPTY,
@@ -163,7 +172,7 @@ const fn bare(waypoint: Waypoint) -> Place {
 }
 
 /// `point` without the way to it.
-fn place(point: &NavPoint) -> Option<Place> {
+pub(super) fn place(point: &NavPoint) -> Option<Place> {
     Some(Place {
         name: cut(&point.name),
         region: cut(&point.region),
@@ -172,7 +181,7 @@ fn place(point: &NavPoint) -> Option<Place> {
 }
 
 /// `place` with the way to it from an aircraft that is `here`.
-fn seen_from(here: Option<Here>, place: Place) -> Place {
+pub(super) fn seen_from(here: Option<Here>, place: Place) -> Place {
     let Some(here) = here else {
         return place;
     };

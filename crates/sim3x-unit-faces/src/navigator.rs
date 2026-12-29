@@ -14,6 +14,7 @@ mod direct;
 mod entries;
 mod finger;
 mod guidance;
+mod info;
 mod keys;
 mod pads;
 mod page;

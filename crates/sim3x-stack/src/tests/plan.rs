@@ -1,6 +1,7 @@
 //! The one flight plan of the navigator, on its own screen and on the display.
 
 mod direct;
+mod facts;
 mod guidance;
 
 use std::borrow::ToOwned;
@@ -73,6 +74,8 @@ impl Planning {
         let flown = &bench.suite.fms.navigator.flown;
         let unit = bench.stack.navigator().unwrap();
         bench.told.navigator.places = self.stations.places(unit, flown, world);
+        let clock = bench.told.navigator.clock_utc_s;
+        bench.told.navigator.facts = self.stations.facts(unit, flown, clock, world);
         bench.told.navigator.plan = bench.stack.plan(&bench.suite);
         bench.told.navigator.leg = bench.stack.leg(&bench.suite);
         bench.told.navigator.course_source = bench.stack.course_source(&bench.suite);

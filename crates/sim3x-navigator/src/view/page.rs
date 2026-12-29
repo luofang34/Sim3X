@@ -16,6 +16,7 @@ use crate::view::find::{
     RecentView, StationView,
 };
 use crate::view::guidance::GuidanceView;
+use crate::view::info::InfoView;
 use crate::view::plan::PlanPageView;
 use crate::view::system::{AmountView, ChoiceView, GpsStatusView, SettingsView, SystemView};
 use crate::view::{Ink, MESSAGES_IN_VIEW};
@@ -72,6 +73,8 @@ pub enum PageView {
     Planning(PlanPageView),
     /// The one with the guidance along it.
     Guidance(GuidanceView),
+    /// One with what is known of a waypoint.
+    Info(InfoView),
 }
 
 /// The page with software and databases (NPW-007, NPW-009).
@@ -264,6 +267,7 @@ impl Navigator {
             }
             Page::Plan(page) => PageView::Planning(self.plan_page(page)),
             Page::Guidance(page) => PageView::Guidance(self.guidance_view(page)),
+            Page::Info(page) => PageView::Info(self.info_view(page)),
             page => return self.radio_page(page).or_else(|| self.system_page(page)),
         })
     }

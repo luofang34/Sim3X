@@ -12,7 +12,7 @@ use crate::view::{LINES_IN_VIEW, Notice};
 
 use super::{
     Around, DirectPage, DirectTouch, IDENT_PLACES, Place, PlanPoint, PlanRequest, RowKind,
-    WaypointKind,
+    Waypoint, WaypointKind,
 };
 
 /// A page that has to do with the plan.
@@ -20,8 +20,8 @@ use super::{
 pub(crate) enum PlanPage {
     /// The list of its points, and where it was moved.
     List(Option<Scroll>),
-    /// What can be done with one of them.
-    Options(PlanPoint, RowKind),
+    /// What can be done with one of them, and the waypoint that it is.
+    Options(PlanPoint, RowKind, Option<Waypoint>),
     /// What can be done with the whole.
     Menu,
     /// The question before something is done.
@@ -54,6 +54,8 @@ pub(crate) enum Purpose {
     After(PlanPoint),
     /// A direct course.
     Direct,
+    /// What is known of one of that kind.
+    Info(WaypointKind),
 }
 
 /// A question before something is done, which 'OK' answers and 'Cancel' leaves
@@ -154,7 +156,16 @@ impl Purpose {
             Self::Append => Around::Before(count),
             Self::Before(point) => Around::Before(point.place),
             Self::After(point) => Around::Before(point.place.saturating_add(1)),
-            Self::Direct => Around::Aircraft,
+            Self::Direct | Self::Info(_) => Around::Aircraft,
+        }
+    }
+
+    /// The kind it has to be. The guide has the crew choose the kind before the identifier
+    /// (sec. 7.1); that the keypad finds no other then is assumed.
+    pub(super) const fn kind(self) -> Option<WaypointKind> {
+        match self {
+            Self::Info(kind) => Some(kind),
+            Self::Append | Self::Before(_) | Self::After(_) | Self::Direct => None,
         }
     }
 }
@@ -250,8 +261,8 @@ impl Navigator {
                 self.open(PlanPage::Menu);
                 Ok(())
             }
-            (PlanPage::Options(point, kind), PlanTouch::Waypoint(key)) => {
-                self.work_point(point, kind, key)
+            (PlanPage::Options(point, kind, waypoint), PlanTouch::Waypoint(key)) => {
+                self.work_point(point, (kind, waypoint), key)
             }
             (PlanPage::Menu, PlanTouch::Key(key)) => self.work_plan(key),
             (PlanPage::Asks(question), PlanTouch::Accept) => self.accept(question),
@@ -274,7 +285,7 @@ impl Navigator {
     }
 
     /// What is not built yet says so (NHM-006).
-    pub(super) fn not_available(&mut self) -> Result<(), Refused> {
+    pub(crate) fn not_available(&mut self) -> Result<(), Refused> {
         self.session.notice = Some(Notice::NotAvailable);
         Err(Refused::KeyInhibited)
     }
@@ -290,11 +301,11 @@ impl Navigator {
             place,
             ident: row.ident,
         };
-        self.open(PlanPage::Options(point, row.kind));
+        self.open(PlanPage::Options(point, row.kind, row.waypoint));
         Ok(())
     }
 
-    pub(super) fn open_ident(&mut self, purpose: Purpose) -> Result<(), Refused> {
+    pub(crate) fn open_ident(&mut self, purpose: Purpose) -> Result<(), Refused> {
         self.session.key_set = 0;
         let entry = NameEntry::new(Text::EMPTY);
         self.open(PlanPage::Ident(IdentPage { entry, purpose }));
@@ -304,7 +315,7 @@ impl Navigator {
     fn work_point(
         &mut self,
         point: PlanPoint,
-        kind: RowKind,
+        (kind, waypoint): (RowKind, Option<Waypoint>),
         key: WaypointKey,
     ) -> Result<(), Refused> {
         if key.at(point, kind) != Some(true) {
@@ -318,8 +329,8 @@ impl Navigator {
             })),
             WaypointKey::InsertBefore => self.open_ident(Purpose::Before(point))?,
             WaypointKey::InsertAfter => self.open_ident(Purpose::After(point))?,
+            WaypointKey::Info => self.show_info(waypoint.ok_or(Refused::KeyInhibited)?)?,
             WaypointKey::LoadProcedure
-            | WaypointKey::Info
             | WaypointKey::AlongTrack
             | WaypointKey::Hold
             | WaypointKey::LoadAirway => return self.not_available(),
@@ -425,6 +436,7 @@ impl Navigator {
             Purpose::Before(point) => PlanRequest::InsertBefore(point, waypoint),
             Purpose::After(point) => PlanRequest::InsertAfter(point, waypoint),
             Purpose::Direct => return self.choose_direct(waypoint),
+            Purpose::Info(_) => return self.choose_info(waypoint),
         };
         self.request(request)
     }

@@ -4,6 +4,7 @@ use sim3x_lines::RadioRequest;
 
 use crate::field::FieldTab;
 use crate::home::HomeKey;
+use crate::info::InfoTouch;
 use crate::plan::{GuidanceTouch, PlanTouch};
 use crate::stations::Filter;
 use crate::system::{Amount, Setting, SubKey, Switch, SystemKey};
@@ -157,6 +158,8 @@ pub enum Touch {
     Plan(PlanTouch),
     /// Something on the page with the guidance along it.
     Guidance(GuidanceTouch),
+    /// Something on a page with what is known of a waypoint.
+    Info(InfoTouch),
 }
 
 /// A key of the page behind 'Find' (NTN-024).

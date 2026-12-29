@@ -8,7 +8,7 @@ use crate::text::Text;
 
 use crate::settings::NearestAirports;
 
-use super::{DirectPage, DirectTab, IDENT_PLACES, IdentPage, PlanPage, Waypoint};
+use super::{DirectPage, DirectTab, IDENT_PLACES, IdentPage, PlanPage, Waypoint, WaypointKind};
 
 /// How many waypoints an answer has at most (sec. 5.3).
 pub const FOUND: usize = 25;
@@ -25,6 +25,8 @@ pub enum Search {
         ident: Text<IDENT_PLACES>,
         /// Where the nearest is wanted.
         around: Around,
+        /// What it has to be, if it is not to be just any.
+        kind: Option<WaypointKind>,
     },
     /// The airports nearest to the aircraft, not further than [`NEAREST_NM`], of those that the
     /// crew wants to see (sec. 15.4.3).
@@ -102,6 +104,7 @@ impl Navigator {
         (!ident.is_empty()).then_some(Search::Called {
             ident,
             around: page.purpose.around(self.plan_count()),
+            kind: page.purpose.kind(),
         })
     }
 

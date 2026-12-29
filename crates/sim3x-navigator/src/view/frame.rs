@@ -2,6 +2,7 @@
 
 use crate::fuel::FuelField;
 use crate::home::{COLUMNS, HomeKey, ROWS_IN_VIEW};
+use crate::info::InfoPage;
 use crate::navigator::Navigator;
 use crate::pages::Page;
 use crate::plan::{DirectTab, GuidancePage, PLAN_IN_VIEW, Places, PlanPage};
@@ -175,6 +176,13 @@ impl Navigator {
             | Page::Plan(PlanPage::Options(..) | PlanPage::Menu | PlanPage::Asks(_))
             | Page::Guidance(GuidancePage::Menu | GuidancePage::Fields) => Right::Empty,
             Page::Guidance(GuidancePage::Shown) => Right::Map,
+            Page::Info(page) => match page {
+                InfoPage::Runways(.., scroll) | InfoPage::Services(_, scroll) => {
+                    let [rows, in_view] = self.info_rows(page);
+                    Right::Scroll(scroll.keys(rows, in_view))
+                }
+                _ => Right::Empty,
+            },
             Page::Plan(PlanPage::Direct(page)) => match page.tab {
                 DirectTab::Waypoint => Right::ActivateDirect(page.chosen.is_some()),
                 DirectTab::Plan | DirectTab::Nearest => {

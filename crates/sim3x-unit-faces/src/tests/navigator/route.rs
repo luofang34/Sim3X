@@ -113,7 +113,10 @@ pub(super) fn places(search: Search) -> Places {
         predicted: None,
     };
     match search {
-        Search::Called { ident, .. } => called(search, ident.as_str()),
+        Search::Called { ident, kind, .. } => {
+            let kind = kind.unwrap_or(WaypointKind::Airport);
+            called(search, ident.as_str(), kind)
+        }
         Search::Chosen(waypoint) => only(place(waypoint, "Aurora State", 0)),
         Search::NearestAirports(_) => {
             let airport = |nth: usize| {
@@ -134,10 +137,10 @@ pub(super) fn places(search: Search) -> Places {
 }
 
 /// What is called so: one letter alone stands for two of them, a figure for none.
-fn called(search: Search, entered: &str) -> Places {
+fn called(search: Search, entered: &str, kind: WaypointKind) -> Places {
     let place = |rest: &str, name: &str, nth: u32| {
         let ident = format!("{entered}{rest}");
-        place(waypoint(&ident, WaypointKind::Airport), name, nth)
+        place(waypoint(&ident, kind), name, nth)
     };
     let mut found = [None; FOUND];
     let is_known = !entered.starts_with(|sign: char| sign.is_ascii_digit());

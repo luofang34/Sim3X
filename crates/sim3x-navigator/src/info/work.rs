@@ -1,0 +1,178 @@
+//! What the keys of these pages do.
+
+use sim3x_lines::{NavChannel, Refused};
+
+use crate::frequency::Frequency;
+use crate::navigator::Navigator;
+use crate::pages::Page;
+use crate::plan::{Purpose, Waypoint, WaypointKind};
+use crate::scroll::Scroll;
+use crate::view::{CHOICES_IN_VIEW, LINES_IN_VIEW};
+
+use super::{AirportKey, InfoKey, InfoPage, InfoTouch, Lights, RunwayFacts, Service};
+
+impl Navigator {
+    /// Opens the page with the kinds of waypoints.
+    pub(crate) fn open_info(&mut self) {
+        self.open_page_of(InfoPage::Menu);
+    }
+
+    /// Opens the page of `waypoint`, from a list in which it stands.
+    pub(crate) fn show_info(&mut self, waypoint: Waypoint) -> Result<(), Refused> {
+        if waypoint.kind == WaypointKind::User {
+            return self.not_available();
+        }
+        self.open_page_of(InfoPage::Point(waypoint.kind, Some(waypoint)));
+        Ok(())
+    }
+
+    fn open_page_of(&mut self, page: InfoPage) {
+        self.session.pages.open(Page::Info(page));
+    }
+
+    pub(crate) fn touch_info(&mut self, touch: InfoTouch) -> Result<(), Refused> {
+        let Page::Info(page) = self.session.pages.shown else {
+            return Err(Refused::KeyInhibited);
+        };
+        match (page, touch) {
+            (InfoPage::Menu, InfoTouch::Menu(InfoKey::Kind(kind))) => {
+                self.open_page_of(InfoPage::Point(kind, None));
+                Ok(())
+            }
+            (InfoPage::Menu, InfoTouch::Menu(_)) | (InfoPage::Point(..), InfoTouch::Preview) => {
+                self.not_available()
+            }
+            (InfoPage::Point(kind, _), InfoTouch::Waypoint) => self.open_ident(Purpose::Info(kind)),
+            (InfoPage::Point(..), InfoTouch::Frequency) => self.load(self.range_frequency()),
+            (InfoPage::Point(_, Some(airport)), InfoTouch::Airport(key)) => {
+                self.work_airport(airport, key)
+            }
+            (InfoPage::Runway(airport, nth), InfoTouch::Runway) => {
+                // The one that is shown is in view.
+                let page = InfoPage::Runways(airport, nth, Scroll::at(nth));
+                self.open_page_of(page);
+                Ok(())
+            }
+            (InfoPage::Runway(_, nth), InfoTouch::Lights) => {
+                self.load(self.runway(nth).and_then(RunwayFacts::lit_by))
+            }
+            (InfoPage::Runways(airport, ..), InfoTouch::Choose(nth)) => {
+                self.runway(nth).ok_or(Refused::KeyInhibited)?;
+                self.session.pages.back();
+                self.session.pages.shown = Page::Info(InfoPage::Runway(airport, nth));
+                Ok(())
+            }
+            (InfoPage::Services(_, scroll), InfoTouch::Service(line)) => {
+                let service = self.service_place(scroll, line);
+                self.load(service.map(|(_, service)| service.frequency))
+            }
+            (InfoPage::Services(airport, scroll), InfoTouch::More(line)) => {
+                let service = self.service_place(scroll, line);
+                let known = service.filter(|(_, service)| service.details.is_some());
+                let (nth, _) = known.ok_or(Refused::KeyInhibited)?;
+                self.open_page_of(InfoPage::Service(airport, nth));
+                Ok(())
+            }
+            (InfoPage::Service(_, nth), InfoTouch::Detailed) => {
+                self.load(self.service(nth).map(|service| service.frequency))
+            }
+            _ => Err(Refused::KeyInhibited),
+        }
+    }
+
+    /// Whether `key` on the page of an airport leads anywhere.
+    pub(crate) fn airport_key_works(&self, key: AirportKey) -> bool {
+        match key {
+            AirportKey::Info => self.airport_facts().is_some(),
+            AirportKey::Runways => self.runway_count() > 0,
+            AirportKey::Services => self.service_count() > 0,
+            _ => true,
+        }
+    }
+
+    fn work_airport(&mut self, airport: Waypoint, key: AirportKey) -> Result<(), Refused> {
+        if airport.kind != WaypointKind::Airport || !self.airport_key_works(key) {
+            return Err(Refused::KeyInhibited);
+        }
+        self.open_page_of(match key {
+            AirportKey::Info => InfoPage::Airport(airport),
+            AirportKey::Runways => InfoPage::Runway(airport, 0),
+            AirportKey::Services => InfoPage::Services(airport, Scroll::default()),
+            AirportKey::Procedures
+            | AirportKey::Preview
+            | AirportKey::Weather
+            | AirportKey::Notices => return self.not_available(),
+        });
+        Ok(())
+    }
+
+    /// Puts `frequency` into the standby window of its radio. That window is in view then, and
+    /// the page stays (fig. 12-10).
+    pub(crate) fn load(&mut self, frequency: Option<Frequency>) -> Result<(), Refused> {
+        let frequency = self.tunable(frequency.ok_or(Refused::KeyInhibited)?)?;
+        self.tune_standby(frequency)?;
+        self.session.tuner.select(frequency.side());
+        Ok(())
+    }
+
+    /// The frequency of the range that is shown. No radio here receives a beacon.
+    pub(crate) fn range_frequency(&self) -> Option<Frequency> {
+        NavChannel::new(self.facts()?.khz?).ok().map(Frequency::Nav)
+    }
+
+    pub(crate) fn runway(&self, nth: usize) -> Option<&RunwayFacts> {
+        self.airport_facts()?.runways.iter().flatten().nth(nth)
+    }
+
+    pub(crate) fn runway_count(&self) -> usize {
+        let runways = self.airport_facts().map(|airport| &airport.runways);
+        runways.map_or(0, |runways| runways.iter().flatten().count())
+    }
+
+    pub(crate) fn service(&self, nth: usize) -> Option<Service> {
+        let mut services = self.airport_facts()?.services.iter().flatten();
+        services.nth(nth).copied()
+    }
+
+    pub(crate) fn service_count(&self) -> usize {
+        let services = self.airport_facts().map(|airport| &airport.services);
+        services.map_or(0, |services| services.iter().flatten().count())
+    }
+
+    /// The frequency in the `line`-th row in view, and its place in the whole list.
+    fn service_place(&self, scroll: Scroll, line: usize) -> Option<(usize, Service)> {
+        let first = scroll.first(self.service_count(), LINES_IN_VIEW);
+        let nth = first.checked_add(line).filter(|_| line < LINES_IN_VIEW)?;
+        Some((nth, self.service(nth)?))
+    }
+
+    /// The rows of the list that `page` has, and how many of them are in view.
+    pub(crate) fn info_rows(&self, page: InfoPage) -> [usize; 2] {
+        match page {
+            InfoPage::Runways(..) => [self.runway_count(), CHOICES_IN_VIEW],
+            InfoPage::Services(..) => [self.service_count(), LINES_IN_VIEW],
+            _ => [0, 0],
+        }
+    }
+
+    /// `waypoint` stands on the page from which the keypad was opened.
+    pub(crate) fn choose_info(&mut self, waypoint: Waypoint) -> Result<(), Refused> {
+        while self.session.pages.back() {
+            if let Page::Info(InfoPage::Point(_, chosen)) = &mut self.session.pages.shown {
+                *chosen = Some(waypoint);
+                return Ok(());
+            }
+        }
+        Err(Refused::KeyInhibited)
+    }
+}
+
+impl RunwayFacts {
+    /// The frequency on which the crew switches its lights on.
+    pub(crate) const fn lit_by(&self) -> Option<Frequency> {
+        match self.lights {
+            Lights::Piloted(frequency) => Some(frequency),
+            Lights::Unknown | Lights::None | Lights::PartTime | Lights::FullTime => None,
+        }
+    }
+}

@@ -6,6 +6,7 @@ use crate::database::DATABASES;
 use crate::dial::FrequencyEntry;
 use crate::frequency::{Frequency, Side};
 use crate::fuel::FuelField;
+use crate::info::InfoPage;
 use crate::name::{NAME_PLACES, NameEntry};
 use crate::number::NumberEntry;
 use crate::plan::{GuidancePage, PlanPage};
@@ -14,9 +15,8 @@ use crate::stations::Filter;
 use crate::system::{Amount, Setting, SystemPage};
 use crate::text::Text;
 
-/// How many pages the way back holds. No way down is longer, for a
-/// list and a message lead back to the page before.
-const DEPTH: usize = 8;
+/// How many pages the way back holds. No way down is longer.
+const DEPTH: usize = 14;
 
 /// A page, with what was done on it.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -72,6 +72,8 @@ pub(crate) enum Page {
     Plan(PlanPage),
     /// The one with the guidance along it, or one that belongs to that.
     Guidance(GuidancePage),
+    /// One with what is known of a waypoint.
+    Info(InfoPage),
 }
 
 impl Page {
@@ -101,7 +103,8 @@ impl Page {
             | Self::Choice(..)
             | Self::Amount(..)
             | Self::Plan(_)
-            | Self::Guidance(_) => None,
+            | Self::Guidance(_)
+            | Self::Info(_) => None,
         }
     }
 }

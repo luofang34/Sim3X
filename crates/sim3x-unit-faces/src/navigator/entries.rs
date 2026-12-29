@@ -3,8 +3,8 @@
 
 use sim_glass::{Canvas, PageCaps, Point, Rect, Text, Theme, polar, pt};
 use sim3x_navigator::{
-    ChoiceView, DetailsView, EntryLine, FieldTab, FindView, MessagesView, NearestView, OwnView,
-    OwnsView, PlanView, RecentView, Setting, Side, StationView, Touch,
+    ChoiceView, DetailsView, EntryLine, FieldTab, FindView, Frequency, MessagesView, NearestView,
+    OwnView, OwnsView, PlanView, RecentView, Setting, Side, StationView, Touch,
 };
 
 use super::keys::{Key, Look};
@@ -21,7 +21,7 @@ const OWN: Rect = Rect::new(80.0, 78.0, 388.0, 170.0);
 /// The four keys of the ways to find a frequency.
 const FIND: Rect = Rect::new(110.0, 58.0, 330.0, 156.0);
 /// The values of a setting, and those of the field under the keys for its three lists.
-const VALUES: Rect = Rect::new(98.0, 28.0, 350.0, 220.0);
+pub(super) const VALUES: Rect = Rect::new(98.0, 28.0, 350.0, 220.0);
 const TABS: Rect = Rect::new(98.0, 27.0, 350.0, 32.0);
 const UNDER_TABS: Rect = Rect::new(98.0, 63.0, 350.0, 185.0);
 /// What is left between two rows.
@@ -41,7 +41,7 @@ pub(super) fn row(rows: Rect, count: usize, nth: usize) -> Rect {
 }
 
 /// The key at the end of `row`, and the room before it.
-fn parts(row: Rect) -> [Rect; 2] {
+pub(super) fn parts(row: Rect) -> [Rect; 2] {
     let inside = row.inset(3.0);
     let (room, key) = inside.split_left(inside.w - KEY);
     let (room, _) = room.split_left(room.w - 3.0);
@@ -232,10 +232,14 @@ pub(super) fn of_station(page: &StationView, writing: &Writing) -> Vec<Key> {
 }
 
 pub(super) fn of_details(page: &DetailsView, writing: &Writing) -> Vec<Key> {
+    vec![detailed(page.frequency, Touch::DetailedFrequency, writing)]
+}
+
+/// The key with the frequency on the page with all that is known of it.
+pub(super) fn detailed(frequency: Frequency, touch: Touch, writing: &Writing) -> Key {
     let place = Rect::new(330.0, 40.0, 130.0, 64.0);
-    let value = writing.frequency(page.frequency);
-    let look = Look::Value("Frequency".to_owned(), value);
-    vec![Key::new(place, look, Touch::DetailedFrequency)]
+    let value = writing.frequency(frequency);
+    Key::new(place, Look::Value("Frequency".to_owned(), value), touch)
 }
 
 pub(super) fn station_page(canvas: &mut Canvas<'_>, page: &StationView) {
@@ -244,23 +248,32 @@ pub(super) fn station_page(canvas: &mut Canvas<'_>, page: &StationView) {
         let row = row(ROWS, page.lines.len(), nth);
         frame(canvas, row);
         if !entry.has_more() {
-            let [room, _] = parts(row);
-            let at = pt(room.x + 7.0, room.centre().y);
-            let style = bold(PageCaps::TITLE, Theme::WHITE).left();
-            canvas.text_fitted(at, style, room.w - 14.0, entry.entry.name.as_str());
+            name_in(canvas, row, entry.entry.name.as_str());
         }
     }
 }
 
+/// What a frequency is for, in its `row`.
+pub(super) fn name_in(canvas: &mut Canvas<'_>, row: Rect, name: &str) {
+    let [room, _] = parts(row);
+    let at = pt(room.x + 7.0, room.centre().y);
+    let style = bold(PageCaps::TITLE, Theme::WHITE).left();
+    canvas.text_fitted(at, style, room.w - 14.0, name);
+}
+
 pub(super) fn details(canvas: &mut Canvas<'_>, page: &DetailsView) {
-    title(canvas, page.station.as_str());
+    let details = page.details.as_ref().map(|details| details.as_str());
+    narrative(canvas, page.station.as_str(), details);
+}
+
+/// All that is known of a frequency, under the name of what has it.
+pub(super) fn narrative(canvas: &mut Canvas<'_>, name: &str, details: Option<&str>) {
+    title(canvas, name);
     let label = bold(PageCaps::LABEL, Theme::LABEL).left();
     canvas.text(pt(90.0, 130.0), label, "Narrative");
-    let words = page
-        .details
-        .map_or("None".to_owned(), |details| details.as_str().to_owned());
+    let words = details.unwrap_or("None");
     let style = bold(PageCaps::ROW, Theme::WHITE).left();
-    for (nth, line) in wrapped(canvas, style, 370.0, &words).iter().enumerate() {
+    for (nth, line) in wrapped(canvas, style, 370.0, words).iter().enumerate() {
         canvas.text_fitted(pt(90.0, 154.0 + 22.0 * nth as f32), style, 370.0, line);
     }
 }

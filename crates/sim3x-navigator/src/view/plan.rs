@@ -219,7 +219,7 @@ impl Navigator {
             PlanPage::List(moved) => PlanPageView::List(self.plan_list(self.list_scroll(moved))),
             PlanPage::Direct(page) => PlanPageView::Direct(self.direct_view(page)),
             PlanPage::Course(entry) => PlanPageView::Course(CourseView { entry }),
-            PlanPage::Options(point, kind) => PlanPageView::Options(WaypointView {
+            PlanPage::Options(point, kind, _) => PlanPageView::Options(WaypointView {
                 point,
                 kind,
                 keys: WaypointKey::ALL.map(|key| key.at(point, kind).map(|works| (key, works))),
@@ -313,8 +313,18 @@ impl Navigator {
     /// The `true_one` as the crew wants its angles counted (NSY-039). None while the variation
     /// is not known.
     pub(crate) fn angle(&self, true_one: Direction) -> Option<Angle> {
+        self.angle_from(true_one, self.north_deg()?)
+    }
+
+    /// The same at a place where the compass has its north `variation_deg` to the east of the
+    /// true one.
+    pub(crate) fn angle_there(&self, true_one: Direction, variation_deg: f64) -> Option<Angle> {
+        self.angle_from(true_one, self.north_with(Some(variation_deg))?)
+    }
+
+    fn angle_from(&self, true_one: Direction, north_deg: f64) -> Option<Angle> {
         Some(Angle {
-            direction: turned(true_one, -self.north_deg()?)?,
+            direction: turned(true_one, -north_deg)?,
             from: self.memory.settings.units.angle,
         })
     }
@@ -326,9 +336,13 @@ impl Navigator {
 
     /// How far to the east of the true north the one lies from which the crew counts, degrees.
     pub(crate) fn north_deg(&self) -> Option<f64> {
+        self.north_with(self.inputs.variation_deg)
+    }
+
+    fn north_with(&self, variation_deg: Option<f64>) -> Option<f64> {
         let units = &self.memory.settings.units;
         match units.angle {
-            NavAngle::Magnetic => self.inputs.variation_deg,
+            NavAngle::Magnetic => variation_deg,
             NavAngle::True => Some(0.0),
             NavAngle::User => Some(f64::from(units.variation)),
         }

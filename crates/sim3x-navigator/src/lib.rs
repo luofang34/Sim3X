@@ -27,6 +27,7 @@ mod frequency;
 mod front;
 mod fuel;
 mod home;
+mod info;
 mod inputs;
 mod keyboard;
 mod keys;
@@ -70,6 +71,7 @@ pub use frequency::{Frequency, Side, Written};
 pub use front::{Edge, Part, SCREEN};
 pub use fuel::{Fuel, FuelDensity, FuelField, FuelUnit};
 pub use home::HomeKey;
+pub use info::*;
 pub use inputs::{ComFaults, Faults, InnerCardFault, Inputs, ReceiverFaults};
 pub use keyboard::KeySet;
 pub use memory::Memory;
@@ -94,7 +96,5 @@ pub use speech::{ComSound, Heard, Transmission};
 pub use stations::{Answer, ENTRIES, Entry, Filter, Found, Offer, Query};
 pub use system::{Amount, Setting, SubKey, Switch, SystemKey, SystemPage};
 pub use text::Text;
-pub use units::{
-    AltitudeUnit, DistanceUnit, NavAngle, PositionFormat, PressureUnit, TemperatureUnit, Units,
-};
+pub use units::*;
 pub use view::*;

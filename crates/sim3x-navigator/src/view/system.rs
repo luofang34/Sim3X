@@ -154,18 +154,12 @@ impl Navigator {
     }
 
     fn gps_status(&self) -> GpsStatusView {
-        let format = self.memory.settings.units.position;
         let report = self.position();
         let satellites = &self.inputs.satellites;
         let is_silent = self.inputs.faults.satellites.is_silent;
         GpsStatusView {
             solution: self.solution(),
-            position: report.map(|report| {
-                [
-                    WrittenAngle::latitude(report.latitude, format),
-                    WrittenAngle::longitude(report.longitude, format),
-                ]
-            }),
+            position: report.map(|report| self.written(report.latitude, report.longitude)),
             quality: satellites.quality.filter(|_| report.is_some()),
             satellites: if is_silent {
                 [None; SATELLITES]

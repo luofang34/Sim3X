@@ -7,6 +7,7 @@ use crate::database::{DATABASES, Databases, install, updates};
 use crate::day::Day;
 use crate::fuel::FuelField;
 use crate::home::{COLUMNS, HomeKey, ROWS_IN_VIEW};
+use crate::info::InfoPage;
 use crate::navigator::Navigator;
 use crate::number::NumberEntry;
 use crate::pages::{Page, Pages, Pending};
@@ -111,6 +112,7 @@ impl Navigator {
             Touch::Home(_) => Err(Refused::KeyInhibited),
             Touch::Plan(touch) => self.touch_plan(touch),
             Touch::Guidance(touch) => self.touch_guidance(touch),
+            Touch::Info(touch) => self.touch_info(touch),
             _ => self.touch_system(touch),
         }
     }
@@ -131,13 +133,16 @@ impl Navigator {
                 self.session.pages.open(Page::Guidance(GuidancePage::Shown));
                 true
             }
+            HomeKey::WaypointInfo => {
+                self.open_info();
+                true
+            }
             HomeKey::Map
             | HomeKey::Traffic
             | HomeKey::Terrain
             | HomeKey::Weather
             | HomeKey::Procedures
             | HomeKey::Nearest
-            | HomeKey::WaypointInfo
             | HomeKey::Services
             | HomeKey::Utilities => {
                 self.session.notice = Some(Notice::NotAvailable);
@@ -211,6 +216,10 @@ impl Navigator {
             Page::Plan(PlanPage::Direct(page)) => self.direct_rows(page.tab),
             _ => 0,
         };
+        let info = match self.session.pages.shown {
+            Page::Info(page) => self.info_rows(page),
+            _ => [0; 2],
+        };
         match &mut self.session.pages.shown {
             Page::Home(scroll) => how(scroll, HomeKey::ALL.len() / COLUMNS, ROWS_IN_VIEW),
             Page::System(scroll) => {
@@ -228,6 +237,10 @@ impl Navigator {
                 how(&mut page.scroll, direct, LINES_IN_VIEW)
             }
             Page::Plan(PlanPage::Several(_, scroll)) => how(scroll, alike, LINES_IN_VIEW),
+            Page::Info(InfoPage::Runways(.., scroll) | InfoPage::Services(_, scroll)) => {
+                let [rows, in_view] = info;
+                how(scroll, rows, in_view)
+            }
             _ => Err(Refused::KeyInhibited),
         }
     }
