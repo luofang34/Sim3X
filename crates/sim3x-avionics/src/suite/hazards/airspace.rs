@@ -5,6 +5,8 @@ mod tests;
 
 use alloc::string::String;
 use alloc::vec::Vec;
+use core::cmp::Ordering;
+
 use serde::{Deserialize, Serialize};
 
 use crate::earth::LatLon;
@@ -19,8 +21,8 @@ const AHEAD_MIN: f64 = 10.0;
 const LOOKS: u8 = 40;
 /// Times the stretch of track across an edge is halved, to find where it crosses.
 const HALVINGS: u8 = 8;
-/// Height margin above and below an airspace, feet.
-const MARGIN_FT: f64 = 200.0;
+/// The height above and below an airspace that is near it for the display, feet.
+pub const MARGIN_FT: f64 = 200.0;
 
 /// How near an airspace is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -65,6 +67,19 @@ pub struct Standing {
     pub entry_s: Option<f64>,
 }
 
+impl Standing {
+    /// What the crew is told first: what the aircraft is in, then what it enters soonest, then
+    /// what is near.
+    #[must_use]
+    pub fn sooner(&self, other: &Self) -> Ordering {
+        let after_s = |standing: &Self| match standing.nearness {
+            Nearness::Inside => 0.0,
+            _ => standing.entry_s.unwrap_or(f64::INFINITY),
+        };
+        after_s(self).total_cmp(&after_s(other))
+    }
+}
+
 /// Position of an airspace's class among the alarm switches; none for the classes nearly
 /// every flight passes through.
 const fn switch(class: AirspaceClass) -> Option<usize> {
@@ -95,26 +110,38 @@ pub(super) fn near(
     switches: [bool; 7],
     db: &dyn NavDb,
 ) -> Vec<(String, Nearness)> {
-    let reach = (fix.ground_speed_kt * AHEAD_MIN / 60.0).max(NEAR_NM);
-    db.airspaces(fix.at, reach)
+    db.airspaces(fix.at, reach_nm(fix.ground_speed_kt))
         .into_iter()
         .filter(|space| {
             let place = switch(space.class).and_then(|place| switches.get(place));
             place.copied().unwrap_or(false)
         })
         .filter_map(|space| {
-            let standing = standing(&space, fix, altitude_ft)?;
+            let standing = standing(&space, fix, altitude_ft, MARGIN_FT)?;
             Some((space.name, standing.nearness))
         })
         .collect()
 }
 
-/// How `space` stands to an aircraft at `altitude_ft` that keeps its track, its speed and
-/// its altitude; none when it need not know of it.
+/// How far from an aircraft of this speed an airspace may begin of which it need know, nautical
+/// miles.
 #[must_use]
-pub fn standing(space: &Airspace, fix: &GpsFix, altitude_ft: f64) -> Option<Standing> {
+pub fn reach_nm(ground_speed_kt: f64) -> f64 {
+    (ground_speed_kt * AHEAD_MIN / 60.0).max(NEAR_NM)
+}
+
+/// How `space` stands to an aircraft at `altitude_ft` that keeps its track, its speed and
+/// its altitude; none when it need not know of it. One that ends less than `margin_ft` above or
+/// below the aircraft is near it.
+#[must_use]
+pub fn standing(
+    space: &Airspace,
+    fix: &GpsFix,
+    altitude_ft: f64,
+    margin_ft: f64,
+) -> Option<Standing> {
     let close =
-        altitude_ft > space.floor_ft - MARGIN_FT && altitude_ft < space.ceiling_ft + MARGIN_FT;
+        altitude_ft > space.floor_ft - margin_ft && altitude_ft < space.ceiling_ft + margin_ft;
     if !close {
         return None;
     }

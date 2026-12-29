@@ -1,6 +1,6 @@
 use alloc::borrow::ToOwned;
 
-use super::{Nearness, Standing, standing};
+use super::{MARGIN_FT, Nearness, Standing, standing};
 use crate::demo::{FIELD, Flier};
 use crate::navdata::{Airspace, AirspaceClass};
 use crate::sensed::GpsFix;
@@ -31,7 +31,7 @@ fn seen(nm: f64, track: f64, altitude_ft: f64) -> Option<Standing> {
         augmented: true,
         integrity_lost: false,
     };
-    standing(&space(), &fix, altitude_ft)
+    standing(&space(), &fix, altitude_ft, MARGIN_FT)
 }
 
 #[test]
@@ -72,9 +72,42 @@ fn an_aircraft_that_stands_still_enters_nothing() {
     flier.fly(1.0);
     let mut fix = flier.suite.sensed.gps.unwrap();
     fix.ground_speed_kt = 0.0;
-    let standing = standing(&space(), &fix, 2_000.0).unwrap();
+    let standing = standing(&space(), &fix, 2_000.0, MARGIN_FT).unwrap();
     assert_eq!(
         (standing.nearness, standing.entry_s),
         (Nearness::Near, None)
     );
+}
+
+#[test]
+fn how_far_above_an_airspace_it_is_near_is_for_whoever_asks() {
+    let fix = GpsFix {
+        at: FIELD,
+        altitude_ft: Some(2_700.0),
+        ground_speed_kt: 120.0,
+        track_deg: 90.0,
+        vertical_fpm: Some(0.0),
+        accuracy_ft: 10.0,
+        augmented: true,
+        integrity_lost: false,
+    };
+    let within = |margin_ft| standing(&space(), &fix, 2_700.0, margin_ft);
+    assert_eq!(within(200.0), None);
+    let near = within(201.0).unwrap();
+    assert_eq!((near.nearness, near.entry_s), (Nearness::Near, None));
+}
+
+#[test]
+fn what_the_aircraft_is_in_is_told_before_what_it_enters_and_that_before_what_is_near() {
+    let of = |nm, track| seen(nm, track, 2_000.0).unwrap();
+    let mut all = [of(4.5, 360.0), of(20.0, 90.0), of(4.5, 90.0), of(1.0, 90.0)];
+    all.sort_by(Standing::sooner);
+    let nearness = all.map(|standing| standing.nearness);
+    let order = [
+        Nearness::Inside,
+        Nearness::NearAndAhead,
+        Nearness::Ahead,
+        Nearness::Near,
+    ];
+    assert_eq!(nearness, order);
 }

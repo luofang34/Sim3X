@@ -13,7 +13,7 @@ mod tests;
 mod threat;
 mod traffic;
 
-pub use airspace::{Nearness, Standing, standing};
+pub use airspace::{MARGIN_FT, Nearness, Standing, reach_nm, standing};
 pub use traffic::{Threat, TrafficTrack};
 
 use serde::{Deserialize, Serialize};
