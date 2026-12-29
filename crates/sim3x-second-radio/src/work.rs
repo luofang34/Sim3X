@@ -4,7 +4,6 @@ use sim3x_lines::{ComChannel, ComRequest, NavRequest, Radio, RadioRequest, Refus
 use sim3x_tuning::{Press, com_by_channel, com_by_megahertz, nav_by_channel, nav_by_megahertz};
 
 use crate::action::{Action, Key};
-use crate::memory::Function;
 use crate::navigation::is_range;
 use crate::place::{Band, Focus, MenuItem, Opened, Page};
 use crate::radio::SecondRadio;
@@ -140,6 +139,7 @@ impl SecondRadio {
             Some(SoftKey::Home) => session.go_home(),
             Some(SoftKey::Back) if session.pages.top() == Page::Home => session.go_home(),
             Some(SoftKey::Back | SoftKey::Cancel) => self.go_back(),
+            Some(SoftKey::DirectCourse) => return self.go_direct(),
             // They get their work with the timer.
             Some(SoftKey::Reset | SoftKey::Start) | None => return Err(Refused::KeyInhibited),
         }
@@ -218,26 +218,10 @@ impl SecondRadio {
         Ok(())
     }
 
-    /// The knob goes round: speech, the needle or the timer if one is shown, navigation.
-    const fn pass_knob_on(&mut self) {
-        self.session.com_turned.end();
-        self.session.nav_turned.end();
-        self.session.focus = match (self.session.focus, self.memory.function) {
-            (Focus::Com, Function::Standby) | (Focus::Function, _) => Focus::Nav,
-            (Focus::Com, Function::Cdi | Function::Timer) => Focus::Function,
-            (Focus::Nav | Focus::NavVolume, _) => Focus::Com,
-        };
-    }
-
     const fn select(&mut self, item: MenuItem) {
         match item {
             MenuItem::VorInfo(info) => self.memory.vor_info = info,
-            MenuItem::Function(function) => {
-                self.memory.function = function;
-                if matches!(self.session.focus, Focus::Function) {
-                    self.session.focus = Focus::Com;
-                }
-            }
+            MenuItem::Function(function) => self.choose(function),
             MenuItem::ComSettings => self.session.pages.open(Opened::ComSettings(0)),
             MenuItem::Messages => self.session.pages.open(Opened::Messages),
         }
@@ -303,8 +287,7 @@ impl SecondRadio {
                 let percent = clicks.saturating_mul(if is_outer { 10 } else { 1 });
                 self.memory.nav.volume = Percent::of(volume).plus(percent).volume_or(volume);
             }
-            // The course and the timer come with a later stage.
-            Focus::Function => return Err(Refused::KeyInhibited),
+            Focus::Function => return self.turn_function(clicks, is_outer),
         }
         Ok(())
     }

@@ -1,5 +1,6 @@
 //! The screen of the second radio.
 
+mod needle;
 mod search;
 
 use sim_glass::{Theme, UnitFrame};
@@ -114,6 +115,7 @@ pub(super) fn shots(faces: &mut UnitFaces) -> Vec<(&'static str, UnitFrame)> {
     let mut shots: Vec<_> = shown
         .into_iter()
         .chain(search::shots())
+        .chain(needle::shots())
         .map(|(name, bench)| (name, bench.picture(faces)))
         .collect();
     shots.push(("second_radio_starts", starts(faces)));

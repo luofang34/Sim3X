@@ -17,11 +17,14 @@
 
 mod action;
 mod areas;
+mod course;
 mod elapsed;
 mod find;
+mod function;
 mod inputs;
 mod keys;
 mod memory;
+mod messages;
 mod navigation;
 mod place;
 mod power;
@@ -43,9 +46,11 @@ mod tests;
 
 pub use action::{Action, Key};
 pub use areas::{Area, FRONT_IN, Layout, SCREEN, SCREEN_DIAGONAL_IN};
+pub use course::{Course, SCALE_DEG};
 pub use find::{Answer, ENTRIES, Entry, Frequency, Nearest, Offer, Query, REACH_NM, Way};
 pub use inputs::{Inputs, KnownStation};
 pub use memory::{ComMemory, Function, Memory, NavMemory, VorInfo};
+pub use messages::{MESSAGES, Message};
 pub use navigation::{NavSound, is_range};
 pub use place::{Band, Focus, MenuItem, Page, Tab};
 pub use radio::SecondRadio;
@@ -54,11 +59,11 @@ pub use search::IDENT_SIGNS;
 pub use settings::{ComItem, ComSettings, Percent, SidetoneBase, SidetoneOffset, Spacing};
 pub use setup::Setup;
 pub use sim3x_tuning::Pair;
-pub use speech::{ComSound, Heard, Message, Squelch, Transmission};
+pub use speech::{ComSound, Heard, Squelch, Transmission};
 pub use text::{LABEL, Text};
 pub use tuning::Tuning;
 pub use view::{
-    Bar, Bearing, ComSettingsView, ComView, Head, IdentSign, Ink, Lit, Look, Lower, MenuView,
-    NavView, PageView, SearchView, Shown, Side, SoftKey, Standby, StartPicture, Turn, View,
-    VolumeView, Words,
+    Bar, Bearing, Beyond, ComSettingsView, ComView, CourseView, Head, IdentSign, Ink, Lit, Look,
+    Lower, MenuView, NavView, PageView, Pointer, SearchView, Shown, Side, SoftKey, Standby,
+    StartPicture, Turn, View, VolumeView, Words,
 };

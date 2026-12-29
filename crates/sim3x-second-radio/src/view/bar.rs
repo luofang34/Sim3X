@@ -79,9 +79,8 @@ impl SecondRadio {
         } else {
             Some(self.double_words())
         };
-        let has_three = is_home
-            && self.memory.function != Function::Standby
-            && self.session.focus != Focus::NavVolume;
+        let has_three =
+            is_home && self.function_takes_knob() && self.session.focus != Focus::NavVolume;
         Bar {
             small,
             double,
@@ -111,9 +110,11 @@ impl SecondRadio {
 
     const fn home_words(&self) -> Words {
         match (self.session.focus, self.memory.function) {
-            (Focus::Com, Function::Standby) => whole("Freq", Some("Push NAV")),
-            (Focus::Com, Function::Cdi) => whole("Freq", Some("Push CDI")),
+            (Focus::Com, Function::Cdi) if self.function_takes_knob() => {
+                whole("Freq", Some("Push CDI"))
+            }
             (Focus::Com, Function::Timer) => whole("Freq", Some("Push TMR")),
+            (Focus::Com, _) => whole("Freq", Some("Push NAV")),
             (Focus::Function, Function::Timer) => each("Timer Type", "Edit", Some("Push NAV")),
             (Focus::Function, _) => each("OBS", "Adjust", Some("Push NAV")),
             (Focus::Nav, _) => whole("Freq", Some("Push COM")),

@@ -3,14 +3,22 @@
 use sim_glass::{Canvas, PageCaps, Rect, pt};
 use sim3x_second_radio::{Bearing, IdentSign, Lower, NavView};
 
-use super::{ACTIVE, STANDBY, colour, cross, volume, window};
+use super::{ACTIVE, STANDBY, colour, cross, needle, volume, window};
 use crate::faces::bold;
 
 /// The strip with the sign of the Morse code, and the one with the bearing at the other side.
 const SIGN: f32 = 26.0;
 const BESIDE: f32 = 62.0;
+/// The strip of the needle between both windows. How it finds room there is assumed: the guide
+/// has no figure of that.
+const BETWEEN: f32 = 16.0;
 
-pub(super) fn draw(canvas: &mut Canvas<'_>, [active, lower]: [Rect; 2], nav: &NavView) {
+pub(super) fn draw(canvas: &mut Canvas<'_>, [mut active, lower]: [Rect; 2], nav: &NavView) {
+    if let Some(pointer) = nav.between.and_then(|needle| needle.pointer) {
+        active.h -= BETWEEN;
+        let strip = Rect::new(active.x, active.bottom(), active.w, BETWEEN);
+        needle::scale(canvas, strip, pointer);
+    }
     if let Some(sign) = nav.ident_sign {
         ident_sign(canvas, active, sign);
     }
@@ -68,8 +76,9 @@ fn below(canvas: &mut Canvas<'_>, place: Rect, lower: &Lower) {
             }
         }
         Lower::Volume(turned) => volume(canvas, place, turned),
-        // What stands in it comes with the course and with the timer.
-        Lower::Cdi(look) | Lower::Timer(look) => window(canvas, place, look),
+        Lower::Cdi(view) => needle::draw(canvas, place, &view),
+        // What stands in it comes with the timer.
+        Lower::Timer(look) => window(canvas, place, look),
     }
 }
 

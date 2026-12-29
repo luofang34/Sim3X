@@ -91,7 +91,7 @@ fn at_messages() -> Bench {
     bench.press(Key::Menu).unwrap();
     bench.act(Action::Outer(2)).unwrap();
     bench.press(Key::DoubleKnob).unwrap();
-    assert_eq!(bench.page(), Some(PageView::Messages([None; 2])));
+    assert_eq!(bench.page(), Some(PageView::Messages([None; MESSAGES])));
     bench
 }
 
@@ -104,7 +104,7 @@ fn back_leads_to_the_page_before() {
     assert_eq!(bench.searches(), Some(Band::Com));
     bench.act(Action::Up(Key::DoubleKnob)).unwrap();
     bench.press(Key::LowerSoft).unwrap();
-    assert_eq!(bench.page(), Some(PageView::Messages([None; 2])));
+    assert_eq!(bench.page(), Some(PageView::Messages([None; MESSAGES])));
     bench.press(Key::LowerSoft).unwrap();
     let Some(PageView::Menu(menu)) = bench.page() else {
         panic!("no menu");

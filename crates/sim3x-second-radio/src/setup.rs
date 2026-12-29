@@ -10,6 +10,9 @@ pub struct Setup {
     pub start_s: f64,
     /// The needle of the course may be chosen for the screen (RST-004).
     pub has_cdi: bool,
+    /// An indicator beside the unit has a selector for the course and tells the unit what is
+    /// selected there (190-02766-02, "CDI").
+    pub hears_course: bool,
     /// The line to the display is there, and the unit does what is asked over it (RNV-032).
     pub hears_display: bool,
     /// A navigator tells the unit where it is, which the lists of what is around the aircraft
@@ -32,6 +35,7 @@ impl Default for Setup {
         Self {
             start_s: 5.0,
             has_cdi: true,
+            hears_course: false,
             hears_display: false,
             hears_position: false,
             tunes_distance: false,

@@ -1,4 +1,7 @@
+extern crate std;
+
 mod com_settings;
+mod course;
 mod keys;
 mod knobs;
 mod memory;
@@ -7,6 +10,8 @@ mod power;
 mod screen;
 mod search;
 mod speech;
+
+use std::vec::Vec;
 
 use sim3x_lines::{ComChannel, NavChannel, Refused, Volume};
 
@@ -126,6 +131,11 @@ impl Bench {
             Some(PageView::Search(search)) => Some(search.band),
             _ => None,
         }
+    }
+
+    /// What the list of messages has, from above.
+    fn told(&self) -> Vec<Message> {
+        self.radio.messages().into_iter().flatten().collect()
     }
 
     /// The channels of the radio for speech, kilohertz.

@@ -62,6 +62,8 @@ pub(crate) fn step(
         has_position: told.second_radio.has_position,
         lacks_database: told.second_radio.lacks_database,
         answer: told.second_radio.answer,
+        // No indicator of this rack selects a course for it: that of the display is its own.
+        course: None,
         // It does not find out by itself that nothing leaves its antenna.
         talk: talk.map(|held| held && !broken.transmitter),
         com_failed: false,

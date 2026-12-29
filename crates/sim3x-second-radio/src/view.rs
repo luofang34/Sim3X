@@ -1,6 +1,7 @@
 //! What stands on the screen, as fields and words.
 
 mod bar;
+mod course;
 mod navigation;
 mod search;
 
@@ -8,16 +9,17 @@ use sim3x_lines::ComChannel;
 use sim3x_tuning::Pair;
 
 pub use bar::{Bar, Turn, Words};
+pub use course::{Beyond, CourseView, Pointer};
 pub use navigation::{Bearing, IdentSign, Lower, NavView};
 pub use search::{Head, SearchView, Shown};
 
 use crate::elapsed::Lasting;
 use crate::memory::{Function, VorInfo};
+use crate::messages::{MESSAGES, Message};
 use crate::place::{Focus, MenuItem, Page, Tab};
 use crate::power::Power;
 use crate::radio::SecondRadio;
 use crate::settings::{ComItem, ComSettings, Percent};
-use crate::speech::Message;
 use crate::times::KEYS_LIT_S;
 
 /// The colour something stands in, by what it means.
@@ -84,6 +86,8 @@ pub enum SoftKey {
     Back,
     /// Ends an entry as if it had not begun.
     Cancel,
+    /// Selects the course straight to the station.
+    DirectCourse,
     /// Clears the timer.
     Reset,
     /// Starts the timer.
@@ -100,6 +104,7 @@ impl SoftKey {
             Self::Home => "Home",
             Self::Back => "Back",
             Self::Cancel => "Cancel",
+            Self::DirectCourse => "Direct CRS",
             Self::Reset => "Reset",
             Self::Start => "Start",
         }
@@ -173,7 +178,7 @@ pub enum PageView {
     /// The settings of the radio for speech.
     ComSettings(ComSettingsView),
     /// The list of messages.
-    Messages([Option<Message>; 2]),
+    Messages([Option<Message>; MESSAGES]),
     /// The search for a frequency.
     Search(SearchView),
 }
@@ -228,8 +233,8 @@ impl SecondRadio {
         })
     }
 
-    /// The names of the soft keys. Those of the volume for navigation and of the course are
-    /// assumed, since the guide has the way back (RKN-032) but not on which key.
+    /// The names of the soft keys. That the way back from the volume for navigation and from
+    /// the course (RKN-032) is on the lower one is assumed.
     pub(crate) fn soft_keys(&self) -> [Option<SoftKey>; 2] {
         let page = self.session.pages.top();
         if page != Page::Home {
@@ -247,7 +252,11 @@ impl SecondRadio {
             (Focus::Nav, _) => [Some(SoftKey::FindNav), Some(SoftKey::NavVolume)],
             (Focus::NavVolume, _) => [Some(SoftKey::Home), Some(SoftKey::Back)],
             (Focus::Function, Function::Timer) => [Some(SoftKey::Reset), Some(SoftKey::Start)],
-            (Focus::Function, _) => [None, Some(SoftKey::Back)],
+            // Without a bearing to the station no way leads straight to it.
+            (Focus::Function, _) => {
+                let direct = self.direct_course().map(|_| SoftKey::DirectCourse);
+                [direct, Some(SoftKey::Back)]
+            }
         }
     }
 

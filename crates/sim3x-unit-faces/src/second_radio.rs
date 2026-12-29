@@ -7,6 +7,7 @@
 mod bar;
 mod com;
 mod navigation;
+mod needle;
 mod page;
 mod search;
 

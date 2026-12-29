@@ -2,7 +2,7 @@
 
 use sim_glass::{Canvas, FaceId, PageCaps, Rect, Text, Theme, pt};
 use sim3x_second_radio::{
-    ComItem, ComSettings, ComSettingsView, MenuItem, MenuView, Message, PageView, Tab,
+    ComItem, ComSettings, ComSettingsView, MESSAGES, MenuItem, MenuView, Message, PageView, Tab,
 };
 
 use super::{FRAME, RULE};
@@ -158,7 +158,7 @@ fn threshold(canvas: &mut Canvas<'_>, scale: Rect, settings: &ComSettings, ink: 
     canvas.line(pt(first, top), pt(first, foot), 1.5, ink);
 }
 
-fn messages(canvas: &mut Canvas<'_>, page: Rect, messages: [Option<Message>; 2]) {
+fn messages(canvas: &mut Canvas<'_>, page: Rect, messages: [Option<Message>; MESSAGES]) {
     let style = Text::new(FaceId::Regular, PageCaps::SMALL, Theme::WHITE).left();
     let mut y = page.y + LINE / 2.0 + 2.0;
     for message in messages.into_iter().flatten() {

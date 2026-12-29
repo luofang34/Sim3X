@@ -152,6 +152,10 @@ fn the_files_of_a_flight_long_ago_are_read_whole_and_written_alike() {
     let joins = [
         ("\"mutes_music\":false}", recent.as_str()),
         ("\"standby\":110300},\"volume\":0.7", recent.as_str()),
+        (
+            "\"vor_info\":\"To\",\"function\":\"Standby\"",
+            ",\"course\":360",
+        ),
     ];
     let mut written = kept.to_owned();
     for (before, more) in joins {

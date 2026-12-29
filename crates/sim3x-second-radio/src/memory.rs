@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use sim3x_lines::{ComChannel, NavChannel, Volume};
 use sim3x_tuning::Pair;
 
+use crate::course::Course;
 use crate::recent::Recents;
 use crate::settings::ComSettings;
 
@@ -71,6 +72,9 @@ pub struct Memory {
     pub vor_info: VorInfo,
     /// The choice below it, assumed likewise.
     pub function: Function,
+    /// The course that was selected last (190-02766-02, "Specify an OBS Course").
+    #[serde(default)]
+    pub course: Course,
 }
 
 impl Memory {
@@ -97,6 +101,7 @@ impl Memory {
             },
             vor_info: VorInfo::Off,
             function: Function::Standby,
+            course: Course::NORTH,
         }
     }
 }

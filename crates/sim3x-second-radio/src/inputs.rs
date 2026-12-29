@@ -2,6 +2,7 @@
 
 use sim3x_lines::{ComChannel, Miles, NavChannel, NavSignal, StationIdent};
 
+use crate::course::Course;
 use crate::find::Answer;
 
 /// What the database and the position together say of the station on a channel.
@@ -41,6 +42,8 @@ pub struct Inputs {
     pub lacks_database: bool,
     /// What its databases say to [`SecondRadio::query`](crate::SecondRadio::query).
     pub answer: Option<Answer>,
+    /// The course that is selected on an indicator beside the unit.
+    pub course: Option<Course>,
     /// The two talk keys are held.
     pub talk: [bool; 2],
     /// The radio for speech has failed.
@@ -62,6 +65,7 @@ impl Default for Inputs {
             has_position: false,
             lacks_database: false,
             answer: None,
+            course: None,
             talk: [false; 2],
             com_failed: false,
             nav_failed: false,

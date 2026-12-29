@@ -11,25 +11,6 @@ const WATTS: f64 = 10.0;
 /// Its power with the bought feature, watts (RCM-037).
 const HIGH_WATTS: f64 = 16.0;
 
-/// A message to the crew.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Message {
-    /// The first talk key was held for too long.
-    FirstTalkKeyStuck,
-    /// The second one was.
-    SecondTalkKeyStuck,
-}
-
-impl Message {
-    /// Its words.
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::FirstTalkKeyStuck => "Talk key 1 held too long, ignored.",
-            Self::SecondTalkKeyStuck => "Talk key 2 held too long, ignored.",
-        }
-    }
-}
-
 /// How the receiver for speech tells a signal from noise.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Squelch {
@@ -102,15 +83,6 @@ impl SecondRadio {
             has_noise: self.session.squelch_open && !is_sending && heard != Some(Heard::Active),
             sidetone: is_sending.then(|| self.sidetone()),
         })
-    }
-
-    /// What the crew is told now.
-    pub fn messages(&self) -> [Option<Message>; 2] {
-        let [first, second] = self.session.talk.map(|key| key.is_stuck(STUCK_S));
-        [
-            first.then_some(Message::FirstTalkKeyStuck),
-            second.then_some(Message::SecondTalkKeyStuck),
-        ]
     }
 
     /// The time of a talk key that is held counts by itself, so that the message can name it.

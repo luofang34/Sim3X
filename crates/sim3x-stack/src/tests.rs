@@ -3,6 +3,7 @@
 mod navigator;
 mod one_truth;
 mod power;
+mod second_radio_course;
 mod second_radio_search;
 mod sound;
 mod stations;

@@ -44,8 +44,9 @@ pub(crate) struct Session {
 }
 
 impl Session {
-    /// `step_s` go by, with the talk keys as they are held now.
-    pub(crate) fn pass(&mut self, talk: [bool; 2], step_s: f64) {
+    /// `step_s` go by, with the talk keys as they are held now. `is_course`: what can be shown
+    /// in the place of the standby is the needle of the course.
+    pub(crate) fn pass(&mut self, talk: [bool; 2], is_course: bool, step_s: f64) {
         for (key, is_down) in self.talk.iter_mut().zip(talk) {
             key.follow(is_down, step_s);
         }
@@ -54,18 +55,27 @@ impl Session {
         self.volume_turned.pass(step_s, VOLUME_S);
         self.camera.pass(step_s, CAMERA_S);
         self.idle_s += step_s;
-        let is_nav = matches!(self.focus, Focus::Nav | Focus::NavVolume);
-        // While a page is open the knob is that page's. That the volume gives it back as the
-        // standby does is assumed.
-        if is_nav && self.pages.top() == Page::Home && self.idle_s >= NAV_IN_USE_S {
+        // While a page is open the knob is that page's. The course gives it back too
+        // (190-02766-02, "Specify an OBS Course"); that the volume does is assumed. Of the
+        // timer the guide does not say so.
+        let gives_back = match self.focus {
+            Focus::Com => false,
+            Focus::Function => is_course,
+            Focus::Nav | Focus::NavVolume => true,
+        };
+        if gives_back && self.pages.top() == Page::Home && self.idle_s >= NAV_IN_USE_S {
             self.focus = Focus::Com;
         }
     }
 
-    /// Back to the frequencies, with the knob where it is at first. The latter is assumed.
+    /// Back to the frequencies, with the knob where it is at first. From a page it goes back to
+    /// what is shown in the place of the standby, if it was there: that may just have been
+    /// chosen on that page. Both are assumed.
     pub(crate) fn go_home(&mut self) {
+        if self.pages.top() == Page::Home || self.focus != Focus::Function {
+            self.focus = Focus::Com;
+        }
         self.pages = Pages::default();
-        self.focus = Focus::Com;
         self.searches.iter_mut().for_each(Search::cancel);
     }
 }

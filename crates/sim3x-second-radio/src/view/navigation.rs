@@ -2,7 +2,7 @@
 
 use sim3x_lines::{Miles, NavChannel, StationIdent};
 
-use super::{Ink, Lit, Look, Standby, VolumeView, green, waiting};
+use super::{CourseView, Ink, Lit, Look, Standby, VolumeView, green, waiting};
 use crate::memory::{Function, VorInfo};
 use crate::navigation::is_range;
 use crate::place::Focus;
@@ -24,6 +24,8 @@ pub struct NavView {
     pub bearing: Option<Bearing>,
     /// The distance to it, which stands with the bearing.
     pub distance: Option<Lit<Miles>>,
+    /// The needle between the two channels, while the standby is listened to.
+    pub between: Option<CourseView>,
     /// What stands below the active channel.
     pub lower: Lower,
 }
@@ -63,8 +65,8 @@ pub enum Lower {
     },
     /// The volume.
     Volume(VolumeView),
-    /// The needle of the course. What it shows comes with the course.
-    Cdi(Look),
+    /// The needle of the course.
+    Cdi(CourseView),
     /// The timer. What it shows comes with the timer.
     Timer(Look),
 }
@@ -92,6 +94,7 @@ impl SecondRadio {
             name: self.station_name(),
             bearing: self.bearing(),
             distance: self.station_distance(),
+            between: self.course_between(),
             lower: self.lower(),
         }
     }
@@ -142,6 +145,13 @@ impl SecondRadio {
         })
     }
 
+    /// While the standby is listened to it needs its own place, so the needle stands above it
+    /// (190-02766-02, "CDI").
+    fn course_between(&self) -> Option<CourseView> {
+        let is_shown = self.memory.function == Function::Cdi && self.session.nav_monitoring;
+        is_shown.then(|| self.course_view())
+    }
+
     /// The standby stands there too while it has the knob, since it could not be tuned
     /// otherwise, and while it is listened to.
     fn lower(&self) -> Lower {
@@ -157,7 +167,7 @@ impl SecondRadio {
                 percent: Percent::of(self.memory.nav.volume),
             }),
             (_, Function::Cdi) if self.session.focus != Focus::Nav && !is_monitoring => {
-                Lower::Cdi(look)
+                Lower::Cdi(self.course_view())
             }
             (_, Function::Timer) if self.session.focus != Focus::Nav && !is_monitoring => {
                 Lower::Timer(look)
