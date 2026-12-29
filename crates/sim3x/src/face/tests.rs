@@ -5,7 +5,7 @@ use crate::unit::Key;
 use indicate_instrument_scene::{Cmd, SceneCmds};
 use sim3x_avionics::command::Command;
 use sim3x_avionics::demo::Flier;
-use sim3x_avionics::suite::afcs::{Lateral, Vertical};
+use sim3x_avionics::suite::afcs::{Director, Flashing, Lateral, Lost, Vertical};
 
 const NOW: Duration = Duration::from_secs(10);
 
@@ -151,7 +151,7 @@ fn three_keys_pressed_together_start_the_display_again() {
 #[test]
 fn the_switch_of_the_glide_is_there_where_it_is_fitted() {
     let mut face = face();
-    let afcs = Afcs::default();
+    let afcs = Shown::default();
     let at = layout::GLIDE.centre();
     let press = |face: &mut Face| {
         face.finger(1, TouchPhase::Down, at, NOW);
@@ -167,7 +167,7 @@ fn the_switch_of_the_glide_is_there_where_it_is_fitted() {
 #[test]
 fn a_display_without_an_autopilot_has_no_controller() {
     let mut face = face();
-    let afcs = Afcs::default();
+    let afcs = Shown::default();
     face.draw(&afcs).unwrap();
     face.set_controller(false);
     assert!(face.draw(&afcs).unwrap().is_some(), "it can be seen");
@@ -227,7 +227,7 @@ fn the_controller_gives_its_buttons_and_the_disconnect_button_both_ways() {
 
 /// Where the face is lettered so.
 fn lettered(letters: &str) -> Point {
-    let drawn = face().draw(&Afcs::default()).unwrap().unwrap();
+    let drawn = face().draw(&Shown::default()).unwrap().unwrap();
     let mut commands = SceneCmds::new(&drawn.scene).unwrap();
     let place = commands.find_map(|command| match command.unwrap() {
         Cmd::Text { x, y, text, .. } if text == letters => Some(pt(x, y)),
@@ -243,14 +243,14 @@ fn the_controller_does_what_is_lettered_on_it() {
     for (letters, key) in [
         ("HDG", AfcsKey::Heading),
         ("TRK", AfcsKey::Track),
-        ("NAV", AfcsKey::Nav),
+        ("NAV", AfcsKey::Navigation),
         ("APR", AfcsKey::Approach),
         ("AP", AfcsKey::Autopilot),
         ("FD", AfcsKey::Director),
         ("LVL", AfcsKey::Level),
         ("IAS", AfcsKey::Airspeed),
         ("VS", AfcsKey::VerticalSpeed),
-        ("VNAV", AfcsKey::VerticalNav),
+        ("VNAV", AfcsKey::Descent),
         ("ALT", AfcsKey::Altitude),
         ("GA", AfcsKey::TakeoffGoAround),
     ] {
@@ -287,17 +287,17 @@ fn the_controller_does_what_is_lettered_on_it() {
 #[test]
 fn it_is_drawn_again_only_when_it_looks_different() {
     let mut face = face();
-    let mut afcs = Afcs::default();
+    let mut afcs = Shown::default();
     assert!(face.draw(&afcs).unwrap().is_some());
     assert!(face.draw(&afcs).unwrap().is_none());
-    afcs.engaged = true;
+    afcs.is_engaged = true;
     assert!(face.draw(&afcs).unwrap().is_some(), "a light came on");
     face.scroll(knob_centre(Knob::Left), 1);
     assert!(face.draw(&afcs).unwrap().is_some(), "a knob turned");
 }
 
 /// Whether the light of `key` is on with the autopilot as `afcs` has it.
-fn light(key: AfcsKey, afcs: &Afcs) -> bool {
+fn light(key: AfcsKey, afcs: &Shown) -> bool {
     let key = |(index, _, _): &(AfcsKey, &str, Point)| *index == key;
     let index = layout::MODE_KEYS.iter().position(key).unwrap();
     Look::of(&face(), afcs).lit(index)
@@ -329,11 +329,11 @@ fn the_light_of_a_mode_that_lost_its_source_flashes() {
     for (lateral, vertical, key) in [
         (Some(Lateral::Heading), None, AfcsKey::Heading),
         (Some(Lateral::Track), None, AfcsKey::Track),
-        (Some(Lateral::Localizer), None, AfcsKey::Nav),
-        (Some(Lateral::Gps), None, AfcsKey::Nav),
+        (Some(Lateral::Localizer), None, AfcsKey::Navigation),
+        (Some(Lateral::Gps), None, AfcsKey::Navigation),
         (None, Some(Vertical::Glideslope), AfcsKey::Approach),
         (None, Some(Vertical::Glidepath), AfcsKey::Approach),
-        (None, Some(Vertical::Profile), AfcsKey::VerticalNav),
+        (None, Some(Vertical::Descent), AfcsKey::Descent),
         (None, Some(Vertical::Airspeed), AfcsKey::Airspeed),
         (None, Some(Vertical::VerticalSpeed), AfcsKey::VerticalSpeed),
         (None, Some(Vertical::Altitude), AfcsKey::Altitude),
@@ -341,13 +341,21 @@ fn the_light_of_a_mode_that_lost_its_source_flashes() {
     ] {
         let others = layout::MODE_KEYS.iter().map(|(other, _, _)| *other);
         let others = others.filter(|other| *other != key && *other != AfcsKey::Director);
-        let mut afcs = Afcs::default();
-        afcs.director = true;
-        assert!(!light(key, &afcs));
+        let on = |flashing| Shown {
+            director: Some(Director {
+                flashing,
+                ..Director::default()
+            }),
+            ..Shown::default()
+        };
+        assert!(!light(key, &on(Flashing::default())));
         let mut seen = [false; 2];
-        for left_s in [9.8, 9.3, 8.7, 8.2] {
-            afcs.flashing.lost_lateral = lateral.map(|mode| (mode, left_s));
-            afcs.flashing.lost_vertical = vertical.map(|mode| (mode, left_s));
+        for since in [200, 700, 1_300, 1_800].map(Duration::from_millis) {
+            let afcs = on(Flashing {
+                lost_lateral: lateral.map(|mode| Lost { mode, since }),
+                lost_vertical: vertical.map(|mode| Lost { mode, since }),
+                ..Flashing::default()
+            });
             seen[usize::from(light(key, &afcs))] = true;
             let strays = others.clone().find(|other| light(*other, &afcs));
             assert_eq!(strays, None, "only its own");
@@ -362,7 +370,7 @@ fn the_key_beside_a_flashing_light_puts_it_out_though_its_mode_has_nothing_to_fo
     let shines = |flier: &mut Flier| {
         (0..20).any(|_| {
             flier.fly(0.1);
-            light(AfcsKey::Heading, &flier.suite.afcs)
+            light(AfcsKey::Heading, &flier.suite.afcs.shown())
         })
     };
     flier.send(Command::Afcs(AfcsKey::Heading));
@@ -380,13 +388,23 @@ fn the_key_beside_a_flashing_light_puts_it_out_though_its_mode_has_nothing_to_fo
 #[test]
 fn the_course_light_is_on_for_every_course_flown_or_armed() {
     let shown = |lateral| {
-        let mut flown = Afcs::default();
-        flown.director = true;
-        let mut armed = flown.clone();
-        flown.lateral = lateral;
-        armed.lateral = Lateral::Roll;
-        armed.lateral_armed = Some(lateral);
-        let [flown, armed] = [flown, armed].map(|afcs| light(AfcsKey::Nav, &afcs));
+        let flown = Director {
+            lateral,
+            ..Director::default()
+        };
+        let armed = Director {
+            lateral: Lateral::Roll,
+            lateral_armed: Some(lateral),
+            ..Director::default()
+        };
+        let [flown, armed] = [flown, armed].map(|director| {
+            let director = Some(director);
+            let shown = Shown {
+                director,
+                ..Shown::default()
+            };
+            light(AfcsKey::Navigation, &shown)
+        });
         assert_eq!(flown, armed, "{lateral:?}");
         flown
     };

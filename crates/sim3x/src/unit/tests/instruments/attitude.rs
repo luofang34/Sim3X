@@ -232,7 +232,14 @@ fn the_bars_of_the_director_lie_at_their_pitch_on_either_scale() {
         crew.pass(0.2);
         // The hands leave the pitch the director holds.
         hold_attitude(&mut crew, 0.0, 5.0);
-        let asked = crew.flier.suite.afcs.commands.unwrap().pitch_deg;
+        let asked = crew
+            .flier
+            .suite
+            .afcs
+            .director()
+            .and_then(|on| on.commands)
+            .unwrap()
+            .pitch_deg;
         let pitch = crew.flier.suite.sensed.attitude.unwrap().pitch_deg;
         let mut bars =
             crew.painted_in(Rect::centred(layout().centre, 220.0, 230.0), Theme::MAGENTA);

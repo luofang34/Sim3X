@@ -5,6 +5,7 @@ use super::vertical::capturing;
 use super::*;
 use crate::demo::{STEP_S, steps_in};
 use crate::sensed::Sensed;
+use crate::suite::afcs::Reference;
 
 /// The pitch at the moment of the loss is held, which on the way down is not that of level
 /// flight.
@@ -22,15 +23,19 @@ fn a_lost_path_leaves_the_pitch_it_was_flown_with() {
         flier.fault = lose;
         let mut last_deg = flier.pitch_deg;
         for _ in 0..steps_in(6.0) {
-            assert!(flier.suite.afcs.vertical == path, "{path:?}");
+            assert!(flier.suite.afcs.vertical() == Some(path), "{path:?}");
             last_deg = flier.pitch_deg;
             flier.fly(STEP_S);
-            if flier.suite.afcs.vertical != path {
+            if flier.suite.afcs.vertical() != Some(path) {
                 break;
             }
         }
-        assert_eq!(flier.suite.afcs.vertical, Vertical::Pitch, "{path:?}");
-        let held_deg = flier.suite.afcs.reference.pitch_deg;
+        assert_eq!(
+            flier.suite.afcs.vertical(),
+            Some(Vertical::Pitch),
+            "{path:?}"
+        );
+        let held_deg = flier.suite.afcs.reference().unwrap().number();
         assert!((held_deg - last_deg).abs() < 0.1, "{held_deg} {last_deg}");
         assert!(last_deg.abs() > 0.5, "{path:?} is flown at {last_deg}");
         flier.fly(5.0);
@@ -48,7 +53,10 @@ fn the_altitude_held_moves_two_hundred_feet_from_where_it_began_and_no_further()
         for _ in 0..turns {
             press(&mut flier, &[AfcsKey::Wheel(clicks)]);
         }
-        assert_eq!(flier.suite.afcs.reference.altitude_ft, wanted_ft);
+        assert_eq!(
+            flier.suite.afcs.reference(),
+            Some(Reference::Altitude(wanted_ft))
+        );
     }
 }
 
@@ -58,7 +66,10 @@ fn altitude_hold_during_a_capture_holds_the_altitude_of_the_moment() {
     let there_ft = libm::round(flier.altitude_ft / 10.0) * 10.0;
     assert!((4_000.0 - there_ft) > 60.0, "{there_ft}");
     press(&mut flier, &[AfcsKey::Altitude]);
-    assert_eq!(flier.suite.afcs.reference.altitude_ft, there_ft);
+    assert_eq!(
+        flier.suite.afcs.reference(),
+        Some(Reference::Altitude(there_ft))
+    );
 }
 
 #[test]
@@ -68,7 +79,10 @@ fn an_altitude_held_does_not_follow_the_selected_one() {
     select_altitude(&mut flier, 4_000.0);
     flier.fly(10.0);
     assert_eq!(status_box(&flier), "AP | ROL | ALT");
-    assert_eq!(flier.suite.afcs.reference.altitude_ft, 3_000.0);
+    assert_eq!(
+        flier.suite.afcs.reference(),
+        Some(Reference::Altitude(3_000.0))
+    );
     let high_ft = flier.altitude_ft;
     assert!((high_ft - 3_000.0).abs() < 20.0, "{high_ft}");
 }
@@ -97,7 +111,7 @@ fn a_change_of_mode_flashes_for_ten_seconds() {
     let mut turned = beside_course();
     press(
         &mut turned,
-        &[AfcsKey::Autopilot, AfcsKey::Nav, AfcsKey::Heading],
+        &[AfcsKey::Autopilot, AfcsKey::Navigation, AfcsKey::Heading],
     );
     turned.send(Command::Select(Select::Heading(140.0)));
     until_lateral(&mut turned, 600.0, Lateral::Gps);

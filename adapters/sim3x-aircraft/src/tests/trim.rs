@@ -1,7 +1,6 @@
 //! What moves the pitch trim of the aeroplane, and what does not.
 
 use sim3x_avionics::sensed::failures::Failure;
-use sim3x_avionics::suite::afcs::Disconnect;
 
 use super::*;
 
@@ -44,17 +43,17 @@ fn a_failed_trim_servo_moves_nothing_and_leaves_the_autopilot_engaged() {
     flown.deck.failures.fail(Failure::PitchTrim);
     let ran = runs(&mut flown, 60.0);
     assert!(ran.abs() < 0.001, "ran by itself: {ran}");
-    assert!(flown.deck.suite.afcs.engaged);
+    assert!(flown.deck.suite.afcs.is_engaged());
 
     let moved = switched(&mut flown);
     assert!(moved.abs() < 0.001, "moved by the switch: {moved}");
     let afcs = &flown.deck.suite.afcs;
-    assert!(!afcs.engaged, "the switch still disconnects");
-    assert!(matches!(afcs.disconnect, Some(Disconnect::Manual(_))));
+    assert!(!afcs.is_engaged(), "the switch still disconnects");
+    assert!(afcs.disconnected().is_some_and(|how| !how.by_itself));
     flown.press(AfcsKey::Acknowledge);
     flown.press(AfcsKey::Autopilot);
     flown.fly(1.0);
-    assert!(flown.deck.suite.afcs.engaged, "without the servo");
+    assert!(flown.deck.suite.afcs.is_engaged(), "without the servo");
 
     flown.deck.failures.repair(Failure::PitchTrim);
     let moved = switched(&mut flown);
@@ -68,7 +67,7 @@ fn on_the_ground_only_the_switch_trims() {
     flown.on_wheels = true;
     let ran = runs(&mut flown, 40.0);
     assert!(ran.abs() < 0.001, "ran by itself on the ground: {ran}");
-    assert!(flown.deck.suite.afcs.engaged);
+    assert!(flown.deck.suite.afcs.is_engaged());
     flown.on_wheels = false;
     let ran = runs(&mut flown, 40.0);
     assert!(ran > 0.02, "in the air: {ran}");

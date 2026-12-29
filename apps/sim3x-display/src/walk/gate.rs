@@ -56,7 +56,7 @@ pub(super) fn passage(command: &Command, suite: &Suite) -> Passage {
 /// What undoes a selection of the parked aircraft. With the director or the autopilot on, a bug
 /// would move the aircraft or its bars.
 fn undone(select: Select, suite: &Suite) -> Option<Select> {
-    if suite.afcs.engaged || suite.afcs.director || !suite.sensed.stands() {
+    if suite.afcs.is_engaged() || suite.afcs.director().is_some() || !suite.sensed.stands() {
         return None;
     }
     let now = &suite.selections;

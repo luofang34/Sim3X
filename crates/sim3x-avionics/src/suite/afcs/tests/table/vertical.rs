@@ -108,7 +108,7 @@ fn leaving_the_altitude_and_coming_back_captures_it() {
 
 pub(super) fn descending() -> Flier {
     let mut flier = descent(1_500.0);
-    until_vertical(&mut flier, 1_200.0, Vertical::Profile);
+    until_vertical(&mut flier, 1_200.0, Vertical::Descent);
     flier.thrust -= 0.8;
     flier.fly(15.0);
     flier
@@ -128,21 +128,21 @@ fn a_descent_is_captured_and_levels_off() {
             "path reached",
             313,
             || descent(1_500.0),
-            |f| until_vertical(f, 1_200.0, Vertical::Profile),
+            |f| until_vertical(f, 1_200.0, Vertical::Descent),
             "AP | GPS | VNAV* [ALTV]",
         ),
         row(
             "the selected altitude is the higher one",
             306,
             || descent(3_500.0),
-            |f| until_vertical(f, 1_200.0, Vertical::Profile),
+            |f| until_vertical(f, 1_200.0, Vertical::Descent),
             "AP | GPS | VNAV* [ALTS]",
         ),
         row(
             "nearing the target",
             314,
             descending,
-            |f| until_vertical(f, 600.0, Vertical::ProfileCapture),
+            |f| until_vertical(f, 600.0, Vertical::DescentCapture),
             "AP | GPS | ALTV* [ALT]",
         ),
         row(
@@ -168,7 +168,7 @@ fn a_descent_is_captured_and_levels_off() {
             "deselected",
             302,
             descending,
-            |f| press(f, &[AfcsKey::VerticalNav]),
+            |f| press(f, &[AfcsKey::Descent]),
             "AP | GPS | PIT [ALTS]",
         ),
     ]);
@@ -182,7 +182,7 @@ fn a_descent_that_waits_or_ends_gives_way_to_the_other_modes() {
             314,
             descending,
             |f| {
-                until_vertical(f, 600.0, Vertical::ProfileCapture);
+                until_vertical(f, 600.0, Vertical::DescentCapture);
                 press(f, &[AfcsKey::VerticalSpeed]);
             },
             "AP | GPS | VS [ALTS]",
@@ -192,7 +192,7 @@ fn a_descent_that_waits_or_ends_gives_way_to_the_other_modes() {
             314,
             descending,
             |f| {
-                until_vertical(f, 600.0, Vertical::ProfileCapture);
+                until_vertical(f, 600.0, Vertical::DescentCapture);
                 f.fly(1.0);
                 select_altitude(f, 1_000.0);
                 until_vertical(f, 60.0, Vertical::Altitude);
@@ -203,7 +203,7 @@ fn a_descent_that_waits_or_ends_gives_way_to_the_other_modes() {
             "armed and deselected",
             313,
             || descent(1_500.0),
-            |f| press(f, &[AfcsKey::VerticalNav]),
+            |f| press(f, &[AfcsKey::Descent]),
             "AP | GPS | ALT",
         ),
         row(
@@ -293,7 +293,7 @@ fn another_mode_interrupts_a_descent() {
                 f.fly(40.0);
                 press(f, &[AfcsKey::VerticalSpeed, AfcsKey::Wheel(-14)]);
                 f.thrust -= 0.6;
-                until_vertical(f, 300.0, Vertical::Profile);
+                until_vertical(f, 300.0, Vertical::Descent);
             },
             "AP | GPS | VNAV* [ALTV]",
         ),
@@ -326,7 +326,7 @@ fn a_descent_far_off_its_path_is_given_up_when_too_fast() {
     // A lower setting of the altimeter puts the aircraft 300 feet above the path.
     flier.send(Command::Select(Select::Baro(30.22)));
     flier.fly(0.5);
-    assert_eq!(flier.suite.afcs.vertical, Vertical::Profile);
+    assert_eq!(flier.suite.afcs.vertical(), Some(Vertical::Descent));
     flier.tas_kt = 175.0;
     flier.fly(0.2);
     assert_eq!(status_box(&flier), "AP | GPS | VNAV! PIT [ALTV] [VNAV]");
@@ -344,7 +344,7 @@ fn the_key_of_a_lost_descent_ends_its_flashing() {
                 f.tas_kt = 175.0;
                 f.fly(0.2);
                 assert_eq!(status_box(f), "AP | GPS | VNAV! PIT [ALTV] [VNAV]");
-                press(f, &[AfcsKey::VerticalNav]);
+                press(f, &[AfcsKey::Descent]);
             },
             "AP | GPS | PIT [ALTS]",
         ),
@@ -355,7 +355,7 @@ fn the_key_of_a_lost_descent_ends_its_flashing() {
             |f| {
                 f.send(Command::Vnav(VnavCommand::Set(None)));
                 f.fly(0.1);
-                press(f, &[AfcsKey::VerticalNav]);
+                press(f, &[AfcsKey::Descent]);
             },
             "AP | GPS | PIT [ALTS]",
         ),
@@ -374,7 +374,11 @@ fn a_pilot_by_hand_loses_the_descent_when_too_fast_as_the_autopilot_does() {
     flier.tas_kt = 175.0;
     flier.fly(0.2);
     assert_eq!(status_box(&flier), " | GPS | VNAV! PIT [ALTV] [VNAV]");
-    assert_eq!(flier.suite.afcs.limit, None, "nobody holds the pilot back");
+    assert_eq!(
+        flier.suite.afcs.shown().speed.beyond,
+        None,
+        "nobody holds the pilot back"
+    );
 }
 
 #[test]
@@ -387,5 +391,5 @@ fn a_changed_altimeter_setting_never_makes_a_descent_climb() {
     }
     let FlightData { altitude_ft, .. } = flier.suite.flight;
     assert!(altitude_ft.is_some());
-    assert_eq!(flier.suite.afcs.vertical, Vertical::Profile);
+    assert_eq!(flier.suite.afcs.vertical(), Some(Vertical::Descent));
 }

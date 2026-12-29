@@ -1,6 +1,5 @@
 //! Frames that come faster or slower than the avionics step.
 
-use sim3x_avionics::suite::afcs::Disconnect;
 use sim3x_avionics::suite::timers::TimerCommand;
 
 use super::*;
@@ -58,7 +57,10 @@ fn a_tap_in_a_frame_without_a_step_is_not_lost() {
         for _ in 0..3 {
             bench.frame(1.0 / 144.0);
         }
-        assert!(!bench.host.suite().afcs.engaged, "after {after} frames");
+        assert!(
+            !bench.host.suite().afcs.is_engaged(),
+            "after {after} frames"
+        );
     }
 }
 
@@ -110,8 +112,8 @@ fn one_disconnect_is_one_press_and_two_in_one_record_are_two() {
                     bench.frame(dt_s);
                     let afcs = &bench.host.suite().afcs;
                     let told = format!("{rate}, {presses} after {after}");
-                    assert!(!afcs.engaged, "{told}");
-                    let alert = afcs.disconnect;
+                    assert!(!afcs.is_engaged(), "{told}");
+                    let alert = afcs.disconnected();
                     assert_eq!(alert.is_some(), alerts, "{told}: {alert:?}");
                 }
             }
@@ -133,10 +135,10 @@ fn a_press_in_the_aircraft_for_one_record_is_one_press() {
                 bench.frame(dt_s);
             }
             let afcs = &bench.host.suite().afcs;
-            assert!(!afcs.engaged, "{rate}, after {after}");
-            let alert = afcs.disconnect;
+            assert!(!afcs.is_engaged(), "{rate}, after {after}");
+            let alert = afcs.disconnected();
             assert!(
-                matches!(alert, Some(Disconnect::Manual(_))),
+                alert.is_some_and(|how| !how.by_itself),
                 "{rate}, after {after}: {alert:?}"
             );
         }

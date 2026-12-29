@@ -11,12 +11,12 @@ impl Suite {
     pub(in crate::suite) fn follow_plan(&mut self, beside: &mut dyn Beside) {
         let steered = self.fms.source;
         let attitude = self.sensed.attitude;
-        let aboard = Aboard::of(&self.flight, &self.aircraft.autopilot, attitude);
+        let aboard = Aboard::of(&self.flight, &self.aircraft.autopilot.banks, attitude);
         let on_approach = self.is_on_approach();
         self.fms.navigator.airport = self.nearest_airport.as_ref().map(|airport| airport.at);
         self.fms.step(&self.sensed, aboard, beside);
         self.show_missed(on_approach, beside);
-        let aboard = Aboard::of(&self.flight, &self.aircraft.autopilot, attitude);
+        let aboard = Aboard::of(&self.flight, &self.aircraft.autopilot.banks, attitude);
         self.fms.keep_lines(self.flight.last_fix.as_ref(), aboard);
         if self.fms.source != steered {
             self.check_descent();
@@ -42,7 +42,7 @@ impl Suite {
     #[must_use]
     pub fn lines_along(&self, flown: &Navigation) -> PlanLines {
         let attitude = self.sensed.attitude;
-        let aboard = Aboard::of(&self.flight, &self.aircraft.autopilot, attitude);
+        let aboard = Aboard::of(&self.flight, &self.aircraft.autopilot.banks, attitude);
         flown.lines(self.flight.last_fix.as_ref(), aboard)
     }
 
@@ -50,7 +50,7 @@ impl Suite {
     /// those that are flown do.
     pub fn keep_lines_along(&self, plan: &mut Navigation) {
         let attitude = self.sensed.attitude;
-        let aboard = Aboard::of(&self.flight, &self.aircraft.autopilot, attitude);
+        let aboard = Aboard::of(&self.flight, &self.aircraft.autopilot.banks, attitude);
         plan.keep_lines(self.flight.last_fix.as_ref(), aboard);
     }
 }

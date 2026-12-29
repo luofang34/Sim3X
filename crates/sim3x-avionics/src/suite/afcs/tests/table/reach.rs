@@ -20,7 +20,7 @@ fn a_course_is_followed_at_once_within_one_dot() {
     ] {
         let mut flier = on_radial();
         flier.send(Command::Select(Select::TurnCourse(off_deg)));
-        press(&mut flier, &[AfcsKey::Autopilot, AfcsKey::Nav]);
+        press(&mut flier, &[AfcsKey::Autopilot, AfcsKey::Navigation]);
         assert_eq!(status_box(&flier), shows, "{off_deg} degrees");
     }
     for (off_deg, shows) in [
@@ -32,7 +32,7 @@ fn a_course_is_followed_at_once_within_one_dot() {
         let mut flier = on_localizer();
         flier.at = antenna().moved(270.0 + off_deg, 9.0);
         flier.fly(STEP_S);
-        press(&mut flier, &[AfcsKey::Autopilot, AfcsKey::Nav]);
+        press(&mut flier, &[AfcsKey::Autopilot, AfcsKey::Navigation]);
         assert_eq!(status_box(&flier), shows, "{off_deg} degrees");
     }
 }
@@ -44,7 +44,7 @@ fn the_satellite_course_leads_to_the_final_fix_and_no_further() {
     let mut flier = inbound();
     press(
         &mut flier,
-        &[AfcsKey::Autopilot, AfcsKey::Nav, AfcsKey::Altitude],
+        &[AfcsKey::Autopilot, AfcsKey::Navigation, AfcsKey::Altitude],
     );
     flier.fault = beside_localizer;
     assert!(flier.fly_until(1_500.0, switched));
@@ -76,8 +76,8 @@ fn a_glide_slope_is_taken_only_after_its_localizer() {
     assert_eq!(status_box(&below), "AP | LOC* | ALT [GS]");
     assert!(up(&below).is_some_and(|up| up > 0.2));
     until_vertical(&mut below, 300.0, Vertical::Glideslope);
-    assert_eq!(below.suite.afcs.lateral, Lateral::Localizer);
-    assert_eq!(below.suite.afcs.vertical, Vertical::Glideslope);
+    assert_eq!(below.suite.afcs.lateral(), Some(Lateral::Localizer));
+    assert_eq!(below.suite.afcs.vertical(), Some(Vertical::Glideslope));
 }
 
 /// The profile takes over only when the crew has left it room: a selected altitude well under
@@ -85,7 +85,7 @@ fn a_glide_slope_is_taken_only_after_its_localizer() {
 #[test]
 fn a_descent_begins_with_a_selected_altitude_75_feet_below() {
     let mut enough = descent(4_920.0);
-    until_vertical(&mut enough, 1_200.0, Vertical::Profile);
+    until_vertical(&mut enough, 1_200.0, Vertical::Descent);
     assert_eq!(status_box(&enough), "AP | GPS | VNAV* [ALTS]");
     let mut none = descent(1_500.0);
     none.suite.selections.altitude_ft = None;
@@ -131,7 +131,7 @@ fn a_descent_to_an_altitude_above_the_aircraft_is_never_flown() {
     let level: fn() -> Flier = || descent(1_500.0);
     for (from, flown_before) in [(level, false), (descending, true)] {
         let mut flier = from();
-        let flown = |flier: &Flier| flier.suite.afcs.vertical == Vertical::Profile;
+        let flown = |flier: &Flier| flier.suite.afcs.vertical() == Some(Vertical::Descent);
         assert_eq!(flown(&flier), flown_before);
         let begun_ft = flier.altitude_ft;
         descend_to(&mut flier, begun_ft + 600.0);

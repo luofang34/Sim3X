@@ -37,11 +37,11 @@ const fn handle_of(control: Control) -> Handle {
         Control::Autopilot => Handle::Mode(AfcsKey::Autopilot),
         Control::Director => Handle::Mode(AfcsKey::Director),
         Control::HeadingMode => Handle::Mode(AfcsKey::Heading),
-        Control::NavMode => Handle::Mode(AfcsKey::Nav),
+        Control::NavMode => Handle::Mode(AfcsKey::Navigation),
         Control::ApproachMode => Handle::Mode(AfcsKey::Approach),
         Control::AltitudeMode => Handle::Mode(AfcsKey::Altitude),
         Control::VerticalSpeedMode => Handle::Mode(AfcsKey::VerticalSpeed),
-        Control::VerticalNavMode => Handle::Mode(AfcsKey::VerticalNav),
+        Control::VerticalNavMode => Handle::Mode(AfcsKey::Descent),
         Control::AirspeedMode => Handle::Mode(AfcsKey::Airspeed),
         Control::Wheel => Handle::Wheel,
     }
@@ -119,11 +119,11 @@ mod tests {
             (Control::Autopilot, mode(AfcsKey::Autopilot)),
             (Control::Director, mode(AfcsKey::Director)),
             (Control::HeadingMode, mode(AfcsKey::Heading)),
-            (Control::NavMode, mode(AfcsKey::Nav)),
+            (Control::NavMode, mode(AfcsKey::Navigation)),
             (Control::ApproachMode, mode(AfcsKey::Approach)),
             (Control::AltitudeMode, mode(AfcsKey::Altitude)),
             (Control::VerticalSpeedMode, mode(AfcsKey::VerticalSpeed)),
-            (Control::VerticalNavMode, mode(AfcsKey::VerticalNav)),
+            (Control::VerticalNavMode, mode(AfcsKey::Descent)),
             (Control::AirspeedMode, mode(AfcsKey::Airspeed)),
         ] {
             assert_eq!(pressed(control), expected, "{control:?}");

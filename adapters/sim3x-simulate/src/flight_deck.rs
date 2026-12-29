@@ -278,14 +278,14 @@ impl InstalledAvionics for FlightDeck {
     }
 
     fn take_autopilot(&mut self) -> bool {
-        if !self.suite().afcs.engaged {
+        if !self.suite().afcs.is_engaged() {
             self.ask(Command::Afcs(AfcsKey::Autopilot));
         }
         self.ask(Command::Nav(NavCommand::Source(NavSource::Gps)));
-        if self.suite().afcs.lateral != Lateral::Gps {
-            self.ask(Command::Afcs(AfcsKey::Nav));
+        if self.suite().afcs.lateral() != Some(Lateral::Gps) {
+            self.ask(Command::Afcs(AfcsKey::Navigation));
         }
-        self.suite().afcs.engaged
+        self.suite().afcs.is_engaged()
     }
 
     fn press(&mut self, key: PanelKey) {

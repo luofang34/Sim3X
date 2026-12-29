@@ -2,7 +2,7 @@
 
 use sim3x_avionics::Suite;
 use sim3x_avionics::command::{Command, RadioCommand, Select, Setting, TunerId};
-use sim3x_avionics::suite::afcs::AfcsKey;
+use sim3x_avionics::suite::afcs::{Afcs, AfcsKey};
 
 use super::aboard::{Aboard, Answer};
 use super::arguments::{WalkArguments, walk_command};
@@ -245,8 +245,7 @@ fn parked() -> Suite {
     if let Some(fix) = &mut suite.sensed.gps {
         fix.ground_speed_kt = 0.0;
     }
-    suite.afcs.engaged = false;
-    suite.afcs.director = false;
+    suite.afcs = Afcs::tested(&suite.aircraft);
     suite
 }
 
@@ -292,7 +291,11 @@ fn a_bug_is_turned_only_in_a_parked_aircraft_without_its_director() {
     assert_eq!(passage(&turned, &suite), undone);
 
     let mut directed = suite.clone();
-    directed.afcs.director = true;
+    let mut aboard = Demonstration::new();
+    let director = Command::Afcs(AfcsKey::Director);
+    assert_eq!(aboard.ask_blocking(director), Answer::Done);
+    directed.afcs = aboard.suite().afcs.clone();
+    assert!(directed.afcs.director().is_some());
     let mut flying = suite;
     flying.sensed.on_ground = false;
     for suite in [directed, flying] {

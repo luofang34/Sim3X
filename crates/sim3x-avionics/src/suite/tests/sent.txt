@@ -178,19 +178,21 @@ Afcs Director: 06 01
 Afcs Level: 06 02
 Afcs Heading: 06 03
 Afcs Track: 06 04
-Afcs Nav: 06 05
+Afcs Navigation: 06 05
 Afcs Approach: 06 06
-Afcs Altitude: 06 07
-Afcs VerticalSpeed: 06 08
-Afcs Airspeed: 06 09
-Afcs VerticalNav: 06 0a
-Afcs Wheel: 06 0b 00
-Afcs Bank: 06 0c 00
-Afcs YawDamper: 06 0d
-Afcs TakeoffGoAround: 06 0e
-Afcs Disconnect: 06 0f
-Afcs Protection: 06 10
-Afcs Acknowledge: 06 11
+Afcs BackCourse: 06 07
+Afcs Altitude: 06 08
+Afcs VerticalSpeed: 06 09
+Afcs Airspeed: 06 0a
+Afcs Descent: 06 0b
+Afcs Wheel: 06 0c 00
+Afcs Bank: 06 0d 00
+Afcs YawDamper: 06 0e
+Afcs TakeoffGoAround: 06 0f
+Afcs Disconnect: 06 10
+Afcs Protection: 06 11 00
+Afcs Acknowledge: 06 12
+Afcs Silence: 06 13
 EmergencyGlide Activate: 07 00
 EmergencyGlide NavigatorKey: 07 01
 EmergencyGlide Switch: 07 02

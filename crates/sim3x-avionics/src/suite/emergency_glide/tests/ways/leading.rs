@@ -50,7 +50,7 @@ fn a_navigator_that_refuses_leads_nowhere() {
     assert_eq!(units.asks, ["lead to"]);
     assert_eq!(destination(&flier), None);
     let suite = &flier.suite;
-    assert_eq!(suite.afcs.lateral, Lateral::Roll);
+    assert_eq!(suite.afcs.lateral(), Some(Lateral::Roll));
     assert_eq!(
         (&suite.fms.own, &suite.fms.recent),
         (&before.own, &before.recent)

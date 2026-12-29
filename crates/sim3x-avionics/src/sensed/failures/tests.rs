@@ -341,10 +341,10 @@ fn flies_on(failure: Failure, standby: bool) -> bool {
     }
     flier.send(Command::Afcs(AfcsKey::Autopilot));
     flier.fly(1.0);
-    assert!(flier.suite.afcs.engaged);
+    assert!(flier.suite.afcs.is_engaged());
     flier.failures.fail(failure);
     flier.fly(3.0);
-    flier.suite.afcs.engaged
+    flier.suite.afcs.is_engaged()
 }
 
 #[test]

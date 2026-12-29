@@ -440,7 +440,7 @@ fn the_autopilot_is_let_go_by_hand_under_it() {
     flight.flier.send(Command::Afcs(AfcsKey::Autopilot));
     flight.fly(HIGH, 1.0);
     flight.fly(NEAR, 4.0);
-    assert!(flight.flier.suite.afcs.engaged);
+    assert!(flight.flier.suite.afcs.is_engaged());
     flight.flier.send(Command::Afcs(AfcsKey::Disconnect));
     let orders = flight.fly(NEAR, FRAME_S);
     let held = orders.iter().find_map(|order| match order {

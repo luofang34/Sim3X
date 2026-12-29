@@ -14,20 +14,20 @@ const ROWS: [&[(&str, AfcsKey)]; 4] = [
     &[
         ("AP", AfcsKey::Autopilot),
         ("FD", AfcsKey::Director),
-        ("ESP", AfcsKey::Protection),
+        ("ESP", AfcsKey::Protection(false)),
         ("LVL", AfcsKey::Level),
     ],
     &[
         ("HDG", AfcsKey::Heading),
         ("TRK", AfcsKey::Track),
-        ("NAV", AfcsKey::Nav),
+        ("NAV", AfcsKey::Navigation),
         ("APPR", AfcsKey::Approach),
     ],
     &[
         ("IAS", AfcsKey::Airspeed),
         ("ALT", AfcsKey::Altitude),
         ("VS", AfcsKey::VerticalSpeed),
-        ("VNAV", AfcsKey::VerticalNav),
+        ("VNAV", AfcsKey::Descent),
     ],
     &[
         ("Nose Up", AfcsKey::Wheel(1)),
@@ -68,7 +68,7 @@ fn the_window_is_reached_from_the_main_menu_and_looks_like_its_figure() {
     crew.tap_on(controls);
     // Along a plan without an approach, as in the figure.
     crew.flier.send(Command::Afcs(AfcsKey::Director));
-    crew.flier.send(Command::Afcs(AfcsKey::Nav));
+    crew.flier.send(Command::Afcs(AfcsKey::Navigation));
     crew.pass(0.1);
     let mut above = title(&crew).y;
     for row in ROWS {
@@ -142,11 +142,11 @@ fn a_green_bar_is_beneath_what_is_on() {
         (None, &["ESP"][..]),
         (Some(AfcsKey::Director), &["FD", "ESP"]),
         (Some(AfcsKey::Autopilot), &["AP", "FD", "ESP"]),
-        (Some(AfcsKey::Protection), &["AP", "FD"]),
-        (Some(AfcsKey::Protection), &["AP", "FD", "ESP"]),
+        (Some(AfcsKey::Protection(false)), &["AP", "FD"]),
+        (Some(AfcsKey::Protection(true)), &["AP", "FD", "ESP"]),
         (Some(AfcsKey::Heading), &["AP", "FD", "ESP", "HDG"]),
         (Some(AfcsKey::Track), &["AP", "FD", "ESP", "TRK"]),
-        (Some(AfcsKey::Nav), &["AP", "FD", "ESP", "NAV"]),
+        (Some(AfcsKey::Navigation), &["AP", "FD", "ESP", "NAV"]),
         (Some(AfcsKey::Airspeed), &["AP", "FD", "ESP", "NAV", "IAS"]),
         (Some(AfcsKey::Altitude), &["AP", "FD", "ESP", "NAV", "ALT"]),
         (

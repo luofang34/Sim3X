@@ -252,7 +252,7 @@ impl DisplayUnit {
         let select = |select| Command::Select(select);
         let inner = ring.ring == KnobRing::Inner;
         // With the autopilot's window open in roll hold the inner knob banks the aircraft.
-        let holds_bank = suite.afcs.director && suite.afcs.lateral == Lateral::Roll;
+        let holds_bank = suite.afcs.lateral() == Some(Lateral::Roll);
         let window = self.state.popups.last() == Some(&Popup::ModeController);
         if inner && holds_bank && window {
             out.push(Command::Afcs(AfcsKey::Bank(detents)));
@@ -274,7 +274,10 @@ impl DisplayUnit {
             }
             (KnobJob::Other(KnobAction::DirectorBaro), true) => {
                 // The wheel's sense is nose down for a faster airspeed.
-                let faster = matches!(suite.afcs.vertical, Vertical::Airspeed | Vertical::Glide);
+                let faster = matches!(
+                    suite.afcs.vertical(),
+                    Some(Vertical::Airspeed | Vertical::Glide)
+                );
                 let clicks = if faster { -detents } else { detents };
                 out.push(Command::Afcs(AfcsKey::Wheel(clicks)));
             }
@@ -409,7 +412,8 @@ impl DisplayUnit {
 
     pub(super) fn back(&mut self, suite: &Suite, out: &mut Vec<Command>) {
         // The alert of a disconnection comes before anything else the key does.
-        if suite.afcs.disconnect.is_some() || suite.afcs.yaw_disconnect.is_some() {
+        let afcs = suite.afcs.shown();
+        if afcs.disconnected.is_some() || afcs.yaw_undamped.is_some() {
             out.push(Command::Afcs(AfcsKey::Acknowledge));
             return;
         }

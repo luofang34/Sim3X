@@ -262,7 +262,7 @@ impl Suite {
         causes.extend(self.installed.missing.iter().map(|database| {
             Cause::system(format!("{display} {} database missing", database.name()))
         }));
-        if self.afcs.waits_for_lower_altitude(&self.situation()) {
+        if self.afcs.shown().waits_for_lower_altitude {
             causes.push(Cause::new(SELECT_LOWER));
         }
         causes.extend(self.near_circles());

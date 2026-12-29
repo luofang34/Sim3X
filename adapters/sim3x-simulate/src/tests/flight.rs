@@ -69,8 +69,8 @@ fn the_autopilot_of_the_panel_flies_the_aircraft() {
     let selected = engage_heading(&mut bench, 60.0);
     fly(&mut bench, 60.0);
     let afcs = &suite(&bench).afcs;
-    assert!(afcs.engaged, "the autopilot stayed on");
-    assert_eq!(afcs.lateral, Lateral::Heading);
+    assert!(afcs.is_engaged(), "the autopilot stayed on");
+    assert_eq!(afcs.lateral(), Some(Lateral::Heading));
     let off = wrap_180(heading_deg(&bench) - selected);
     assert!(off.abs() < 3.0, "{off} degrees off the selected heading");
 }
@@ -84,7 +84,7 @@ fn the_autopilot_holds_the_altitude_it_was_given() {
     engage_heading(&mut bench, 0.0);
     fly(&mut bench, 90.0);
     let suite = suite(&bench);
-    let off_ft = suite.flight.altitude_ft.unwrap() - suite.afcs.reference.altitude_ft;
+    let off_ft = suite.flight.altitude_ft.unwrap() - suite.afcs.reference().unwrap().number();
     assert!(off_ft.abs() < 6.0, "{off_ft} ft off the altitude");
 }
 
@@ -95,13 +95,13 @@ fn a_tap_on_the_trim_switch_between_two_steps_takes_the_autopilot_off() {
     fly(&mut bench, 2.0);
     engage_heading(&mut bench, 0.0);
     fly(&mut bench, 1.0);
-    assert!(suite(&bench).afcs.engaged);
+    assert!(suite(&bench).afcs.is_engaged());
     for trim in [1, 0] {
         let disconnect = false;
         deck_mut(&mut bench).work(CrewAction::Hold(Yoke { disconnect, trim }));
     }
     fly(&mut bench, 0.1);
-    assert!(!suite(&bench).afcs.engaged, "the tap was lost");
+    assert!(!suite(&bench).afcs.is_engaged(), "the tap was lost");
     assert!(!sensed(&bench).servos.trim_switch, "it is free again");
 }
 
@@ -149,7 +149,7 @@ fn rewinding_takes_the_avionics_and_the_servos_back() {
     let earlier = suite(&bench).clone();
     assert_ne!(earlier.sensed.nav[0], live.0.suite.sensed.nav[0]);
     assert!(earlier.sensed.nav[0].is_some());
-    assert!(earlier.afcs.engaged);
+    assert!(earlier.afcs.is_engaged());
     bench.fly(back_s, 0.25, CRUISE).unwrap();
     assert_eq!(all(&bench), live, "the same flight, bit for bit");
 }

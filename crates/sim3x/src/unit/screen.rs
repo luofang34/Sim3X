@@ -73,7 +73,9 @@ fn hint(unit: &DisplayUnit, knob: Knob, suite: &Suite, now_s: f64) -> [&'static 
         KnobJob::Volume(_) | KnobJob::Com(_) | KnobJob::Intercom => ["", ""],
         KnobJob::Main | KnobJob::Other(KnobAction::HeadingAltitude) => ["Heading", "Altitude"],
         KnobJob::Other(KnobAction::CourseBaro) if course_is_set(suite) => ["Course", "Baro"],
-        KnobJob::Other(KnobAction::DirectorBaro) if suite.afcs.director => ["FD Bug", "Baro"],
+        KnobJob::Other(KnobAction::DirectorBaro) if suite.afcs.director().is_some() => {
+            ["FD Bug", "Baro"]
+        }
         KnobJob::Other(_) => ["", "Baro"],
         KnobJob::Page => match unit.state.popups.last() {
             Some(Popup::Pad(pad)) if matches!(pad.entry, Entry::Frequency(_)) => ["kHz", "MHz"],

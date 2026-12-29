@@ -260,7 +260,7 @@ pub(super) fn readout(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
     let centre = scene.at.compass;
     let suite = scene.suite;
     heading_box(ui, scene);
-    let tracking = suite.afcs.director && suite.afcs.lateral == Lateral::Track;
+    let tracking = suite.afcs.lateral() == Some(Lateral::Track);
     let y = centre.y - RADIUS - 31.5;
     let name = if tracking { "TRK" } else { "HDG" };
     let selected = format!("{}°", compass(suite.selections.heading_deg));

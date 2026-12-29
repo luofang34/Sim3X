@@ -18,7 +18,7 @@ fn a_crew_at_a_tablet_turns_the_aircraft_and_levels_it_off() {
     });
     together.until(120, |suite| {
         let heading = suite.sensed.attitude.and_then(|is| is.heading_deg);
-        suite.afcs.vertical == Vertical::Altitude
+        suite.afcs.vertical() == Some(Vertical::Altitude)
             && heading.is_some_and(|heading| wrap_180(heading - 130.0).abs() < 1.5)
     });
     together.fly(20.0);
@@ -51,7 +51,7 @@ fn the_servos_are_off_in_a_pause_and_on_again_after_it() {
             assert_eq!(together.turn(), Stepped::Alone, "{stands}");
         }
         assert!(together.suite().sensed.attitude.is_some());
-        assert!(together.suite().afcs.engaged, "{stands}");
+        assert!(together.suite().afcs.is_engaged(), "{stands}");
         together.xplane.set(stands, 0.0);
         together.fly(1.0);
         assert_eq!(together.servos()[0], 1.0, "{stands}");

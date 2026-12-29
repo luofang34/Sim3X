@@ -4,6 +4,7 @@
 use alloc::string::String;
 use alloc::vec::Vec;
 
+mod autopilot;
 mod c172s;
 mod fitted;
 mod load_dial;
@@ -29,6 +30,7 @@ use serde::{Deserialize, Serialize};
 use crate::checklists::Checklists;
 use crate::command::TunerId;
 use crate::sensed::EngineSensors;
+use crate::suite::afcs::installation::Installation;
 use crate::suite::settings::DataBarSetup;
 
 /// Whether the external navigator guides an aircraft whose engine has stopped to an airport,
@@ -264,51 +266,6 @@ impl EngineLimits {
     }
 }
 
-/// What one installation of the autopilot has and another one lacks. Its keys and modes
-/// follow from it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub struct AutopilotFit {
-    /// A yaw damper.
-    pub yaw_damper: bool,
-    /// A key that levels the aircraft.
-    pub level_key: bool,
-    /// A mode that holds the track.
-    pub track_mode: bool,
-    /// A mode for the takeoff, which the go-around button gives on the ground.
-    pub takeoff_mode: bool,
-    /// The autopilot stays engaged as a go-around begins.
-    pub flies_go_around: bool,
-}
-
-/// What the autopilot may do.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-pub struct AutopilotLimits {
-    /// Slowest and fastest airspeed it flies at, knots.
-    pub speed_kt: [f64; 2],
-    /// Come to the slowest speed it flies on faster than the first of these, and come to the
-    /// fastest on slower than the second, knots.
-    pub recovered_speed_kt: [f64; 2],
-    /// Least and greatest pitch it commands, degrees.
-    pub pitch_deg: [f64; 2],
-    /// Greatest bank it commands, degrees.
-    pub bank_deg: f64,
-    /// Pitch and bank, either way, in which the servos take the controls. Beyond them the
-    /// autopilot can neither be engaged nor stay so, and protection does not push, degrees.
-    pub attitude_deg: [f64; 2],
-    /// Pitch of the takeoff and go-around modes, degrees.
-    pub takeoff_pitch_deg: f64,
-    /// Speed of the best rate of climb, knots.
-    pub climb_kt: f64,
-    /// What it has been installed with.
-    pub fit: AutopilotFit,
-    /// Bank protection starts pushing at the first and lets go at the second, degrees.
-    pub protected_bank_deg: [f64; 2],
-    /// Pitch protection keeps between these, degrees.
-    pub protected_pitch_deg: [f64; 2],
-    /// Speed protection keeps between these, knots.
-    pub protected_speed_kt: [f64; 2],
-}
-
 /// What a loading station holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum StationKind {
@@ -408,8 +365,9 @@ pub struct Aircraft {
     pub navigators: Navigators,
     /// The units it has beyond those every aircraft has.
     pub fitted: Fitted,
-    /// What its autopilot may do.
-    pub autopilot: AutopilotLimits,
+    /// What its autopilot has and may do. A click of the wheel moves the airspeed by one of
+    /// [`Self::speed_unit`], whatever stands here.
+    pub autopilot: Installation,
     /// How it is loaded.
     pub mass: MassLayout,
     /// Its checklists, which a new memory card is given a file of.

@@ -24,7 +24,7 @@ const STROKE_PX: f32 = 12.5;
 /// envelope protection pushes the nose back.
 pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, horizon: &Horizon) {
     let round = Rect::centred(horizon.centre, 172.0, 172.0);
-    let push = scene.suite.afcs.protection.push().pitch;
+    let push = scene.suite.afcs.shown().protection.push.pitch;
     ui.canvas.clipped(round, |c| {
         let [red, yellow] = TALL;
         let mut row = |from: f32, count: u8, tall: f32, colour: Rgba8| {

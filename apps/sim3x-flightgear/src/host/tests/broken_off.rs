@@ -12,7 +12,7 @@ fn with_the_autopilot() -> Together {
     let mut together = Together::new();
     together.fly(10.0);
     together.press(Command::Afcs(AfcsKey::Autopilot));
-    together.until(5, |suite| suite.afcs.engaged);
+    together.until(5, |suite| suite.afcs.is_engaged());
     together
 }
 
@@ -27,7 +27,7 @@ fn records_that_stop_flag_the_instruments_and_those_that_come_back_clear_them() 
     together.wait(0.75);
     let late = together.shown();
     assert!(
-        late.sensed.attitude.is_some() && late.afcs.engaged,
+        late.sensed.attitude.is_some() && late.afcs.is_engaged(),
         "a hitch"
     );
     together.wait(0.5);
@@ -37,7 +37,7 @@ fn records_that_stop_flag_the_instruments_and_those_that_come_back_clear_them() 
         failing.sensed.gps.is_some(),
         "it gives a place once a second"
     );
-    assert!(!failing.afcs.engaged && !together.flightgear.has_controls());
+    assert!(!failing.afcs.is_engaged() && !together.flightgear.has_controls());
     assert!(failing.flight.altitude_ft.is_none());
     let told = alerts(&failing);
     assert!(
@@ -61,7 +61,7 @@ fn records_that_stop_flag_the_instruments_and_those_that_come_back_clear_them() 
         !told.contains(&"AHRS FAIL") && !told.contains(&"ADC FAIL"),
         "{told:?}"
     );
-    assert!(!back.afcs.engaged, "only the pilot engages it");
+    assert!(!back.afcs.is_engaged(), "only the pilot engages it");
     assert!(
         (back.sensed.uptime_s - uptime_s).abs() < 0.6,
         "it was on all the time"
@@ -98,7 +98,7 @@ fn a_second_flightgear_is_left_alone_while_the_first_flies() {
     // The next record of the first is behind it, and so the host has had both.
     together.frame();
     let suite = together.host.suite();
-    assert!(suite.afcs.engaged && suite.sensed.gps.unwrap().at.lat_deg < 51.0);
+    assert!(suite.afcs.is_engaged() && suite.sensed.gps.unwrap().at.lat_deg < 51.0);
     together.wait(1.5);
     send(together.host.records_address());
     assert_eq!(together.step(), Stepped::Heard, "the first is gone");
@@ -119,7 +119,7 @@ fn a_flightgear_started_again_finds_the_avionics_switched_on_anew() {
     together.fly(0.2);
     let shown = together.shown();
     assert!(shown.sensed.uptime_s < 0.5, "{}", shown.sensed.uptime_s);
-    assert!(shown.sensed.on_ground && !shown.afcs.engaged);
+    assert!(shown.sensed.on_ground && !shown.afcs.is_engaged());
     assert_eq!(shown.radios.com[0].active_khz, 124_350, "it remembers");
     let com = "/instrumentation/comm[0]/frequencies/selected-mhz";
     while together.flightgear.tree.number(com) != Some(124.35) {
@@ -145,7 +145,7 @@ fn a_pause_stops_the_avionics_and_not_the_crew() {
     assert_eq!(together.host.suite().selections.heading_deg, 200.0);
     together.frame();
     assert!(
-        together.host.suite().afcs.engaged,
+        together.host.suite().afcs.is_engaged(),
         "it goes on where it was"
     );
 }

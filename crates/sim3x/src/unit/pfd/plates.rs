@@ -149,7 +149,7 @@ fn traffic(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, eye: Option<&Eye>) {
 /// Which way the pilot must trim for the autopilot, up when positive.
 fn trim_needed(suite: &Suite) -> Option<f32> {
     let effort = suite.sensed.servos.pitch_effort;
-    let told = suite.afcs.engaged && effort.abs() > 0.8;
+    let told = suite.afcs.is_engaged() && effort.abs() > 0.8;
     told.then(|| effort.signum() as f32)
 }
 
@@ -169,12 +169,13 @@ fn trim_failed(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
 /// airspeed tape: 190-02291-02, section 7, and 190-01754-00, figure 10-8. Its height,
 /// and that it flashes, are assumed.
 fn speed_limit(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
-    let Some(limit) = scene.suite.afcs.limit.filter(|_| flash(scene.now_s)) else {
+    let limit = scene.suite.afcs.shown().speed.beyond;
+    let Some(limit) = limit.filter(|_| flash(scene.now_s)) else {
         return;
     };
     let text = match limit {
-        SpeedLimit::Minimum => "MIN SPEED",
-        SpeedLimit::Maximum => "MAX SPEED",
+        SpeedLimit::Slowest => "MIN SPEED",
+        SpeedLimit::Fastest => "MAX SPEED",
     };
     let tape = if scene.round_gauges() {
         rounds::airspeed_tape(scene)

@@ -42,7 +42,7 @@ pub(super) fn satellite() -> Flier {
 
 #[test]
 fn a_localizer_is_flown_the_way_it_is_met() {
-    let navigate: fn(&mut Flier) = |f| press(f, &[AfcsKey::Autopilot, AfcsKey::Nav]);
+    let navigate: fn(&mut Flier) = |f| press(f, &[AfcsKey::Autopilot, AfcsKey::Navigation]);
     check(&[
         row(
             "front course",
@@ -73,7 +73,7 @@ fn a_localizer_is_flown_the_way_it_is_met() {
                 // Armed on a heading to the front course, met on one to the back course.
                 f.heading_true = 130.0;
                 f.fly(0.1);
-                press(f, &[AfcsKey::Autopilot, AfcsKey::Nav]);
+                press(f, &[AfcsKey::Autopilot, AfcsKey::Navigation]);
                 f.heading_true = 230.0;
                 until_lateral(f, 400.0, Lateral::BackCourse);
             },
@@ -84,7 +84,7 @@ fn a_localizer_is_flown_the_way_it_is_met() {
             321,
             on_localizer,
             |f| {
-                press(f, &[AfcsKey::Autopilot, AfcsKey::Nav]);
+                press(f, &[AfcsKey::Autopilot, AfcsKey::Navigation]);
                 f.gps = false;
                 f.fly(0.1);
             },
@@ -142,7 +142,7 @@ fn a_glide_slope_is_given_up_or_lost() {
             on_localizer,
             |f| {
                 approach(f);
-                press(f, &[AfcsKey::Nav]);
+                press(f, &[AfcsKey::Navigation]);
             },
             "AP | LOC | ALT",
         ),
@@ -152,7 +152,7 @@ fn a_glide_slope_is_given_up_or_lost() {
             on_localizer,
             |f| {
                 approach(f);
-                press(f, &[AfcsKey::Nav, AfcsKey::Nav]);
+                press(f, &[AfcsKey::Navigation, AfcsKey::Navigation]);
             },
             "AP | ROL | ALT",
         ),
@@ -197,7 +197,7 @@ fn a_glide_slope_is_given_up_or_lost() {
 
 /// The whole approach asked for while the satellite course still leads.
 pub(super) fn approach_from_afar(flier: &mut Flier) {
-    press(flier, &[AfcsKey::Autopilot, AfcsKey::Nav]);
+    press(flier, &[AfcsKey::Autopilot, AfcsKey::Navigation]);
     press(flier, &[AfcsKey::Altitude, AfcsKey::Approach]);
 }
 
@@ -217,7 +217,7 @@ fn the_source_changes_itself_on_the_way_in() {
             inbound,
             |f| {
                 approach_from_afar(f);
-                press(f, &[AfcsKey::Nav]);
+                press(f, &[AfcsKey::Navigation]);
             },
             "AP | [LOC] GPS | ALT",
         ),
@@ -227,7 +227,7 @@ fn the_source_changes_itself_on_the_way_in() {
             inbound,
             |f| {
                 approach_from_afar(f);
-                press(f, &[AfcsKey::Nav, AfcsKey::Nav]);
+                press(f, &[AfcsKey::Navigation, AfcsKey::Navigation]);
             },
             "AP | GPS | ALT",
         ),
@@ -242,7 +242,10 @@ fn the_localizer_takes_over_from_the_satellite_course() {
             322,
             inbound,
             |f| {
-                press(f, &[AfcsKey::Autopilot, AfcsKey::Nav, AfcsKey::Altitude]);
+                press(
+                    f,
+                    &[AfcsKey::Autopilot, AfcsKey::Navigation, AfcsKey::Altitude],
+                );
                 f.fly_until(1_500.0, switched);
                 f.fly(0.1);
                 until_lateral(f, 60.0, Lateral::Localizer);
@@ -253,14 +256,14 @@ fn the_localizer_takes_over_from_the_satellite_course() {
             "navigation once, after the source has changed",
             296,
             inbound,
-            |f| given_up(f, &[AfcsKey::Nav]),
+            |f| given_up(f, &[AfcsKey::Navigation]),
             "AP | GPS | ALT",
         ),
         row(
             "navigation twice, after the source has changed",
             302,
             inbound,
-            |f| given_up(f, &[AfcsKey::Nav, AfcsKey::Nav]),
+            |f| given_up(f, &[AfcsKey::Navigation, AfcsKey::Navigation]),
             "AP | ROL | ALT",
         ),
         row(
@@ -268,7 +271,10 @@ fn the_localizer_takes_over_from_the_satellite_course() {
             322,
             inbound,
             |f| {
-                press(f, &[AfcsKey::Autopilot, AfcsKey::Nav, AfcsKey::Altitude]);
+                press(
+                    f,
+                    &[AfcsKey::Autopilot, AfcsKey::Navigation, AfcsKey::Altitude],
+                );
                 f.fault = beside_localizer;
                 until_lateral(f, 1_500.0, Lateral::Roll);
             },
@@ -279,7 +285,10 @@ fn the_localizer_takes_over_from_the_satellite_course() {
             322,
             inbound,
             |f| {
-                press(f, &[AfcsKey::Autopilot, AfcsKey::Nav, AfcsKey::Altitude]);
+                press(
+                    f,
+                    &[AfcsKey::Autopilot, AfcsKey::Navigation, AfcsKey::Altitude],
+                );
                 until_lateral(f, 1_500.0, Lateral::Localizer);
                 choose(f, NavSource::Gps);
                 f.fly(0.1);
@@ -348,7 +357,7 @@ fn a_glidepath_follows_its_satellite_course() {
             satellite,
             |f| {
                 approach(f);
-                press(f, &[AfcsKey::Nav]);
+                press(f, &[AfcsKey::Navigation]);
             },
             "AP | GPS | ALT",
         ),
@@ -379,7 +388,10 @@ fn a_glidepath_follows_its_satellite_course() {
             301,
             on_course,
             |f| {
-                press(f, &[AfcsKey::Autopilot, AfcsKey::Nav, AfcsKey::Approach]);
+                press(
+                    f,
+                    &[AfcsKey::Autopilot, AfcsKey::Navigation, AfcsKey::Approach],
+                );
                 f.fly(0.1);
             },
             "AP | GPS | PIT [ALTS]",
@@ -391,13 +403,13 @@ fn a_glidepath_follows_its_satellite_course() {
 fn given_up(flier: &mut Flier, keys: &[AfcsKey]) {
     press(
         flier,
-        &[AfcsKey::Autopilot, AfcsKey::Nav, AfcsKey::Altitude],
+        &[AfcsKey::Autopilot, AfcsKey::Navigation, AfcsKey::Altitude],
     );
     // Too far beside it to be captured yet.
     flier.fault = beside_localizer;
     flier.fly_until(1_500.0, switched);
     flier.fly(0.1);
-    assert_eq!(flier.suite.afcs.lateral_armed, Some(Lateral::Localizer));
+    assert_eq!(flier.suite.afcs.lateral_armed(), Some(Lateral::Localizer));
     press(flier, keys);
     flier.fly(1.0);
 }

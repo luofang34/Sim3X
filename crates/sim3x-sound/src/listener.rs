@@ -1,7 +1,6 @@
 //! Follows what the avionics give to hear.
 
 use sim3x_avionics::Suite;
-use sim3x_avionics::suite::afcs::Disconnect;
 use sim3x_avionics::suite::alerts::Sound;
 use sim3x_avionics::suite::flight::INCIDENCE;
 use sim3x_avionics::suite::radios::{AudioSource, Headset};
@@ -182,19 +181,20 @@ fn held(suite: &Suite) -> Held {
     };
     // The radios have their own way to the headset; the other tones the display makes.
     let sounds = suite.status.display.is_on();
+    let disconnected = suite.afcs.disconnected();
+    let disconnected = disconnected.filter(|how| sounds && how.sounds);
     let angle = suite.sensed.air.and_then(|air| air.aoa);
     let angle = angle.filter(|_| sounds);
     Held {
         pull_up: suite.hazards.pull_up().filter(|_| sounds),
         standing: Standing::of(suite.standing().filter(|_| sounds)),
-        disconnect: suite
-            .afcs
-            .disconnect
-            .filter(|_| sounds)
-            .map(|how| match how {
-                Disconnect::Automatic => LetGo::ByItself,
-                Disconnect::Manual(_) => LetGo::ByHand,
-            }),
+        disconnect: disconnected.map(|how| {
+            if how.by_itself {
+                LetGo::ByItself
+            } else {
+                LetGo::ByHand
+            }
+        }),
         marker: marker.and_then(|marker| match marker {
             0 => Some(Marker::Outer),
             1 => Some(Marker::Middle),

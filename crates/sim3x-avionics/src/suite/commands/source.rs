@@ -4,6 +4,7 @@ use crate::command::NavCommand;
 use crate::navdata::NavDb;
 use crate::refusal::Refusal;
 use crate::suite::Suite;
+use crate::suite::afcs::Event;
 use crate::suite::beside::Beside;
 use crate::suite::nav::NavSource;
 
@@ -47,9 +48,9 @@ impl Suite {
         self.nav.choose(source, &self.sensed, &self.fms, db);
         if self.nav.source != before {
             self.navigate(beside);
-            let mut afcs = self.afcs.clone();
-            afcs.source_chosen(before == NavSource::Gps, &self.situation());
-            self.afcs = afcs;
+            self.tell_autopilot(Event::SourceChosen {
+                from_plan: before == NavSource::Gps,
+            });
         }
     }
 }

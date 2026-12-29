@@ -3,6 +3,7 @@
 use std::sync::atomic::AtomicBool;
 
 use sim3x_avionics::sensed::Yoke;
+use sim3x_avionics::suite::afcs::EnvelopePush;
 use sim3x_panel::PanelLink;
 
 use super::*;
@@ -31,7 +32,7 @@ fn hold_ailerons(together: &mut Together, at: f64) {
 fn pushed() -> Together {
     let mut together = Together::new();
     together.fly(10.0);
-    assert!(together.host.suite().protection_watches());
+    assert!(together.host.suite().afcs.shown().protection.watches);
     hold_ailerons(&mut together, HELD);
     let mut most = 0.0_f64;
     for _ in 0..900 {
@@ -115,7 +116,8 @@ fn a_push_is_taken_back_when_the_last_display_leaves() {
         together.frame();
         std::thread::sleep(Duration::from_millis(20));
     }
-    assert!(together.host.suite().afcs.protection.push().active());
+    let push = together.host.suite().afcs.shown().protection.push;
+    assert_ne!(push, EnvelopePush::default());
 }
 
 /// Else the aircraft would fly on out of trim, with nobody there who knows of it.

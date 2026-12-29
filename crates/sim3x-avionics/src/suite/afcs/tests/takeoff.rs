@@ -28,7 +28,12 @@ fn takeoff_and_going_around_hold_the_nose_seven_degrees_up_and_the_wings_level()
             flier.thrust = thrust;
             for _ in 0..10 {
                 flier.fly(1.0);
-                let asked = flier.suite.afcs.commands.unwrap();
+                let asked = flier
+                    .suite
+                    .afcs
+                    .director()
+                    .and_then(|on| on.commands)
+                    .unwrap();
                 assert!(
                     (asked.pitch_deg - 7.0).abs() < 1e-6,
                     "{lateral:?} {asked:?}"

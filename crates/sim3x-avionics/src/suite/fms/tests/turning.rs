@@ -19,7 +19,7 @@ fn a_turn_is_counted_down_from_ten_seconds() {
     insert(&mut flier, "BRAVO", 270.0, 20.0);
     insert(&mut flier, "CHARL", 225.0, 20.0);
     flier.fly(0.1);
-    for key in [AfcsKey::Autopilot, AfcsKey::Nav] {
+    for key in [AfcsKey::Autopilot, AfcsKey::Navigation] {
         flier.send(Command::Afcs(key));
     }
     let turn = |flier: &Flier| flier.suite.fms.navigator.advice.turn;

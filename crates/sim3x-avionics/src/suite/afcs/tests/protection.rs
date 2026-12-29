@@ -5,7 +5,7 @@ use super::*;
 use crate::demo::STEP_S;
 use crate::sensed::Sensed;
 use crate::sensed::failures::Failures;
-use crate::suite::afcs::Push;
+use crate::suite::afcs::{Afcs, EnvelopePush, Push, ServoTest};
 
 /// Steeply banked by hand at `height_ft` over the ground.
 fn banked(height_ft: f64) -> Flier {
@@ -22,7 +22,11 @@ fn at_height(flier: &mut Flier, height_ft: f64) {
 }
 
 fn pushes(flier: &Flier) -> bool {
-    flier.suite.afcs.protection.push().active()
+    flier.suite.afcs.shown().protection.push != EnvelopePush::default()
+}
+
+fn watches(flier: &Flier) -> bool {
+    flier.suite.afcs.shown().protection.watches
 }
 
 fn without_height(sensed: &mut Sensed) {
@@ -72,7 +76,7 @@ fn ias_and_push(tas_kt: f64, fault: fn(&mut Sensed)) -> (f64, Option<Push>) {
     flier.hands = Some([0.0, 3.0]);
     flier.tas_kt = tas_kt;
     flier.fly(STEP_S);
-    let push = flier.suite.afcs.protection.push().pitch;
+    let push = flier.suite.afcs.shown().protection.push.pitch;
     (flier.suite.sensed.air.unwrap().ias_kt, push)
 }
 
@@ -133,7 +137,7 @@ fn a_low_nose_is_pushed_up_the_harder_the_lower_it_is() {
         flier.tas_kt = 110.0;
         at_height(&mut flier, 3_000.0);
         flier.fly(STEP_S);
-        flier.suite.afcs.protection.push().pitch
+        flier.suite.afcs.shown().protection.push.pitch
     };
     assert_eq!(push_at(-14.0), None);
     let first = push_at(-15.5).unwrap();
@@ -162,7 +166,7 @@ fn a_bank_is_pushed_back_from_the_least_force_at_30_to_the_greatest_at_60() {
         flier.tas_kt = 110.0;
         at_height(&mut flier, 3_000.0);
         flier.fly(STEP_S);
-        let push = flier.suite.afcs.protection.push().roll;
+        let push = flier.suite.afcs.shown().protection.push.roll;
         push.map(|push| push.strength)
     };
     assert_eq!(push_at(44.0), None, "it begins at 45");
@@ -189,7 +193,7 @@ fn ten_seconds_within_twenty_level_the_aircraft_though_not_in_one_piece() {
             flier.roll_deg = roll_deg;
             for _ in 0..(seconds / 0.1) as u32 {
                 flier.fly(0.1);
-                if flier.suite.afcs.engaged {
+                if flier.suite.afcs.is_engaged() {
                     assert!((9.5..=10.5).contains(&pushed_s), "p. 285, {pushed_s}");
                     assert_eq!(modes(&flier), (Lateral::Level, Vertical::Level));
                     return;
@@ -210,10 +214,10 @@ fn the_ten_seconds_must_lie_within_twenty() {
         for (roll_deg, seconds) in [(55.0, 5.5), (0.0, peace_s), (55.0, 5.5)] {
             flier.hands = Some([roll_deg, 3.0]);
             flier.roll_deg = roll_deg;
-            assert!(!flier.suite.afcs.engaged, "after {peace_s}");
+            assert!(!flier.suite.afcs.is_engaged(), "after {peace_s}");
             flier.fly(seconds);
         }
-        assert_eq!(flier.suite.afcs.engaged, levelled, "p. 285, {peace_s}");
+        assert_eq!(flier.suite.afcs.is_engaged(), levelled, "p. 285, {peace_s}");
     }
 }
 
@@ -225,7 +229,7 @@ fn three_seconds_in_every_ten_never_level_it() {
             flier.hands = Some([roll_deg, 3.0]);
             flier.roll_deg = roll_deg;
             flier.fly(seconds);
-            assert!(!flier.suite.afcs.engaged, "p. 285");
+            assert!(!flier.suite.afcs.is_engaged(), "p. 285");
         }
     }
 }
@@ -236,14 +240,14 @@ fn three_seconds_in_every_ten_never_level_it() {
 fn it_watches_at_once_while_no_height_is_known() {
     let mut flier = banked(50.0);
     flier.fly(0.1);
-    assert!(!flier.suite.afcs.protection.armed && !pushes(&flier));
+    assert!(!watches(&flier) && !pushes(&flier));
     flier.fault = without_height;
     flier.fly(0.1);
-    assert!(flier.suite.afcs.protection.armed && pushes(&flier));
+    assert!(watches(&flier) && pushes(&flier));
     flier.fault = |_| {};
     at_height(&mut flier, 50.0);
     flier.fly(0.1);
-    assert!(!flier.suite.afcs.protection.armed && !pushes(&flier));
+    assert!(!watches(&flier) && !pushes(&flier));
 }
 
 /// Whether the autopilot comes in when it is pushed for long enough: first at one height
@@ -260,8 +264,8 @@ fn levels(first_ft: f64, then_ft: f64, fault: fn(&mut Sensed)) -> bool {
         flier.roll_deg = 55.0;
         flier.fly(0.1);
     }
-    assert!(pushes(&flier) || flier.suite.afcs.engaged);
-    flier.suite.afcs.engaged
+    assert!(pushes(&flier) || flier.suite.afcs.is_engaged());
+    flier.suite.afcs.is_engaged()
 }
 
 #[test]
@@ -282,7 +286,7 @@ fn the_level_key_has_no_limit_of_height() {
         let mut flier = banked(height_ft);
         flier.fly(STEP_S);
         press(&mut flier, AfcsKey::Level);
-        assert!(flier.suite.afcs.engaged, "p. 285, {height_ft} ft");
+        assert!(flier.suite.afcs.is_engaged(), "p. 285, {height_ft} ft");
         assert_eq!(modes(&flier), (Lateral::Level, Vertical::Level));
     }
 }
@@ -320,11 +324,11 @@ fn no_limit_is_pushed_back_while_the_servos_test_themselves() {
         let mut tested_s = 0.0;
         while flier.uptime_s < 9.0 {
             hold(&mut flier, bank_pitch, tas_kt);
-            let testing = flier.suite.afcs.testing;
+            let testing = flier.suite.afcs.shown().servos.test == ServoTest::Runs;
             tested_s += if testing { STEP_S } else { 0.0 };
             let at = (bank_pitch, tas_kt, flier.uptime_s);
             assert_eq!(pushes(&flier), !testing, "{at:?}");
-            assert_eq!(flier.suite.protection_watches(), !testing, "{at:?}");
+            assert_eq!(watches(&flier), !testing, "{at:?}");
         }
         assert!((7.9..8.1).contains(&tested_s), "{tested_s}");
     }
@@ -334,14 +338,14 @@ fn no_limit_is_pushed_back_while_the_servos_test_themselves() {
 #[test]
 fn it_levels_ten_seconds_after_the_test_and_no_sooner() {
     let mut flier = switched_on();
-    while !flier.suite.afcs.engaged {
+    while !flier.suite.afcs.is_engaged() {
         assert!(flier.uptime_s < 19.0, "never levelled");
         hold(&mut flier, [55.0, 3.0], 110.0);
     }
     let after_s = flier.uptime_s - 8.0;
     assert!((9.9..10.2).contains(&after_s), "{after_s}");
     assert_eq!(modes(&flier), (Lateral::Level, Vertical::Level));
-    assert!(flier.suite.afcs.director && !pushes(&flier));
+    assert!(flier.suite.afcs.director().is_some() && !pushes(&flier));
     assert!(heard(&flier, Sound::EngagingAutopilot));
 }
 
@@ -355,12 +359,12 @@ fn after_the_test_it_still_needs_servos_an_attitude_and_a_free_button() {
     ];
     for (case, fault) in faults.into_iter().enumerate() {
         let mut flier = switched_on();
-        flier.fault = fault;
+        flier.fly(7.0);
         // Shorter than the button has to be held to turn protection off.
-        flier.uptime_s = 7.0;
+        flier.fault = fault;
         while flier.uptime_s < 10.0 {
             hold(&mut flier, [55.0, 3.0], 110.0);
-            assert!(!pushes(&flier) && !flier.suite.afcs.engaged, "{case}");
+            assert!(!pushes(&flier) && !flier.suite.afcs.is_engaged(), "{case}");
         }
         flier.fault = |_| {};
         hold(&mut flier, [55.0, 3.0], 110.0);
@@ -371,17 +375,25 @@ fn after_the_test_it_still_needs_servos_an_attitude_and_a_free_button() {
 /// It couples as the key does, so what that asks for and answers holds here too.
 #[test]
 fn it_engages_the_autopilot_the_way_the_level_key_does() {
-    let mut by_key = banked(3_000.0);
-    by_key.suite.aircraft.autopilot.fit.yaw_damper = true;
-    let mut by_itself = banked(3_000.0);
-    by_itself.suite.aircraft.autopilot.fit.yaw_damper = true;
+    let damped = || {
+        let mut flier = banked(3_000.0);
+        flier.suite.aircraft.autopilot.fitted.yaw_damper = true;
+        flier.suite.afcs = Afcs::tested(&flier.suite.aircraft);
+        flier
+    };
+    let [mut by_key, mut by_itself] = [damped(), damped()];
     press(&mut by_key, AfcsKey::Level);
-    let levelled = |flier: &Flier| flier.suite.afcs.engaged;
+    let levelled = |flier: &Flier| flier.suite.afcs.is_engaged();
     assert!(by_itself.fly_until(12.0, levelled));
     let state = |flier: &Flier| {
         let afcs = &flier.suite.afcs;
-        let armed = afcs.vertical_armed().count();
-        (modes(flier), afcs.director, afcs.yaw_damper, armed)
+        let armed = afcs.vertical_armed();
+        (
+            modes(flier),
+            afcs.director().is_some(),
+            afcs.shown().is_yaw_damped,
+            armed,
+        )
     };
     assert_eq!(state(&by_itself), state(&by_key));
 }
@@ -422,7 +434,7 @@ fn armed_on_the_ground_it_pushes_at_nobody_who_taxis_takes_off_or_lands() {
     for (case, fault) in cases {
         flier.fault = fault;
         flier.fly(1.0);
-        assert!(flier.suite.afcs.protection.armed, "{case}");
+        assert!(watches(&flier), "{case}");
         assert!(!pushes(&flier), "{case}");
     }
     flier.fault = |sensed| {
@@ -458,7 +470,7 @@ fn what_it_remembers_does_not_grow_while_no_time_passes() {
 #[test]
 fn what_was_pushed_before_time_stood_still_counts_after_it() {
     let mut flier = banked(3_000.0);
-    let levelled = |flier: &Flier| flier.suite.afcs.engaged;
+    let levelled = |flier: &Flier| flier.suite.afcs.is_engaged();
     assert!(!flier.fly_until(6.0, levelled));
     stand_still(&mut flier, 100);
     assert!(!levelled(&flier) && pushes(&flier));

@@ -71,7 +71,7 @@ impl Together {
         let mut together = Self::new();
         together.fly(10.0);
         together.press(Command::Afcs(AfcsKey::Autopilot));
-        together.until(5, |suite| suite.afcs.engaged);
+        together.until(5, |suite| suite.afcs.is_engaged());
         let moved = (0..5).any(|_| together.frame() == Stepped::Moved);
         assert!(moved, "the servos never moved");
         together

@@ -14,7 +14,7 @@ use super::audio::AUDIO_PANEL;
 
 const MODE_CONTROLLER_LAMPS: [FittedLamp<AfcsKey>; MODE_LAMPS.len()] = [
     FittedLamp::beside(AfcsKey::Approach, Key::ApproachMode, "APR lamp"),
-    FittedLamp::beside(AfcsKey::Nav, Key::NavMode, "NAV lamp"),
+    FittedLamp::beside(AfcsKey::Navigation, Key::NavMode, "NAV lamp"),
     FittedLamp::beside(AfcsKey::Heading, Key::HeadingMode, "HDG lamp"),
     FittedLamp::beside(AfcsKey::Track, Key::TrackMode, "TRK lamp"),
     FittedLamp::beside(AfcsKey::Autopilot, Key::Autopilot, "AP lamp"),
@@ -22,7 +22,7 @@ const MODE_CONTROLLER_LAMPS: [FittedLamp<AfcsKey>; MODE_LAMPS.len()] = [
     FittedLamp::beside(AfcsKey::Director, Key::Director, "FD lamp"),
     FittedLamp::beside(AfcsKey::YawDamper, Key::YawDamper, "YD lamp"),
     FittedLamp::beside(AfcsKey::Airspeed, Key::AirspeedMode, "IAS lamp"),
-    FittedLamp::beside(AfcsKey::VerticalNav, Key::VerticalNavMode, "VNAV lamp"),
+    FittedLamp::beside(AfcsKey::Descent, Key::VerticalNavMode, "VNAV lamp"),
     FittedLamp::beside(AfcsKey::VerticalSpeed, Key::VerticalSpeedMode, "VS lamp"),
     FittedLamp::beside(AfcsKey::Altitude, Key::AltitudeMode, "ALT lamp"),
 ];

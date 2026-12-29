@@ -4,7 +4,6 @@
 use super::drawn::{at, before, is_near, without_way};
 use super::legs::published;
 use super::steering::at_navigator;
-use crate::aircraft::AutopilotLimits;
 use crate::command::{Command, VnavCommand};
 use crate::demo::{Flier, STEP_S, point, steps_in};
 use crate::legs::{Code, Given, Length, Segment, Side};
@@ -12,6 +11,7 @@ use crate::navdata::PointKind;
 use crate::sensed::GpsFix;
 use crate::suite::Suite;
 use crate::suite::afcs::AfcsKey;
+use crate::suite::afcs::installation::BankLimits;
 use crate::suite::flight::{FlightData, Wind};
 use crate::suite::fms::lines::KeptLines;
 use crate::suite::fms::{
@@ -53,7 +53,7 @@ fn under_way() -> Flier {
         fix("SEVEN", 110.0, 20.0),
     ];
     let mut flier = before(legs.into(), 1);
-    for key in [AfcsKey::Autopilot, AfcsKey::Nav, AfcsKey::Altitude] {
+    for key in [AfcsKey::Autopilot, AfcsKey::Navigation, AfcsKey::Altitude] {
         flier.send(Command::Afcs(key));
     }
     flier.fly(5.0);
@@ -173,7 +173,7 @@ fn a_change_of_the_plan_is_in_its_lines_before_the_next_step_is_over() {
 struct Told {
     navigation: Navigation,
     flight: FlightData,
-    limits: AutopilotLimits,
+    limits: BankLimits,
 }
 
 impl Told {
@@ -181,7 +181,7 @@ impl Told {
         Self {
             navigation: of_navigator(flier).clone(),
             flight: flier.suite.flight,
-            limits: flier.suite.aircraft.autopilot,
+            limits: flier.suite.aircraft.autopilot.banks,
         }
     }
 
@@ -252,7 +252,7 @@ fn the_lines_are_new_when_the_flight_is_another_one_by_more_than_the_margin() {
         ("8 ft/NM", |t| t.climb(8.0), false),
         ("12 ft/NM", |t| t.climb(12.0), true),
         ("12 ft/NM down", |t| t.climb(-12.0), true),
-        ("less bank", |t| t.limits.bank_deg -= 0.1, true),
+        ("less bank", |t| t.limits.greatest_deg -= 0.1, true),
         ("51 kt", |t| t.fix().ground_speed_kt = 51.0, false),
         ("49 kt", |t| t.fix().ground_speed_kt = 49.0, true),
         ("no position", |t| t.flight.last_fix = None, true),

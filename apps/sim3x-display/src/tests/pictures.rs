@@ -17,7 +17,7 @@ use sim_render::HeadlessGpu;
 use sim3x::face::{FACE_PX, Face};
 use sim3x_avionics::demo::Flier;
 use sim3x_avionics::earth::LatLon;
-use sim3x_avionics::suite::afcs::{Afcs, Lateral, Vertical};
+use sim3x_avionics::suite::afcs::{Armed, Director, Flashing, Lateral, Lost, Shown, Vertical};
 
 use sim3x_panel::{Panel, pixels_blocking};
 
@@ -240,23 +240,38 @@ fn write_the_faces() {
     let gpu = pollster::block_on(HeadlessGpu::new()).unwrap();
     let faces = Faces::load().unwrap();
     let mut view = pollster::block_on(UnitView::new(&gpu.device, faces, FACE_PX)).unwrap();
-    let mut plain = Afcs::default();
-    plain.director = true;
-    plain.engaged = true;
-    let mut armed = plain.clone();
-    armed.lateral = Lateral::Heading;
-    armed.lateral_armed = Some(Lateral::Localizer);
-    armed.vertical = Vertical::Altitude;
-    armed.path_armed = Some(Vertical::Glideslope);
+    let armed = Director {
+        lateral: Lateral::Heading,
+        lateral_armed: Some(Lateral::Localizer),
+        vertical: Vertical::Altitude,
+        vertical_armed: Armed {
+            path: Some(Vertical::Glideslope),
+            ..Armed::default()
+        },
+        ..Director::default()
+    };
     // In the half second in which the light of the lost mode is on.
-    let mut lost = plain.clone();
-    lost.flashing.lost_lateral = Some((Lateral::Gps, 9.3));
-    for (name, afcs) in [
-        ("00-face", plain),
+    let lost = Director {
+        flashing: Flashing {
+            lost_lateral: Some(Lost {
+                mode: Lateral::Gps,
+                since: Duration::from_millis(700),
+            }),
+            ..Flashing::default()
+        },
+        ..Director::default()
+    };
+    for (name, director) in [
+        ("00-face", Director::default()),
         ("00-face-approach-armed", armed),
         ("00-face-navigation-lost", lost),
     ] {
-        let scene = Face::new(faces).draw(&afcs).unwrap().unwrap();
+        let shown = Shown {
+            director: Some(director),
+            is_engaged: true,
+            ..Shown::default()
+        };
+        let scene = Face::new(faces).draw(&shown).unwrap().unwrap();
         let mut frame = UnitFrame {
             size: FACE_PX,
             brightness: 1.0,

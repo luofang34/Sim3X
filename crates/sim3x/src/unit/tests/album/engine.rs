@@ -120,7 +120,7 @@ fn sick_engine(sensed: &mut sim3x_avionics::sensed::Sensed) {
 
 /// More than the window beside the instruments has rows for.
 fn many_alerts(crew: &mut Crew) {
-    crew.flier.send(Command::Afcs(AfcsKey::Protection));
+    crew.flier.send(Command::Afcs(AfcsKey::Protection(false)));
     crew.flier.fault = |sensed| {
         sick_engine(sensed);
         sensed.engine.fuel_right_gal = Some(2.0);

@@ -2,6 +2,7 @@
 
 use crate::navdata::NavDb;
 use crate::refusal::{PlanRefusal, Refusal};
+use crate::suite::afcs::{Event, Glide};
 use crate::suite::alerts::Sound;
 use crate::suite::beside::Beside;
 use crate::suite::fms::PlanCommand;
@@ -54,9 +55,9 @@ impl Suite {
         let mut fms = self.fms.clone();
         fms.release_scale(self.here(), beside);
         if ending != Ending::Over {
-            let mut afcs = self.afcs.clone();
-            afcs.end_glide(ending == Ending::Cancelled, &self.situation());
-            self.go_on_with(afcs);
+            self.tell_autopilot(Event::Glide(Glide::Ends {
+                leaves_course: ending == Ending::Cancelled,
+            }));
             self.alerts.play(Sound::GlideCancelled);
         }
         if let Some(replaced) = glide.replaced.filter(|_| ending == Ending::Cancelled) {

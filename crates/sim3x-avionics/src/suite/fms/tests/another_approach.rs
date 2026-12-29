@@ -109,7 +109,7 @@ fn the_flight_goes_on_from_the_missed_approach_to_the_new_one() {
     load(&mut flier, "R09Y", false);
     let there = flier.suite.fms.active_index().unwrap();
     assert!(flier.suite.fms.plan.legs[there].is_hold() && there <= hold);
-    for key in [AfcsKey::Autopilot, AfcsKey::Nav] {
+    for key in [AfcsKey::Autopilot, AfcsKey::Navigation] {
         flier.ask(Command::Afcs(key)).unwrap();
     }
     let is_holding = |f: &Flier| f.suite.fms.is_holding();

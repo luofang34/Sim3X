@@ -1,5 +1,7 @@
 //! The mode controller on the screen.
 
+use core::iter;
+
 use sim_glass::{Rect, Rgba8, Ui, pt};
 
 use sim3x_avionics::command::Command;
@@ -28,14 +30,19 @@ const MODES: usize = 4;
 pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
     let title = "Automatic Flight Control System";
     ui.window(window, title, Some(Act::Nothing));
-    let afcs = &view.suite.afcs;
+    let shown = view.suite.afcs.shown();
+    let director = shown.director;
     let lateral = |modes: &[Lateral]| {
-        let armed = afcs.lateral_armed.is_some_and(|mode| modes.contains(&mode));
-        afcs.director && (modes.contains(&afcs.lateral) || armed)
+        director.is_some_and(|director| {
+            let mut on = iter::once(director.lateral).chain(director.lateral_armed);
+            on.any(|mode| modes.contains(&mode))
+        })
     };
     let vertical = |modes: &[Vertical]| {
-        let armed = afcs.vertical_armed().any(|mode| modes.contains(&mode));
-        afcs.director && (modes.contains(&afcs.vertical) || armed)
+        director.is_some_and(|director| {
+            let mut on = iter::once(director.vertical).chain(director.vertical_armed.modes());
+            on.any(|mode| modes.contains(&mode))
+        })
     };
     // A button that would do nothing is dim.
     let tile = |label: &str, key, lit| {
@@ -51,23 +58,24 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
         Lateral::BackCourse,
     ]);
     let mut system = vec![
-        tile("AP", AfcsKey::Autopilot, afcs.engaged),
-        tile("FD", AfcsKey::Director, afcs.director),
+        tile("AP", AfcsKey::Autopilot, shown.is_engaged),
+        tile("FD", AfcsKey::Director, director.is_some()),
     ];
-    if view.suite.aircraft.autopilot.fit.yaw_damper {
-        system.push(tile("YD", AfcsKey::YawDamper, afcs.yaw_damper));
+    if view.suite.aircraft.autopilot.fitted.yaw_damper {
+        system.push(tile("YD", AfcsKey::YawDamper, shown.is_yaw_damped));
     }
-    system.push(tile("ESP", AfcsKey::Protection, afcs.protection.enabled));
+    let protects = shown.protection.is_on;
+    system.push(tile("ESP", AfcsKey::Protection(!protects), protects));
     let level = lateral(&[Lateral::Level]);
     system.push(tile("LVL", AfcsKey::Level, level));
-    let (up, down) = match afcs.vertical {
-        Vertical::Altitude => ("Higher\nAlt", "Lower\nAlt"),
-        Vertical::Airspeed | Vertical::Glide => ("Slower", "Faster"),
+    let (up, down) = match director.map(|director| director.vertical) {
+        Some(Vertical::Altitude) => ("Higher\nAlt", "Lower\nAlt"),
+        Some(Vertical::Airspeed | Vertical::Glide) => ("Slower", "Faster"),
         _ => ("Nose\nUp", "Nose\nDown"),
     };
     let wheel = |label: &str, clicks| {
         let key = AfcsKey::Wheel(clicks);
-        let moves = afcs.director && view.suite.would_take(key);
+        let moves = director.is_some() && view.suite.would_take(key);
         Tile::new(label, Act::Send(Command::Afcs(key))).enabled(moves)
     };
     let rows = [
@@ -75,7 +83,7 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
         vec![
             tile("HDG", AfcsKey::Heading, lateral(&[Lateral::Heading])),
             tile("TRK", AfcsKey::Track, lateral(&[Lateral::Track])),
-            tile("NAV", AfcsKey::Nav, course && !path),
+            tile("NAV", AfcsKey::Navigation, course && !path),
             tile("APPR", AfcsKey::Approach, path),
         ],
         vec![
@@ -90,7 +98,7 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
                 AfcsKey::VerticalSpeed,
                 vertical(&[Vertical::VerticalSpeed]),
             ),
-            tile("VNAV", AfcsKey::VerticalNav, vertical(&[Vertical::Profile])),
+            tile("VNAV", AfcsKey::Descent, vertical(&[Vertical::Descent])),
         ],
         vec![wheel(up, 1), wheel(down, -1)],
     ];

@@ -51,7 +51,7 @@ fn a_reference_that_first_finds_its_level_has_not_failed() {
     assert!(!told(&flier, "AHRS FAIL"));
     assert_eq!(flier.suite.sensed.attitude, None);
     let refused = flier.ask(Command::Afcs(AfcsKey::Autopilot));
-    assert!(refused.is_err() && !flier.suite.afcs.engaged);
+    assert!(refused.is_err() && !flier.suite.afcs.is_engaged());
     // One that aligns again in flight goes on giving an attitude, to be checked.
     flier.fault = |sensed| sensed.aligning = Some(0.4);
     flier.fly(0.1);
@@ -145,8 +145,11 @@ fn a_previewed_glidepath_is_not_flown() {
     flier.altitude_ft = path.height_ft(out).unwrap();
     flier.fly(1.0);
     assert!(flier.suite.nav.vdi.unwrap().preview);
-    assert_ne!(flier.suite.afcs.vertical, Vertical::Glidepath);
-    assert_eq!(flier.suite.afcs.path_armed, Some(Vertical::Glidepath));
+    assert_ne!(flier.suite.afcs.vertical(), Some(Vertical::Glidepath));
+    assert_eq!(
+        flier.suite.afcs.vertical_armed().path,
+        Some(Vertical::Glidepath)
+    );
 }
 
 /// The external navigator ends an approach that is lost there: its guide, "Flying the LPV

@@ -175,7 +175,7 @@ fn the_navigator_gives_no_path_along_a_course_reversal() {
         assert_eq!(descend(&mut flier, turns_at), (None, true), "{turns_at}");
         let none = (Some(VnavLimit::Leg), false);
         assert_eq!(descend(&mut flier, beyond), none, "{turns_at}");
-        for key in [AfcsKey::Autopilot, AfcsKey::Nav, AfcsKey::Altitude] {
+        for key in [AfcsKey::Autopilot, AfcsKey::Navigation, AfcsKey::Altitude] {
             flier.send(Command::Afcs(key));
         }
         let turns = |f: &Flier| {
