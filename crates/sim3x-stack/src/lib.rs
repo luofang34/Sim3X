@@ -25,6 +25,7 @@ mod heard;
 mod light;
 mod listening;
 mod navigator;
+mod plan;
 mod second_radio;
 mod stack;
 mod standby;

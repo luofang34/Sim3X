@@ -2,8 +2,8 @@
 
 use sim_glass::{Canvas, PageCaps, Point, Rect, Rgba8, Theme, pt};
 use sim3x_navigator::{
-    Field, FieldPage, Filter, Found, Ink, KnobWords, LeftKey, MessageKey, PageView, RadioWindow,
-    Right, Side, SubKey, SystemKey, SystemPage, Touch, View, Written,
+    Field, FieldPage, Filter, Found, Ink, KnobWords, LeftKey, MessageKey, PageView, PlanPageView,
+    PlanTouch, RadioWindow, Right, Side, SubKey, SystemKey, SystemPage, Touch, View, Written,
 };
 
 use super::keys::{Key, Look, Way};
@@ -74,6 +74,8 @@ fn of_the_page(view: &View) -> Option<(String, Touch)> {
         LeftKey::Providers => Touch::Sub(SubKey::Providers),
         LeftKey::Find => Touch::Find,
         LeftKey::Delete => Touch::DeleteOwn,
+        LeftKey::Menu => Touch::Plan(PlanTouch::Menu),
+        LeftKey::FindWaypoint => Touch::Plan(PlanTouch::Find),
     };
     Some((in_lines(key.as_str()), touch))
 }
@@ -115,6 +117,7 @@ fn can_enter(page: &PageView) -> bool {
         PageView::Dial(page) => page.entry.frequency().is_some() && !page.asks,
         PageView::OwnName(page) => !page.entry.text().is_empty(),
         PageView::Own(page) => page.frequency.is_some() && !page.name.is_empty(),
+        PageView::Planning(PlanPageView::Ident(page)) => page.found.is_some(),
         _ => false,
     }
 }

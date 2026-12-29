@@ -2,6 +2,7 @@
 
 mod navigator;
 mod one_truth;
+mod plan;
 mod power;
 mod sound;
 mod standby;

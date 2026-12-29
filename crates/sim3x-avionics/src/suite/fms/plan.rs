@@ -141,15 +141,24 @@ impl FlightPlan {
         if let Some(name) = &self.name {
             return name.clone();
         }
+        match self.ends() {
+            [Some(first), Some(last)] => format!("{}-{}", first.ident, last.ident),
+            [None, Some(only)] => only.ident.to_string(),
+            [_, None] => "Empty".to_owned(),
+        }
+    }
+
+    /// The points it begins and ends at, the latter also while an approach stands in its place.
+    /// A plan of one point only ends.
+    #[must_use]
+    pub fn ends(&self) -> [Option<&NavPoint>; 2] {
         let mut points = self.points();
         let first = points.next();
         let last = self.end_before_approach().or(points.next_back());
-        match (first, last) {
-            (Some(first), Some(last)) if self.legs.len() > 1 => {
-                format!("{}-{}", first.ident, last.ident)
-            }
-            (Some(only), _) => only.ident.to_string(),
-            _ => "Empty".to_owned(),
+        if self.legs.len() > 1 && last.is_some() {
+            [first, last]
+        } else {
+            [None, first]
         }
     }
 

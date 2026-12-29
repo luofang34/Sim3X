@@ -4,6 +4,7 @@ mod find;
 mod frame;
 mod knobs;
 mod page;
+mod plan;
 mod radio;
 mod system;
 
@@ -17,7 +18,10 @@ pub use page::{
     CapacitiesView, DatabaseLine, DatabasesView, FuelKey, HomeView, MessagesView, NumberView,
     PageView, SelfTestLine, SelfTestView, UpdateLine, UpdatesView,
 };
-
+pub use plan::{
+    Angle, IdentView, LegMark, PlanLine, PlanListView, PlanMenuView, PlanPageView, PlanValue,
+    PointLine, QuestionView, SeveralView, WaypointView,
+};
 pub use radio::{RadioSign, RadioWindow};
 pub use system::{
     AmountView, ChoiceView, FieldView, GpsStatusView, Line, SettingsView, SystemView,
@@ -131,6 +135,8 @@ pub enum Notice {
     NotAvailable,
     /// The list of own frequencies is full (NTN-039).
     OwnListFull,
+    /// The plan does not allow what was asked. That it is told so is assumed.
+    NotPossible,
 }
 
 impl Notice {
@@ -139,6 +145,7 @@ impl Notice {
         match self {
             Self::NotAvailable => "Not available",
             Self::OwnListFull => "The list is full",
+            Self::NotPossible => "Not possible",
         }
     }
 }

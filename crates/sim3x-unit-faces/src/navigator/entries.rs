@@ -12,9 +12,9 @@ use super::writing::{Writing, degrees, in_lines};
 use crate::faces::bold;
 
 /// Where the title of a list begins.
-const TITLE: Point = pt(84.0, 14.0);
+pub(super) const TITLE: Point = pt(84.0, 14.0);
 /// The three rows of a list.
-const ROWS: Rect = Rect::new(80.0, 28.0, 388.0, 220.0);
+pub(super) const ROWS: Rect = Rect::new(80.0, 28.0, 388.0, 220.0);
 /// The first row of the crew's own frequencies, and the three under it.
 const ADD: Rect = Rect::new(80.0, 28.0, 388.0, 46.0);
 const OWN: Rect = Rect::new(80.0, 78.0, 388.0, 170.0);
@@ -32,11 +32,11 @@ pub(super) const OWN_PITCH: f32 = (OWN.h + GAP) / 3.0;
 pub(super) const VALUE_PITCH: f32 = (VALUES.h + GAP) / 4.0;
 /// How wide the key at the end of a row is.
 const KEY: f32 = 112.0;
-const EDGE: f32 = 1.5;
+pub(super) const EDGE: f32 = 1.5;
 /// The middle of a page, for a word that stands alone on it.
 const MIDDLE: Point = pt(274.0, 140.0);
 
-fn row(rows: Rect, count: usize, nth: usize) -> Rect {
+pub(super) fn row(rows: Rect, count: usize, nth: usize) -> Rect {
     rows.cell([1, count], [0, nth], GAP)
 }
 
@@ -48,17 +48,19 @@ fn parts(row: Rect) -> [Rect; 2] {
     [room, key]
 }
 
-fn title(canvas: &mut Canvas<'_>, words: &str) {
+pub(super) fn title(canvas: &mut Canvas<'_>, words: &str) {
     let style = bold(PageCaps::ROW, Theme::WHITE).left();
     canvas.text_fitted(TITLE, style, 380.0, words);
 }
 
-fn frame(canvas: &mut Canvas<'_>, row: Rect) {
+pub(super) fn frame(canvas: &mut Canvas<'_>, row: Rect) {
     canvas.rounded(row, 5.0, Some(Theme::BLACK), Some((EDGE, Theme::RULE)));
 }
 
 /// `lines` with the place of each in the list that is shown.
-fn shown<T: Copy, const N: usize>(lines: &[Option<T>; N]) -> impl Iterator<Item = (usize, T)> {
+pub(super) fn shown<T: Copy, const N: usize>(
+    lines: &[Option<T>; N],
+) -> impl Iterator<Item = (usize, T)> {
     let lines = lines.iter().copied().enumerate();
     lines.filter_map(|(nth, line)| line.map(|line| (nth, line)))
 }

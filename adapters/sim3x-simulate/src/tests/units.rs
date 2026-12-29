@@ -270,6 +270,36 @@ fn the_navigator_is_worked_with_a_finger_on_its_screen() {
     assert_eq!(standby(&cockpit), 121_500);
 }
 
+/// An airport is entered on the picture of the navigator, and is in the plan of the display.
+#[test]
+fn a_plan_is_made_with_a_finger_on_the_navigator() {
+    let mut cockpit = Cockpit::new();
+    let planned = |cockpit: &Cockpit| {
+        let points = suite(&cockpit.bench).fms.navigator.flown.plan.points();
+        let idents = points.map(|point| point.ident.to_string());
+        idents.collect::<Vec<_>>()
+    };
+    assert_eq!(planned(&cockpit), [""; 0]);
+    let empty = {
+        assert!(cockpit.tap("navigator", [221.0, 204.0]), "its page");
+        cockpit.lit(&[NAVIGATOR])
+    };
+    let [add, k, b, e, d, enter] = [
+        [212.0, 74.0],
+        [305.0, 183.0],
+        [161.0, 119.0],
+        [328.0, 119.0],
+        [273.0, 119.0],
+        [539.0, 228.0],
+    ];
+    for at_px in [add, k, b, e, d, enter] {
+        assert!(cockpit.tap("navigator", at_px), "{at_px:?}");
+    }
+    assert_eq!(planned(&cockpit), ["KBED"]);
+    fly(&mut cockpit.bench, 0.1);
+    assert_ne!(cockpit.lit(&[NAVIGATOR]), empty, "it stands in the list");
+}
+
 #[test]
 fn a_dark_navigator_takes_no_finger() {
     let mut cockpit = Cockpit::new();

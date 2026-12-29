@@ -141,6 +141,7 @@ impl Installation {
             Supply::Works | Supply::Dips => {}
         }
         self.uptime_s += dt_s;
+        self.stack.work_plan(&mut self.suite, db);
         // Airports read out their weather on the radio, whatever has failed of the data link.
         let field = readings.ground_weather;
         let readings = self.received(taken_in(&self.failures, self.uptime_s, readings));

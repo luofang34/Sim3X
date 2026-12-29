@@ -214,8 +214,8 @@ pub enum FieldValue {
 }
 
 impl Navigator {
-    /// The value that stands in the field. None stands for dashes: what needs a plan is not
-    /// known yet, and without a position nothing that rests on it is (NGP-022).
+    /// The value that stands in the field. None stands for dashes: of the guidance along the
+    /// plan the unit is not told, and without a position nothing that rests on it is (NGP-022).
     pub(crate) fn field_value(&self) -> Option<FieldValue> {
         let Field::Data(data) = self.memory.settings.field else {
             return None;

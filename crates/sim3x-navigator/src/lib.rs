@@ -6,12 +6,10 @@
 //! and what nobody tells it is missing and never zero.
 //!
 //! What stands on its screen is [`Navigator::screen`], as fields and not as a picture. Its other
-//! methods are what it gives to the lines, and what it asks its databases.
+//! methods are what it gives to the lines, and what it asks of its databases and of the plan.
 //!
-//! Identifiers such as `NPW-001` name the requirements this follows, made from 190-01004-03
-//! Rev. P. "Assumed" marks what no document that was searched settles. Product names and what
-//! stands in the start picture come from its [`Setup`].
-//! Not in it yet: the grids for a position, and all that needs a plan or a map.
+//! Identifiers such as `NPW-001`, and sections, are those of 190-01004-03 Rev. P. "Assumed" marks
+//! what no document that was searched settles. Product names come from its [`Setup`].
 #![no_std]
 
 mod action;
@@ -41,6 +39,7 @@ mod number;
 mod output;
 mod pages;
 mod place;
+mod plan;
 mod position;
 mod radios;
 mod receiver;
@@ -80,6 +79,7 @@ pub use navigator::Navigator;
 pub use number::NumberEntry;
 pub use output::{CourseOutput, ToFrom};
 pub use place::WrittenAngle;
+pub use plan::*;
 pub use position::{Loss, Navigation, Satellites};
 pub use radios::{Kept, Lists, OWN, OwnFrequency, RECENT, Radios};
 pub use receiver::NavSound;

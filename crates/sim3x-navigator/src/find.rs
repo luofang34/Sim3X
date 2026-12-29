@@ -8,6 +8,7 @@ use crate::frequency::{Frequency, Side};
 use crate::name::NameEntry;
 use crate::navigator::Navigator;
 use crate::pages::{Dial, Draft, Page, Pending, Purpose};
+use crate::plan::PlanPage;
 use crate::radios::OwnFrequency;
 use crate::scroll::Scroll;
 use crate::stations::{ENTRIES, Filter, Offer};
@@ -39,13 +40,20 @@ impl Navigator {
             Touch::OwnName => self.open_own_name(),
             Touch::OwnFrequency => self.open_own_frequency(),
             Touch::DeleteOwn => self.delete_own(),
-            Touch::Sweep(by) if matches!(self.session.pages.shown, Page::OwnName(..)) => {
+            Touch::Sweep(by)
+                if matches!(
+                    self.session.pages.shown,
+                    Page::OwnName(..) | Page::Plan(PlanPage::Ident(_))
+                ) =>
+            {
                 let keyboard = self.memory.settings.keyboard;
                 self.session.key_set = keyboard.swept(self.session.key_set, by);
                 Ok(())
             }
             Touch::Sign(sign) => match &mut self.session.pages.shown {
                 Page::OwnName(_, entry) => entry.sign(sign),
+                // An identifier has no blanks.
+                Page::Plan(PlanPage::Ident(page)) if sign != ' ' => page.entry.sign(sign),
                 _ => Err(Refused::KeyInhibited),
             },
             _ => Err(Refused::KeyInhibited),

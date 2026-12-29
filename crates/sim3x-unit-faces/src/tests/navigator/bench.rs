@@ -11,6 +11,7 @@ use sim3x_navigator::{
     Query, Radios, Satellite, Satellites, Screen, Setup, Side, Text, Touch, Tracking,
 };
 
+use super::route::{places, plan};
 use crate::UnitFaces;
 
 /// A step, seconds. Sums of it are exact.
@@ -173,6 +174,8 @@ fn inputs() -> Inputs {
             None,
         ],
         answers: std::array::from_fn(|place| place == 0),
+        plan: Some(plan()),
+        variation_deg: Some(15.0),
         ..Inputs::only(true)
     }
 }
@@ -256,6 +259,8 @@ impl Bench {
         for _ in 0..(for_s / STEP_S) as u32 {
             self.unit.step(&self.inputs, STEP_S);
             self.inputs.answer = self.unit.query().map(answer);
+            self.inputs.places = self.unit.search().map(places);
+            self.unit.take_request();
             self.unit.step(&self.inputs, 0.0);
         }
     }

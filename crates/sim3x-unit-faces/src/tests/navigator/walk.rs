@@ -2,7 +2,9 @@
 
 use std::collections::VecDeque;
 
-use sim3x_navigator::{Action, Key, PageView, Right, Screen, Touch};
+use sim3x_navigator::{
+    Action, Key, PageView, PlanLine, PlanPageView, Right, RowKind, Screen, Touch, WaypointKind,
+};
 
 use super::bench::Bench;
 use crate::NAVIGATOR;
@@ -35,6 +37,9 @@ fn kind(screen: &Screen) -> String {
     let Screen::Page(view) = screen else {
         return "start".to_owned();
     };
+    if let PageView::Planning(page) = view.page {
+        return kind_of_plan(&page);
+    }
     let written = format!("{:?}", view.page);
     // What stands behind the name of the page and what it is for changes from day to day.
     let head = [
@@ -77,6 +82,38 @@ fn kind(screen: &Screen) -> String {
     let words = name.split(|sign: char| !sign.is_alphanumeric());
     let words: Vec<&str> = words.filter(|word| !word.is_empty()).skip(1).collect();
     words.join("_").to_lowercase()
+}
+
+/// The same for a page with the flight plan.
+fn kind_of_plan(page: &PlanPageView) -> String {
+    let name = match page {
+        PlanPageView::List(page) => match page.lines[2] {
+            Some(PlanLine::Add) => "list_down",
+            _ => "list",
+        }
+        .to_owned(),
+        PlanPageView::Options(page) => match page.kind {
+            RowKind::Waypoint(WaypointKind::Airport) => "options_airport",
+            RowKind::Waypoint(_) => "options_waypoint",
+            RowKind::Hold => "options_hold",
+            RowKind::Leg => "options_leg",
+        }
+        .to_owned(),
+        PlanPageView::Menu(_) => "menu".to_owned(),
+        PlanPageView::Asks(page) => page.words().to_owned(),
+        PlanPageView::Ident(page) => format!(
+            "keypad_{}{}{}",
+            page.keys.name.len(),
+            if page.found.is_some() { "_found" } else { "" },
+            if page.has_several { "_several" } else { "" },
+        ),
+        PlanPageView::Several(_) => "several".to_owned(),
+    };
+    let signs = name
+        .chars()
+        .filter(|sign| sign.is_alphanumeric() || "_ ".contains(*sign));
+    let name: String = signs.collect();
+    format!("plan_{}", name.replace(' ', "_").to_lowercase())
 }
 
 /// Each page once, with a unit that shows it.

@@ -10,6 +10,7 @@ use crate::home::{COLUMNS, HomeKey, ROWS_IN_VIEW};
 use crate::navigator::Navigator;
 use crate::number::NumberEntry;
 use crate::pages::{Page, Pages, Pending};
+use crate::plan::{PLAN_IN_VIEW, Places, PlanPage};
 use crate::scroll::Scroll;
 use crate::system::SystemKey;
 use crate::view::{CHOICES_IN_VIEW, LINES_IN_VIEW, MESSAGES_IN_VIEW, Notice};
@@ -107,6 +108,7 @@ impl Navigator {
             Touch::Tabs => self.fill_with(FuelField::Tabs),
             Touch::SetCapacities => self.open_capacities(),
             Touch::Home(_) => Err(Refused::KeyInhibited),
+            Touch::Plan(touch) => self.touch_plan(touch),
             _ => self.touch_system(touch),
         }
     }
@@ -119,12 +121,15 @@ impl Navigator {
                 self.session.pages.open(Page::System(Scroll::default()));
                 true
             }
+            HomeKey::FlightPlan => {
+                self.open_plan();
+                true
+            }
             HomeKey::Map
             | HomeKey::Traffic
             | HomeKey::Terrain
             | HomeKey::Weather
             | HomeKey::DefaultNavigation
-            | HomeKey::FlightPlan
             | HomeKey::Procedures
             | HomeKey::Nearest
             | HomeKey::WaypointInfo
@@ -167,7 +172,7 @@ impl Navigator {
     }
 
     fn go_back(&mut self) -> Result<(), Refused> {
-        if self.session.pages.back() {
+        if self.leave_question() || self.session.pages.back() {
             Ok(())
         } else {
             Err(Refused::KeyInhibited)
@@ -194,6 +199,8 @@ impl Navigator {
     ) -> Result<(), Refused> {
         let messages = self.session.messages.count();
         let list = self.list().map_or(0, |(_, rows)| rows);
+        let plan = self.plan_rows();
+        let alike = self.places().map_or(0, Places::count);
         match &mut self.session.pages.shown {
             Page::Home(scroll) => how(scroll, HomeKey::ALL.len() / COLUMNS, ROWS_IN_VIEW),
             Page::System(scroll) => {
@@ -205,6 +212,8 @@ impl Navigator {
             | Page::Nearest(_, scroll)
             | Page::Station(_, _, scroll)
             | Page::OwnList(_, scroll) => how(scroll, list, LINES_IN_VIEW),
+            Page::Plan(PlanPage::List(scroll)) => how(scroll, plan, PLAN_IN_VIEW),
+            Page::Plan(PlanPage::Several(_, scroll)) => how(scroll, alike, LINES_IN_VIEW),
             _ => Err(Refused::KeyInhibited),
         }
     }
@@ -222,6 +231,7 @@ impl Navigator {
             Page::Fuel(_, entry) | Page::Amount(_, entry, _) => entry.erase(),
             Page::Dial(dial) if dial.asks.is_none() => dial.entry.erase(),
             Page::OwnName(_, entry) => entry.erase(),
+            Page::Plan(PlanPage::Ident(page)) => page.entry.erase(),
             _ => return Err(Refused::KeyInhibited),
         }
         Ok(())
@@ -240,7 +250,12 @@ impl Navigator {
     pub(crate) const fn has_enter(&self) -> bool {
         matches!(
             self.session.pages.shown,
-            Page::Fuel(..) | Page::Amount(..) | Page::Dial(_) | Page::OwnName(..) | Page::Own(..)
+            Page::Fuel(..)
+                | Page::Amount(..)
+                | Page::Dial(_)
+                | Page::OwnName(..)
+                | Page::Own(..)
+                | Page::Plan(PlanPage::Ident(_))
         )
     }
 
@@ -252,6 +267,7 @@ impl Navigator {
             Page::Dial(_) => self.confirm_or(Pending::Enter),
             Page::OwnName(_, entry) => self.take_own_name(entry.text()),
             Page::Own(side, draft) => self.store_own(side, draft),
+            Page::Plan(PlanPage::Ident(page)) => self.enter_ident(page),
             _ => Err(Refused::KeyInhibited),
         }
     }

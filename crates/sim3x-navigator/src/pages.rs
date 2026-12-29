@@ -8,6 +8,7 @@ use crate::frequency::{Frequency, Side};
 use crate::fuel::FuelField;
 use crate::name::{NAME_PLACES, NameEntry};
 use crate::number::NumberEntry;
+use crate::plan::PlanPage;
 use crate::scroll::Scroll;
 use crate::stations::Filter;
 use crate::system::{Amount, Setting, SystemPage};
@@ -67,6 +68,8 @@ pub(crate) enum Page {
     Choice(Setting, Scroll),
     /// The keypad of a setting, and whether the number is behind UTC, or west.
     Amount(Amount, NumberEntry, bool),
+    /// One that has to do with the flight plan.
+    Plan(PlanPage),
 }
 
 impl Page {
@@ -94,7 +97,8 @@ impl Page {
             | Self::System(_)
             | Self::Settings(_)
             | Self::Choice(..)
-            | Self::Amount(..) => None,
+            | Self::Amount(..)
+            | Self::Plan(_) => None,
         }
     }
 }
