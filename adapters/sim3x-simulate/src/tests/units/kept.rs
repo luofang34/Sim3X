@@ -147,7 +147,18 @@ fn the_files_of_a_flight_long_ago_are_read_whole_and_written_alike() {
     let joined = format!("{before}\"on_intercom\":[true,true,false],");
     assert_eq!(memory.matches(before).count(), 1);
     read_and_written::<Memory>("memory", memory, &memory.replace(before, &joined));
-    let read = read_and_written::<Kept>("units", kept, kept);
+    // Nor is all that the second radio keeps by now, which joins what was kept of it.
+    let recent = format!(",\"recent\":[{}null]", "null,".repeat(19));
+    let joins = [
+        ("\"mutes_music\":false}", recent.as_str()),
+        ("\"standby\":110300},\"volume\":0.7", recent.as_str()),
+    ];
+    let mut written = kept.to_owned();
+    for (before, more) in joins {
+        assert_eq!(kept.matches(before).count(), 1);
+        written = written.replace(before, &format!("{before}{more}"));
+    }
+    let read = read_and_written::<Kept>("units", kept, &written);
     let folder = tempfile::tempdir().unwrap();
     for (name, text) in [("memory.json", memory), ("units.json", kept)] {
         std::fs::write(folder.path().join(name), text).unwrap();

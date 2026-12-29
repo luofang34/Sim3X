@@ -9,8 +9,7 @@ fn every_key_of_the_front_does_something_of_its_own() {
         bench
     };
     let home = Bench::new();
-    let search = Some(PageView::Search(Band::Com));
-    assert_eq!(after(Key::UpperSoft).page(), search);
+    assert_eq!(after(Key::UpperSoft).searches(), Some(Band::Com));
     let lower = after(Key::LowerSoft).nav_view().lower;
     assert!(matches!(lower, Lower::Volume(_)), "{lower:?}");
     assert_eq!(after(Key::Transfer).com(), [121_900, 119_100]);
@@ -102,7 +101,7 @@ fn back_leads_to_the_page_before() {
     let mut bench = at_messages();
     bench.act(Action::Down(Key::DoubleKnob)).unwrap();
     bench.wait(1.5);
-    assert_eq!(bench.page(), Some(PageView::Search(Band::Com)));
+    assert_eq!(bench.searches(), Some(Band::Com));
     bench.act(Action::Up(Key::DoubleKnob)).unwrap();
     bench.press(Key::LowerSoft).unwrap();
     assert_eq!(bench.page(), Some(PageView::Messages([None; 2])));
@@ -141,10 +140,10 @@ fn the_double_knob_held_opens_the_search_after_a_second_and_a_half() {
     assert_eq!(bench.page(), None);
     assert_eq!(bench.double(), ["Hold for Find", "", ""]);
     bench.wait(STEP_S);
-    assert_eq!(bench.page(), Some(PageView::Search(Band::Com)));
+    assert_eq!(bench.searches(), Some(Band::Com));
     assert_eq!(bench.double(), ["Category", "Freq", ""]);
     bench.act(Action::Up(Key::DoubleKnob)).unwrap();
-    assert_eq!(bench.page(), Some(PageView::Search(Band::Com)));
+    assert_eq!(bench.searches(), Some(Band::Com));
 }
 
 // RKN-033
@@ -154,11 +153,11 @@ fn with_navigation_in_use_the_double_knob_held_searches_for_navigation() {
     bench.press(Key::DoubleKnob).unwrap();
     bench.act(Action::Down(Key::DoubleKnob)).unwrap();
     bench.wait(1.5);
-    assert_eq!(bench.page(), Some(PageView::Search(Band::Nav)));
+    assert_eq!(bench.searches(), Some(Band::Nav));
     let mut bench = Bench::new();
     bench.press(Key::DoubleKnob).unwrap();
     bench.press(Key::UpperSoft).unwrap();
-    assert_eq!(bench.page(), Some(PageView::Search(Band::Nav)));
+    assert_eq!(bench.searches(), Some(Band::Nav));
 }
 
 // RKN-024

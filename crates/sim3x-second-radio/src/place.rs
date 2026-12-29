@@ -177,6 +177,11 @@ impl Pages {
         self.search = Some(band);
     }
 
+    /// The radio whose search is open.
+    pub(crate) const fn searches(&self) -> Option<Band> {
+        self.search
+    }
+
     /// Takes the uppermost page away: the one before is seen again (RKN-008).
     pub(crate) const fn back(&mut self) {
         if self.search.is_some() {
@@ -224,7 +229,7 @@ impl Opened {
 }
 
 /// The place `clicks` further among `count`, no further than the first and the last.
-fn moved(place: usize, clicks: i32, count: usize) -> usize {
+pub(crate) fn moved(place: usize, clicks: i32, count: usize) -> usize {
     let by = usize::try_from(clicks.unsigned_abs()).unwrap_or(usize::MAX);
     if clicks < 0 {
         place.saturating_sub(by)

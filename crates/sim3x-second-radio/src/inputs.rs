@@ -2,6 +2,8 @@
 
 use sim3x_lines::{ComChannel, Miles, NavChannel, NavSignal, StationIdent};
 
+use crate::find::Answer;
+
 /// What the database and the position together say of the station on a channel.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct KnownStation {
@@ -33,6 +35,12 @@ pub struct Inputs {
     /// The station on the active channel for navigation. Without a position or without a
     /// database there is none (RNV-017, RNV-026).
     pub known: Option<KnownStation>,
+    /// A navigator tells it where it is.
+    pub has_position: bool,
+    /// It has no database of stations.
+    pub lacks_database: bool,
+    /// What its databases say to [`SecondRadio::query`](crate::SecondRadio::query).
+    pub answer: Option<Answer>,
     /// The two talk keys are held.
     pub talk: [bool; 2],
     /// The radio for speech has failed.
@@ -51,6 +59,9 @@ impl Default for Inputs {
             nav_active: None,
             nav_standby: None,
             known: None,
+            has_position: false,
+            lacks_database: false,
+            answer: None,
             talk: [false; 2],
             com_failed: false,
             nav_failed: false,

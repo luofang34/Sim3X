@@ -37,7 +37,7 @@ extern crate std;
 #[cfg(test)]
 mod tests;
 
-pub use fitting::{Feeds, Fitting, Kept, ToNavigator, ToStandby, Told};
+pub use fitting::{Feeds, Fitting, Kept, ToNavigator, ToSecondRadio, ToStandby, Told};
 pub use listening::Listening;
 pub use stack::Stack;
-pub use stations::Stations;
+pub use stations::{SecondStations, Stations};

@@ -12,6 +12,9 @@ pub struct Setup {
     pub has_cdi: bool,
     /// The line to the display is there, and the unit does what is asked over it (RNV-032).
     pub hears_display: bool,
+    /// A navigator tells the unit where it is, which the lists of what is around the aircraft
+    /// take (190-02766-02, "Find a COM Frequency").
+    pub hears_position: bool,
     /// A unit that measures distances is tuned along with navigation (RNV-031).
     pub tunes_distance: bool,
     /// The level of the own voice, before the offset of the crew (RCM-035). Its value is
@@ -30,6 +33,7 @@ impl Default for Setup {
             start_s: 5.0,
             has_cdi: true,
             hears_display: false,
+            hears_position: false,
             tunes_distance: false,
             sidetone: Percent::new(50),
             has_high_power: false,

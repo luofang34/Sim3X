@@ -1,6 +1,7 @@
 //! What the databases tell the navigator of the stations around it.
 
 mod kinds;
+mod second;
 
 use sim3x_avionics::earth::{LatLon, wrap_180, wrap_360};
 use sim3x_avionics::navdata::{Airport, AirportFrequency, NavDb, PointKind};
@@ -10,6 +11,7 @@ use sim3x_navigator::{
 };
 
 use kinds::{cut, kind, notes};
+pub use second::SecondStations;
 
 /// How many of the nearest airports are looked at for a list. Not every one has a frequency.
 const AIRPORTS: usize = 2 * ENTRIES;

@@ -58,8 +58,10 @@ pub(crate) fn step(
         ],
         nav_active: signal.as_ref().and_then(heard::signal),
         nav_standby: told.nav_standby.as_ref().and_then(heard::signal),
-        // Whether the navigator tells it of a position is not known.
-        known: None,
+        known: told.second_radio.known,
+        has_position: told.second_radio.has_position,
+        lacks_database: told.second_radio.lacks_database,
+        answer: told.second_radio.answer,
         // It does not find out by itself that nothing leaves its antenna.
         talk: talk.map(|held| held && !broken.transmitter),
         com_failed: false,

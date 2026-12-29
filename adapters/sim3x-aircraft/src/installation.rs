@@ -28,7 +28,7 @@ use sim3x_avionics::step::Clock;
 use sim3x_avionics::suite::afcs::ServoCommands;
 use sim3x_avionics::suite::engine::EngineCommand;
 use sim3x_avionics::time::Time;
-use sim3x_stack::{Stack, Stations, ToStandby, Told};
+use sim3x_stack::{SecondStations, Stack, Stations, ToStandby, Told};
 use sim3x_stations::{Ground, on_the_panel_lux};
 
 use crate::alignment::Alignment;
@@ -80,6 +80,8 @@ pub struct Installation {
     stack: Stack,
     /// What the databases last told the navigator.
     stations: Stations,
+    /// What they last told the second radio.
+    second_stations: SecondStations,
     receivers: Receivers,
     answering: Answering,
     data_link: DataLink,
@@ -108,6 +110,7 @@ impl Installation {
             standby: StandbyInstrument::default(),
             stack: Stack::default(),
             stations: Stations::default(),
+            second_stations: SecondStations::default(),
             receivers: Receivers::default(),
             answering: Answering::default(),
             data_link: DataLink::default(),

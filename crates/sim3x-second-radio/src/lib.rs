@@ -18,6 +18,7 @@
 mod action;
 mod areas;
 mod elapsed;
+mod find;
 mod inputs;
 mod keys;
 mod memory;
@@ -25,10 +26,13 @@ mod navigation;
 mod place;
 mod power;
 mod radio;
+mod recent;
+mod search;
 mod session;
 mod settings;
 mod setup;
 mod speech;
+mod text;
 mod times;
 mod tuning;
 mod view;
@@ -39,17 +43,22 @@ mod tests;
 
 pub use action::{Action, Key};
 pub use areas::{Area, FRONT_IN, Layout, SCREEN, SCREEN_DIAGONAL_IN};
+pub use find::{Answer, ENTRIES, Entry, Frequency, Nearest, Offer, Query, REACH_NM, Way};
 pub use inputs::{Inputs, KnownStation};
 pub use memory::{ComMemory, Function, Memory, NavMemory, VorInfo};
-pub use navigation::NavSound;
+pub use navigation::{NavSound, is_range};
 pub use place::{Band, Focus, MenuItem, Page, Tab};
 pub use radio::SecondRadio;
+pub use recent::{Named, RECENT, Recents};
+pub use search::IDENT_SIGNS;
 pub use settings::{ComItem, ComSettings, Percent, SidetoneBase, SidetoneOffset, Spacing};
 pub use setup::Setup;
 pub use sim3x_tuning::Pair;
 pub use speech::{ComSound, Heard, Message, Squelch, Transmission};
+pub use text::{LABEL, Text};
 pub use tuning::Tuning;
 pub use view::{
-    Bar, Bearing, ComSettingsView, ComView, IdentSign, Ink, Lit, Look, Lower, MenuView, NavView,
-    PageView, Side, SoftKey, Standby, StartPicture, Turn, View, VolumeView, Words,
+    Bar, Bearing, ComSettingsView, ComView, Head, IdentSign, Ink, Lit, Look, Lower, MenuView,
+    NavView, PageView, SearchView, Shown, Side, SoftKey, Standby, StartPicture, Turn, View,
+    VolumeView, Words,
 };

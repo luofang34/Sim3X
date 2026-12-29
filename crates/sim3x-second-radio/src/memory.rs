@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use sim3x_lines::{ComChannel, NavChannel, Volume};
 use sim3x_tuning::Pair;
 
+use crate::recent::Recents;
 use crate::settings::ComSettings;
 
 /// What is kept of the radio for speech.
@@ -15,6 +16,9 @@ pub struct ComMemory {
     pub volume: Volume,
     /// How it is set up.
     pub settings: ComSettings,
+    /// The channels it was on.
+    #[serde(default)]
+    pub recent: Recents<ComChannel>,
 }
 
 /// What is kept of the receiver for navigation. That it is kept is assumed (RME-008, RME-013).
@@ -24,6 +28,9 @@ pub struct NavMemory {
     pub channels: Pair<NavChannel>,
     /// Its volume.
     pub volume: Volume,
+    /// The channels it was on.
+    #[serde(default)]
+    pub recent: Recents<NavChannel>,
 }
 
 /// What stands beside the active frequency for navigation.
@@ -81,10 +88,12 @@ impl Memory {
                 channels: com,
                 volume: com_volume,
                 settings: ComSettings::default(),
+                recent: Recents::default(),
             },
             nav: NavMemory {
                 channels: nav,
                 volume: nav_volume,
+                recent: Recents::default(),
             },
             vor_info: VorInfo::Off,
             function: Function::Standby,

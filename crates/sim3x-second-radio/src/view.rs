@@ -2,16 +2,18 @@
 
 mod bar;
 mod navigation;
+mod search;
 
 use sim3x_lines::ComChannel;
 use sim3x_tuning::Pair;
 
 pub use bar::{Bar, Turn, Words};
 pub use navigation::{Bearing, IdentSign, Lower, NavView};
+pub use search::{Head, SearchView, Shown};
 
 use crate::elapsed::Lasting;
 use crate::memory::{Function, VorInfo};
-use crate::place::{Band, Focus, MenuItem, Page, Tab};
+use crate::place::{Focus, MenuItem, Page, Tab};
 use crate::power::Power;
 use crate::radio::SecondRadio;
 use crate::settings::{ComItem, ComSettings, Percent};
@@ -80,6 +82,8 @@ pub enum SoftKey {
     Home,
     /// Leads to the page before.
     Back,
+    /// Ends an entry as if it had not begun.
+    Cancel,
     /// Clears the timer.
     Reset,
     /// Starts the timer.
@@ -95,6 +99,7 @@ impl SoftKey {
             Self::NavVolume => "NAV VOL",
             Self::Home => "Home",
             Self::Back => "Back",
+            Self::Cancel => "Cancel",
             Self::Reset => "Reset",
             Self::Start => "Start",
         }
@@ -169,8 +174,8 @@ pub enum PageView {
     ComSettings(ComSettingsView),
     /// The list of messages.
     Messages([Option<Message>; 2]),
-    /// The search for a frequency of this radio. Its lists come with the search.
-    Search(Band),
+    /// The search for a frequency.
+    Search(SearchView),
 }
 
 /// The menu.
@@ -226,8 +231,16 @@ impl SecondRadio {
     /// The names of the soft keys. Those of the volume for navigation and of the course are
     /// assumed, since the guide has the way back (RKN-032) but not on which key.
     pub(crate) fn soft_keys(&self) -> [Option<SoftKey>; 2] {
-        if self.session.pages.top() != Page::Home {
-            return [Some(SoftKey::Home), Some(SoftKey::Back)];
+        let page = self.session.pages.top();
+        if page != Page::Home {
+            let is_typing =
+                matches!(page, Page::Search(band) if self.search(band).typing.is_some());
+            let lower = if is_typing {
+                SoftKey::Cancel
+            } else {
+                SoftKey::Back
+            };
+            return [Some(SoftKey::Home), Some(lower)];
         }
         match (self.session.focus, self.memory.function) {
             (Focus::Com, _) => [Some(SoftKey::FindCom), Some(SoftKey::NavVolume)],
@@ -289,7 +302,7 @@ impl SecondRadio {
                 settings: self.memory.com.settings,
             })),
             Page::Messages => Side::Page(PageView::Messages(self.messages())),
-            Page::Search(band) => Side::Page(PageView::Search(band)),
+            Page::Search(band) => Side::Page(PageView::Search(self.search_view(band))),
         }
     }
 }

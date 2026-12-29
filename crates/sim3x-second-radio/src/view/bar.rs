@@ -101,6 +101,10 @@ impl SecondRadio {
                 whole("Item", is_automatic.then_some("Push Manual"))
             }
             Page::Messages => whole("Scroll", None),
+            Page::Search(band) if self.search(band).typing.is_some() => {
+                whole("Ident", Some("Push ENT"))
+            }
+            Page::Search(band) if self.search(band).station().is_some() => whole("Freq", None),
             Page::Search(_) => each("Category", "Freq", None),
         }
     }

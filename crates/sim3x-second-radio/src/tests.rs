@@ -5,6 +5,7 @@ mod memory;
 mod navigation;
 mod power;
 mod screen;
+mod search;
 mod speech;
 
 use sim3x_lines::{ComChannel, NavChannel, Refused, Volume};
@@ -116,6 +117,14 @@ impl Bench {
         match self.view().side {
             Side::Nav(_) => None,
             Side::Page(page) => Some(page),
+        }
+    }
+
+    /// The radio whose search is open.
+    fn searches(&self) -> Option<Band> {
+        match self.page() {
+            Some(PageView::Search(search)) => Some(search.band),
+            _ => None,
         }
     }
 

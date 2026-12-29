@@ -74,7 +74,7 @@ impl SecondRadio {
     fn tune_emergency(&mut self) {
         if let Ok(channel) = ComChannel::new(EMERGENCY_KHZ) {
             self.memory.com.channels.standby = channel;
-            self.memory.com.channels.exchange();
+            self.activate(Band::Com);
             self.session.com_turned.end();
         }
     }
@@ -139,11 +139,22 @@ impl SecondRadio {
             Some(SoftKey::NavVolume) => session.focus = Focus::NavVolume,
             Some(SoftKey::Home) => session.go_home(),
             Some(SoftKey::Back) if session.pages.top() == Page::Home => session.go_home(),
-            Some(SoftKey::Back) => session.pages.back(),
+            Some(SoftKey::Back | SoftKey::Cancel) => self.go_back(),
             // They get their work with the timer.
             Some(SoftKey::Reset | SoftKey::Start) | None => return Err(Refused::KeyInhibited),
         }
         Ok(())
+    }
+
+    /// Takes the uppermost page away, or the uppermost part of a search.
+    const fn go_back(&mut self) {
+        let is_within = match self.session.pages.searches() {
+            Some(band) => self.search_mut(band).back(),
+            None => false,
+        };
+        if !is_within {
+            self.session.pages.back();
+        }
     }
 
     fn press_monitor(&mut self) -> Result<(), Refused> {
@@ -173,7 +184,8 @@ impl SecondRadio {
                 self.select(*item.ok_or(Refused::KeyInhibited)?);
             }
             Page::ComSettings { place } => return self.push_setting(place),
-            Page::Messages | Page::Search(_) => return Err(Refused::KeyInhibited),
+            Page::Search(band) => return self.push_search(band),
+            Page::Messages => return Err(Refused::KeyInhibited),
         }
         Ok(())
     }
@@ -243,7 +255,8 @@ impl SecondRadio {
                 self.session.pages.turn_line(clicks, count);
                 Ok(())
             }
-            Page::Messages | Page::Search(_) => Err(Refused::KeyInhibited),
+            Page::Search(band) => self.turn_search(band, clicks, true),
+            Page::Messages => Err(Refused::KeyInhibited),
         }
     }
 
@@ -255,7 +268,8 @@ impl SecondRadio {
                 Ok(())
             }
             Page::ComSettings { place } => self.turn_setting(place, clicks),
-            Page::Messages | Page::Search(_) => Err(Refused::KeyInhibited),
+            Page::Search(band) => self.turn_search(band, clicks, false),
+            Page::Messages => Err(Refused::KeyInhibited),
         }
     }
 
@@ -311,12 +325,12 @@ impl SecondRadio {
         match band {
             Band::Com => {
                 self.com_works()?;
-                self.memory.com.channels.exchange();
+                self.activate(band);
                 self.session.com_turned.end();
             }
             Band::Nav => {
                 self.nav_works()?;
-                self.memory.nav.channels.exchange();
+                self.activate(band);
                 self.session.nav_turned.end();
                 self.settle_monitoring();
             }
@@ -337,7 +351,7 @@ impl SecondRadio {
     }
 
     /// The controls of a radio for speech that has failed do nothing (RCM-041).
-    const fn com_works(&self) -> Result<(), Refused> {
+    pub(crate) const fn com_works(&self) -> Result<(), Refused> {
         if self.inputs.com_failed {
             Err(Refused::UnitFailed)
         } else {
@@ -346,7 +360,7 @@ impl SecondRadio {
     }
 
     /// The controls of a receiver for navigation that has failed do nothing (RNV-029).
-    const fn nav_works(&self) -> Result<(), Refused> {
+    pub(crate) const fn nav_works(&self) -> Result<(), Refused> {
         if self.inputs.nav_failed {
             Err(Refused::UnitFailed)
         } else {
@@ -374,11 +388,11 @@ impl SecondRadio {
             return Err(Refused::FrequencyOutOfRange);
         }
         match request {
-            ComRequest::Swap => com.channels.exchange(),
+            ComRequest::Swap => self.activate(Band::Com),
             ComRequest::Standby(channel) => com.channels.standby = channel,
             ComRequest::Active(channel) => {
                 com.channels.standby = channel;
-                com.channels.exchange();
+                self.activate(Band::Com);
             }
             ComRequest::Volume(volume) => com.volume = volume,
             ComRequest::Squelch(is_open) => self.session.squelch_open = is_open,
@@ -391,11 +405,11 @@ impl SecondRadio {
         self.nav_works()?;
         let nav = &mut self.memory.nav;
         match request {
-            NavRequest::Swap => nav.channels.exchange(),
+            NavRequest::Swap => self.activate(Band::Nav),
             NavRequest::Standby(channel) => nav.channels.standby = channel,
             NavRequest::Active(channel) => {
                 nav.channels.standby = channel;
-                nav.channels.exchange();
+                self.activate(Band::Nav);
             }
             NavRequest::Volume(volume) => nav.volume = volume,
         }

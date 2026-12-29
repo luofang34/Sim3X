@@ -42,6 +42,7 @@ mod protection;
 mod radials;
 mod receiver;
 mod reference;
+mod second_radio;
 mod sensing;
 mod shown;
 mod silence;

@@ -8,6 +8,7 @@ mod bar;
 mod com;
 mod navigation;
 mod page;
+mod search;
 
 use sim_glass::{Canvas, PageCaps, Point, Rect, Rgba8, Theme, pt};
 use sim3x_second_radio::{

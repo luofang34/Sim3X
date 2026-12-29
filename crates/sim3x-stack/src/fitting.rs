@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use sim3x_avionics::sensed::{NavSignal, Satellite, Standby};
 use sim3x_lines::SupplyInput;
 use sim3x_navigator::{Answer, Found, SATELLITES};
+use sim3x_second_radio::KnownStation;
 
 /// Which units an aircraft has beside the display, and how its installer has set them up. One
 /// that is left out the display has within itself.
@@ -103,6 +104,20 @@ impl ToNavigator {
     }
 }
 
+/// What reaches the second radio and not the display.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct ToSecondRadio {
+    /// The navigator tells it where it is.
+    pub has_position: bool,
+    /// It has no database of stations.
+    pub lacks_database: bool,
+    /// What its databases answer to
+    /// [`SecondRadio::query`](sim3x_second_radio::SecondRadio::query).
+    pub answer: Option<sim3x_second_radio::Answer>,
+    /// The station on its active channel for navigation, by the databases and the position.
+    pub known: Option<KnownStation>,
+}
+
 /// What reaches the standby display and not the display.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct ToStandby {
@@ -130,6 +145,8 @@ pub struct Told {
     pub clear_is_down: bool,
     /// What reaches the navigator alone.
     pub navigator: ToNavigator,
+    /// What reaches the second radio alone.
+    pub second_radio: ToSecondRadio,
     /// What reaches the standby display alone.
     pub standby: ToStandby,
 }
@@ -143,6 +160,7 @@ impl Told {
             nav_standby: None,
             clear_is_down: false,
             navigator: ToNavigator::default(),
+            second_radio: ToSecondRadio::default(),
             standby: ToStandby::default(),
         }
     }

@@ -5,6 +5,8 @@ use sim3x_tuning::{Decoder, TalkKey};
 use crate::elapsed::Lasting;
 use crate::keys::Keys;
 use crate::place::{Focus, Page, Pages};
+use crate::recent::Loaded;
+use crate::search::Search;
 use crate::times::{CAMERA_S, NAV_IN_USE_S, TURNED_S, VOLUME_S};
 
 /// Everything that begins anew when the unit comes on.
@@ -13,6 +15,9 @@ pub(crate) struct Session {
     pub(crate) keys: Keys,
     pub(crate) focus: Focus,
     pub(crate) pages: Pages,
+    /// The search for each radio, that for speech first.
+    pub(crate) searches: [Search; 2],
+    pub(crate) loaded: Loaded,
     /// The time since anything was touched, seconds.
     pub(crate) idle_s: f64,
     /// The automatic squelch of the radio for speech is off.
@@ -61,5 +66,6 @@ impl Session {
     pub(crate) fn go_home(&mut self) {
         self.pages = Pages::default();
         self.focus = Focus::Com;
+        self.searches.iter_mut().for_each(Search::cancel);
     }
 }

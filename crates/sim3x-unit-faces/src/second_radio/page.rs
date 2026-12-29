@@ -2,8 +2,7 @@
 
 use sim_glass::{Canvas, FaceId, PageCaps, Rect, Text, Theme, pt};
 use sim3x_second_radio::{
-    Band, ComItem, ComSettings, ComSettingsView, MenuItem, MenuView, Message, PageView, SoftKey,
-    Tab,
+    ComItem, ComSettings, ComSettingsView, MenuItem, MenuView, Message, PageView, Tab,
 };
 
 use super::{FRAME, RULE};
@@ -24,15 +23,7 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, page: Rect, open: &PageView) {
         PageView::Menu(menu) => self::menu(canvas, page, menu),
         PageView::ComSettings(settings) => com_settings(canvas, page, settings),
         PageView::Messages(messages) => self::messages(canvas, page, *messages),
-        PageView::Search(band) => {
-            // The page is named as the key that opens it is. Its lists come with the search.
-            let name = match band {
-                Band::Com => SoftKey::FindCom,
-                Band::Nav => SoftKey::FindNav,
-            };
-            let at = pt(page.centre().x, page.y + LINE / 2.0 + 2.0);
-            canvas.text(at, bold(PageCaps::LABEL, Theme::WHITE), name.as_str());
-        }
+        PageView::Search(search) => super::search::draw(canvas, page, search),
     }
 }
 
@@ -180,7 +171,7 @@ fn messages(canvas: &mut Canvas<'_>, page: Rect, messages: [Option<Message>; 2])
 }
 
 /// The lines that `text` takes in no more than `width`.
-fn lines(canvas: &mut Canvas<'_>, style: Text, width: f32, text: &str) -> Vec<String> {
+pub(super) fn lines(canvas: &mut Canvas<'_>, style: Text, width: f32, text: &str) -> Vec<String> {
     let mut lines = vec![String::new()];
     for word in text.split(' ') {
         let Some(line) = lines.last_mut() else { break };

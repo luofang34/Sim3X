@@ -111,6 +111,10 @@ impl Installation {
         let (answer, found) = navigator
             .map(|unit| self.stations.answer(unit, db))
             .unwrap_or_default();
+        let second_radio = self.stack.second_radio();
+        let second_radio = second_radio
+            .map(|unit| self.second_stations.answer(unit, navigator, db))
+            .unwrap_or_default();
         Told {
             talk,
             nav_standby: self.receivers.receive_standby(monitored, antenna, around),
@@ -123,6 +127,7 @@ impl Installation {
                 ..ToNavigator::default()
             }
             .seeing(satellites),
+            second_radio,
             ..Told::only(feeds(None))
         }
     }
