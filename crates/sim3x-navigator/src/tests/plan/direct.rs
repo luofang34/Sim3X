@@ -188,7 +188,7 @@ fn a_waypoint_of_the_plan_is_chosen_and_no_hold() {
 #[test]
 fn the_list_of_the_plan_asks_for_the_rows_it_shows() {
     let mut long = plan(&["KA"; PLAN_ROWS], Some(1));
-    long.count = 60;
+    [long.count, long.lines] = [60; 2];
     let mut bench = opened(long);
     bench.direct(DirectTouch::Tab(DirectTab::Plan)).unwrap();
     assert_eq!(bench.unit.plan_from(), 0);

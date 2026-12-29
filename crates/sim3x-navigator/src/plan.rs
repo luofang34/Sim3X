@@ -4,6 +4,7 @@
 //! the part that it looks at ([`Navigator::plan_from`]) and does what it asks
 //! ([`Navigator::take_request`]). So every screen that shows the plan shows the same one.
 
+mod airway;
 mod along;
 mod direct;
 mod guidance;
@@ -23,6 +24,11 @@ use crate::scroll::Scroll;
 use crate::text::Text;
 use crate::view::Notice;
 
+pub(crate) use airway::AirwayPage;
+pub use airway::{
+    AIRWAY_ROWS, AirwayAt, AirwayChoice, AirwayKey, AirwayList, AirwayName, AirwayRow, AirwayRows,
+    AirwayTouch, Airways,
+};
 pub use along::AlongTrack;
 pub(crate) use direct::DirectPage;
 pub use direct::{DirectTab, DirectTouch};
@@ -32,7 +38,7 @@ pub use guidance::{
 };
 pub use hold::{Hold, HoldAt, HoldLegs, HoldLength, HoldNumber, HoldPage, HoldTouch, HoldWay};
 pub use keys::{PlanKey, WaypointKey};
-pub use parallel::{Beside, Hand, ParallelTouch, ParallelTrack};
+pub use parallel::{Beside, Hand, ParallelEnd, ParallelLimit, ParallelTouch, ParallelTrack};
 pub use places::{Around, FOUND, NEAREST_NM, Place, Places, Search};
 pub(crate) use work::{IdentPage, PlanPage, Purpose};
 pub use work::{PlanNumber, PlanQuestion, PlanTouch};
@@ -57,7 +63,10 @@ pub struct Plan {
     pub ends: [PointName; 2],
     /// How many legs it has.
     pub count: usize,
-    /// The place in the plan of the first of the rows.
+    /// How many rows its list has, with the airways as the unit [wants
+    /// them](Navigator::airway_rows).
+    pub lines: usize,
+    /// The place in the list of the first of the rows.
     pub from: usize,
     /// The rows.
     pub rows: [Option<PlanRow>; PLAN_ROWS],
@@ -83,25 +92,34 @@ pub struct Apart {
 }
 
 /// The leg of the plan that is flown.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ActiveRow {
     /// Its place in the plan.
     pub place: usize,
+    /// The place in the list of the row that stands for it.
+    pub line: usize,
+    /// The waypoint at its end, if the aircraft can fly direct to it.
+    pub waypoint: Option<Waypoint>,
     /// It is flown to by itself and not from the point before.
     pub is_direct: bool,
 }
 
-/// A leg of the plan. What is not known, or was flown already, is none.
+/// A leg of the plan, or an airway of it. What is not known, or was flown already, is none.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PlanRow {
+    /// Its place in the plan. That of an airway is the place of its first leg.
+    pub place: usize,
     /// The point at its end, or what is flown until it ends at none.
     pub ident: PointName,
-    /// The name of that point.
+    /// The name of that point, or that of the airway.
     pub name: Text<24>,
     /// What is flown there.
     pub kind: RowKind,
-    /// The waypoint at its end, if the aircraft can fly direct to it (sec. 5.2).
+    /// The waypoint at its end, if the aircraft can fly direct to it (sec. 5.2). Of an airway it
+    /// is the one where that is joined.
     pub waypoint: Option<Waypoint>,
+    /// It belongs to what the last [such row](Self::is_head) before it stands for.
+    pub is_under_head: bool,
     /// Its true course.
     pub track: Option<Direction>,
     /// Its length, or how far it is still to its end.
@@ -124,6 +142,35 @@ pub enum RowKind {
     Hold,
     /// A leg that ends at no point.
     Leg,
+    /// All the way along an airway.
+    Airway {
+        /// How many legs it has.
+        legs: usize,
+    },
+}
+
+impl RowKind {
+    /// How many legs the row stands for that belong together and can have rows of their own
+    /// behind it. None where it stands for one.
+    const fn legs(self) -> Option<usize> {
+        match self {
+            Self::Airway { legs } => Some(legs),
+            Self::Waypoint(_) | Self::AlongTrack | Self::Hold | Self::Leg => None,
+        }
+    }
+}
+
+impl PlanRow {
+    /// Whether the row stands for legs that belong together and not for one.
+    pub(crate) const fn is_head(&self) -> bool {
+        self.kind.legs().is_some()
+    }
+
+    /// Whether the leg at `place` of the plan is the last of those the row stands for.
+    fn ends_with(&self, place: usize) -> bool {
+        let legs = self.kind.legs().unwrap_or(1);
+        self.place.checked_add(legs) == place.checked_add(1)
+    }
 }
 
 /// A row of the plan, by its place and by what stands there. The plan can change at another
@@ -196,6 +243,10 @@ pub enum PlanRequest {
     HoldAt(PlanPoint, Hold),
     /// Takes a row out (sec. 4.2.1.5).
     Remove(PlanPoint),
+    /// Flies along an airway up to a point of it (sec. 4.2.2).
+    LoadAirway(AirwayAt, AirwayName, PointName),
+    /// Takes an airway out with its points.
+    RemoveAirway(PlanPoint),
     /// Flies the leg to a row (sec. 4.2.1.1).
     Activate(PlanPoint),
     /// Turns the plan round (sec. 4.3.2).
@@ -241,10 +292,29 @@ impl PlanField {
 }
 
 impl Plan {
-    /// The row at `place` of the plan, if the unit was told it.
-    pub(crate) fn row(&self, place: usize) -> Option<PlanRow> {
-        let nth = place.checked_sub(self.from)?;
+    /// The row at `line` of the list, if the unit was told it.
+    pub(crate) fn row(&self, line: usize) -> Option<PlanRow> {
+        let nth = line.checked_sub(self.from)?;
         self.rows.get(nth).copied().flatten()
+    }
+
+    /// The leg at `place`, if the unit was told it.
+    pub(crate) fn leg(&self, place: usize) -> Option<PlanRow> {
+        let is_it = |row: &PlanRow| row.place == place && !row.is_head();
+        self.rows.iter().flatten().copied().find(is_it)
+    }
+
+    /// The row of several legs of which the first is at `place`.
+    pub(crate) fn head(&self, place: usize) -> Option<PlanRow> {
+        let is_it = |row: &PlanRow| row.place == place && row.is_head();
+        self.rows.iter().flatten().copied().find(is_it)
+    }
+
+    /// The point at which the leg before the one at `place` ends.
+    pub(crate) fn before(&self, place: usize) -> Option<PointName> {
+        let last = place.checked_sub(1)?;
+        let mut rows = self.rows.iter().flatten();
+        rows.find(|row| row.ends_with(last)).map(|row| row.ident)
     }
 }
 
@@ -276,9 +346,14 @@ impl Navigator {
         first.saturating_sub(BEFORE)
     }
 
-    /// The rows of the list: the legs, and the key for one more (sec. 4.1).
+    /// The rows of the list, and the key for one more point (sec. 4.1).
     pub(crate) fn plan_rows(&self) -> usize {
-        self.plan_count().saturating_add(1)
+        self.plan_lines().saturating_add(1)
+    }
+
+    /// The rows of the list without that key.
+    pub(crate) fn plan_lines(&self) -> usize {
+        self.plan().map_or(0, |plan| plan.lines)
     }
 
     /// Where the list stands that was opened with `moved`: where the crew has moved it.
@@ -290,7 +365,7 @@ impl Navigator {
     /// the point where it begins. That is assumed.
     pub(crate) fn plan_top(&self) -> Scroll {
         let active = self.plan().and_then(|plan| plan.active);
-        Scroll::at(active.map_or(0, |row| row.place.saturating_sub(1)))
+        Scroll::at(active.map_or(0, |row| row.line.saturating_sub(1)))
     }
 
     /// What the crew has asked to be done to the plan since this was last called.

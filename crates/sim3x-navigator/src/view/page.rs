@@ -10,7 +10,6 @@ use crate::message::Message;
 use crate::navigator::Navigator;
 use crate::number::NumberEntry;
 use crate::pages::Page;
-use crate::plan::Beside;
 use crate::text::Text;
 use crate::view::find::{
     DetailsView, DialView, FindView, NameView, NearestFrequenciesView, OwnView, OwnsView, PlanView,
@@ -272,10 +271,7 @@ impl Navigator {
                 PageView::Messages(MessagesView {
                     name: self.setup.product.short_name,
                     lines: core::array::from_fn(|_| shown.next()),
-                    parallel_ends: match self.beside_the_plan() {
-                        Beside::Flown(left) => left,
-                        Beside::Possible | Beside::Impossible => None,
-                    },
+                    parallel_ends: self.parallel_end().map(|end| end.left),
                 })
             }
             Page::Plan(page) => PageView::Planning(self.plan_page(page)),

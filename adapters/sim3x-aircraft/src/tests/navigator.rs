@@ -80,7 +80,7 @@ impl Flown {
         lines
             .filter_map(|line| match line {
                 PlanLine::Point(line) => Some(line),
-                PlanLine::Add => None,
+                PlanLine::Head(_) | PlanLine::Add => None,
             })
             .collect()
     }

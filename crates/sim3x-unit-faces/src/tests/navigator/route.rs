@@ -7,7 +7,7 @@ use sim3x_navigator::{
     Waypoint, WaypointKind,
 };
 
-fn text<const N: usize>(words: &str) -> Text<N> {
+pub(super) fn text<const N: usize>(words: &str) -> Text<N> {
     Text::new(words).unwrap()
 }
 
@@ -20,51 +20,62 @@ pub(super) fn waypoint(ident: &str, kind: WaypointKind) -> Waypoint {
     }
 }
 
-/// A plan with every kind of row, whose leg to the third is flown.
+/// A plan with every kind of row but that of an airway, whose leg to the third is flown.
 pub(super) fn plan() -> Plan {
     let point = RowKind::Waypoint;
-    let rows = [
-        ("KSLE", "Salem", point(WaypointKind::Airport)),
-        ("UBG", "Newberg", point(WaypointKind::Vor)),
-        ("KTTD", "Portland Troutdale", point(WaypointKind::Airport)),
-        ("KTTD", "Holding pattern", RowKind::Hold),
-        ("NOONS", "", point(WaypointKind::Intersection)),
-        ("LSO", "Kelso", point(WaypointKind::Ndb)),
-        ("VPBRG", "Bridge", point(WaypointKind::Visual)),
-        ("CAMP", "", point(WaypointKind::User)),
-        ("3000FT", "", RowKind::Leg),
-        ("KDLS", "Columbia Gorge", point(WaypointKind::Airport)),
-    ];
-    let lines = rows
-        .into_iter()
-        .enumerate()
-        .map(|(nth, (ident, name, kind))| {
-            let is_ahead = nth > 1;
-            let of = |miles: f64| Miles::new(miles).ok().filter(|_| is_ahead);
-            PlanRow {
-                ident: text(ident),
-                name: text(name),
-                kind,
-                waypoint: match kind {
-                    RowKind::Waypoint(kind) => Some(waypoint(ident, kind)),
-                    RowKind::Hold | RowKind::AlongTrack | RowKind::Leg => None,
-                },
-                track: Direction::new(20.0 * nth as f64 + 34.0)
-                    .ok()
-                    .filter(|_| is_ahead),
-                distance: of(6.5 * nth as f64),
-                total: of(20.0 * nth as f64),
-                is_beside: false,
-            }
+    plan_of(
+        &[
+            ("KSLE", "Salem", point(WaypointKind::Airport)),
+            ("UBG", "Newberg", point(WaypointKind::Vor)),
+            ("KTTD", "Portland Troutdale", point(WaypointKind::Airport)),
+            ("KTTD", "Holding pattern", RowKind::Hold),
+            ("NOONS", "", point(WaypointKind::Intersection)),
+            ("LSO", "Kelso", point(WaypointKind::Ndb)),
+            ("VPBRG", "Bridge", point(WaypointKind::Visual)),
+            ("CAMP", "", point(WaypointKind::User)),
+            ("3000FT", "", RowKind::Leg),
+            ("KDLS", "Columbia Gorge", point(WaypointKind::Airport)),
+        ],
+        2,
+    )
+}
+
+/// A plan with `legs`, each with what it is called and with a name, whose leg to that at `active`
+/// is flown.
+pub(super) fn plan_of(legs: &[(&str, &str, RowKind)], active: usize) -> Plan {
+    let mut rows = [None; PLAN_ROWS];
+    for (nth, (row, (ident, name, kind))) in rows.iter_mut().zip(legs).enumerate() {
+        let is_ahead = nth >= active;
+        let of = |miles: f64| Miles::new(miles).ok().filter(|_| is_ahead);
+        *row = Some(PlanRow {
+            place: nth,
+            ident: text(ident),
+            name: text(name),
+            kind: *kind,
+            waypoint: match kind {
+                RowKind::Waypoint(kind) => Some(waypoint(ident, *kind)),
+                _ => None,
+            },
+            is_under_head: false,
+            track: Direction::new(20.0 * nth as f64 + 34.0)
+                .ok()
+                .filter(|_| is_ahead),
+            distance: of(6.5 * nth as f64),
+            total: of(20.0 * nth as f64),
+            is_beside: false,
         });
-    let mut lines = lines.fuse();
+    }
+    let end = |leg: Option<&(&str, &str, RowKind)>| text(leg.unwrap().0);
     Plan {
-        ends: [text("KSLE"), text("KDLS")],
-        count: rows.len(),
+        ends: [end(legs.first()), end(legs.last())],
+        count: legs.len(),
+        lines: legs.len(),
         from: 0,
-        rows: std::array::from_fn::<_, PLAN_ROWS, _>(|_| lines.next()),
+        rows,
         active: Some(ActiveRow {
-            place: 2,
+            place: active,
+            line: active,
+            waypoint: rows[active].and_then(|row| row.waypoint),
             is_direct: false,
         }),
         direct: None,

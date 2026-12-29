@@ -1,13 +1,14 @@
 //! Waypoints at a distance along the plan from another: navigator's guide, "Along Track Offsets".
 //! Each is a waypoint of its own from then on, whatever becomes of the other.
 
+use alloc::borrow::ToOwned;
 use alloc::{format, vec};
 
 use crate::navdata::{Ident, NavDb, NavPoint, PlaceName, PointKind, place_name};
 use crate::refusal::Refusal;
 
 use super::command::Here;
-use super::{FlightPlan, LegKind, Navigation, PlanLeg, Sequence};
+use super::{FlightPlan, LegKind, Navigation, PlanLeg, PointOrigin, Sequence};
 
 /// How far from the other waypoint one can lie, nautical miles.
 const REACH_NM: core::ops::RangeInclusive<u16> = 1..=200;
@@ -61,7 +62,16 @@ impl FlightPlan {
         let ident = ident.map_err(|_| Refusal::ValueOutOfRange)?;
         let mut point = NavPoint::new(ident, PointKind::User, at);
         point.name = name(&of, nm);
-        self.insert(place, vec![PlanLeg::to(point)]);
+        let leg = PlanLeg::to(point);
+        // It parts a way along an airway without leaving it.
+        let airway = self.airway_at(place).map(ToOwned::to_owned);
+        self.insert(
+            place,
+            vec![match airway {
+                Some(airway) => leg.put_by(PointOrigin::Airway(airway)),
+                None => leg,
+            }],
+        );
         Ok(place)
     }
 }

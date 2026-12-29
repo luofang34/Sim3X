@@ -1,6 +1,7 @@
 //! The screen of the navigator: every page that a finger reaches is drawn, and what is drawn as a
 //! key is one.
 
+mod airway;
 mod along;
 mod bench;
 mod direct;
@@ -35,6 +36,7 @@ pub(super) fn shots(faces: &mut UnitFaces) -> Vec<(String, UnitFrame)> {
     shown.extend(fields::shots());
     shown.extend(info::shots());
     shown.extend(hold::shots());
+    shown.extend(airway::shots());
     let mut talking = Bench::new();
     talking.inputs.talks = true;
     talking.inputs.faults.fan = true;

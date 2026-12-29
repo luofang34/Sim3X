@@ -1,10 +1,13 @@
 //! Waypoints at a distance along the plan from another: navigator's guide, "Along Track Offsets".
 
+use super::parallel::{along_procedure, with_arrival};
 use super::steering::plan;
 use super::{eastbound, idents, insert};
 use crate::demo::{FIELD, Flier};
+use crate::navdata::ProcedureKind;
 use crate::refusal::{PlanRefusal, Refusal};
-use crate::suite::fms::{PlanCommand, PlanEdit, PlanSource};
+use crate::suite::fms::{PlanCommand, PlanEdit, PlanSource, PointOrigin};
+use alloc::format;
 
 fn add(flier: &mut Flier, index: usize, nm: i16) -> Result<(), Refusal> {
     let along = PlanEdit::AlongTrack(index, nm);
@@ -40,6 +43,25 @@ fn a_waypoint_lies_along_the_plan_from_another() {
         .unwrap();
     assert_eq!(idents(&flier), ["ALPHA", "BRAVO+4", "CHARL-3", "CHARL"]);
     assert!((west_nm(&flier, 1) - 26.0).abs() < 0.01);
+}
+
+/// The plan leads straight to the point at which an arrival begins.
+#[test]
+fn a_waypoint_lies_on_the_way_to_an_arrival() {
+    let mut flier = along_procedure(with_arrival(), "WEST1", None);
+    let before = idents(&flier);
+    assert_eq!(before[2..], ["DELTA", "ECHOO"]);
+    add(&mut flier, 2, -3).unwrap();
+    add(&mut flier, 1, 4).unwrap();
+    let after = idents(&flier);
+    assert_eq!(after[2], format!("{}+4", before[1]));
+    assert_eq!(after[3..], ["DELTA-3", "DELTA", "ECHOO"]);
+    assert!((west_nm(&flier, 2) - 26.0).abs() < 0.01);
+    assert!((west_nm(&flier, 3) - 21.0).abs() < 0.01);
+    // The arrival is still loaded as it was.
+    let arrival = |flier: &Flier| flier.suite.fms.plan.legs.last().unwrap().origin.clone();
+    let is_of_it = |origin| matches!(origin, PointOrigin::Procedure(ProcedureKind::Arrival));
+    assert!(is_of_it(arrival(&flier)));
 }
 
 /// One that only looks like it in its identifier is a waypoint as every other.

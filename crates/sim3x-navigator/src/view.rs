@@ -1,5 +1,6 @@
 //! What stands on the screen, as fields and words.
 
+mod airway;
 mod direct;
 mod find;
 mod frame;
@@ -15,6 +16,7 @@ mod procedures;
 mod radio;
 mod system;
 
+pub use airway::{AirwayListView, AirwayOptionsView, AirwayView};
 pub use direct::{DirectLine, DirectList, DirectView, NearestLine};
 pub use find::{
     DetailsView, DialView, EntryLine, FindView, NameView, NearestFrequenciesView, OwnView,
@@ -35,8 +37,8 @@ pub use page::{
 };
 pub use parallel::ParallelView;
 pub use plan::{
-    Angle, IdentView, LegMark, PlanLine, PlanListView, PlanMenuView, PlanPageView, PlanValue,
-    PointLine, QuestionView, SeveralView, WaypointView,
+    Angle, Branch, HeadLine, IdentView, LegMark, PlanLine, PlanListView, PlanMenuView,
+    PlanPageView, PlanValue, PointLine, QuestionView, SeveralView, WaypointView,
 };
 pub use procedures::{
     ChannelView, OptionsView, OverviewView, ProcedureListView, ProceduresView, SelectionView,

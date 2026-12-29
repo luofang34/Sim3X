@@ -1,11 +1,11 @@
 //! A course beside the plan (190-01004-03 Rev. P, sec. 4.3.5).
 
-use sim3x_navigator::{Hand, ParallelTouch, ParallelView};
+use sim3x_navigator::{Beside, Hand, ParallelLimit, ParallelTouch, ParallelView};
 
 use super::*;
 
 impl Planning {
-    fn open_parallel(&mut self) {
+    pub(super) fn open_parallel(&mut self) {
         self.plan(PlanTouch::Menu);
         self.plan(PlanTouch::Key(PlanKey::ParallelTrack));
     }
@@ -17,7 +17,7 @@ impl Planning {
         }
     }
 
-    fn enter_miles(&mut self, digits: &[u8]) {
+    pub(super) fn enter_miles(&mut self, digits: &[u8]) {
         self.plan(PlanTouch::Parallel(ParallelTouch::Miles));
         for digit in digits {
             self.touch(Touch::Digit(*digit));
@@ -78,4 +78,24 @@ fn it_tells_when_the_plan_has_no_leg_for_it() {
     planning.step();
     planning.step();
     assert_eq!(planning.parallel().state(), "Parallel track inactive");
+}
+
+/// The crew reads why on the unit: here the plan turns back at BRAVO, which is less far ahead than
+/// the course lies beside it.
+#[test]
+fn it_tells_why_such_a_course_ends() {
+    let mut planning = Planning::with(&["ALPHA", "BRAVO", "ALPHA"]);
+    planning.display(PlanCommand::ActivateLeg(1)).unwrap();
+    planning.open_parallel();
+    planning.enter_miles(&[5, 0]);
+    planning.plan(PlanTouch::Parallel(ParallelTouch::Activate));
+    planning.step();
+    planning.step();
+    let Some(plan) = planning.bench.told.navigator.plan else {
+        panic!("no plan");
+    };
+    let Beside::Flown(Some(end)) = plan.beside else {
+        panic!("{:?}", plan.beside);
+    };
+    assert_eq!(end.limit, Some(ParallelLimit::Turn));
 }

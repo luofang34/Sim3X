@@ -15,8 +15,8 @@ use super::guidance::Habits;
 use super::scale::Scaling;
 use super::steering::Health;
 use super::{
-    Aboard, Advice, FlightPlan, Fms, Here, LastKnown, Navigation, NavigatorView, Sequence,
-    Steering, Told, Transition, WidestScale,
+    Aboard, Advice, FlightPlan, Fms, Here, LastKnown, Navigation, NavigatorView, ParallelLimit,
+    Sequence, Steering, Told, Transition, WidestScale,
 };
 
 /// Something the navigator tells its crew.
@@ -34,6 +34,8 @@ pub enum NavigatorMessage {
     HoldExpired,
     /// The course beside the plan ends soon.
     ParallelEnds,
+    /// It cannot go on along the next leg.
+    NoParallel(ParallelLimit),
     /// The approach cannot be flown any further.
     ApproachEnded,
 }
@@ -48,6 +50,11 @@ impl NavigatorMessage {
             Self::Downgraded => "Approach downgraded: use LNAV minimums",
             Self::ApproachEnded => "Abort approach: GPS approach not available",
             Self::ParallelEnds => "Parallel offset terminating",
+            Self::NoParallel(ParallelLimit::Leg) => "No parallel track along this type of leg.",
+            Self::NoParallel(ParallelLimit::Turn) => {
+                "No parallel track round a turn of more than 120 degrees."
+            }
+            Self::NoParallel(ParallelLimit::Approach) => "No parallel track on an approach.",
             Self::HoldExpired => "Holding EFC time has expired.",
             Self::NoDescent(VnavLimit::Leg) => {
                 "VNAV Unavailable. Upcoming flight plan leg not supported."
@@ -196,20 +203,22 @@ impl NavigatorView<'_> {
     fn tell(&mut self, is_on: bool, told: Told<'_>, elsewhere: bool) {
         let is_due = self.flown.is_clearance_due(told.utc_s);
         let is_told = |message| self.flown.told_of_service() == Some(message);
+        // The guide does not say when the crew learns why; with the seconds that are left is
+        // assumed.
+        let ends = self.advice.parallel_ends_s;
+        let limit = ends.and_then(|_| self.flown.parallel_ends_by());
         let holds = [
             (NavigatorMessage::PlanReceived, self.received.is_some()),
             (NavigatorMessage::NoPosition, self.at.is_none()),
             (NavigatorMessage::Downgraded, is_told(Downgraded)),
             (NavigatorMessage::ApproachEnded, is_told(Ended)),
             (NavigatorMessage::HoldExpired, is_due),
-            (
-                NavigatorMessage::ParallelEnds,
-                self.advice.parallel_ends_s.is_some(),
-            ),
+            (NavigatorMessage::ParallelEnds, ends.is_some()),
         ];
         let told: Vec<_> = holds
             .into_iter()
             .filter_map(|(message, holds)| holds.then_some(message))
+            .chain(limit.map(NavigatorMessage::NoParallel))
             .chain(told.no_descent.map(NavigatorMessage::NoDescent))
             .filter(|_| is_on)
             .collect();

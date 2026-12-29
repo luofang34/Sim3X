@@ -2,7 +2,9 @@
 
 use sim_glass::Theme;
 use sim3x_lines::Seconds;
-use sim3x_navigator::{Beside, ParallelTouch, PlanKey, PlanTouch, Touch};
+use sim3x_navigator::{
+    Beside, ParallelEnd, ParallelLimit, ParallelTouch, PlanKey, PlanTouch, Touch,
+};
 
 use super::bench::Bench;
 use super::ink;
@@ -46,8 +48,16 @@ fn a_course_beside_the_plan_is_set_and_flown() {
 #[test]
 fn the_message_counts_the_seconds_that_are_left() {
     let mut bench = planning();
-    told(&mut bench, Beside::Flown(Seconds::new(41.6).ok()));
+    let end = ParallelEnd {
+        left: Seconds::new(41.6).unwrap(),
+        limit: Some(ParallelLimit::Turn),
+    };
+    told(&mut bench, Beside::Flown(Some(end)));
     press(&mut bench, Touch::Messages);
     let page = ink(&bench);
     assert!(page.says("Parallel offset terminating in 42 seconds."));
+    // It takes two lines.
+    let words: Vec<_> = page.words.iter().map(|word| word.text.as_str()).collect();
+    let why = "No parallel track round a turn of more than 120 degrees.";
+    assert!(words.join(" ").contains(why), "{words:?}");
 }

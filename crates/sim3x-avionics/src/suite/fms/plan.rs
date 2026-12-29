@@ -351,8 +351,11 @@ impl FlightPlan {
             .cloned()
             .collect();
         legs.reverse();
+        // The way to a point leads to the one before it now, and stays on its airway.
+        let mut way = PointOrigin::Pilot;
         for leg in &mut legs {
             leg.set_limit(None);
+            core::mem::swap(&mut leg.origin, &mut way);
         }
         Self {
             legs,

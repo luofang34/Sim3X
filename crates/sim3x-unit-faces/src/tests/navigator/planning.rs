@@ -31,7 +31,7 @@ pub(super) fn shots() -> Vec<(String, Bench)> {
     }
     if let Some(plan) = &mut empty.inputs.plan {
         plan.ends = [Text::EMPTY; 2];
-        plan.count = 0;
+        [plan.count, plan.lines] = [0; 2];
         plan.active = None;
         plan.rows.fill(None);
     }

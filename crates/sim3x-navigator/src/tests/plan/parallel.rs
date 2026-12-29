@@ -107,12 +107,20 @@ fn the_menu_ends_it() {
     assert_eq!(bench.plan(key), REFUSED);
 }
 
+/// Its end, 42 seconds ahead.
+fn ending(limit: Option<ParallelLimit>) -> Beside {
+    Beside::Flown(Some(ParallelEnd {
+        left: Seconds::new(42.0).unwrap(),
+        limit,
+    }))
+}
+
 #[test]
 fn a_message_tells_how_long_it_goes_on() {
     let mut bench = planning(plan(&["KA", "KB", "KC"], Some(1)));
     bench.told(Beside::Flown(None));
     assert_eq!(bench.messages(), []);
-    bench.told(Beside::Flown(Seconds::new(42.0).ok()));
+    bench.told(ending(None));
     assert_eq!(bench.messages(), [Message::ParallelEnds]);
     bench.touch(Touch::Messages).unwrap();
     let PageView::Messages(page) = bench.view().page else {
@@ -122,4 +130,26 @@ fn a_message_tells_how_long_it_goes_on() {
     bench.touch(Touch::Back).unwrap();
     bench.told(Beside::Impossible);
     assert_eq!(bench.messages(), []);
+}
+
+// The three messages of sec. 17. That they come with the seconds that are left is assumed.
+#[test]
+fn a_message_tells_why_it_does_not_go_on() {
+    let mut bench = planning(plan(&["KA", "KB", "KC"], Some(1)));
+    for (limit, why, words) in [
+        (ParallelLimit::Leg, Message::ParallelLeg, "type of leg"),
+        (ParallelLimit::Turn, Message::ParallelTurn, "120 degrees"),
+        (
+            ParallelLimit::Approach,
+            Message::ParallelApproach,
+            "an approach",
+        ),
+    ] {
+        bench.told(ending(Some(limit)));
+        assert_eq!(bench.messages(), [Message::ParallelEnds, why]);
+        assert_eq!(why.title("").to_string(), "PARALLEL TRACK");
+        assert!(why.text("").to_string().contains(words), "{why:?}");
+        bench.told(Beside::Impossible);
+        assert_eq!(bench.messages(), []);
+    }
 }

@@ -2,11 +2,12 @@
 
 use sim_glass::{Align, Canvas, PageCaps, Point, Rect, Text, Theme, pt};
 use sim3x_navigator::{
-    IdentView, LegMark, Place, PlanKey, PlanLine, PlanListView, PlanMenuView, PlanPageView,
-    PlanTouch, PlanValue, PointLine, QuestionView, RowKind, SeveralView, Touch, WaypointKey,
-    WaypointView,
+    Branch, HeadLine, IdentView, LegMark, Place, PlanKey, PlanLine, PlanListView, PlanMenuView,
+    PlanPageView, PlanTouch, PlanValue, PointLine, QuestionView, RowKind, SeveralView, Touch,
+    WaypointKey, WaypointView,
 };
 
+use super::airway;
 use super::entries::{EDGE, ROWS, TITLE, frame, row, shown, title};
 use super::keys::Key;
 use super::pads;
@@ -20,6 +21,9 @@ const COLUMNS: Point = pt(464.0, 14.0);
 const LEG: f32 = 86.0;
 /// The key of a point, and the figures beside it.
 const POINT: [f32; 2] = [98.0, 230.0];
+/// How far a point on an airway stands to the right, and where the line to these points runs.
+const INSIDE: f32 = 22.0;
+const BRANCH: f32 = 108.0;
 const VALUES: [f32; 2] = [334.0, 126.0];
 /// The options of a waypoint and the keys of the menu, in three rows.
 const OPTIONS: Rect = Rect::new(76.0, 28.0, 396.0, 218.0);
@@ -49,6 +53,9 @@ pub(super) fn keys(page: &PlanPageView) -> Vec<Key> {
         PlanPageView::Direct(page) => super::direct::keys(page),
         PlanPageView::Parallel(page) => super::parallel::keys(page),
         PlanPageView::Hold(page) => super::hold::keys(page),
+        PlanPageView::AirwayOptions(page) => airway::of_options(page),
+        PlanPageView::Airway(page) => airway::keys(page),
+        PlanPageView::AirwayList(page) => airway::of_list(page),
         PlanPageView::Number(number, _) => pads::keys_of_plan(*number),
     }
 }
@@ -67,6 +74,9 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, page: &PlanPageView, writing: &Writi
         PlanPageView::Direct(page) => super::direct::draw(canvas, page, writing),
         PlanPageView::Parallel(page) => super::parallel::draw(canvas, page),
         PlanPageView::Hold(page) => super::hold::draw(canvas, page),
+        PlanPageView::AirwayOptions(_) => airway::options(canvas),
+        PlanPageView::Airway(page) => airway::draw(canvas, page),
+        PlanPageView::AirwayList(page) => airway::list(canvas, page),
         PlanPageView::Number(number, entry) => pads::of_plan(canvas, *number, entry),
     }
 }
@@ -80,16 +90,34 @@ fn line(nth: usize) -> Rect {
     row(ROWS, 3, nth)
 }
 
-fn point(nth: usize) -> Rect {
+fn point(nth: usize, shown: &PointLine) -> Rect {
     let [x, wide] = POINT;
+    let inside = if shown.branch.is_some() { INSIDE } else { 0.0 };
     let Rect { y, h, .. } = line(nth);
-    Rect::new(x, y, wide, h).inset(2.0)
+    Rect::new(x + inside, y, wide - inside, h).inset(2.0)
+}
+
+/// The key for several legs is as wide as a point with its figures.
+fn of_head(nth: usize, shown: &HeadLine) -> Key {
+    let Rect { y, h, .. } = line(nth);
+    let [x, _] = POINT;
+    let [values, wide] = VALUES;
+    let place = Rect::new(x, y, values + wide - x, h).inset(2.0);
+    let whole = with_exit(shown.name.as_str(), shown.end.as_str());
+    let words = format!("Airway - {whole}");
+    Key::words(place, words, Touch::Plan(PlanTouch::Point(nth)))
+}
+
+/// An airway with the point where the plan leaves it.
+fn with_exit(airway: &str, exit: &str) -> String {
+    format!("{airway}.{exit}")
 }
 
 fn of_list(page: &PlanListView) -> Vec<Key> {
     let lines = shown(&page.lines);
     let key = |(nth, shown): (usize, PlanLine)| match shown {
-        PlanLine::Point(_) => bare(point(nth), PlanTouch::Point(nth)),
+        PlanLine::Point(shown) => bare(point(nth, &shown), PlanTouch::Point(nth)),
+        PlanLine::Head(shown) => of_head(nth, &shown),
         PlanLine::Add => {
             let Rect { x, y, w, .. } = line(nth);
             // The figure has it lower than the points.
@@ -120,18 +148,42 @@ fn list(canvas: &mut Canvas<'_>, page: &PlanListView, writing: &Writing) {
             of_plan(canvas, nth, &shown, writing);
         }
     }
+    branches(canvas, page);
     leg(canvas, page);
+}
+
+/// The line from the key for several legs to each of their points (fig. 4-27).
+fn branches(canvas: &mut Canvas<'_>, page: &PlanListView) {
+    for (nth, shown) in shown(&page.lines) {
+        let PlanLine::Point(shown) = shown else {
+            continue;
+        };
+        let Some(branch) = shown.branch else {
+            continue;
+        };
+        let Rect { y, h, .. } = line(nth);
+        let middle = y + h / 2.0;
+        let way = [
+            pt(BRANCH, y),
+            pt(BRANCH, middle),
+            pt(point(nth, &shown).x, middle),
+        ];
+        canvas.path(&way, 1.5, Theme::WHITE);
+        if branch == Branch::GoesOn {
+            canvas.line(pt(BRANCH, middle), pt(BRANCH, y + h), 1.5, Theme::WHITE);
+        }
+    }
 }
 
 /// A point of the plan with its figures. The one to which the aircraft flies is magenta.
 fn of_plan(canvas: &mut Canvas<'_>, nth: usize, shown: &PointLine, writing: &Writing) {
     let is_next = matches!(shown.leg, Some(LegMark::To | LegMark::Direct));
     let of = |colour| if is_next { Theme::MAGENTA } else { colour };
-    let place = point(nth);
+    let place = point(nth, shown);
     body(canvas, place);
     let kind = match shown.kind {
         RowKind::Waypoint(kind) => Some(kind),
-        RowKind::AlongTrack | RowKind::Hold | RowKind::Leg => None,
+        RowKind::AlongTrack | RowKind::Hold | RowKind::Leg | RowKind::Airway { .. } => None,
     };
     let colours = [of(Theme::CYAN), Theme::WHITE];
     waypoint(
@@ -161,34 +213,40 @@ fn of_plan(canvas: &mut Canvas<'_>, nth: usize, shown: &PointLine, writing: &Wri
 /// may have been moved so that only one of them is in view.
 fn leg(canvas: &mut Canvas<'_>, page: &PlanListView) {
     const WIDE: f32 = 2.5;
+    // Where the key of the marked line begins.
     let marked = |wanted: LegMark| {
-        let mut lines = shown(&page.lines);
-        let of = |line: PlanLine| match line {
-            PlanLine::Point(line) => line.leg,
-            PlanLine::Add => None,
-        };
-        lines
-            .find(|(_, line)| of(*line) == Some(wanted))
-            .map(|(nth, _)| line(nth).centre().y)
+        shown(&page.lines).find_map(|(nth, shown)| {
+            let (leg, x) = match shown {
+                PlanLine::Point(line) => (line.leg, point(nth, &line).x - 2.0),
+                PlanLine::Head(line) => (line.leg, POINT[0]),
+                PlanLine::Add => (None, 0.0),
+            };
+            let at = pt(x, line(nth).centre().y);
+            (leg == Some(wanted)).then_some(at)
+        })
     };
-    let right = POINT[0];
-    if let Some(y) = marked(LegMark::Direct) {
-        canvas.line(pt(LEG - 4.0, y), pt(right - 6.0, y), WIDE, Theme::MAGENTA);
-        return head(canvas, pt(right, y), Theme::MAGENTA);
+    if let Some(at) = marked(LegMark::Direct) {
+        canvas.line(
+            pt(LEG - 4.0, at.y),
+            pt(at.x - 6.0, at.y),
+            WIDE,
+            Theme::MAGENTA,
+        );
+        return head(canvas, at, Theme::MAGENTA);
     }
     let [from, to] = [marked(LegMark::From), marked(LegMark::To)];
     if from.is_none() && to.is_none() {
         return;
     }
-    let top = from.unwrap_or(ROWS.y);
-    let foot = to.unwrap_or(ROWS.bottom());
+    let top = from.map_or(ROWS.y, |at| at.y);
+    let foot = to.map_or(ROWS.bottom(), |at| at.y);
     canvas.line(pt(LEG, top), pt(LEG, foot), WIDE, Theme::MAGENTA);
-    if from.is_some() {
-        canvas.line(pt(LEG, top), pt(right, top), WIDE, Theme::MAGENTA);
+    if let Some(at) = from {
+        canvas.line(pt(LEG, at.y), at, WIDE, Theme::MAGENTA);
     }
-    if to.is_some() {
-        canvas.line(pt(LEG, foot), pt(right - 6.0, foot), WIDE, Theme::MAGENTA);
-        head(canvas, pt(right, foot), Theme::MAGENTA);
+    if let Some(at) = to {
+        canvas.line(pt(LEG, at.y), pt(at.x - 6.0, at.y), WIDE, Theme::MAGENTA);
+        head(canvas, at, Theme::MAGENTA);
     }
 }
 
@@ -261,6 +319,10 @@ fn question(canvas: &mut Canvas<'_>, page: &QuestionView) {
         return;
     };
     let at = pt(middle, QUESTION.y + 70.0);
+    if let Some(airway) = page.airway {
+        let whole = with_exit(airway.as_str(), point.ident.as_str());
+        return canvas.text(at, style, &whole);
+    }
     let sim3x_navigator::PlanQuestion::Activate(_) = page.question else {
         return canvas.text(at, style, point.ident.as_str());
     };

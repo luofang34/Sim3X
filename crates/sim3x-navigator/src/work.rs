@@ -233,6 +233,7 @@ impl Navigator {
             _ => 0,
         };
         let procedures = self.procedure_rows();
+        let airways = self.airway_count();
         let info = match self.session.pages.shown {
             Page::Info(page) => self.info_rows(page),
             _ => [0; 2],
@@ -256,6 +257,7 @@ impl Navigator {
             }
             Page::Plan(PlanPage::Several(_, scroll))
             | Page::Nearest(NearestPage::Waypoints(_, scroll)) => how(scroll, found, LINES_IN_VIEW),
+            Page::Plan(PlanPage::AirwayList(.., scroll)) => how(scroll, airways, LINES_IN_VIEW),
             Page::Nearest(NearestPage::Menu(scroll)) => how(
                 scroll,
                 NearestKey::ALL.len().div_ceil(COLUMNS),

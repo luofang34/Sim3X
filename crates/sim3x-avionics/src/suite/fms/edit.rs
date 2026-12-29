@@ -1,6 +1,5 @@
 //! Changes to a plan, and how the leg being flown follows them.
 
-use alloc::borrow::ToOwned;
 use alloc::vec;
 use alloc::vec::Vec;
 
@@ -57,7 +56,7 @@ impl FlightPlan {
                 self.insert(index, vec![PlanLeg::to(*point)]);
             }
             PlanEdit::InsertAirway { index, route, exit } => {
-                self.insert_airway(index, &route, &exit, db)?;
+                self.insert_airway(index, (&route, &exit), db)?;
             }
             PlanEdit::Remove(index) => {
                 self.legs.get(index).ok_or(Refusal::NoSuchWaypoint)?;
@@ -91,6 +90,12 @@ impl FlightPlan {
             PlanEdit::Hold(index, how) => self.hold_at(index, how, db)?,
             // That of a plan in memory has no waypoints of the navigator.
             PlanEdit::AlongTrack(..) => return Err(PlanRefusal::NavigatorOnly.into()),
+            PlanEdit::RemoveAirway(place) => {
+                self.remove_airway(place)?;
+            }
+            PlanEdit::ReplaceAirway { place, route, exit } => {
+                self.replace_airway(place, (&route, &exit), db)?;
+            }
         }
         self.drop_loose_holds();
         self.checked()
@@ -172,29 +177,6 @@ impl FlightPlan {
             (Some(only), None) | (None, Some(only)) => only..only + 1,
             (None, None) => 0..0,
         }
-    }
-
-    fn insert_airway(
-        &mut self,
-        index: usize,
-        route: &str,
-        exit: &str,
-        db: &dyn NavDb,
-    ) -> Result<(), Refusal> {
-        let entry = self.legs.get(index).ok_or(Refusal::NoSuchWaypoint)?;
-        let along = db.airway(route, entry.ident(), exit);
-        if along.is_empty() {
-            return Err(Refusal::AirwayNotJoined);
-        }
-        let legs = along
-            .into_iter()
-            .skip(1)
-            .map(|point| PlanLeg::to(point).put_by(PointOrigin::Airway(route.to_owned())))
-            .collect();
-        let behind = self.behind_hold(index + 1);
-        self.keep_approach_whole(behind)?;
-        self.insert(behind, legs);
-        Ok(())
     }
 }
 

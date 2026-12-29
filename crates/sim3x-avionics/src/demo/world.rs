@@ -198,6 +198,11 @@ impl World {
         world.airways = charted::airways(&world.points());
         world
     }
+
+    /// The points of the airway `route`, whether a chart shows it or not.
+    fn way(&self, route: &str) -> Vec<NavPoint> {
+        charted::way(route, &self.points())
+    }
 }
 
 impl NavDb for World {
@@ -370,21 +375,33 @@ impl NavDb for World {
             ident: "W09A".to_owned(),
         })
     }
-    fn airway_through(&self, route: &str, _through: &str) -> Vec<NavPoint> {
-        self.airway(route, "CHARL", "TSV")
+    fn airway_through(&self, route: &str, through: &str) -> Vec<NavPoint> {
+        let points = self.way(route);
+        if points.iter().any(|point| point.ident == through) {
+            points
+        } else {
+            Vec::new()
+        }
     }
     fn airway_legs(&self, _: LatLon, _: f64, level: AirwayLevel, _: usize) -> Vec<AirwayLeg> {
         let of_level = |leg: &&AirwayLeg| leg.level == level;
         self.airways.iter().filter(of_level).cloned().collect()
     }
     fn airway(&self, route: &str, from: &str, to: &str) -> Vec<NavPoint> {
-        if route != "V1" || from != "CHARL" || to != "TSV" {
+        let mut points = self.way(route);
+        let place = |ident: &str| points.iter().position(|point| point.ident == ident);
+        let Some((first, last)) = place(from).zip(place(to)) else {
             return Vec::new();
+        };
+        if first <= last {
+            points.truncate(last + 1);
+            points.split_off(first)
+        } else {
+            points.truncate(first + 1);
+            let mut back = points.split_off(last);
+            back.reverse();
+            back
         }
-        ["CHARL", "BRAVO", "TSV"]
-            .iter()
-            .flat_map(|ident| self.named(ident, FIELD))
-            .collect()
     }
     fn airspaces(&self, _near: LatLon, _radius_nm: f64) -> Vec<Airspace> {
         self.airspaces.clone()

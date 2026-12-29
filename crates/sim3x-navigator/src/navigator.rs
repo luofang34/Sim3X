@@ -68,6 +68,9 @@ pub(crate) struct Session {
     pub(crate) request: Option<PlanRequest>,
     /// The crew has had an approach activated, and is asked about a hold in it.
     pub(crate) asks_hold: bool,
+    /// Only the rows of the airways are shown and not their points. That it holds until power
+    /// goes is assumed.
+    pub(crate) collapses_airways: bool,
 }
 
 impl Session {
@@ -94,6 +97,7 @@ impl Session {
             key_set: 0,
             request: None,
             asks_hold: false,
+            collapses_airways: false,
         }
     }
 }

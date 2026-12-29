@@ -1,5 +1,6 @@
 //! The one flight plan of the navigator, on its own screen and on the display.
 
+mod airway;
 mod along;
 mod direct;
 mod facts;
@@ -81,6 +82,7 @@ impl Planning {
         let unit = bench.stack.navigator().unwrap();
         (bench.told.navigator.answer, _) = self.stations.answer(unit, &flown.plan, world);
         bench.told.navigator.places = self.stations.places(unit, flown, world);
+        bench.told.navigator.airways = self.stations.airways(unit, world);
         bench.told.navigator.safe = self.stations.safe_heights(unit, flown, world);
         let clock = bench.told.navigator.clock_utc_s;
         bench.told.navigator.facts = self.stations.facts(unit, flown, clock, world);
@@ -136,7 +138,7 @@ impl Planning {
         lines
             .filter_map(|line| match line {
                 PlanLine::Point(line) => Some(line),
-                PlanLine::Add => None,
+                PlanLine::Head(_) | PlanLine::Add => None,
             })
             .collect()
     }
@@ -300,11 +302,14 @@ impl Planning {
             let count = self.flown().plan.legs.len();
             let ident = self.idents()[place].to_owned();
             let is_hold = self.flown().plan.legs[place].is_hold();
-            let is_it = |line: &PointLine| {
-                line.ident.as_str().replace(' ', "") == ident
-                    && (line.kind == RowKind::Hold) == is_hold
+            let is_it = |line: &Option<PlanLine>| match line {
+                Some(PlanLine::Point(line)) => {
+                    line.ident.as_str().replace(' ', "") == ident
+                        && (line.kind == RowKind::Hold) == is_hold
+                }
+                _ => false,
             };
-            if let Some(nth) = self.lines().iter().position(is_it) {
+            if let Some(nth) = self.list().lines.iter().position(is_it) {
                 assert!(place < count);
                 self.plan(PlanTouch::Point(nth));
                 return;

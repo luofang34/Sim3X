@@ -12,6 +12,7 @@ use sim3x_navigator::{
     Tracking,
 };
 
+use super::airway::airways;
 use super::info::facts;
 use super::procedures::{self, procedures};
 use super::route::{leg, places, plan};
@@ -269,6 +270,7 @@ impl Bench {
             self.unit.step(&self.inputs, STEP_S);
             self.inputs.answer = self.unit.query().map(answer);
             self.inputs.places = self.unit.search().map(places);
+            self.inputs.airways = self.unit.airway_list().map(airways);
             let asked = self.unit.asks_about().filter(|_| self.knows_places);
             self.inputs.facts = asked.map(facts);
             let asked = self.unit.asks_procedures();

@@ -49,6 +49,17 @@ pub enum PlanEdit {
     /// Puts a point so many nautical miles behind another on the way along the plan, or before it
     /// where that is negative.
     AlongTrack(usize, i16),
+    /// Takes out all points of the airway to which the one at the index belongs.
+    RemoveAirway(usize),
+    /// Puts the points of another airway in their place, from the same waypoint on.
+    ReplaceAirway {
+        /// A point of the airway that goes.
+        place: usize,
+        /// The other airway.
+        route: String,
+        /// The point it is left at.
+        exit: String,
+    },
 }
 
 /// Something the pilot does to the plans in memory.

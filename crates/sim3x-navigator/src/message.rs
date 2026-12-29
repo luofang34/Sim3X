@@ -80,6 +80,12 @@ pub enum Message {
     NavService,
     /// The course beside the plan ends (190-01004-03 Rev. P, sec. 4.3.5).
     ParallelEnds,
+    /// It ends because the next leg is of a type that has none (190-01004-03 Rev. P, sec. 17).
+    ParallelLeg,
+    /// It ends because the plan turns by more than 120 degrees (190-01004-03 Rev. P, sec. 17).
+    ParallelTurn,
+    /// It ends because the approach begins (190-01004-03 Rev. P, sec. 17).
+    ParallelApproach,
     /// The crew expected to be cleared on from its hold by now (190-01004-03 Rev. P, sec. 5.8).
     HoldExpired,
 }
@@ -106,7 +112,7 @@ impl fmt::Display for Named {
 impl Message {
     /// Every message. Those that come in the same moment stand in the list in this order; that
     /// is assumed.
-    pub const ALL: [Self; 36] = [
+    pub const ALL: [Self; 39] = [
         Self::TalkKeyStuck,
         Self::Flag,
         Self::ComWeak,
@@ -142,6 +148,9 @@ impl Message {
         Self::NavFailed,
         Self::NavService,
         Self::ParallelEnds,
+        Self::ParallelLeg,
+        Self::ParallelTurn,
+        Self::ParallelApproach,
         Self::HoldExpired,
     ];
 
@@ -171,7 +180,10 @@ impl Message {
             Self::LossOfIntegrity => "LOSS OF INTEGRITY (LOI)",
             Self::Variation => "MAGNETIC VARIATION",
             Self::NavFailed | Self::NavService => "VLOC RECEIVER",
-            Self::ParallelEnds => "PARALLEL TRACK",
+            Self::ParallelEnds
+            | Self::ParallelLeg
+            | Self::ParallelTurn
+            | Self::ParallelApproach => "PARALLEL TRACK",
             Self::HoldExpired => "HOLD EXPIRED",
         };
         Named { words, name }
@@ -222,6 +234,9 @@ impl Message {
             Self::NavFailed => "The navigation receiver does not work.",
             Self::NavService => "Have the navigation receiver serviced.",
             Self::ParallelEnds => "Parallel offset terminating.",
+            Self::ParallelLeg => "No parallel track along this type of leg.",
+            Self::ParallelTurn => "No parallel track round a turn of more than 120 degrees.",
+            Self::ParallelApproach => "No parallel track on an approach.",
             Self::HoldExpired => "Holding EFC time has expired.",
         };
         Named { words, name }

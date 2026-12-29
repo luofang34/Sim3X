@@ -5,6 +5,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 mod advice;
+mod airway;
 mod along_track;
 mod apart;
 mod approach;
@@ -58,7 +59,7 @@ pub use listed::{ListedLeg, leg_name};
 pub use memory::{KeptPlan, PlanMemory};
 pub use navigation::Navigation;
 pub use navigator::{NavigatorMessage, NavigatorUnit};
-pub use parallel::ParallelTrack;
+pub use parallel::{ParallelLimit, ParallelTrack};
 pub use plan::{FlightPlan, LoadedProcedure};
 pub use reckoning::{LastKnown, Reckoned};
 pub use replaced::Replaced;

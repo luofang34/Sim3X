@@ -4,7 +4,7 @@ use sim3x_lines::{ComChannel, Direction, Height, NavSignal, PressureAltitude};
 
 use crate::database::{Card, DATABASES, Databases};
 use crate::info::Facts;
-use crate::plan::{CourseSource, Leg, Places, Plan};
+use crate::plan::{Airways, CourseSource, Leg, Places, Plan};
 use crate::position::Satellites;
 use crate::procedures::{ProcedureAnswer, Procedures};
 use crate::setup::CONNECTED;
@@ -47,6 +47,8 @@ pub struct Inputs {
     pub course_source: Option<CourseSource>,
     /// What the databases answer to the waypoint that it looks for.
     pub places: Option<Places>,
+    /// What they answer to the list for an airway that it wants.
+    pub airways: Option<Airways>,
     /// The magnetic variation where the aircraft is, degrees, east positive.
     pub variation_deg: Option<f64>,
     /// What the display tells of the air.
@@ -96,6 +98,7 @@ impl Inputs {
             leg: None,
             course_source: None,
             places: None,
+            airways: None,
             facts: None,
             procedures: None,
             procedure_answer: None,

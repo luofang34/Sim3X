@@ -9,6 +9,7 @@
 //!
 //! What can be touched stands in one table, [`keys::Key`]: the picture and the finger go by it.
 
+mod airway;
 mod column;
 mod direct;
 mod entries;
