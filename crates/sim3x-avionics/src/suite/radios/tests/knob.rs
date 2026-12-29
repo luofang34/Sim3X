@@ -4,6 +4,7 @@ use super::super::{AudioKnob, AudioLamp, AudioPanel, AudioSource, Cursor, Seat};
 use super::*;
 use crate::aircraft::AudioPanelKind;
 use crate::sensed::failures::Failure;
+use crate::suite::lamps::LampColour;
 
 use AudioKey::{Auxiliary, Intercom, Marker, Music, Radio, Speaker, Squelch, Telephone};
 use AudioKnob::{Inner, Outer, Press};
@@ -106,6 +107,14 @@ fn bars(flier: &Flier) -> Vec<AudioLamp> {
     lamps.lit().filter(is_bar).collect()
 }
 
+/// The lamps that are blue when they are lit.
+fn blue(flier: &Flier) -> Vec<AudioLamp> {
+    let lamps = flier.suite.audio_lamps();
+    let of_panel = super::super::AUDIO_LAMPS.into_iter();
+    let blue = of_panel.filter(|lamp| lamps.colour(*lamp) == LampColour::Blue);
+    blue.collect()
+}
+
 /// 190-01134-12, "Intercom Volume and Squelch": the outer ring brings the cursor up, at the pilot's
 /// key, and moves it.
 #[test]
@@ -197,7 +206,7 @@ fn the_lamp_flashes_where_the_cursor_is_whether_the_key_is_selected_or_not() {
         turn(&mut flier, Outer(5));
         assert_eq!(at(&flier), Some(Marker));
         assert_eq!(flashing(&mut flier), [AudioLamp::MarkerAudio]);
-        assert!(!panel(&flier).is_blue(AudioLamp::MarkerAudio));
+        assert_eq!(blue(&flier), []);
         turn(&mut flier, Press);
         assert_eq!(flashing(&mut flier), []);
         let [lit, _] = seen(&mut flier);
@@ -349,11 +358,6 @@ fn the_inner_ring_sets_the_volume_of_that_of_which_it_is_chosen_who_hears_it() {
 fn blue_lamps_tell_who_hears_the_telephone() {
     use AudioLamp::{Intercom as Place, Microphone, Telephone as Phone};
     let mut flier = with_keys();
-    let blue = |flier: &Flier| {
-        let of_panel = super::super::AUDIO_LAMPS.into_iter();
-        let blue = of_panel.filter(|lamp| panel(flier).is_blue(*lamp));
-        blue.collect::<Vec<_>>()
-    };
     assert_eq!(blue(&flier), []);
     turn(&mut flier, Press);
     press(&mut flier, PILOT);
