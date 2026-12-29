@@ -110,7 +110,9 @@ impl Radios {
         let faint = units.faint_marker.filter(|_| self.audio.marker_high);
         sensed.marker = sensed.marker.or(faint);
         self.audio.follow_marker(sensed.marker);
-        if !sensed.audio_panel_works() {
+        if sensed.audio_panel_works() {
+            self.audio.hold_keys(dt_s);
+        } else {
             self.audio.held = HeldKeys::default();
         }
         beside.listen(&mut self.view(), sensed, dt_s);

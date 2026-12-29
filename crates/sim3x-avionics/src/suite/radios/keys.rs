@@ -34,39 +34,131 @@ pub enum AudioKey {
     Squelch,
 }
 
+impl AudioKey {
+    /// Whether it does something else when it is held.
+    const fn has_second_use(self) -> bool {
+        match self {
+            Self::Radio(TunerId::Com(_))
+            | Self::Intercom(Seat::Pilot | Seat::Passengers)
+            | Self::Telephone
+            | Self::Music(_) => true,
+            Self::Microphone(_)
+            | Self::Radio(TunerId::Nav(_))
+            | Self::Auxiliary
+            | Self::Marker
+            | Self::Speaker
+            | Self::Intercom(Seat::Copilot)
+            | Self::Play
+            | Self::Squelch => false,
+        }
+    }
+}
+
+/// How long a key is held in before it does its second thing, seconds. For the telephone and the
+/// music the guide says so ("Telephone and Entertainment Muting"), and for the others it is assumed.
+const HOLD_S: f64 = 2.0;
+
 /// The keys that are held in.
 #[derive(Debug, Clone, PartialEq, Default)]
-pub struct HeldKeys(Vec<AudioKey>);
+pub struct HeldKeys(Vec<HeldKey>);
+
+/// One of them.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct HeldKey {
+    key: AudioKey,
+    /// For how long, seconds.
+    for_s: f64,
+    /// It has done its second thing.
+    is_done: bool,
+}
 
 impl HeldKeys {
-    /// Notes that `key` is pressed or let go.
-    fn note(&mut self, key: AudioKey, is_in: bool) {
-        self.0.retain(|held| *held != key);
-        if is_in {
-            self.0.push(key);
-        }
+    fn press(&mut self, key: AudioKey) {
+        self.0.push(HeldKey {
+            key,
+            for_s: 0.0,
+            is_done: false,
+        });
+    }
+
+    /// Takes `key` out, if it was held in.
+    fn let_go(&mut self, key: AudioKey) -> Option<HeldKey> {
+        let held = self.0.iter().copied().find(|held| held.key == key);
+        self.0.retain(|held| held.key != key);
+        held
     }
 
     /// Whether the key of a microphone other than that of radio `n` is among them.
     fn has_other_microphone(&self, n: u8) -> bool {
-        let is_other = |key: &AudioKey| matches!(key, AudioKey::Microphone(other) if *other != n);
+        let is_other =
+            |held: &HeldKey| matches!(held.key, AudioKey::Microphone(other) if other != n);
         self.0.iter().any(is_other)
+    }
+
+    /// Those that have been held for long enough after another `dt_s` seconds, once each.
+    fn grown_old(&mut self, dt_s: f64) -> Vec<AudioKey> {
+        let grown_old = self.0.iter_mut().filter_map(|held| {
+            held.for_s += dt_s;
+            let is_due = held.key.has_second_use() && held.for_s >= HOLD_S && !held.is_done;
+            held.is_done |= is_due;
+            is_due.then_some(held.key)
+        });
+        grown_old.collect()
     }
 }
 
 impl AudioPanel {
     /// Follows `key`, which is pressed or let go, while the beacon `marker` is received.
+    ///
+    /// One that does something else when it is held waits until it is let go, or it would do the
+    /// one thing before the other. The guide does not say when it acts.
     pub(super) fn follow_key(
         &mut self,
         key: AudioKey,
         is_in: bool,
         marker: Option<u8>,
     ) -> Result<(), Refusal> {
-        self.held.note(key, is_in);
+        let was_held = self.held.let_go(key);
         if is_in {
+            self.held.press(key);
+        }
+        let acts = if key.has_second_use() {
+            !is_in && was_held.is_some_and(|held| !held.is_done)
+        } else {
+            is_in
+        };
+        if acts {
             self.press(key, marker)
         } else {
             Ok(())
+        }
+    }
+
+    /// Follows the keys that are held in for another `dt_s` seconds.
+    pub(super) fn hold_keys(&mut self, dt_s: f64) {
+        for key in self.held.grown_old(dt_s) {
+            self.hold(key);
+        }
+    }
+
+    /// Does what `key` is for when it is held.
+    fn hold(&mut self, key: AudioKey) {
+        match key {
+            // "Enabling/Disabling Monitored COM Muting": either of the two, for both.
+            AudioKey::Radio(TunerId::Com(_)) => turn(&mut self.monitor_mute),
+            // "Enabling 3D Audio": for radios and voices together.
+            AudioKey::Intercom(Seat::Pilot) => {
+                let on = !(self.radio_3d && self.intercom_3d);
+                (self.radio_3d, self.intercom_3d) = (on, on);
+            }
+            AudioKey::Intercom(Seat::Passengers) => turn(&mut self.radio_mutes_intercom),
+            AudioKey::Telephone => turn(&mut self.telephone_gives_way),
+            AudioKey::Music(n) => {
+                if let Some(gives_way) = self.music_gives_way.get_mut(usize::from(n)) {
+                    turn(gives_way);
+                }
+            }
+            _ => {}
         }
     }
 

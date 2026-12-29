@@ -64,6 +64,12 @@ pub struct AudioPanel {
     /// What is plugged in as each source of music is heard. Nothing is.
     #[serde(default)]
     pub music_heard: [bool; 2],
+    /// The telephone falls silent while a radio is received.
+    #[serde(default)]
+    pub telephone_gives_way: bool,
+    /// Each source of music falls silent likewise.
+    #[serde(default)]
+    pub music_gives_way: [bool; 2],
     /// How often the crew has asked for the recording of the radio that is talked on. The
     /// recording itself is with whoever makes the sound.
     pub played: u32,
@@ -98,6 +104,8 @@ impl Default for AudioPanel {
             marker_muted: None,
             telephone_heard: false,
             music_heard: [false; 2],
+            telephone_gives_way: false,
+            music_gives_way: [false; 2],
             played: 0,
             held: HeldKeys::default(),
         }
