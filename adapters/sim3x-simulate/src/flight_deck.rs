@@ -14,7 +14,7 @@ use sim_avionics_bay::{
 use sim_core::{TICKS_PER_SECOND, TickSpan};
 use sim3x::face::{Handle, Move};
 use sim3x_aircraft::{Cockpit, Installation, servo_demand};
-use sim3x_avionics::command::{Command, NavCommand, Select};
+use sim3x_avionics::command::{Command, NavCommand, RadioCommand, Select};
 use sim3x_avionics::sensed::Yoke;
 use sim3x_avionics::sensed::failures::{Failure, Listed};
 use sim3x_avionics::suite::afcs::{AfcsKey, Lateral};
@@ -212,10 +212,8 @@ impl InstalledAvionics for FlightDeck {
         if self.built_in.step(readings.signals) {
             self.ask(Command::Afcs(AfcsKey::TakeoffGoAround));
         }
-        for key in self.on_audio.pressed(readings.signals) {
-            if let Some(asked) = key.asks(&self.suite().radios.audio) {
-                self.ask(Command::Radio(asked));
-            }
+        for (key, is_in) in self.on_audio.moved(readings.signals) {
+            self.ask(Command::Radio(RadioCommand::Key(key, is_in)));
         }
         let units = self.installation.stack_mut();
         self.on_units.step(readings.signals, units);

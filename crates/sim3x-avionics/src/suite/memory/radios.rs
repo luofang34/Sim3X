@@ -10,6 +10,7 @@ impl Suite {
             self.radios = Radios {
                 transponder: radios.transponder.restarted(mode),
                 wireless: radios.wireless.restarted(),
+                audio: radios.audio.restarted(),
                 ..radios
             };
         }

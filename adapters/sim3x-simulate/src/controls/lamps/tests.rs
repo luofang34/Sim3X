@@ -1,9 +1,9 @@
 use std::fmt::Debug;
 
 use cockpit_link::Control;
-use sim3x_avionics::command::AudioSwitch;
+use sim3x_avionics::suite::radios::AudioKey;
 
-use super::super::audio::{self, AudioKey};
+use super::super::audio;
 use super::super::{LINES, mode};
 use super::*;
 
@@ -34,16 +34,16 @@ fn each_lamp_has_the_name_of_the_key_that_selects_what_it_shows() {
 fn each_lamp_of_the_audio_panel_shows_what_the_key_beside_it_selects() {
     for lamp in AUDIO_LAMPS {
         let selects = match lamp {
-            AudioLamp::Microphone(n) => Some(AudioKey::Talk(n)),
-            AudioLamp::Radio(id) => Some(AudioKey::Hear(id)),
-            AudioLamp::Speaker => Some(AudioKey::Switch(AudioSwitch::Speaker)),
-            AudioLamp::Intercom(seat) => Some(AudioKey::Switch(AudioSwitch::OnIntercom(seat))),
-            AudioLamp::Recording => Some(AudioKey::Play),
-            AudioLamp::Telephone => Some(AudioKey::Switch(AudioSwitch::Telephone)),
-            AudioLamp::Music(0) => Some(AudioKey::Switch(AudioSwitch::Music1)),
-            AudioLamp::Music(_) => Some(AudioKey::Switch(AudioSwitch::Music2)),
-            AudioLamp::MarkerAudio => Some(AudioKey::Switch(AudioSwitch::MarkerOrMute)),
-            AudioLamp::Auxiliary | AudioLamp::Squelch => None,
+            AudioLamp::Microphone(n) => AudioKey::Microphone(n),
+            AudioLamp::Radio(id) => AudioKey::Radio(id),
+            AudioLamp::Auxiliary => AudioKey::Auxiliary,
+            AudioLamp::Speaker => AudioKey::Speaker,
+            AudioLamp::Intercom(seat) => AudioKey::Intercom(seat),
+            AudioLamp::Recording => AudioKey::Play,
+            AudioLamp::Squelch => AudioKey::Squelch,
+            AudioLamp::Telephone => AudioKey::Telephone,
+            AudioLamp::Music(n) => AudioKey::Music(n),
+            AudioLamp::MarkerAudio => AudioKey::Marker,
             AudioLamp::Marker(_) => {
                 assert_eq!(key_beside(&AUDIO_PANEL_LAMPS, lamp), None);
                 continue;
@@ -53,7 +53,7 @@ fn each_lamp_of_the_audio_panel_shows_what_the_key_beside_it_selects() {
         let line = audio::LINES
             .iter()
             .find(|line| line.0 == Control::Key(part));
-        assert_eq!(line.unwrap().3, selects, "{lamp:?}");
+        assert_eq!(line.unwrap().3, Some(selects), "{lamp:?}");
     }
     // And none of the keys is without one.
     for line in audio::LINES {

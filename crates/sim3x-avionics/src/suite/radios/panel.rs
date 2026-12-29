@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::intercom::is_on;
+use super::keys::HeldKeys;
 use super::mix::Seat;
 use crate::aircraft::AudioPanelKind;
 use crate::command::{AudioSwitch, TunerId};
@@ -66,6 +67,9 @@ pub struct AudioPanel {
     /// How often the crew has asked for the recording of the radio that is talked on. The
     /// recording itself is with whoever makes the sound.
     pub played: u32,
+    /// The keys of the panel that are held in. No hand is on them any more when it is read back.
+    #[serde(skip)]
+    pub held: HeldKeys,
 }
 
 /// Who is on the intercom of a panel on which nobody has chosen it yet, or that does not
@@ -95,6 +99,7 @@ impl Default for AudioPanel {
             telephone_heard: false,
             music_heard: [false; 2],
             played: 0,
+            held: HeldKeys::default(),
         }
     }
 }
@@ -118,6 +123,23 @@ impl AudioPanel {
         } else {
             self.com_heard
         }
+    }
+
+    /// It as its power comes on again. No key is held in then.
+    pub(in crate::suite) fn restarted(self) -> Self {
+        Self {
+            held: HeldKeys::default(),
+            ..self
+        }
+    }
+
+    /// Whether `id` is among the radios that are chosen to be heard.
+    pub(super) fn hears(&self, id: TunerId) -> bool {
+        let (heard, n) = match id {
+            TunerId::Com(n) => (self.com_heard, n),
+            TunerId::Nav(n) => (self.nav_heard, n),
+        };
+        heard.get(usize::from(n)) == Some(&true)
     }
 
     /// Whether communication radio `n` is one a microphone keys.
@@ -172,48 +194,36 @@ impl AudioPanel {
         }
     }
 
-    /// Works a switch, while the beacon `marker` is received.
-    pub(super) fn work(&mut self, switch: AudioSwitch, marker: Option<u8>) {
+    /// Selects the markers. While `received` is heard the first press silences that beacon, and the
+    /// next deselects them all (190-01134-12, "Marker Beacon Receiver").
+    pub(super) fn select_or_mute_marker(&mut self, received: Option<u8>) {
         let is_heard = self.marker_heard && self.marker_muted.is_none();
-        self.marker_muted = match switch {
-            // The first press silences a beacon that is heard, and the next deselects them all
-            // (190-01134-12, "Marker Beacon Receiver").
-            AudioSwitch::MarkerOrMute if is_heard && marker.is_some() => marker,
-            AudioSwitch::MarkerOrMute | AudioSwitch::Marker => {
-                self.marker_heard = !self.marker_heard;
-                None
-            }
-            _ => {
-                self.turn(switch);
-                self.marker_muted
-            }
-        };
+        if is_heard && received.is_some() {
+            self.marker_muted = received;
+        } else {
+            self.work(AudioSwitch::Marker);
+        }
     }
 
-    /// Turns a switch over that does nothing else.
-    const fn turn(&mut self, switch: AudioSwitch) {
-        let [music1, music2] = &mut self.music_heard;
-        let on = match switch {
+    /// Turns a switch over.
+    pub(super) const fn work(&mut self, switch: AudioSwitch) {
+        turn(match switch {
             AudioSwitch::Split => &mut self.split,
             AudioSwitch::Speaker => &mut self.speaker,
-            AudioSwitch::Marker | AudioSwitch::MarkerOrMute => &mut self.marker_heard,
+            AudioSwitch::Marker => {
+                self.marker_muted = None;
+                &mut self.marker_heard
+            }
             AudioSwitch::MarkerHigh => &mut self.marker_high,
             AudioSwitch::MonitorMute => &mut self.monitor_mute,
             AudioSwitch::RadioMutesIntercom => &mut self.radio_mutes_intercom,
             AudioSwitch::Radio3d => &mut self.radio_3d,
             AudioSwitch::Intercom3d => &mut self.intercom_3d,
-            AudioSwitch::Telephone => &mut self.telephone_heard,
-            AudioSwitch::Music1 => music1,
-            AudioSwitch::Music2 => music2,
-            AudioSwitch::OnIntercom(seat) => {
-                let [pilot, copilot, passengers] = &mut self.on_intercom;
-                match seat {
-                    Seat::Pilot => pilot,
-                    Seat::Copilot => copilot,
-                    Seat::Passengers => passengers,
-                }
-            }
-        };
-        *on = !*on;
+        });
     }
+}
+
+/// Turns what can be `on` over.
+pub(super) const fn turn(on: &mut bool) {
+    *on = !*on;
 }
