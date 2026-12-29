@@ -4,9 +4,9 @@ use sim3x_second_radio::{Edition, Text};
 
 use super::*;
 
-/// The page that is the `item` on `tab`, both counted from zero, on a unit that is told
-/// everything.
-fn page(tab: i32, item: i32) -> Bench {
+/// The menu with the `item` on `tab` marked, both counted from zero, on a unit that is told
+/// everything and has all the pages.
+fn menu(tab: i32, item: i32) -> Bench {
     let setup = Setup {
         has_shortcuts: true,
         ..Setup::default()
@@ -27,21 +27,19 @@ fn page(tab: i32, item: i32) -> Bench {
         })
         .pressed(Key::Menu)
         .act(&[Action::Outer(tab), Action::Inner(item)])
-        .pressed(Key::DoubleKnob)
+}
+
+/// The page behind that.
+fn page(tab: i32, item: i32) -> Bench {
+    menu(tab, item).pressed(Key::DoubleKnob)
 }
 
 pub(super) fn shots() -> Vec<(&'static str, Bench)> {
     let mut stuck = Bench::new().told(|inputs| inputs.talk[0] = true);
     stuck.wait(31.0);
     vec![
-        (
-            "second_radio_setup",
-            Bench::new().pressed(Key::Menu).act(&[Action::Outer(1)]),
-        ),
-        (
-            "second_radio_system",
-            Bench::new().pressed(Key::Menu).act(&[Action::Outer(2)]),
-        ),
+        ("second_radio_setup", menu(1, 1)),
+        ("second_radio_system", menu(2, 0)),
         ("second_radio_soft_keys", page(1, 1)),
         ("second_radio_units", page(1, 2)),
         ("second_radio_backlight", page(2, 1)),
