@@ -213,8 +213,9 @@ impl InstalledAvionics for FlightDeck {
             self.ask(Command::Afcs(AfcsKey::TakeoffGoAround));
         }
         for key in self.on_audio.pressed(readings.signals) {
-            let asked = key.asks(&self.suite().radios.audio);
-            self.ask(Command::Radio(asked));
+            if let Some(asked) = key.asks(&self.suite().radios.audio) {
+                self.ask(Command::Radio(asked));
+            }
         }
         let units = self.installation.stack_mut();
         self.on_units.step(readings.signals, units);
