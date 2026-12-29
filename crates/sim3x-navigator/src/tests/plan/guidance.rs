@@ -2,7 +2,7 @@
 
 use super::*;
 
-fn degrees(deg: f64) -> Direction {
+pub(super) fn degrees(deg: f64) -> Direction {
     Direction::new(deg).unwrap()
 }
 
@@ -14,7 +14,7 @@ fn magnetic(deg: f64) -> FieldValue {
 }
 
 /// The leg from KTWF to KPUC and on to KDEN, 100 degrees by the map, which goes on by itself.
-fn leg() -> Leg {
+pub(super) fn leg() -> Leg {
     Leg {
         begin: LegBegin::At(text("KTWF")),
         to: text("KPUC"),
@@ -24,6 +24,7 @@ fn leg() -> Leg {
             phase: text("TERM"),
             track: degrees(100.0),
             needle: Some(-0.4),
+            across_nm: Some(0.4),
             to_from: Some(ToFrom::To),
             bearing: Direction::new(103.0).ok(),
             distance: miles(6.8),
@@ -36,7 +37,7 @@ fn leg() -> Leg {
     }
 }
 
-fn flying(leg: Leg, setup: Setup) -> Bench {
+pub(super) fn flying(leg: Leg, setup: Setup) -> Bench {
     let mut bench = Bench::of(memory(), setup);
     let noon = Seconds::new(20_812.5 * 86_400.0).ok();
     bench.inputs.leg = Some(leg);

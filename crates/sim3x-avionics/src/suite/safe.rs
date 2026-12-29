@@ -27,7 +27,9 @@ pub struct SafeAltitudes {
 }
 
 impl SafeAltitudes {
-    pub(super) fn from(at: LatLon, leg_end: Option<LatLon>, db: &dyn NavDb) -> Self {
+    /// They for an aircraft at `at` whose leg ends at `leg_end`.
+    #[must_use]
+    pub fn from(at: LatLon, leg_end: Option<LatLon>, db: &dyn NavDb) -> Self {
         let route = leg_end.and_then(|end| {
             let (course, nm) = (at.course_deg(end), at.distance_nm(end));
             let looks = ceil(nm / STEP_NM) as u32;

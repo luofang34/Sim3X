@@ -3,6 +3,7 @@
 //! Its plan, and the guidance along it, stay with the display: the unit is told what it shows of
 //! them.
 
+mod air;
 mod failed;
 mod sky;
 
@@ -112,6 +113,8 @@ pub(crate) fn step(
         places: given.places,
         facts: given.facts,
         variation_deg: given.variation_deg,
+        air: given.air,
+        safe: given.safe,
         cockpit_light: light(sensed),
         faults: failed.faults,
         ..Inputs::only(is_fed)

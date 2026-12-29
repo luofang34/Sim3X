@@ -114,11 +114,13 @@ impl Installation {
             leg: self.stack.leg(&self.suite),
             course_source: self.stack.course_source(&self.suite),
             variation_deg: Some(self.suite.flight.variation_deg),
+            air: self.stack.air(&self.suite),
             ..ToNavigator::default()
         };
         if let Some(unit) = self.stack.navigator() {
             (navigator.answer, navigator.found) = self.stations.answer(unit, &flown.plan, db);
             navigator.places = self.stations.places(unit, flown, db);
+            navigator.safe = self.stations.safe_heights(unit, flown, db);
             navigator.facts = self.stations.facts(unit, flown, clock_utc_s, db);
         }
         Told {

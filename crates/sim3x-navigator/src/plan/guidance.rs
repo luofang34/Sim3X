@@ -95,6 +95,8 @@ pub struct Guidance {
     pub track: Direction,
     /// Where the course lies, as a share of full scale to the right. None on a leg without a line.
     pub needle: Option<f64>,
+    /// How far the aircraft is to the right of the line, nautical miles. None on a leg without one.
+    pub across_nm: Option<f64>,
     /// Whether the end of the leg lies ahead.
     pub to_from: Option<ToFrom>,
     /// The bearing to the point.

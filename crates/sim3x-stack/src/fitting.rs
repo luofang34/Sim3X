@@ -3,7 +3,9 @@
 use serde::{Deserialize, Serialize};
 use sim3x_avionics::sensed::{NavSignal, Satellite, Standby};
 use sim3x_lines::SupplyInput;
-use sim3x_navigator::{Answer, CourseSource, Facts, Found, Leg, Places, Plan, SATELLITES};
+use sim3x_navigator::{
+    Air, Answer, CourseSource, Facts, Found, Leg, Places, Plan, SATELLITES, SafeHeights,
+};
 
 /// Which units an aircraft has beside the display, and how its installer has set them up. One
 /// that is left out the display has within itself.
@@ -102,6 +104,11 @@ pub struct ToNavigator {
     pub facts: Option<Facts>,
     /// Magnetic variation where the aircraft is, degrees, east positive.
     pub variation_deg: Option<f64>,
+    /// What the display tells it of the air, which [`Stack::air`](crate::Stack::air) gives.
+    pub air: Air,
+    /// What its databases tell while it
+    /// [shows safe heights](sim3x_navigator::Navigator::shows_safe_heights).
+    pub safe: SafeHeights,
 }
 
 impl ToNavigator {

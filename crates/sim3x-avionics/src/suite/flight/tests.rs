@@ -67,3 +67,13 @@ fn a_limit_of_the_mach_number_lowers_it_too_and_the_lowest_holds() {
     assert_eq!(both, by_mach.min(by_tas));
     assert_eq!(high(limited(None, None)), 205.0);
 }
+
+/// Compressible flow: at the speed of sound the total temperature is 1.2 times the static one.
+#[test]
+fn stopped_air_is_warmer_by_the_square_of_the_mach_number() {
+    for (static_c, mach, wanted_c) in [(15.0, 0.0, 15.0), (15.0, 1.0, 72.63), (-56.5, 0.8, -28.77)]
+    {
+        let warm_c = total_c(static_c, mach);
+        assert!((warm_c - wanted_c).abs() < 0.01, "{warm_c}");
+    }
+}

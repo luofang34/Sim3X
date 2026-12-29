@@ -1,6 +1,7 @@
 //! The pages with the flight plan.
 
 mod direct;
+mod fields;
 mod guidance;
 mod info;
 mod nearest;
@@ -46,6 +47,7 @@ fn plan(idents: &[&str], active: Option<usize>) -> Plan {
             is_direct: false,
         }),
         direct: None,
+        airport: None,
     }
 }
 

@@ -5,7 +5,7 @@ use sim3x_avionics::aircraft::SpeedUnit;
 use sim3x_avionics::calendar::Date;
 use sim3x_avionics::earth::wrap_360;
 use sim3x_avionics::sensed::Metar;
-use sim3x_avionics::suite::flight::sound_kt;
+use sim3x_avionics::suite::flight::total_c;
 use sim3x_avionics::suite::fms::GpsGuidance;
 use sim3x_avionics::suite::settings::{
     DataField, FlightField, FuelField, PlaceField, PlanField, TimeFormat,
@@ -281,11 +281,7 @@ pub(crate) fn temperature(suite: &Suite, celsius: Option<f64>) -> Shown {
 fn flight(suite: &Suite, field: FlightField) -> Shown {
     let (air, fix) = (suite.sensed.air, suite.sensed.gps);
     let oat = air.and_then(|a| a.oat_c);
-    let mach = suite
-        .flight
-        .telling_tas_kt()
-        .zip(oat)
-        .map(|(tas, oat)| tas / sound_kt(oat));
+    let mach = oat.and_then(|oat| suite.flight.mach(oat));
     let climb = air.zip(fix).and_then(|(air, fix)| {
         (fix.ground_speed_kt > 20.0).then_some(air.vs_fpm / (fix.ground_speed_kt / 60.0))
     });
@@ -326,10 +322,7 @@ fn flight(suite: &Suite, field: FlightField) -> Shown {
         FlightField::Mach => known(mach, "M", |m| format!("{m:.2}")),
         FlightField::AirTemperature => temperature(suite, oat),
         FlightField::RamTemperature => {
-            // Air stopped by the probe is warmer by the square of the Mach number.
-            let ram = oat.zip(mach);
-            let ram = ram.map(|(oat, m)| (oat + 273.15) * (1.0 + 0.2 * m * m) - 273.15);
-            temperature(suite, ram)
+            temperature(suite, oat.zip(mach).map(|(oat, mach)| total_c(oat, mach)))
         }
         FlightField::Track => direction(suite.flight.track_deg),
         FlightField::VerticalSpeed => known(fix.and_then(|f| f.vertical_fpm), "FPM", |fpm| {

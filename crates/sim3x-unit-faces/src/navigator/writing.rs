@@ -3,7 +3,7 @@
 use sim3x_lines::{ComSpacing, Direction, Miles, Seconds};
 use sim3x_navigator::{
     AltitudeUnit, Amount, AmountView, Angle, DistanceUnit, Field, FieldData, FieldValue, FieldView,
-    Frequency, FuelField, FuelUnit, NavAngle, Side, Units, View,
+    Frequency, FuelField, FuelUnit, NavAngle, Received, Side, TemperatureUnit, Units, View,
 };
 
 const FOOT_M: f64 = 0.3048;
@@ -81,6 +81,15 @@ impl Writing {
         }
     }
 
+    fn temperature(&self, celsius: f64) -> String {
+        let (degrees, unit) = match self.units.temperature {
+            TemperatureUnit::Celsius => (celsius, 'C'),
+            TemperatureUnit::Fahrenheit => (celsius * 1.8 + 32.0, 'F'),
+        };
+        // A zero has no sign.
+        format!("{:.0}\u{b0}{unit}", degrees.round() + 0.0)
+    }
+
     /// The number of a setting. One with two sides is negative behind UTC, or west; `is_minus`
     /// says it for the zero that is entered there.
     pub(super) fn amount(&self, amount: Amount, value: Option<f64>, is_minus: bool) -> String {
@@ -115,6 +124,32 @@ impl Writing {
             Some(FieldValue::Name(name)) => name.as_str().to_owned(),
             Some(FieldValue::Distance(miles)) => self.distance(miles),
             Some(FieldValue::Duration(time)) => duration(time),
+            Some(FieldValue::Apart(direction, far)) => {
+                format!("{} {}", angle(Some(direction)), self.distance(far))
+            }
+            Some(FieldValue::CrossTrack(right_nm)) => {
+                let (one, unit) = self.mile();
+                beside::<2>(right_nm * one, &format!(" {unit}"))
+            }
+            Some(FieldValue::TrackError(right_deg)) => beside::<0>(right_deg, "\u{b0}"),
+            Some(FieldValue::Radios(both)) => both.map(|one| self.frequency(one)).join(" "),
+            Some(FieldValue::Received(received)) => self.received(&received),
+            Some(FieldValue::Temperature(celsius)) => self.temperature(celsius),
+            Some(FieldValue::Wind(from, knots)) => {
+                format!("{} {}", angle(Some(from)), self.speed(knots))
+            }
+        }
+    }
+
+    /// The station, or its frequency until it is known, and where the aircraft is about it.
+    fn received(&self, received: &Received) -> String {
+        let of = received.station.as_ref().map_or_else(
+            || self.frequency(received.frequency),
+            |station| station.as_str().to_owned(),
+        );
+        match received.direction {
+            Some(direction) => format!("{of} {}", degrees(Some(direction))),
+            None => of,
         }
     }
 
@@ -122,16 +157,32 @@ impl Writing {
     /// (fig. 1-24).
     fn dashes(&self, field: Field) -> String {
         match field {
-            Field::Data(FieldData::Distance | FieldData::DestinationDistance) => {
-                self.distance_or_dashes(None)
-            }
-            Field::Data(FieldData::DesiredTrack | FieldData::Bearing | FieldData::Track) => {
-                angle(None)
-            }
+            Field::Data(
+                FieldData::Distance | FieldData::DestinationDistance | FieldData::CrossTrack,
+            ) => self.distance_or_dashes(None),
+            Field::Data(
+                FieldData::DesiredTrack
+                | FieldData::Bearing
+                | FieldData::Track
+                | FieldData::TrackError,
+            ) => angle(None),
             Field::Data(FieldData::Enroute | FieldData::DestinationEnroute) => "__:__".to_owned(),
             _ => DASHES.to_owned(),
         }
     }
+}
+
+/// How far to the `right` something is, with so many `PLACES`, its `unit` and the letter of the
+/// side, as at the display beside the unit. There is none where only zeros are written.
+fn beside<const PLACES: usize>(right: f64, unit: &str) -> String {
+    let figures = format!("{:.PLACES$}", right.abs());
+    let is_beside = figures.contains(|digit| matches!(digit, '1'..='9'));
+    let side = match (is_beside, right > 0.0) {
+        (false, _) => "",
+        (true, true) => " R",
+        (true, false) => " L",
+    };
+    format!("{figures}{unit}{side}")
 }
 
 /// Minutes and seconds, and from an hour on hours and minutes (fig. 1-22 and 8-48).

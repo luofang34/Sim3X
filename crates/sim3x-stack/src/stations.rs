@@ -1,6 +1,7 @@
 //! What the databases tell the navigator of the stations around it.
 
 mod facts;
+mod heights;
 mod kinds;
 mod nearest;
 mod places;
@@ -15,6 +16,7 @@ use sim3x_navigator::{
     Answer, ENTRIES, Entry, Facts, Filter, Found, Frequency, Navigator, Offer, Places, Query, Side,
 };
 
+use heights::Heights;
 use kinds::{kind, notes};
 
 pub(crate) use kinds::{cut, waypoint_kind};
@@ -80,6 +82,8 @@ pub struct Stations {
     places: Option<(LatLon, Places)>,
     /// What is known of the waypoint that was asked about last, without the way to it.
     facts: Option<Facts>,
+    /// The safe heights.
+    heights: Option<Heights>,
 }
 
 impl Stations {

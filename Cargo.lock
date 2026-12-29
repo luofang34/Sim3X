@@ -7103,6 +7103,7 @@ dependencies = [
 name = "sim3x-navigator"
 version = "0.1.0"
 dependencies = [
+ "libm",
  "serde",
  "sim3x-lines",
  "sim3x-tuning",

@@ -1,5 +1,6 @@
 //! The satellites as the page 'GPS Status' shows them.
 
+use libm::{cos, sin};
 use sim3x_lines::Direction;
 
 use crate::choices::choices;
@@ -90,29 +91,14 @@ impl Satellite {
     /// at the top, the centre is overhead and 45 degrees lie half way (NGP-002). None below
     /// the horizon.
     pub fn place(&self) -> Option<[f64; 2]> {
-        let (azimuth, from_centre) = (self.azimuth.get(), (90.0 - self.elevation) / 90.0);
+        let (azimuth, from_centre) = (
+            self.azimuth.get().to_radians(),
+            (90.0 - self.elevation) / 90.0,
+        );
         (0.0..=1.0)
             .contains(&from_centre)
-            .then(|| turned(azimuth).map(|part| part * from_centre))
+            .then(|| [sin(azimuth), cos(azimuth)].map(|part| part * from_centre))
     }
-}
-
-/// Sine and cosine of `degrees` from 0 to 360, to better than a thousandth: enough for a
-/// picture, and there are none without the standard library.
-fn turned(degrees: f64) -> [f64; 2] {
-    [half_wave(degrees), half_wave(degrees + 90.0)]
-}
-
-fn half_wave(degrees: f64) -> f64 {
-    let within = degrees % 360.0;
-    let (x, sign) = if within < 180.0 {
-        (within, 1.0)
-    } else {
-        (within - 180.0, -1.0)
-    };
-    // The formula of Bhaskara, exact at 0, 30, 90, 150 and 180 degrees.
-    let part = x * (180.0 - x);
-    sign * 4.0 * part / (40_500.0 - part)
 }
 
 /// How good the position is.

@@ -81,6 +81,7 @@ fn guidance(now: &GpsGuidance, flown: &Navigation, suite: &Suite) -> Option<Guid
         needle: now
             .across_nm
             .map(|across_nm| -across_nm / now.full_scale_nm),
+        across_nm: now.across_nm,
         to_from: is_there.then_some(if now.to { ToFrom::To } else { ToFrom::From }),
         bearing: now.bearing_deg.and_then(direction),
         distance: now.distance_nm.and_then(miles),
