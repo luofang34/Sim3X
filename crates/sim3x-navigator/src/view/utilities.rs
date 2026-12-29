@@ -10,6 +10,8 @@ use crate::number::NumberEntry;
 
 use super::air::{AirResultsView, AirView};
 use super::descent::DescentView;
+use super::fuel_plan::FuelView;
+use super::stretch::StretchList;
 
 /// One of the pages.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -31,6 +33,10 @@ pub enum UtilitiesView {
     AirEntry(AirInput, NumberEntry, bool),
     /// What is worked out.
     AirResults(AirResultsView),
+    /// The planning of the fuel.
+    Fuel(FuelView),
+    /// What the stretch that the crew plans is chosen from.
+    Stretch(StretchList),
 }
 
 impl UtilitiesView {
@@ -117,6 +123,8 @@ impl Navigator {
                 UtilitiesView::AirEntry(input, entry, is_minus)
             }
             UtilityPage::AirResults => UtilitiesView::AirResults(self.air_results_view()),
+            UtilityPage::Fuel(page) => UtilitiesView::Fuel(self.fuel_view(page)),
+            UtilityPage::Stretch(page) => UtilitiesView::Stretch(self.stretch_list(page)),
             UtilityPage::Trip => {
                 let set = self.memory.trip;
                 UtilitiesView::Trip(TripView {

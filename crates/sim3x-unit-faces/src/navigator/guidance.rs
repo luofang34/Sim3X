@@ -10,7 +10,7 @@ use super::entries::frame;
 use super::keys::{Key, Look};
 use super::pads;
 use super::settings::title;
-use super::signs::{FIX_DISC, direct, fix_disc, head};
+use super::signs::{FIX_DISC, arrow, direct, fix_disc};
 use super::writing::{Writing, angle, course, in_lines};
 use crate::faces::bold;
 
@@ -173,12 +173,6 @@ fn point(canvas: &mut Canvas<'_>, centre: Point, shown: &EndView, (room, colour)
     canvas.text_fitted(pt(centre.x - disc / 2.0, centre.y), style, room, ident);
     let at = pt(centre.x + (wide + 1.0) / 2.0, centre.y);
     fix_disc(canvas, at, fix, colour);
-}
-
-fn arrow(canvas: &mut Canvas<'_>, centre: Point, colour: Rgba8) {
-    let ends = [pt(centre.x - 8.0, centre.y), pt(centre.x + 3.0, centre.y)];
-    canvas.path(&ends, 2.0, colour);
-    head(canvas, pt(centre.x + 8.0, centre.y), colour);
 }
 
 /// The scale with the needle and the flag that tells to or from (sec. 6). Without guidance

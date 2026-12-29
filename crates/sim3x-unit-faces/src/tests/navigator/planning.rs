@@ -60,6 +60,24 @@ pub(super) fn press(bench: &mut Bench, touch: Touch) {
     bench.wait(0.25);
 }
 
+/// `bench` after these touches.
+pub(super) fn then(mut bench: Bench, touches: &[Touch]) -> Bench {
+    for touch in touches {
+        press(&mut bench, *touch);
+    }
+    bench
+}
+
+/// What a finger does on each of these words.
+pub(super) fn does(bench: &Bench, words: &[(&str, Option<Touch>)]) {
+    let page = ink(bench);
+    let screen = bench.unit.screen().unwrap();
+    for (word, does) in words {
+        let at = page.word(word).over.centre();
+        assert_eq!(touched(&screen, [at.x, at.y]), *does, "{word}");
+    }
+}
+
 /// Touches the word and sees that it is the key for `touch`.
 pub(super) fn press_word(bench: &mut Bench, word: &str, touch: PlanTouch) {
     let at = ink(bench).word(word).over.centre();

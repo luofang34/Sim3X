@@ -6,7 +6,7 @@ use crate::action::{Action, Key, Knob, Touch};
 use crate::database::{DATABASES, Databases, install, updates};
 use crate::day::Day;
 use crate::fuel::FuelField;
-use crate::home::{COLUMNS, DescentPage, HomeKey, ROWS_IN_VIEW, UtilityPage};
+use crate::home::{COLUMNS, DescentPage, FuelPage, HomeKey, ROWS_IN_VIEW, UtilityPage};
 use crate::info::InfoPage;
 use crate::navigator::Navigator;
 use crate::nearest::{NearestKey, NearestPage};
@@ -252,7 +252,10 @@ impl Navigator {
         };
         let procedures = self.procedure_rows();
         let airways = self.airway_count();
-        let targets = self.targets();
+        let utility = match self.session.pages.shown {
+            Page::Utilities(page) => self.utility_rows(page),
+            _ => [0; 2],
+        };
         let preview = self.preview_count();
         let info = match self.session.pages.shown {
             Page::Info(page) => self.info_rows(page),
@@ -263,11 +266,13 @@ impl Navigator {
             Page::System(scroll) => {
                 how(scroll, SystemKey::ALL.len().div_ceil(COLUMNS), ROWS_IN_VIEW)
             }
-            Page::Utilities(UtilityPage::Menu(scroll)) => {
-                how(scroll, UtilityPage::ROWS, ROWS_IN_VIEW)
-            }
-            Page::Utilities(UtilityPage::Descent(DescentPage::Targets(scroll))) => {
-                how(scroll, targets, LINES_IN_VIEW)
+            Page::Utilities(page) => {
+                let [rows, in_view] = utility;
+                how(
+                    page.scroll_mut().ok_or(Refused::KeyInhibited)?,
+                    rows,
+                    in_view,
+                )
             }
             Page::Choice(setting, scroll) => how(scroll, setting.words().len(), setting.in_view()),
             Page::Messages(scroll) => how(scroll, messages, MESSAGES_IN_VIEW),
@@ -337,10 +342,10 @@ impl Navigator {
             Page::Fuel(FuelField::Flow, entry) => entry.point(),
             Page::Amount(amount, entry, _) if amount.has_point() => entry.point(),
             Page::Plan(PlanPage::Number(number, entry)) if number.has_point() => entry.point(),
-            Page::Utilities(
-                UtilityPage::AirEntry(_, entry, _)
-                | UtilityPage::Descent(DescentPage::Number(_, entry, _)),
-            ) if entry.has_point() => entry.point(),
+            Page::Utilities(page) => {
+                let entry = page.entry_mut().filter(|entry| entry.has_point());
+                entry.ok_or(Refused::KeyInhibited)?.point()
+            }
             _ => Err(Refused::KeyInhibited),
         }
     }
@@ -357,12 +362,7 @@ impl Navigator {
                 | Page::Plan(PlanPage::Ident(_) | PlanPage::Number(..))
                 | Page::Guidance(GuidancePage::Course(_))
                 | Page::Procedures(ProcedurePage::Channel(..))
-                | Page::Utilities(
-                    UtilityPage::Preset(_)
-                        | UtilityPage::AirEntry(..)
-                        | UtilityPage::Descent(DescentPage::Number(..))
-                )
-        )
+        ) || matches!(self.session.pages.shown, Page::Utilities(page) if page.entry().is_some())
     }
 
     /// 'Enter': takes what was entered and goes back.
@@ -383,6 +383,9 @@ impl Navigator {
             }
             Page::Utilities(UtilityPage::Descent(DescentPage::Number(number, entry, is_minus))) => {
                 self.enter_descent(number, &entry, is_minus)
+            }
+            Page::Utilities(UtilityPage::Fuel(FuelPage::Number(number, entry))) => {
+                self.enter_fuel_number(number, &entry)
             }
             _ => Err(Refused::KeyInhibited),
         }

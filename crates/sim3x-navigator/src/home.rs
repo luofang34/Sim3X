@@ -2,6 +2,8 @@
 
 mod air;
 mod descent;
+mod fuel_plan;
+mod stretch;
 mod timer;
 mod trip;
 mod utilities;
@@ -10,6 +12,10 @@ pub(crate) use air::{AIR_INPUTS, AirPlan, atmosphere::wind};
 pub use air::{AirInput, AirTouch};
 pub use descent::{AltitudeReference, DescentNumber, DescentSettings, DescentTouch, OffsetSide};
 pub(crate) use descent::{Descent, DescentPage, DescentPhase};
+pub use fuel_plan::{FuelNumber, FuelTouch};
+pub(crate) use fuel_plan::{FuelPage, FuelPlan};
+pub use stretch::{StretchMode, StretchSide, StretchTouch};
+pub(crate) use stretch::{StretchPage, StretchPlan};
 pub(crate) use timer::Timer;
 pub use timer::{TimerDirection, TimerSettings, TimerTime};
 pub(crate) use trip::Trip;

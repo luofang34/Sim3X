@@ -17,6 +17,8 @@ mod courses;
 mod fixes;
 mod routes;
 
+pub(super) use routes::coded;
+
 /// How far the aircraft goes in a step, nautical miles: fast enough for a test, and slow enough
 /// to pass no point unseen.
 const STRIDE_NM: f64 = 0.02;

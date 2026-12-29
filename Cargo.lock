@@ -7224,6 +7224,7 @@ name = "sim3x-stack"
 version = "0.1.0"
 dependencies = [
  "libm",
+ "postcard",
  "serde",
  "sim3x-avionics",
  "sim3x-lines",

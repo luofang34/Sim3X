@@ -66,6 +66,7 @@ pub(super) fn plan(idents: &[&str], active: Option<usize>) -> Plan {
         beside: Beside::Impossible,
         is_hold_expired: false,
         descent: None,
+        stretch: None,
     }
 }
 

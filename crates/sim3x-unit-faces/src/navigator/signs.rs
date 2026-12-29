@@ -1,6 +1,6 @@
 //! What stands for a waypoint and for a direct course on the pages with the flight plan.
 
-use sim_glass::{ButtonLook, Canvas, PageCaps, Point, Rect, Rgba8, Theme, Ui, pt};
+use sim_glass::{ButtonLook, Canvas, PageCaps, Point, Rect, Rgba8, Text, Theme, Ui, pt};
 use sim3x_navigator::{ApproachFix, PlanTouch, Touch, WaypointKind};
 
 use super::keys::{Key, Look};
@@ -96,6 +96,41 @@ pub(super) fn direct(canvas: &mut Canvas<'_>, at: Point, colour: Rgba8) {
     canvas.text(at, bold(PageCaps::TITLE, colour), "D");
     canvas.line(pt(at.x - 9.0, at.y), pt(at.x + 11.0, at.y), 1.5, colour);
     head(canvas, pt(at.x + 15.0, at.y), colour);
+}
+
+/// The arrow from one point to the next.
+pub(super) fn arrow(canvas: &mut Canvas<'_>, centre: Point, colour: Rgba8) {
+    let ends = [pt(centre.x - 8.0, centre.y), pt(centre.x + 3.0, centre.y)];
+    canvas.path(&ends, 2.0, colour);
+    head(canvas, pt(centre.x + 8.0, centre.y), colour);
+}
+
+/// Two points with an arrow between them, and what stands behind them, in the middle of `place`.
+pub(super) fn from_to(
+    canvas: &mut Canvas<'_>,
+    place: Rect,
+    style: Text,
+    names: [&str; 2],
+    behind: &str,
+) {
+    const ARROW: f32 = 28.0;
+    const SPACE: f32 = 6.0;
+    let style = style.left();
+    let tail = if behind.is_empty() {
+        0.0
+    } else {
+        SPACE + canvas.width(style, behind)
+    };
+    let room = (place.w - ARROW - tail) / 2.0;
+    let [first, last] = names.map(|name| canvas.width(style, name).min(room));
+    let y = place.centre().y;
+    let left = place.centre().x - (first + ARROW + last + tail) / 2.0;
+    let [from, to] = names;
+    canvas.text_fitted(pt(left, y), style, room, from);
+    let left = left + first;
+    arrow(canvas, pt(left + ARROW / 2.0, y), style.colour);
+    canvas.text_fitted(pt(left + ARROW, y), style, room, to);
+    canvas.text(pt(left + ARROW + last + SPACE, y), style, behind);
 }
 
 /// The head of an arrow to the right that ends at `tip`.

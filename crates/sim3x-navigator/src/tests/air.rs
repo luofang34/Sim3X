@@ -19,10 +19,10 @@ fn told(bench: &mut Bench) {
     bench.inputs.sensors = Sensors {
         static_c: Some(7.0),
         total_c: Some(9.0),
-        true_kt: None,
         indicated_kt: Some(125.0),
         altitude_ft: Some(5_250.0),
         setting_inhg: Some(30.19),
+        ..Sensors::NONE
     };
     bench.inputs.heading = Direction::new(73.0).ok();
     // The variation is 11 degrees to the west.

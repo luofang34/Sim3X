@@ -137,6 +137,10 @@ pub struct Sensors {
     pub altitude_ft: Option<f64>,
     /// What that is set to, inches of mercury.
     pub setting_inhg: Option<f64>,
+    /// The fuel in all tanks together, US gallons.
+    pub fuel_gal: Option<f64>,
+    /// What the engine uses in an hour, US gallons.
+    pub flow_gph: Option<f64>,
 }
 
 impl Sensors {
@@ -148,6 +152,8 @@ impl Sensors {
         indicated_kt: None,
         altitude_ft: None,
         setting_inhg: None,
+        fuel_gal: None,
+        flow_gph: None,
     };
 }
 

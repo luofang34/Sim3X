@@ -15,11 +15,12 @@ mod keys;
 mod parallel;
 mod places;
 mod preview;
+mod stretch;
 mod work;
 
 use sim3x_lines::{Direction, Height, Latitude, Longitude, Miles};
 
-use crate::home::{DescentPage, UtilityPage};
+use crate::home::{DescentPage, StretchPage, UtilityPage};
 use crate::navigator::Navigator;
 use crate::pages::Page;
 use crate::procedures::{ApproachFix, ProcedureKind, ProcedureRequest};
@@ -50,6 +51,7 @@ pub use preview::{
     PreviewMap, PreviewMark, PreviewOf, PreviewRow, PreviewTouch,
 };
 pub(crate) use preview::{PREVIEW_IN_VIEW, PreviewPage};
+pub use stretch::{PlanPart, Stretch, StretchEnd, StretchFacts};
 pub(crate) use work::{IdentPage, PlanPage, Purpose};
 pub use work::{PlanNumber, PlanQuestion, PlanTouch};
 
@@ -93,6 +95,8 @@ pub struct Plan {
     /// The [waypoint of the crew](Navigator::descent_point) at which its descent ends, or the last
     /// one.
     pub descent: Option<DescentTarget>,
+    /// What is known of the [stretch](Navigator::stretch) that the crew plans.
+    pub stretch: Option<StretchFacts>,
 }
 
 /// The waypoint from which the end of a descent is counted (sec. 14.1).
@@ -378,6 +382,7 @@ impl Navigator {
             Page::Utilities(UtilityPage::Descent(DescentPage::Targets(scroll))) => {
                 Some(Scroll::at(self.first_target(scroll)))
             }
+            Page::Utilities(UtilityPage::Stretch(StretchPage::Legs(scroll))) => Some(scroll),
             _ => None,
         };
         let scroll = self.session.pages.down().find_map(list);

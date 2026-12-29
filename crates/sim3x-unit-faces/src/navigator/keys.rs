@@ -1,10 +1,10 @@
 //! What can be touched: where it lies, what it looks like and what it does.
 
-use sim_glass::{ButtonLook, Canvas, PageCaps, Point, Rect, Theme, Ui, pt};
-use sim3x_navigator::{Touch, Waypoint};
+use sim_glass::{ButtonLook, Canvas, PageCaps, Point, Rect, Text, Theme, Ui, pt};
+use sim3x_navigator::{PointName, StretchView, Touch, Waypoint};
 
 use super::parallel;
-use super::signs::{direct, symbol};
+use super::signs::{direct, from_to, symbol};
 use crate::faces::bold;
 
 /// The look of a key.
@@ -22,6 +22,11 @@ pub(super) enum Look {
     Value(String, String),
     /// The same with a waypoint, and the symbol of what it is.
     Waypoint(String, Waypoint),
+    /// A name, and under it the points at which something begins and ends, and whether that is all
+    /// of the plan.
+    FromTo(&'static str, [PointName; 2], bool),
+    /// The same without a name in a list, and whether it is the chosen one.
+    FromToRow([PointName; 2], bool, bool),
     /// A name over a bar that is green while it is on.
     Switch(String, bool),
     /// An arrow over a word.
@@ -115,6 +120,17 @@ impl Key {
                 let at = pt(rect.right() - 15.0, rect.y + rect.h * 0.68);
                 symbol(ui.canvas, at, waypoint.kind);
             }
+            Look::FromTo(name, names, is_whole) => {
+                ui.setting(rect, name, "", look, ());
+                let [_, lower] = Ui::<()>::name_and_value(rect);
+                let ink = if works { Theme::CYAN } else { Theme::DISABLED };
+                ends(ui.canvas, lower, text.coloured(ink), names, *is_whole);
+            }
+            Look::FromToRow(names, is_whole, is_chosen) => {
+                ui.button_body(rect, look.selected(*is_chosen));
+                let place = rect.inset(10.0);
+                ends(ui.canvas, place, text.coloured(ink), names, *is_whole);
+            }
             Look::Switch(name, is_on) => ui.toggle(rect, name, *is_on, look, ()),
             Look::Round(word) => {
                 let radius = rect.w.min(rect.h) / 2.0;
@@ -136,21 +152,7 @@ impl Key {
             }
             Look::Signed(sign, word) => {
                 ui.button_body(rect, look);
-                let (above, below) = rect.split_bottom(24.0);
-                let colour = if works { Theme::FOCUS } else { Theme::DISABLED };
-                match sign {
-                    Sign::Direct => direct(ui.canvas, above.centre(), colour),
-                    Sign::DirectHold => {
-                        let Point { x, y } = above.centre();
-                        direct(ui.canvas, pt(x - 34.0, y), colour);
-                        let words = text.coloured(ink).left();
-                        ui.canvas.text_fitted(pt(x - 10.0, y), words, 60.0, "Hold");
-                    }
-                    Sign::Parallel => parallel::sign(ui.canvas, above.centre()),
-                }
-                let style = text.coloured(ink);
-                ui.canvas
-                    .text_fitted(below.centre(), style, rect.w - 8.0, word);
+                signed(ui.canvas, rect, *sign, word, works);
             }
             Look::Titled(title, below) => {
                 ui.button_body(rect, look);
@@ -164,6 +166,35 @@ impl Key {
             }
         }
     }
+}
+
+/// The points at which a part of the plan begins and ends, and what stands behind those of the
+/// `whole` plan.
+fn ends(canvas: &mut Canvas<'_>, place: Rect, style: Text, names: &[PointName; 2], whole: bool) {
+    let names = names.each_ref().map(|name| name.as_str());
+    let behind = if whole { StretchView::WHOLE } else { "" };
+    from_to(canvas, place, style, names, behind);
+}
+
+/// `sign` over `word` on the key at `rect`, which `works` or is dead.
+fn signed(canvas: &mut Canvas<'_>, rect: Rect, sign: Sign, word: &str, works: bool) {
+    let [ink, colour] = if works {
+        [Theme::WHITE, Theme::FOCUS]
+    } else {
+        [Theme::DISABLED; 2]
+    };
+    let style = bold(PageCaps::ROW, ink);
+    let (above, below) = rect.split_bottom(24.0);
+    match sign {
+        Sign::Direct => direct(canvas, above.centre(), colour),
+        Sign::DirectHold => {
+            let Point { x, y } = above.centre();
+            direct(canvas, pt(x - 34.0, y), colour);
+            canvas.text_fitted(pt(x - 10.0, y), style.left(), 60.0, "Hold");
+        }
+        Sign::Parallel => parallel::sign(canvas, above.centre()),
+    }
+    canvas.text_fitted(below.centre(), style, rect.w - 8.0, word);
 }
 
 /// An arrow head round `centre`.
