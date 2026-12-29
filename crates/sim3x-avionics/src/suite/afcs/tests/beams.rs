@@ -160,15 +160,15 @@ fn banks(steady_kt: f64, fault: Fault) -> [f64; 2] {
     press(&mut flier, &[AfcsKey::Autopilot, AfcsKey::Altitude]);
     press(&mut flier, &[AfcsKey::Nav]);
     let mut steepest = [0.0_f64; 2];
-    for quarter in 0..2_000 {
+    for fifth in 0..2_500 {
         let place = place(&flier);
         if place.along_nm < 0.02 {
             break;
         }
-        let phase = f64::from(quarter) / 80.0 * core::f64::consts::TAU;
+        let phase = f64::from(fifth) / 100.0 * core::f64::consts::TAU;
         flier.wind[0] = steady_kt + 7.8 * libm::sin(phase);
-        flier.fly(0.25);
-        if quarter > 240 {
+        flier.fly(0.2);
+        if fifth > 300 {
             let bank = &mut steepest[usize::from(place.along_nm < 0.3)];
             *bank = bank.max(flier.roll_deg.abs());
         }

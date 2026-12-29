@@ -6,7 +6,7 @@ use std::vec::Vec;
 
 use sim3x_avionics::Command;
 use sim3x_avionics::command::{AlertCommand, Select, Setting};
-use sim3x_avionics::demo::{FIELD_FT, Flier};
+use sim3x_avionics::demo::{FIELD_FT, Flier, STEP_S};
 use sim3x_avionics::sensed::{Sensed, Traffic};
 use sim3x_avionics::suite::afcs::AfcsKey;
 use sim3x_avionics::suite::alerts::{Away, Sound, WhereTo};
@@ -17,8 +17,9 @@ use crate::{Bank, Held, LetGo, Listener, Mixer, Order, Standing};
 
 /// Low, so that a test makes its voices quickly.
 const RATE_HZ: u32 = 8_000;
-/// How often the avionics are listened to.
-const FRAME_S: f64 = 0.05;
+/// How often the avionics are listened to: at every second of their steps, so that they fly for as
+/// long as the sound lasts.
+const FRAME_S: f64 = 2.0 * STEP_S;
 /// The longest pause between a word and the next, with what is lost to the frames.
 const NO_PAUSE_S: f64 = 0.13;
 
