@@ -82,6 +82,27 @@ fn the_points_of_an_approach_are_listed_with_what_they_are_for() {
     assert_eq!(planning.flown().plan.legs.len(), 2);
 }
 
+/// Where the climb ends depends on how fast the aircraft is and how it climbs, so the line tells.
+#[test]
+fn the_altitude_to_which_a_leg_climbs_stands_where_its_line_ends() {
+    let mut planning = with_ways_in();
+    let preview = looked_at(&mut planning, "NORTH");
+    let place = |ident: &str| {
+        let mut marks = preview.map.marks.iter().flatten();
+        let mark = marks.find(|mark| mark.point.ident.as_str() == ident);
+        mark.unwrap_or_else(|| panic!("no {ident}")).at
+    };
+    let (runway, climbed) = (place("RW09"), place("600FT"));
+    // It climbs straight ahead, to the east.
+    assert!(climbed[0] > runway[0], "{runway:?} {climbed:?}");
+    assert!((climbed[1] - runway[1]).abs() < 0.05);
+    let mut corners = preview.map.corners.iter().flatten();
+    let near = |at: [f32; 2]| (at[0] - climbed[0]).hypot(at[1] - climbed[1]) < 0.05;
+    assert!(corners.any(|corner| near(corner.at)));
+    // The turn behind it has no end that can be told.
+    assert_eq!(marks(&preview, false).len(), 7);
+}
+
 /// Every way in is drawn to where it meets the one that was chosen.
 #[test]
 fn the_ways_that_were_not_chosen_are_drawn_beside_it() {

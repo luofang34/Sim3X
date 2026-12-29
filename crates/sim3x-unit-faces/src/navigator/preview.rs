@@ -186,10 +186,11 @@ fn chart(canvas: &mut Canvas<'_>, page: &PreviewView, shown: &PreviewMap, map: R
     lines(canvas, &shown.corners, at);
     let marks = || shown.marks.iter().flatten();
     for mark in marks() {
-        if let RowKind::Waypoint(kind) = mark.point.kind {
-            symbol(canvas, at(mark.at), kind);
-        } else {
-            canvas.disc(at(mark.at), 3.0, Theme::FOCUS);
+        match mark.point.kind {
+            RowKind::Waypoint(kind) => symbol(canvas, at(mark.at), kind),
+            // An altitude has only its plate.
+            RowKind::Leg => {}
+            _ => canvas.disc(at(mark.at), 3.0, Theme::FOCUS),
         }
     }
     if let Some((place, track)) = shown.aircraft {
@@ -296,7 +297,7 @@ fn words_beside(
         Theme::WHITE
     };
     canvas.rounded(place, 2.0, Some(ground), Some((1.0, colour)));
-    canvas.text(place.centre(), style, words);
+    leg_end(canvas, place.centre(), style, wide, words);
     taken.push(place);
 }
 

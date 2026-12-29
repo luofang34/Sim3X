@@ -7,7 +7,7 @@ use core::cmp::Reverse;
 use core::iter::once;
 
 use sim3x_avionics::earth::{LatLon, wrap_360};
-use sim3x_avionics::legs::Segment;
+use sim3x_avionics::legs::{End, Segment};
 use sim3x_avionics::suite::fms::{Navigation, Phase, PlanLeg, PlanLines};
 use sim3x_lines::Direction;
 use sim3x_navigator::{
@@ -134,8 +134,9 @@ impl Drawn {
             scale_nm: range.nautical_miles(),
             ..whole
         };
-        let ways = once(way).chain(asides).zip(&points).enumerate();
-        let marks = ways.flat_map(|(nth, (way, points))| marks(way, points, &sheet, nth > 0));
+        let ways = once(way).chain(asides).zip(points.iter().zip(&lines));
+        let ways = ways.enumerate();
+        let marks = ways.flat_map(|(nth, (way, told))| marks(way, told, &sheet, nth > 0));
         let mut marks = marks.filter(|mark| is_on(window, [mark.at; 2]));
         let lined = lines.iter().enumerate();
         let mut corners = lined.flat_map(|(nth, lines)| {
@@ -193,16 +194,21 @@ impl Drawn {
     }
 }
 
-/// The points of `way`: the one that is flown to, its ends and then the others. One that was not
-/// chosen `is_aside`, and its last point is on the one that was.
-fn marks(way: &Navigation, rows: &[PreviewRow], sheet: &Sheet, is_aside: bool) -> Vec<PreviewMark> {
+/// The points of `way`, which has these rows and lines: the one that is flown to, its ends and
+/// then the others. One that was not chosen `is_aside`, and its last point is on the one that was.
+fn marks(
+    way: &Navigation,
+    (rows, lines): (&Vec<PreviewRow>, &PlanLines),
+    sheet: &Sheet,
+    is_aside: bool,
+) -> Vec<PreviewMark> {
     let last = way.plan.legs.len().saturating_sub(1);
     let legs = way.plan.legs.iter().zip(rows.iter().copied()).enumerate();
     let is_shared = |place| is_aside && place == last;
     let waypoints = legs.filter(|(place, (leg, _))| !leg.is_hold() && !is_shared(*place));
     let mut marks: Vec<(bool, PreviewMark)> = waypoints
         .filter_map(|(place, (leg, point))| {
-            let at = sheet.at(leg.ends_at()?.at);
+            let at = sheet.at(end(leg, place, lines)?);
             let is_end = place == 0 || place == last;
             let mark = PreviewMark {
                 at,
@@ -214,6 +220,17 @@ fn marks(way: &Navigation, rows: &[PreviewRow], sheet: &Sheet, is_aside: bool) -
         .collect();
     marks.sort_by_key(|(is_end, mark)| Reverse((mark.point.is_active, *is_end)));
     marks.into_iter().map(|(_, mark)| mark).collect()
+}
+
+/// Where the `leg` at `place` ends: at its point, or, if it climbs to an altitude, where its line
+/// does (fig. 6-6 and 6-20).
+fn end(leg: &PlanLeg, place: usize, lines: &PlanLines) -> Option<LatLon> {
+    if matches!(leg.leg().end(), End::Altitude(_)) {
+        let mut lines = lines.iter();
+        let line = lines.find(|line| line.index == Some(place))?;
+        return line.before_end(0.0).map(|end| end.at);
+    }
+    leg.ends_at().map(|point| point.at)
 }
 
 /// The places along everything that is drawn, what is flown now first, and whether it is that.

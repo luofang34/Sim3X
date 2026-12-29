@@ -57,6 +57,11 @@ fn heading(ident: &str, degrees: f64) -> Row {
     (PreviewRow { course, ..row }, None)
 }
 
+/// One to an altitude, which is reached there.
+fn climb(ident: &str, degrees: f64, at: [f32; 2]) -> Row {
+    (heading(ident, degrees).0, Some(at))
+}
+
 /// The points of fig. 6-20, and those of fig. 6-6 with a turn onto a heading.
 fn rows(key: &str) -> Vec<Row> {
     if key.starts_with("RNAV") || key.starts_with("ILS") || key.starts_with("VOR") {
@@ -66,14 +71,14 @@ fn rows(key: &str) -> Vec<Row> {
             point("SOREE", [0.0, 0.0]),
             fix("VUPCU", [-6.0, 0.0], ApproachFix::Final),
             fix("RW26", [-12.0, 0.0], ApproachFix::MissedPoint),
-            heading("4700FT", 268.0),
+            climb("4700FT", 268.0, [-14.0, 0.0]),
             fix("UYEME", [-23.0, 11.0], ApproachFix::MissedHold),
             (row(text("UYEME"), RowKind::Hold), None),
         ];
     }
     vec![
         point("RW25", [5.0, 7.0]),
-        heading("4551FT", 268.0),
+        climb("4551FT", 268.0, [4.6, 7.0]),
         heading("", 300.0),
         point("SNAKO", [-4.0, 7.4]),
         arc("ODCUY", [0.0, 0.0]),
@@ -219,9 +224,13 @@ fn a_departure_stands_beside_its_map_with_its_arcs() {
     let mut bench = of_departure();
     let page = ink(&bench);
     assert!(page.says("KTWF RW25.SNAKO1.DRYAD") || page.says("KSLE RW25.SNAKO1.DRYAD"));
-    for word in ["4551FT", "HDG 285\u{b0}"] {
-        let word = page.word(word).over;
-        assert!(AIRWAY[0].contains(word.centre()), "{word:?}");
+    let turn = page.word("HDG 285\u{b0}").over;
+    assert!(AIRWAY[0].contains(turn.centre()), "{turn:?}");
+    // The altitude also stands where it is reached.
+    for place in AIRWAY {
+        let words = page.words.iter().filter(|it| it.text == "4551FT");
+        let there = words.filter(|it| place.contains(it.over.centre()));
+        assert_eq!(there.count(), 1);
     }
     let arcs = page.words.iter().filter(|word| word.text == "DME Arc");
     assert_eq!(arcs.count(), 2);
