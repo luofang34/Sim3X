@@ -328,16 +328,14 @@ impl Flier {
 
     /// Flies for `seconds`.
     pub fn fly(&mut self, seconds: f64) {
-        let steps = round(seconds / STEP_S) as u32;
-        for _ in 0..steps {
+        for _ in 0..steps_in(seconds) {
             self.step();
         }
     }
 
     /// Flies until `done`, for at most `seconds`. True when it was done.
     pub fn fly_until(&mut self, seconds: f64, done: impl Fn(&Self) -> bool) -> bool {
-        let steps = round(seconds / STEP_S) as u32;
-        for _ in 0..steps {
+        for _ in 0..steps_in(seconds) {
             if done(self) {
                 return true;
             }
@@ -390,6 +388,12 @@ impl Flier {
     pub fn heading(&self) -> f64 {
         wrap_360(self.heading_true - VARIATION_DEG)
     }
+}
+
+/// Steps of the avionics in `seconds`, to the nearest one.
+#[must_use]
+pub fn steps_in(seconds: f64) -> u32 {
+    round(seconds / STEP_S) as u32
 }
 
 /// Deceleration of the drag at `tas_kt`, knots per second.

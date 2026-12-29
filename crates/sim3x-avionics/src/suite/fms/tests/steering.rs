@@ -3,7 +3,7 @@
 use super::{eastbound, idents, insert_airport};
 use crate::aircraft::{GlideControl, Navigators, OwnProcedures};
 use crate::command::{Command, NavCommand};
-use crate::demo::{Flier, point};
+use crate::demo::{Flier, STEP_S, point};
 use crate::navdata::{AltitudeLimit, FixRole, PointKind};
 use crate::refusal::{PlanRefusal, Refusal};
 use crate::sensed::{GpsFix, NavigatorLink, Sensed};
@@ -331,7 +331,7 @@ fn a_position_nobody_vouches_for_takes_the_glidepath() {
         let mut sensed = flier.suite.sensed.clone();
         sensed.gps.iter_mut().for_each(fault);
         sensed.navigator.fix.iter_mut().for_each(fault);
-        flier.suite.step(sensed, 0.05, &flier.world);
+        flier.suite.step(sensed, STEP_S, &flier.world);
         let fms = &flier.suite.fms;
         assert!(fms.glidepath.is_none(), "{n}");
         // The navigator still steers: its display says what is the matter.

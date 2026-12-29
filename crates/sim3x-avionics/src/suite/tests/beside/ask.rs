@@ -200,7 +200,7 @@ fn who_steers_when_it_is_back_depends_on_its_answer() {
         flier.send(plan(insert("DELTA")));
         flier.navigator = |_| {};
         let mut units = StandIn::navigator_answering(refuses);
-        for _ in 0..140 {
+        for _ in 0..steps_in(7.0) {
             let mut suite = flier.suite.clone();
             flier.fly(STEP_S);
             let sensed = flier.suite.sensed.clone();

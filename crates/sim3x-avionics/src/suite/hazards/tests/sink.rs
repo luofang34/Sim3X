@@ -6,7 +6,7 @@ use super::super::{HazardAlert, HazardKind};
 use super::all_heard;
 use super::approach::{before, coming_down, flat, pitch};
 use super::terrain::{alert, set_up};
-use crate::demo::{FIELD_FT, Flier, STEP_S};
+use crate::demo::{FIELD_FT, Flier, STEP_S, steps_in};
 use crate::earth::LatLon;
 use crate::sensed::Sensed;
 use crate::suite::alerts::{AlertLevel, Sound};
@@ -79,7 +79,7 @@ fn given([fpm, up_ft]: [f64; 2], [ground, descent_rate]: [Sensitivity; 2]) -> Op
     };
     set_up(&mut flier, setup);
     // Held there for as long as it is until the next look.
-    for _ in 0..22 {
+    for _ in 0..steps_in(1.1) {
         flier.altitude_ft = FIELD_FT + up_ft;
         flier.vs_fpm = -fpm;
         flier.fly(STEP_S);

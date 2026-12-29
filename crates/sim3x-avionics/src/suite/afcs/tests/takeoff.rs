@@ -2,6 +2,7 @@
 
 use super::table::cruise;
 use super::{Lateral, Vertical, modes, press};
+use crate::demo::STEP_S;
 use crate::suite::afcs::AfcsKey;
 
 /// A constant pitch, the nose up, and level wings, on the ground as in the air (p. 317), and
@@ -18,7 +19,7 @@ fn takeoff_and_going_around_hold_the_nose_seven_degrees_up_and_the_wings_level()
         }
         flier.roll_deg = 18.0;
         flier.pitch_deg = -3.0;
-        flier.fly(0.05);
+        flier.fly(STEP_S);
         press(&mut flier, AfcsKey::TakeoffGoAround);
         assert_eq!(modes(&flier), (lateral, vertical));
         flier.fly(6.0);

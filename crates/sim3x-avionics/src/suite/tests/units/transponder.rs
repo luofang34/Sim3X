@@ -153,7 +153,7 @@ fn it_answers_as_one_in_standby_while_it_cannot_send() {
 #[test]
 fn the_identification_runs_on_while_nothing_is_heard() {
     for failure in ["transponder-link", "transponder-power"] {
-        for (silent_s, left_s) in [(10.0, 7.9), (30.0, 0.0)] {
+        for (silent_s, left_s) in [(10.0, 8.0 - 2.0 * STEP_S), (30.0, 0.0)] {
             let mut flier = Flier::touring();
             assert_eq!(ask(&mut flier, RadioCommand::Ident), Ok(()));
             switch(&mut flier, failure, true);

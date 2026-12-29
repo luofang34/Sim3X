@@ -6,7 +6,7 @@ use super::legs::published;
 use super::steering::at_navigator;
 use crate::aircraft::AutopilotLimits;
 use crate::command::{Command, VnavCommand};
-use crate::demo::{Flier, STEP_S, point};
+use crate::demo::{Flier, STEP_S, point, steps_in};
 use crate::legs::{Code, Given, Length, Segment, Side};
 use crate::navdata::PointKind;
 use crate::sensed::GpsFix;
@@ -105,7 +105,7 @@ fn the_lines_ahead_stay_while_the_aircraft_flies_on_along_a_leg() {
     let of_own = |flier: &Flier| flier.suite.lines_along(&flier.suite.fms.own);
     let (begun, own) = (lines(&flier.suite), of_own(&flier));
     let mut to_go_nm = f64::INFINITY;
-    for _ in 0..200 {
+    for _ in 0..steps_in(10.0) {
         flier.fly(STEP_S);
         let now = lines(&flier.suite);
         assert!(now.are_kept_since(&begun));
@@ -371,13 +371,13 @@ fn what_is_flown_is_the_same_as_without_kept_lines() {
     let mut before = lines(&keeps.suite);
     while of_navigator(&keeps).active_index() < Some(7) {
         steps += 1;
-        assert!(steps < 30_000, "{:?}", of_navigator(&keeps).leg);
+        assert!(steps < steps_in(1_500.0), "{:?}", of_navigator(&keeps).leg);
         for flier in [&mut keeps, &mut forgets] {
-            if steps == 1_000 {
+            if steps == steps_in(50.0) {
                 flier.trim_for(118.0);
             }
             if of_navigator(flier).active_index() == Some(5) && flier.altitude_ft < 4_100.0 {
-                flier.altitude_ft += 2.0;
+                flier.altitude_ft += 40.0 * STEP_S;
             }
         }
         forget(&mut forgets.suite);
@@ -391,7 +391,7 @@ fn what_is_flown_is_the_same_as_without_kept_lines() {
         };
         assert_eq!(guided(&keeps), guided(&forgets), "step {steps}");
         let shown = lines(&keeps.suite);
-        kept += i32::from(shown.are_kept_since(&before));
+        kept += u32::from(shown.are_kept_since(&before));
         if steps % 10 == 0 {
             assert!(keeps.suite == forgets.suite, "step {steps}");
             let new = lines(&forgets.suite);
@@ -405,7 +405,7 @@ fn what_is_flown_is_the_same_as_without_kept_lines() {
         before = shown;
     }
     assert!(widest_nm < 0.025, "{widest_nm}");
-    assert!(steps - kept < steps / 100, "{kept} of {steps}");
+    assert!(steps - kept < steps / steps_in(5.0), "{kept} of {steps}");
 }
 
 /// Asserts that the leg behind the one that is flown begins where that one ends.

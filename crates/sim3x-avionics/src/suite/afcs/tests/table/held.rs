@@ -3,7 +3,7 @@
 use super::paths::{less_exact, on_glidepath, on_slope, without_slope};
 use super::vertical::capturing;
 use super::*;
-use crate::demo::STEP_S;
+use crate::demo::{STEP_S, steps_in};
 use crate::sensed::Sensed;
 
 /// The pitch at the moment of the loss is held, which on the way down is not that of level
@@ -21,7 +21,7 @@ fn a_lost_path_leaves_the_pitch_it_was_flown_with() {
         flier.fly(15.0);
         flier.fault = lose;
         let mut last_deg = flier.pitch_deg;
-        for _ in 0..120 {
+        for _ in 0..steps_in(6.0) {
             assert!(flier.suite.afcs.vertical == path, "{path:?}");
             last_deg = flier.pitch_deg;
             flier.fly(STEP_S);

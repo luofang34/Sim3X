@@ -16,7 +16,7 @@ fn tuned(khz: u32, at: LatLon) -> Flier {
     flier.send(Command::Radio(station));
     flier.send(Command::Nav(NavCommand::Source(NavSource::Vloc(0))));
     flier.send(Command::Nav(NavCommand::Bearing(0, BearingSource::Vloc(0))));
-    flier.fly(0.05);
+    flier.fly(STEP_S);
     flier
 }
 
@@ -33,19 +33,19 @@ fn load(key: &str, activate: bool) -> PlanCommand {
 fn a_range_has_ten_degrees_from_the_middle_to_the_edge() {
     let mut flier = tuned(VOR_KHZ, FIELD.moved(180.0, 25.0));
     flier.send(Command::Select(Select::CentreCourse));
-    flier.fly(0.05);
+    flier.fly(STEP_S);
     let right = |flier: &Flier| flier.suite.nav.cdi.right.unwrap();
     let centred = right(&flier);
     for (turned, moved) in [(10, 1.0), (-5, -0.5)] {
         flier.send(Command::Select(Select::TurnCourse(turned)));
-        flier.fly(0.05);
+        flier.fly(STEP_S);
         let now = right(&flier) - centred;
         assert!(
             (now.abs() - f64::abs(moved)).abs() < 0.01,
             "{turned}: {now}"
         );
         flier.send(Command::Select(Select::TurnCourse(-turned)));
-        flier.fly(0.05);
+        flier.fly(STEP_S);
     }
 }
 
@@ -89,7 +89,7 @@ fn a_localizer_is_as_far_as_measured_or_as_the_satellites_have_it() {
     for (told, change, station_nm, taken_nm) in cases {
         let mut flier = tuned(LOCALIZER_KHZ, antenna().moved(271.0, 4.0));
         change(&mut flier);
-        flier.fly(0.05);
+        flier.fly(STEP_S);
         let cdi = &flier.suite.nav.cdi;
         let is_about = |nm: f64, wanted: f64| (nm - wanted).abs() < 0.01;
         let known = cdi.station_nm.zip(station_nm);

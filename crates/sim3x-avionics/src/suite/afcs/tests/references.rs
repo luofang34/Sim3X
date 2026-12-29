@@ -3,6 +3,7 @@
 use super::table::{cruise, on_localizer, press, until_vertical};
 use super::*;
 use crate::aircraft::SpeedUnit;
+use crate::demo::STEP_S;
 use crate::refusal::{DirectorRefusal, Refusal};
 use crate::sensed::Sensed;
 
@@ -63,9 +64,9 @@ fn pitch_hold_begins_with_the_pitch_of_the_moment_within_its_limits() {
     for (pitch, held) in [(8.2, 8.0), (-6.0, -6.0), (27.0, 20.0), (-24.0, -15.0)] {
         let mut flier = cruise();
         flier.pitch_deg = pitch;
-        flier.fly(0.05);
+        flier.fly(STEP_S);
         press(&mut flier, &[AfcsKey::Director]);
-        flier.fly(0.05);
+        flier.fly(STEP_S);
         // The bars show it from there, no faster than the servos may move, whatever the hands
         // do meanwhile.
         flier.hands = Some([0.0, held + 3.0]);
@@ -137,7 +138,7 @@ fn the_knob_to_the_right_takes_bank_off() {
     for (bank, clicks, answer, held) in cases {
         let mut flier = cruise();
         flier.roll_deg = bank;
-        flier.fly(0.05);
+        flier.fly(STEP_S);
         press(&mut flier, &[AfcsKey::Director]);
         // Between the step and the key the wings hardly moved.
         flier.suite.afcs.reference.roll_deg = libm::round(flier.suite.afcs.reference.roll_deg);
@@ -173,7 +174,7 @@ fn altitude_and_vertical_speed_of_the_moment_are_held_to_the_nearest_round_figur
     let mut flier = cruise();
     for (altitude_ft, held_ft) in [(3_014.0, 3_010.0), (3_016.0, 3_020.0), (2_996.0, 3_000.0)] {
         flier.altitude_ft = altitude_ft;
-        flier.fly(0.05);
+        flier.fly(STEP_S);
         press(&mut flier, &[AfcsKey::Altitude]);
         assert_eq!(flier.suite.afcs.vertical, Vertical::Altitude);
         assert_eq!(

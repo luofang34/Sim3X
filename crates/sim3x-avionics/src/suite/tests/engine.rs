@@ -3,7 +3,7 @@
 use super::{heard, told};
 use crate::aircraft::{TotalTime, c172s};
 use crate::command::{Command, Setting};
-use crate::demo::{Flier, STEP_S};
+use crate::demo::{Flier, STEP_S, steps_in};
 use crate::navdata::EmptyNavDb;
 use crate::refusal::Refusal;
 use crate::sensed::{EngineSensors, Sensed};
@@ -242,8 +242,9 @@ fn the_still_air_range_is_the_true_airspeed_for_as_long_as_the_fuel_lasts() {
 fn lean(suite: &mut Suite, (from, to): (f64, f64)) -> EngineSensors {
     let peaks = [9.6, 9.0, 8.5, 8.8];
     let mut engine = EngineSensors::default();
-    for step in 0..=500 {
-        let flow = from + (to - from) * f64::from(step) / 500.0;
+    let steps = steps_in(25.0);
+    for step in 0..=steps {
+        let flow = from + (to - from) * f64::from(step) / f64::from(steps);
         engine = EngineSensors {
             fuel_flow_gph: Some(flow),
             egt_f: peaks.map(|peak: f64| Some(1_480.0 - (flow - peak).abs() * 45.0)),
