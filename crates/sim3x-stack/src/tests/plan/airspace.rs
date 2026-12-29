@@ -172,6 +172,29 @@ fn without_a_position_there_are_none() {
     assert_eq!(planning.airspaces().none, Some(NoAirspace::Position));
 }
 
+/// What lies to the north is not ahead of an aircraft whose track is not known.
+#[test]
+fn without_a_track_or_a_speed_nothing_is_ahead() {
+    let mut north = space("North", AirspaceClass::D, 0.0);
+    for corner in &mut north.outline {
+        *corner = corner.moved(0.0, 9.0);
+    }
+    let mut planning = Planning::among(&[north]);
+    planning.fly_to(0.0, 0.0, 2_000.0);
+    let ahead = [("North".to_owned(), AirspaceStatus::Ahead)];
+    assert_eq!(planning.statuses(), ahead);
+    planning.fly_to(0.0, f64::NAN, 2_000.0);
+    assert_eq!(planning.statuses(), []);
+    planning.fly_to(0.0, 0.0, 2_000.0);
+    assert_eq!(planning.statuses(), ahead);
+    let fix = planning.bench.readings.navigator.fix.as_mut().unwrap();
+    fix.ground_speed_kt = f64::NAN;
+    for _ in 0..12 {
+        planning.step();
+    }
+    assert_eq!(planning.statuses(), []);
+}
+
 #[test]
 fn the_databases_are_asked_again_only_once_the_aircraft_has_flown_on() {
     let mut planning = Planning::among(&[space("Next", AirspaceClass::D, 9.0)]);

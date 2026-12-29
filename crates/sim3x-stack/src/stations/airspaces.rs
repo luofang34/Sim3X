@@ -8,7 +8,7 @@ use sim3x_avionics::earth::{LatLon, wrap_180};
 use sim3x_avionics::navdata::{Airspace, AirspaceClass, NavDb};
 use sim3x_avionics::sensed::GpsFix;
 use sim3x_avionics::suite::hazards::{Nearness, Standing, reach_nm, standing};
-use sim3x_lines::{Direction, GroundSpeed, Height};
+use sim3x_lines::Height;
 use sim3x_navigator::{
     AIRSPACES, Airspace as Switch, AirspaceFacts, AirspaceSector, AirspaceStatus, Airspaces,
     Alerts, Navigator, NearAirspace,
@@ -111,15 +111,19 @@ impl Around {
     }
 }
 
-/// Where `unit` is and how it moves, and how high it is.
+/// Where `unit` is and how it moves, and how high it is. Nobody knows what lies ahead of an
+/// aircraft without a track or a speed, so it is one that stands still.
 fn fix(unit: &Navigator) -> Option<(GpsFix, f64)> {
     let report = unit.position()?;
     let altitude_ft = report.height.map(Height::get)?;
+    let way = report.track.zip(report.ground_speed);
+    let (track_deg, ground_speed_kt) =
+        way.map_or((0.0, 0.0), |(track, speed)| (track.get(), speed.get()));
     let fix = GpsFix {
         at: LatLon::new(report.latitude.get(), report.longitude.get()),
         altitude_ft: Some(altitude_ft),
-        ground_speed_kt: report.ground_speed.map_or(0.0, GroundSpeed::get),
-        track_deg: report.track.map_or(0.0, Direction::get),
+        ground_speed_kt,
+        track_deg,
         vertical_fpm: None,
         accuracy_ft: 0.0,
         augmented: false,
