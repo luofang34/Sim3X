@@ -13,6 +13,7 @@ use alloc::boxed::Box;
 mod approaches;
 mod attitudes;
 mod beams;
+mod bits;
 mod corners;
 mod lamps;
 mod limits;

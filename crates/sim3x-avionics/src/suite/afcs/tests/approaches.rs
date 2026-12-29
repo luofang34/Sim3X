@@ -43,7 +43,12 @@ struct Seen {
 
 /// An aircraft at `from`, a bearing, a distance and a heading, with the approach `key`
 /// activated and the autopilot along the plan.
-fn begun(key: &str, transition: &str, [deg, nm, heading]: [f64; 3], wind: [f64; 2]) -> Flier {
+pub(super) fn begun(
+    key: &str,
+    transition: &str,
+    [deg, nm, heading]: [f64; 3],
+    wind: [f64; 2],
+) -> Flier {
     let mut flier = Flier::at(deg, nm, heading);
     flier.world = World::coded();
     flier.wind = wind;
