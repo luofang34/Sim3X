@@ -1,34 +1,18 @@
 //! What the radio for speech hears and sends.
 
 use sim3x_lines::{ComChannel, ComFault, Volume};
+use sim3x_tuning::Press;
 
+use crate::action::Key;
 use crate::radio::SecondRadio;
 use crate::settings::{Percent, SidetoneBase};
 use crate::times::STUCK_S;
+use crate::view::SoftKey;
 
 /// The power of the transmitter, watts (RCM-036).
 const WATTS: f64 = 10.0;
 /// Its power with the bought feature, watts (RCM-037).
 const HIGH_WATTS: f64 = 16.0;
-
-/// A message to the crew.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Message {
-    /// The first talk key was held for too long.
-    FirstTalkKeyStuck,
-    /// The second one was.
-    SecondTalkKeyStuck,
-}
-
-impl Message {
-    /// Its words.
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::FirstTalkKeyStuck => "Talk key 1 held too long, ignored.",
-            Self::SecondTalkKeyStuck => "Talk key 2 held too long, ignored.",
-        }
-    }
-}
 
 /// How the receiver for speech tells a signal from noise.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -77,12 +61,17 @@ impl SecondRadio {
     pub fn transmission(&self) -> Option<Transmission> {
         self.is_sending().then_some(Transmission {
             channel: self.memory.com.channels.active,
-            watts: if self.setup.has_high_power {
-                HIGH_WATTS
-            } else {
-                WATTS
-            },
+            watts: self.watts(),
         })
+    }
+
+    /// What its transmitter has, watts.
+    pub(crate) const fn watts(&self) -> f64 {
+        if self.setup.has_high_power {
+            HIGH_WATTS
+        } else {
+            WATTS
+        }
     }
 
     /// What is heard of the radio for speech. Nothing at all without power or with a fault.
@@ -104,13 +93,14 @@ impl SecondRadio {
         })
     }
 
-    /// What the crew is told now.
-    pub fn messages(&self) -> [Option<Message>; 2] {
-        let [first, second] = self.session.talk.map(|key| key.is_stuck(STUCK_S));
-        [
-            first.then_some(Message::FirstTalkKeyStuck),
-            second.then_some(Message::SecondTalkKeyStuck),
-        ]
+    /// The talk keys that are held. A soft key that is one counts as the first; that is assumed.
+    pub(crate) fn talk_keys(&self) -> [bool; 2] {
+        let [first, second] = self.inputs.talk;
+        let keys = [Key::UpperSoft, Key::LowerSoft].into_iter();
+        let mut talking = keys.zip(self.soft_keys()).filter(|(key, does)| {
+            *does == Some(SoftKey::Talk) && self.session.keys.get(*key) != Press::Up
+        });
+        [first || talking.next().is_some(), second]
     }
 
     /// The time of a talk key that is held counts by itself, so that the message can name it.

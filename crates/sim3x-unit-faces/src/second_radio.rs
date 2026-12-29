@@ -6,12 +6,17 @@
 
 mod bar;
 mod com;
+mod editor;
+mod lines;
 mod navigation;
+mod needle;
 mod page;
+mod search;
+mod timer;
 
 use sim_glass::{Canvas, PageCaps, Point, Rect, Rgba8, Theme, pt};
 use sim3x_second_radio::{
-    Area, Ink, Layout, Look, SCREEN as AREA, Side, SoftKey, View, VolumeView,
+    Area, Ink, LABEL, Layout, Lit, Look, SCREEN as AREA, Side, SoftKey, Text, View, VolumeView,
 };
 
 use crate::faces::bold;
@@ -25,6 +30,10 @@ pub(crate) const PLACE: Rect = Rect::new(0.0, 1.5, 480.0, 124.0);
 const ACTIVE: f32 = PageCaps::KEY;
 /// Height of a standby frequency.
 const STANDBY: f32 = PageCaps::VALUE;
+/// Between a frequency and the name of its station beneath.
+const GAP: f32 = 4.0;
+/// The rows of signs at the left of a window, of which the first names it.
+const ROWS: f32 = 3.0;
 /// The strip at the left of a window with the signs of its radio.
 const SIGNS: f32 = 38.0;
 /// How wide the line between two parts of the screen is, and the frame round a window.
@@ -37,6 +46,56 @@ const OFF: [f32; 2] = [230.0, 44.0];
 pub(crate) fn rect(area: Area) -> Rect {
     let [left, top, right, bottom] = [area.left, area.top, area.right, area.bottom].map(f32::from);
     Rect::new(left, top, right - left, bottom - top)
+}
+
+/// The middle of the `nth` row of signs at the left of `window`.
+fn row(window: Rect, nth: u8) -> f32 {
+    let line = ((window.h - 4.0) / ROWS).min(16.0);
+    window.y + 2.0 + line * (f32::from(nth) + 0.5)
+}
+
+/// What a sign is written in on a window with `look`: on a filled one only black can be read.
+fn on(look: Look, colour: Rgba8) -> Rgba8 {
+    if look == Look::Filled {
+        Theme::BLACK
+    } else {
+        colour
+    }
+}
+
+/// The name of a window in its first row. Returns where it ends.
+fn title(canvas: &mut Canvas<'_>, (window, look): (Rect, Look), name: &str) -> f32 {
+    let style = bold(PageCaps::SMALL, on(look, Theme::LABEL)).left();
+    let left = window.x + 6.0;
+    canvas.text(pt(left, row(window, 0)), style, name);
+    left + canvas.width(style, name)
+}
+
+/// A sign in the `nth` row at the left of a window.
+fn sign(canvas: &mut Canvas<'_>, (window, look): (Rect, Look), nth: u8, sign: Lit<&str>) {
+    let style = bold(PageCaps::SMALL, on(look, colour(sign.ink))).left();
+    let at = pt(window.x + 8.0, row(window, nth));
+    canvas.text_fitted(at, style, SIGNS - 8.0, sign.value);
+}
+
+/// A frequency as high as `size` at the right of `window`, and beneath it the name of its
+/// station. The frequency stands where it does whether there is a name or not.
+fn frequency(
+    canvas: &mut Canvas<'_>,
+    window: Rect,
+    room: f32,
+    size: f32,
+    (channel, name): (Lit<&str>, Option<Lit<Text<LABEL>>>),
+) {
+    let right = window.right() - 7.0;
+    let top = window.y + (window.h - size - GAP - PageCaps::LABEL) / 2.0;
+    let style = bold(size, colour(channel.ink)).right();
+    canvas.text_fitted(pt(right, top + size / 2.0), style, room, channel.value);
+    if let Some(name) = name {
+        let style = bold(PageCaps::LABEL, colour(name.ink)).right();
+        let y = top + size + GAP + PageCaps::LABEL / 2.0;
+        canvas.text_fitted(pt(right, y), style, room, name.value.as_str());
+    }
 }
 
 /// The colour that `ink` stands for.
@@ -56,7 +115,7 @@ pub(crate) const fn colour(ink: Ink) -> Rgba8 {
 pub(crate) fn draw(canvas: &mut Canvas<'_>, view: &View) {
     let layout = Layout::of(matches!(view.side, Side::Page(_)));
     canvas.fill(rect(AREA), Theme::BLACK);
-    soft_keys(canvas, &layout, view.soft_keys);
+    soft_keys(canvas, &layout, view);
     com::draw(canvas, &layout, &view.com);
     match &view.side {
         Side::Nav(nav) => {
@@ -89,11 +148,40 @@ pub(crate) fn start(canvas: &mut Canvas<'_>) {
     );
 }
 
-fn soft_keys(canvas: &mut Canvas<'_>, layout: &Layout, names: [Option<SoftKey>; 2]) {
-    for (area, name) in layout.soft_keys.into_iter().zip(names) {
+fn soft_keys(canvas: &mut Canvas<'_>, layout: &Layout, view: &View) {
+    for (area, name) in layout.soft_keys.into_iter().zip(view.soft_keys) {
         let Some(name) = name else { continue };
+        if name == SoftKey::Messages {
+            if !view.is_key_dark {
+                message_key(canvas, rect(area), name.as_str());
+            }
+            continue;
+        }
         words(canvas, rect(area), PageCaps::LABEL, name.as_str());
     }
+}
+
+/// The sign that there are messages: a triangle over a white field with the name of the key.
+fn message_key(canvas: &mut Canvas<'_>, place: Rect, name: &str) {
+    let middle = place.centre();
+    let top = middle.y - 22.0;
+    let sign = [
+        pt(middle.x, top),
+        pt(middle.x + 10.0, top + 17.0),
+        pt(middle.x - 10.0, top + 17.0),
+    ];
+    canvas.outline(&sign, RULE, Theme::WHITE);
+    canvas.line(
+        pt(middle.x, top + 6.0),
+        pt(middle.x, top + 11.0),
+        1.8,
+        Theme::WHITE,
+    );
+    canvas.disc(pt(middle.x, top + 14.0), 1.1, Theme::WHITE);
+    let field = Rect::new(place.x, middle.y, place.w - 6.0, 21.0);
+    canvas.rounded(field, 3.0, Some(Theme::WHITE), None);
+    let style = bold(PageCaps::LABEL, Theme::BLACK);
+    canvas.text_fitted(field.centre(), style, field.w - 6.0, name);
 }
 
 /// Letters the words of `text` in white one below the other in the middle of `place`.

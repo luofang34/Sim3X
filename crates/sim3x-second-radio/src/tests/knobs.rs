@@ -158,13 +158,20 @@ fn with_three_functions_the_push_goes_round_and_the_bars_mark_the_one_in_use() {
 #[test]
 fn the_needle_or_the_timer_has_the_frame_while_it_has_the_knob() {
     let mut bench = Bench::with(Function::Timer);
-    assert_eq!(bench.nav_view().lower, Lower::Timer(Look::Plain));
+    let look = |bench: &Bench| match bench.nav_view().lower {
+        Lower::Timer(timer) => timer.look,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(look(&bench), Look::Plain);
     bench.press(Key::DoubleKnob).unwrap();
-    assert_eq!(bench.nav_view().lower, Lower::Timer(Look::Framed));
+    assert_eq!(look(&bench), Look::Framed);
     assert_eq!(bench.small(), NOTHING);
     let mut bench = Bench::with(Function::Cdi);
     bench.press(Key::DoubleKnob).unwrap();
-    assert_eq!(bench.nav_view().lower, Lower::Cdi(Look::Framed));
+    let Lower::Cdi(needle) = bench.nav_view().lower else {
+        panic!("no needle");
+    };
+    assert_eq!(needle.look, Look::Framed);
     assert_eq!(bench.small(), SQUELCH);
 }
 

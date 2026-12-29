@@ -23,3 +23,6 @@ pub(crate) const STUCK_S: f64 = 30.0;
 /// The name of a station is known after so long, about what it takes to send it once. Assumed:
 /// the guide only says that it is decoded (RNV-013).
 pub(crate) const IDENT_S: f64 = 5.0;
+/// The sign of a new message is seen for half of this time and gone for the other half. Assumed:
+/// the guide only says that it blinks (190-02766-02, "Active Message Indication").
+pub(crate) const BLINK_S: f64 = 1.0;

@@ -13,7 +13,7 @@ and must not be used for them. Functions are missing or may be wrong, and anythi
 | `crates/sim3x` | The pages and touch controls of its 10.6-inch display, drawn from a copy of the avionics |
 | `crates/sim3x-lines` | What the display and the units beside it say to each other: names, states and requests as plain values, and as they stand in a file |
 | `crates/sim3x-navigator` | The navigator as a unit of its own beside the display: how it starts, its pages, its messages, what the crew sets and how the radios are tuned |
-| `crates/sim3x-second-radio` | The second radio beside the display as a unit of its own: keys, knobs, speech, navigation, and what its screen shows as data; not finished |
+| `crates/sim3x-second-radio` | The second radio beside the display as a unit of its own: keys, knobs, speech, navigation, the search for a frequency, the timer, and what its screen shows as data |
 | `crates/sim3x-sound` | The voices and tones, worked out without a recording |
 | `crates/sim3x-stack` | The units beside the display in one aircraft: which are built in, their power, the lines between them and the display, and what they keep without power |
 | `crates/sim3x-standby` | The standby display with its own sensors and its own battery: attitude, speed, height, and how it starts and goes on without the aircraft's power |

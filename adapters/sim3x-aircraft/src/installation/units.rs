@@ -93,7 +93,8 @@ impl Installation {
     }
 
     /// What of `readings` reaches the units, with the keys to `talk` that lead to each radio, the
-    /// `satellites` that a receiver aboard hears now and what the database has for the navigator.
+    /// `satellites` that a receiver aboard hears now and what the database has for the navigator and
+    /// the second radio.
     pub(super) fn told(
         &mut self,
         readings: &Readings<'_>,
@@ -121,11 +122,19 @@ impl Installation {
             navigator.places = self.stations.places(unit, flown, db);
             navigator.facts = self.stations.facts(unit, flown, clock_utc_s, db);
         }
+        let second_radio = self.stack.second_radio();
+        let second_radio = second_radio
+            .map(|unit| {
+                self.second_stations
+                    .answer(unit, self.stack.navigator(), db)
+            })
+            .unwrap_or_default();
         Told {
             talk,
             nav_standby: self.receivers.receive_standby(monitored, antenna, around),
             clear_is_down: readings.cockpit.clear_is_held,
             navigator: navigator.seeing(satellites),
+            second_radio,
             ..Told::only(feeds(None))
         }
     }

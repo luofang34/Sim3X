@@ -45,9 +45,24 @@ fn localizer(khz: u32) -> NavSignal {
 fn known(khz: u32) -> KnownStation {
     KnownStation {
         channel: nav(khz),
-        ident: Some(ident("CVO")),
-        distance: Miles::new(26.6).ok(),
+        distance: Miles::new(26.6).unwrap(),
     }
+}
+
+/// Tells the unit of that station.
+fn tell(bench: &mut Bench, khz: u32) {
+    bench.inputs.known = Some(known(khz));
+    bench.inputs.has_position = true;
+    let [active, _] = &mut bench.inputs.labels.nav;
+    *active = Some(Named {
+        channel: nav(khz),
+        label: called("CVO VOR"),
+    });
+    bench.wait(STEP_S);
+}
+
+fn called(name: &str) -> Text<LABEL> {
+    Text::new(name).unwrap()
 }
 
 /// A unit that shows `vor_info`, with these channels for navigation, on the display's line.
@@ -76,7 +91,7 @@ fn bearing(bench: &Bench) -> (Option<u16>, Ink, &'static str) {
 }
 
 /// The name of the station on the screen, with its colour.
-fn name(bench: &Bench) -> Option<(StationIdent, Ink)> {
+fn name(bench: &Bench) -> Option<(Text<LABEL>, Ink)> {
     bench.nav_view().name.map(|name| (name.value, name.ink))
 }
 
@@ -121,7 +136,7 @@ fn the_name_of_the_station_is_there_when_it_was_sent_once() {
         (None, None)
     );
     bench.wait(STEP_S);
-    assert_eq!(name(&bench), Some((ident("UBG"), Ink::Green)));
+    assert_eq!(name(&bench), Some((called("UBG"), Ink::Green)));
     assert_eq!(state(&bench).signal.unwrap().ident, Some(ident("UBG")));
     // Without the station it is gone, and then it takes as long again.
     bench.inputs.nav_active = None;
@@ -131,7 +146,7 @@ fn the_name_of_the_station_is_there_when_it_was_sent_once() {
     bench.wait(5.0);
     assert_eq!(name(&bench), None);
     bench.wait(STEP_S);
-    assert_eq!(name(&bench), Some((ident("UBG"), Ink::Green)));
+    assert_eq!(name(&bench), Some((called("UBG"), Ink::Green)));
 }
 
 // RNV-013
@@ -147,7 +162,7 @@ fn another_station_on_the_same_channel_is_decoded_anew() {
     bench.wait(5.0);
     assert_eq!(name(&bench), None);
     bench.wait(STEP_S);
-    assert_eq!(name(&bench), Some((ident("ABC"), Ink::Green)));
+    assert_eq!(name(&bench), Some((called("ABC"), Ink::Green)));
 }
 
 // RNV-014, RNV-015, RNV-017, RSC-011
@@ -155,17 +170,16 @@ fn another_station_on_the_same_channel_is_decoded_anew() {
 fn a_decoded_name_goes_before_the_white_one_of_the_database() {
     let mut bench = receiving(range(117_400, 10.0), VorInfo::Off);
     assert_eq!(name(&bench), None, "without position and database");
-    bench.inputs.known = Some(known(117_400));
-    bench.wait(STEP_S);
-    assert_eq!(name(&bench), Some((ident("CVO"), Ink::White)));
+    tell(&mut bench, 117_400);
+    assert_eq!(name(&bench), Some((called("CVO VOR"), Ink::White)));
     bench.wait(5.0);
-    assert_eq!(name(&bench), Some((ident("UBG"), Ink::Green)));
+    assert_eq!(name(&bench), Some((called("UBG"), Ink::Green)));
 }
 
 #[test]
 fn what_belongs_to_another_channel_is_not_shown_for_the_new_one() {
     let mut bench = receiving(range(117_400, 10.0), VorInfo::To);
-    bench.inputs.known = Some(known(117_400));
+    tell(&mut bench, 117_400);
     bench.wait(5.0);
     select(&mut bench);
     bench.press(Key::Transfer).unwrap();
@@ -222,7 +236,7 @@ fn a_range_in_the_standby_is_listened_to_and_its_radial_is_shown() {
 fn meanwhile_the_active_station_has_no_name_and_the_sign_is_grey_and_struck() {
     let mut bench = receiving(range(117_400, 341.0), VorInfo::From);
     bench.wait(5.0);
-    assert_eq!(name(&bench), Some((ident("UBG"), Ink::Green)));
+    assert_eq!(name(&bench), Some((called("UBG"), Ink::Green)));
     bench = monitoring();
     let sign = bench.nav_view().ident_sign.unwrap();
     assert_eq!(
@@ -313,7 +327,7 @@ fn without_a_position_radial_and_name_come_from_the_receiver_and_there_is_no_dis
     let mut bench = receiving(range(117_400, 3.0), VorInfo::From);
     bench.wait(5.0);
     assert_eq!(bearing(&bench).0, Some(3));
-    assert_eq!(name(&bench), Some((ident("UBG"), Ink::Green)));
+    assert_eq!(name(&bench), Some((called("UBG"), Ink::Green)));
     assert_eq!(bench.nav_view().distance, None);
 }
 
@@ -323,12 +337,12 @@ fn the_distance_of_the_database_stands_there_in_magenta_and_zero_is_one() {
     let mut bench = receiving(range(117_400, 3.0), VorInfo::To);
     for miles in [26.6, 0.0] {
         bench.inputs.known = Some(KnownStation {
-            distance: Miles::new(miles).ok(),
+            distance: Miles::new(miles).unwrap(),
             ..known(117_400)
         });
         bench.wait(STEP_S);
         let distance = bench.nav_view().distance.unwrap();
-        assert_eq!((distance.value.get(), distance.ink), (miles, Ink::Magenta));
+        assert_eq!((distance.value.number, distance.ink), (miles, Ink::Magenta));
     }
 }
 
@@ -336,10 +350,9 @@ fn the_distance_of_the_database_stands_there_in_magenta_and_zero_is_one() {
 #[test]
 fn a_localizer_has_no_distance() {
     let mut bench = receiving(localizer(110_300), VorInfo::To);
-    bench.inputs.known = Some(known(110_300));
-    bench.wait(STEP_S);
+    tell(&mut bench, 110_300);
     assert_eq!(bench.nav_view().distance, None);
-    assert_eq!(name(&bench), Some((ident("CVO"), Ink::White)));
+    assert_eq!(name(&bench), Some((called("CVO VOR"), Ink::White)));
 }
 
 // RNV-028, RSC-015

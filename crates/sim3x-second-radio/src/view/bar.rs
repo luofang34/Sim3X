@@ -1,8 +1,9 @@
 //! The bar at the foot, which names what the knobs do.
 
 use crate::action::Key;
+use crate::editor::{Editor, Field};
 use crate::memory::Function;
-use crate::place::{Focus, Page};
+use crate::place::{Band, Focus, Page};
 use crate::radio::SecondRadio;
 use crate::settings::ComItem;
 
@@ -63,6 +64,24 @@ const fn each(outer: &'static str, inner: &'static str, push: Option<&'static st
     }
 }
 
+/// What the double knob does on the pages for a frequency of the crew. The guide has no words
+/// for that, so they are assumed.
+const fn editor_words(editor: &Editor) -> Words {
+    if editor.asks.is_some() {
+        return whole("Select", Some("Push ENT"));
+    }
+    if editor.typing.is_some() {
+        return whole("Name", Some("Push ENT"));
+    }
+    match editor.field {
+        Field::Megahertz => each("Field", "MHz", None),
+        Field::Kilohertz => each("Field", "kHz", None),
+        Field::Name => whole("Field", Some("Push Edit")),
+        Field::Save => whole("Field", Some("Push Save")),
+        Field::Delete => whole("Field", Some("Push Delete")),
+    }
+}
+
 impl SecondRadio {
     pub(crate) fn bar(&self) -> Bar {
         let keys = &self.session.keys;
@@ -77,11 +96,10 @@ impl SecondRadio {
         let double = if keys.waits(Key::DoubleKnob) {
             Some(Words::Hold("Hold for Find"))
         } else {
-            Some(self.double_words())
+            self.double_words()
         };
-        let has_three = is_home
-            && self.memory.function != Function::Standby
-            && self.session.focus != Focus::NavVolume;
+        let has_three =
+            is_home && self.function_takes_knob() && self.session.focus != Focus::NavVolume;
         Bar {
             small,
             double,
@@ -90,8 +108,17 @@ impl SecondRadio {
         }
     }
 
-    fn double_words(&self) -> Words {
-        match self.session.pages.top() {
+    /// What the double knob does. On a page that can only be read it does nothing.
+    fn double_words(&self) -> Option<Words> {
+        let page = self.session.pages.top();
+        if let (Page::Search(Band::Com), Some(editor)) = (page, self.editor()) {
+            return Some(editor_words(editor));
+        }
+        Some(match page {
+            Page::Sheet { sheet, .. } => {
+                sheet.changeable().next()?;
+                each("Item", "Edit", None)
+            }
             Page::Home => self.home_words(),
             Page::Menu { .. } => each("Tab", "Item", None),
             Page::ComSettings { place } => {
@@ -101,15 +128,24 @@ impl SecondRadio {
                 whole("Item", is_automatic.then_some("Push Manual"))
             }
             Page::Messages => whole("Scroll", None),
+            Page::Search(band) if self.search(band).typing.is_some() => {
+                whole("Ident", Some("Push ENT"))
+            }
+            Page::Search(band) if self.search(band).station().is_some() => whole("Freq", None),
             Page::Search(_) => each("Category", "Freq", None),
-        }
+        })
     }
 
     const fn home_words(&self) -> Words {
         match (self.session.focus, self.memory.function) {
-            (Focus::Com, Function::Standby) => whole("Freq", Some("Push NAV")),
-            (Focus::Com, Function::Cdi) => whole("Freq", Some("Push CDI")),
+            (Focus::Com, Function::Cdi) if self.function_takes_knob() => {
+                whole("Freq", Some("Push CDI"))
+            }
             (Focus::Com, Function::Timer) => whole("Freq", Some("Push TMR")),
+            (Focus::Com, _) => whole("Freq", Some("Push NAV")),
+            (Focus::Function, Function::Timer) if self.session.timer.setting.is_some() => {
+                whole("Time", Some("Push ENT"))
+            }
             (Focus::Function, Function::Timer) => each("Timer Type", "Edit", Some("Push NAV")),
             (Focus::Function, _) => each("OBS", "Adjust", Some("Push NAV")),
             (Focus::Nav, _) => whole("Freq", Some("Push COM")),
