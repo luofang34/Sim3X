@@ -6,6 +6,7 @@
 
 mod airway;
 mod along;
+mod catalog;
 mod columns;
 mod course;
 mod direct;
@@ -35,6 +36,11 @@ pub use airway::{
     AirwayTouch, Airways,
 };
 pub use along::AlongTrack;
+pub(crate) use catalog::CatalogPage;
+pub use catalog::{
+    CATALOG_PLANS, CATALOG_ROWS, Catalog, CatalogKey, CatalogQuestion, CatalogRequest, CatalogRow,
+    CatalogTouch, PlanName, RouteKey, StoredPlan,
+};
 pub use columns::{ColumnTouch, LegAltitude, LegMore, LegsAsked, PlanColumn};
 pub use course::{CourseBy, LegCourse};
 pub(crate) use direct::DirectPage;
@@ -332,6 +338,8 @@ pub enum PlanRequest {
     Follow(CourseSource),
     /// Does something with a procedure (sec. 6).
     Procedure(ProcedureRequest),
+    /// Does something with the plans in memory (sec. 4.3.1 and 4.3.7).
+    Catalog(CatalogRequest),
 }
 
 impl Plan {

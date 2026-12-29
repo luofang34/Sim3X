@@ -113,6 +113,7 @@ impl Installation {
             clock_utc_s,
             selected_course_deg: Some(course_deg),
             plan: self.stack.plan(&self.suite),
+            catalog: self.stack.catalog(&self.suite),
             leg: self.stack.leg(&self.suite),
             course_source: self.stack.course_source(&self.suite),
             variation_deg: Some(self.suite.flight.variation_deg),

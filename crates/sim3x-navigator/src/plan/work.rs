@@ -9,9 +9,10 @@ use crate::scroll::Scroll;
 use crate::view::{LINES_IN_VIEW, Notice};
 
 use super::{
-    AirwayChoice, AirwayPage, AirwayTouch, AlongTrack, ColumnTouch, DirectPage, DirectTouch,
-    HoldAt, HoldNumber, HoldPage, HoldTouch, IdentPage, ParallelTouch, ParallelTrack, PlanKey,
-    PlanPoint, PlanRequest, PreviewPage, PreviewTouch, Purpose, RowKind, Waypoint, WaypointKey,
+    AirwayChoice, AirwayPage, AirwayTouch, AlongTrack, CatalogPage, CatalogTouch, ColumnTouch,
+    DirectPage, DirectTouch, HoldAt, HoldNumber, HoldPage, HoldTouch, IdentPage, ParallelTouch,
+    ParallelTrack, PlanKey, PlanPoint, PlanRequest, PreviewPage, PreviewTouch, Purpose, RowKind,
+    Waypoint, WaypointKey,
 };
 
 /// A page that has to do with the plan.
@@ -46,6 +47,8 @@ pub(crate) enum PlanPage {
     Preview(PreviewPage),
     /// A course beside the plan, before it is flown.
     Parallel(ParallelTrack),
+    /// One of those with the plans in memory.
+    Catalog(CatalogPage),
     /// The keypad for a number on one of these pages.
     Number(PlanNumber, NumberEntry),
 }
@@ -133,6 +136,8 @@ pub enum PlanTouch {
     Column(ColumnTouch),
     /// Something on the picture of the plan.
     Preview(PreviewTouch),
+    /// Something on a page with the plans in memory.
+    Catalog(CatalogTouch),
 }
 
 impl PlanPage {
@@ -143,6 +148,7 @@ impl PlanPage {
             // Fig. 4-16.
             Self::Number(PlanNumber::AlongTrack(_), _) => false,
             Self::Asks(_)
+            | Self::Catalog(CatalogPage::Asks(_))
             | Self::Ident(_)
             | Self::Direct(_)
             | Self::Parallel(_)
@@ -198,6 +204,11 @@ impl Navigator {
             (_, PlanTouch::Airway(touch)) => self.touch_airway(shown, touch),
             (PlanPage::Columns, PlanTouch::Column(touch)) => self.touch_columns(touch),
             (PlanPage::Preview(page), PlanTouch::Preview(touch)) => self.touch_preview(page, touch),
+            (PlanPage::Catalog(CatalogPage::List(_)), PlanTouch::Menu) => {
+                self.open_catalog_menu();
+                Ok(())
+            }
+            (PlanPage::Catalog(page), PlanTouch::Catalog(touch)) => self.touch_catalog(page, touch),
             _ => Err(Refused::KeyInhibited),
         }
     }
@@ -286,7 +297,9 @@ impl Navigator {
         match key {
             PlanKey::Delete => self.plan_count() > 0,
             PlanKey::Invert | PlanKey::Preview | PlanKey::ParallelTrack => self.plan_count() > 1,
-            _ => true,
+            PlanKey::Catalog => self.catalog().is_some(),
+            PlanKey::Store => self.catalog().is_some_and(|catalog| catalog.can_store),
+            PlanKey::DataFields => true,
         }
     }
 
@@ -312,7 +325,11 @@ impl Navigator {
                 self.open(PlanPage::Columns);
                 Ok(())
             }
-            PlanKey::Catalog | PlanKey::Store => self.not_available(),
+            PlanKey::Catalog => {
+                self.open_catalog();
+                Ok(())
+            }
+            PlanKey::Store => self.store_plan(),
         }
     }
 
@@ -359,13 +376,14 @@ impl Navigator {
     }
 
     /// 'Cancel' under a question leads back to the plan and not to the page before
-    /// (sec. 4.2.1.1).
+    /// (sec. 4.2.1.1). That it does so with the plans in memory too is assumed.
     pub(crate) fn leave_question(&mut self) -> bool {
-        let asks = matches!(self.session.pages.shown, Page::Plan(PlanPage::Asks(_)));
-        if asks {
-            self.back_to_plan();
+        match self.session.pages.shown {
+            Page::Plan(PlanPage::Asks(_)) => self.back_to_plan(),
+            Page::Plan(PlanPage::Catalog(CatalogPage::Asks(_))) => self.back_to_catalog(),
+            _ => return false,
         }
-        asks
+        true
     }
 
     /// Opens the keypad for `number`, which `is` there until another is entered.

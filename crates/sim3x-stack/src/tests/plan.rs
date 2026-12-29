@@ -2,6 +2,7 @@
 
 mod airway;
 mod along;
+mod catalog;
 mod columns;
 mod descent;
 mod direct;
@@ -100,6 +101,7 @@ impl Planning {
             self.stations.clear_trip(unit, &bench.suite, plan, world);
         }
         bench.told.navigator.plan = plan;
+        bench.told.navigator.catalog = bench.stack.catalog(&bench.suite);
         bench.told.navigator.leg = bench.stack.leg(&bench.suite);
         bench.told.navigator.course_source = bench.stack.course_source(&bench.suite);
         bench.told.navigator.sensors = bench.stack.sensors(&bench.suite);

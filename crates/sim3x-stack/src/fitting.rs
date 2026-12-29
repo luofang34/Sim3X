@@ -2,10 +2,11 @@
 
 use serde::{Deserialize, Serialize};
 use sim3x_avionics::sensed::{NavSignal, Satellite, Standby};
+use sim3x_avionics::suite::fms::Catalog as StoredPlans;
 use sim3x_lines::SupplyInput;
 use sim3x_navigator::{
-    Airways, Answer, CourseSource, Facts, Found, Leg, LegMore, LegsAsked, Places, Plan, Preview,
-    ProcedureAnswer, SATELLITES, SafeHeights, Sensors, Sight, SkyAsked, SkyTold,
+    Airways, Answer, Catalog, CourseSource, Facts, Found, Leg, LegMore, LegsAsked, Places, Plan,
+    Preview, ProcedureAnswer, SATELLITES, SafeHeights, Sensors, Sight, SkyAsked, SkyTold,
 };
 use sim3x_second_radio::KnownStation;
 
@@ -25,10 +26,13 @@ pub struct Fitting {
 
 /// What the units keep while they have no power, as far as it is known. A unit of which nothing
 /// is known begins with what the display last heard of it.
-#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Kept {
     /// The navigator.
     pub navigator: Option<sim3x_navigator::Memory>,
+    /// The plans that the navigator keeps.
+    #[serde(default)]
+    pub catalog: StoredPlans,
     /// The second radio.
     pub second_radio: Option<sim3x_second_radio::Memory>,
     /// The transponder.
@@ -43,6 +47,11 @@ impl Kept {
     #[must_use]
     pub fn or(self, earlier: Self) -> Self {
         Self {
+            // One that is there has thrown away what it has no longer.
+            catalog: match self.navigator {
+                Some(_) => self.catalog,
+                None => earlier.catalog,
+            },
             navigator: self.navigator.or(earlier.navigator),
             second_radio: self.second_radio.or(earlier.second_radio),
             transponder: self.transponder.or(earlier.transponder),
@@ -97,7 +106,10 @@ pub struct ToNavigator {
     pub found: [Option<Found>; 4],
     /// What it shows of its plan, which [`Stack::plan`](crate::Stack::plan) gives.
     pub plan: Option<Plan>,
-    /// The leg of it that is flown, which [`Stack::leg`](crate::Stack::leg) gives.
+    /// What it shows of the plans in its memory, which [`Stack::catalog`](crate::Stack::catalog)
+    /// gives.
+    pub catalog: Option<Catalog>,
+    /// The leg of the plan that is flown, which [`Stack::leg`](crate::Stack::leg) gives.
     pub leg: Option<Leg>,
     /// The answer to [`Navigator::asks_legs`](sim3x_navigator::Navigator::asks_legs).
     pub legs: [Option<LegMore>; LegsAsked::COUNT],

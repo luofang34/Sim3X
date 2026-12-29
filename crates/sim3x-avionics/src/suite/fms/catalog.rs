@@ -117,9 +117,17 @@ impl Catalog {
         if plan.points().count() > MAX_WAYPOINTS {
             return Err(PlanRefusal::PlanFull.into());
         }
-        let plan = plan.to_store();
-        if self.plans.iter().any(|kept| kept.plan == plan) {
-            return Err(PlanRefusal::PlanExists.into());
+        // Who shows whether it can be stored asks with every step, so it is only copied to be
+        // compared where one could be the same.
+        let like_it = |kept: &&CatalogPlan| {
+            kept.plan.legs.len() == plan.legs.len() && kept.plan.ends() == plan.ends()
+        };
+        let mut like_it = self.plans.iter().filter(like_it).peekable();
+        if like_it.peek().is_some() {
+            let plan = plan.to_store();
+            if like_it.any(|kept| kept.plan == plan) {
+                return Err(PlanRefusal::PlanExists.into());
+            }
         }
         self.has_room()
     }
@@ -275,6 +283,10 @@ impl Catalog {
     }
 
     fn sort(&mut self) {
-        self.plans.sort_by_key(|kept| (kept.ends(), kept.numeral));
+        self.plans.sort_by_cached_key(|kept| {
+            let ends = kept.plan.ends().into_iter().flatten();
+            let ends: Vec<Ident> = ends.map(|end| end.ident).collect();
+            (ends, kept.numeral)
+        });
     }
 }

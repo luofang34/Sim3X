@@ -4,7 +4,7 @@ use sim3x_lines::{ComChannel, Direction, Height, NavSignal, PressureAltitude};
 
 use crate::database::{Card, DATABASES, Databases};
 use crate::info::Facts;
-use crate::plan::{Airways, CourseSource, Leg, LegMore, LegsAsked, Places, Plan, Preview};
+use crate::plan::{Airways, Catalog, CourseSource, Leg, LegMore, LegsAsked, Places, Plan, Preview};
 use crate::position::Satellites;
 use crate::procedures::ProcedureAnswer;
 use crate::setup::CONNECTED;
@@ -41,7 +41,10 @@ pub struct Inputs {
     pub found: [Option<Found>; 4],
     /// The flight plan, from the row on that the unit wants. None while nobody flies by one.
     pub plan: Option<Plan>,
-    /// The leg of it that is flown.
+    /// The plans in memory, from the one on that the unit wants, while it
+    /// [looks at them](crate::Navigator::looks_at_catalog). None while nobody flies by a plan.
+    pub catalog: Option<Catalog>,
+    /// The leg of the plan that is flown.
     pub leg: Option<Leg>,
     /// The answer to [`Navigator::asks_legs`](crate::Navigator::asks_legs).
     pub legs: [Option<LegMore>; LegsAsked::COUNT],
@@ -95,6 +98,7 @@ impl Inputs {
             answer: None,
             found: [None; 4],
             plan: None,
+            catalog: None,
             leg: None,
             legs: [None; LegsAsked::COUNT],
             course_source: None,

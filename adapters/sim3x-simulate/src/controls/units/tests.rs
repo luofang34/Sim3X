@@ -242,7 +242,7 @@ fn a_copy_goes_on_as_the_original_does() {
 #[test]
 fn an_aircraft_that_tells_of_none_is_no_fault() {
     let mut bench = Bench::new();
-    let before = bench.stack;
+    let before = bench.stack.clone();
     bench.on_units = OnUnits::told(&n642sp(), &[]);
     bench.on_units.step(&[], &mut bench.stack);
     assert_eq!(bench.stack, before);

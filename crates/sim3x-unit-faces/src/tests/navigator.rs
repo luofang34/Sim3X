@@ -6,6 +6,7 @@ mod airway;
 mod along;
 mod banner;
 mod bench;
+mod catalog;
 mod descent;
 mod direct;
 mod fields;
@@ -44,7 +45,7 @@ type Shots = Vec<(String, Bench)>;
 /// The pictures of the album: every page, and what else the columns can show. A bench is large: only
 /// those of one kind are there at once.
 pub(super) fn shots(faces: &mut UnitFaces) -> Vec<(String, UnitFrame)> {
-    let kinds: [fn() -> Shots; 17] = [
+    let kinds: &[fn() -> Shots] = &[
         pages,
         planning::shots,
         guidance::shots,
@@ -61,9 +62,10 @@ pub(super) fn shots(faces: &mut UnitFaces) -> Vec<(String, UnitFrame)> {
         fuel_plan::shots,
         prediction::shots,
         trip_plan::shots,
+        catalog::shots,
         columns,
     ];
-    let shown = kinds.into_iter().flat_map(|shots| shots());
+    let shown = kinds.iter().flat_map(|shots| shots());
     shown
         .map(|(name, bench)| (format!("navigator_{name}"), bench.picture(faces)))
         .collect()

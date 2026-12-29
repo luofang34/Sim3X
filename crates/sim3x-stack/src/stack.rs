@@ -52,7 +52,7 @@ impl<U> Fed<U> {
 }
 
 /// The units that an aircraft has beside its display.
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct Stack {
     pub(crate) navigator: Option<navigator::Own>,
     pub(crate) second_radio: Option<Fed<SecondRadio>>,
@@ -73,7 +73,8 @@ impl Stack {
         if let Some(setup) = fitting.navigator {
             let memory = kept.navigator;
             let memory = memory.map_or_else(|| navigator::as_heard(radios), Ok)?;
-            stack.navigator = Some(navigator::Own::new(memory, setup));
+            let catalog = kept.catalog.clone().sound();
+            stack.navigator = Some(navigator::Own::new(memory, catalog, setup));
         }
         if let Some(setup) = fitting.second_radio {
             let memory = kept.second_radio;
@@ -97,6 +98,11 @@ impl Stack {
     pub fn kept(&self) -> Kept {
         Kept {
             navigator: self.navigator().map(OwnNavigator::memory),
+            catalog: self
+                .navigator
+                .as_ref()
+                .map(|own| own.catalog.clone())
+                .unwrap_or_default(),
             second_radio: self.second_radio().map(SecondRadio::memory),
             transponder: self.transponder().map(Transponder::memory),
             standby: self.standby().map(StandbyDisplay::memory),
@@ -208,10 +214,16 @@ impl Beside for Stack {
         request: PlanRequest<'_>,
         here: Here,
     ) -> Result<(), Refusal> {
-        BuiltIn.ask(heard, request, here)
+        BuiltIn.ask(heard, request, here)?;
+        if let (Some(own), PlanRequest::MovePoint(ident, point)) = (&mut self.navigator, request) {
+            own.catalog.move_point(ident, point);
+        }
+        Ok(())
     }
 
     fn look_up(&mut self, heard: &mut NavigatorView<'_>, db: &dyn NavDb) -> bool {
-        BuiltIn.look_up(heard, db)
+        let own = self.navigator.as_mut();
+        let lost = own.is_some_and(|own| own.catalog.look_up_again(heard.flown, db));
+        BuiltIn.look_up(heard, db) || lost
     }
 }

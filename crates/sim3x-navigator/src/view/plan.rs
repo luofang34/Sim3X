@@ -13,6 +13,7 @@ use crate::scroll::Scroll;
 use crate::text::Text;
 use crate::view::LINES_IN_VIEW;
 use crate::view::airway::{AirwayListView, AirwayOptionsView, AirwayView};
+use crate::view::catalog::CatalogView;
 use crate::view::columns::PlanValue;
 use crate::view::course::CourseView;
 use crate::view::direct::DirectView;
@@ -55,6 +56,8 @@ pub enum PlanPageView {
     Columns([PlanColumn; 2]),
     /// The picture of the plan or of an airway.
     Preview(PreviewView),
+    /// One of those with the plans in memory.
+    Catalog(CatalogView),
     /// The keypad for a number.
     Number(PlanNumber, NumberEntry),
 }
@@ -292,6 +295,7 @@ impl Navigator {
             }
             PlanPage::Columns => PlanPageView::Columns(self.memory.settings.plan_columns),
             PlanPage::Preview(page) => PlanPageView::Preview(self.preview_view(page)),
+            PlanPage::Catalog(page) => PlanPageView::Catalog(self.catalog_view(page)),
             PlanPage::Number(number, entry) => PlanPageView::Number(number, entry),
             PlanPage::Options(point, kind, _) => PlanPageView::Options(WaypointView {
                 point,

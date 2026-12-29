@@ -5,6 +5,7 @@
 //! to it as the same request at the display is. So neither screen can show another plan than the
 //! other.
 
+mod catalog;
 mod descent;
 mod fixes;
 mod guidance;
@@ -55,8 +56,11 @@ impl Stack {
         let Some(request) = asked else {
             return;
         };
-        let done =
-            command(request, suite, db).and_then(|command| suite.command_with(command, db, self));
+        let done = match request {
+            PlanRequest::Catalog(request) => self.work_catalog(request, suite, db),
+            request => command(request, suite, db)
+                .and_then(|command| suite.command_with(command, db, self)),
+        };
         if done.is_err()
             && let Some(unit) = self.navigator_mut()
         {
@@ -306,6 +310,8 @@ fn command(request: PlanRequest, suite: &Suite, db: &dyn NavDb) -> Result<Comman
         PlanRequest::Parallel(track) => PlanCommand::Parallel(track.map(course_of)),
         PlanRequest::Follow(source) => return follow(source, suite),
         PlanRequest::Procedure(request) => return Ok(procedures::command(request)),
+        // The display has no command for the plans that are not in its memory.
+        PlanRequest::Catalog(_) => return Err(Refusal::NoSuchPlan),
     };
     Ok(Command::Navigator(NavigatorCommand::Plan(asked)))
 }

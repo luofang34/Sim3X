@@ -13,6 +13,7 @@ use sim3x_navigator::{
 };
 
 use super::airway::airways;
+use super::catalog::catalog;
 use super::figures;
 use super::info::facts;
 use super::prediction;
@@ -298,6 +299,8 @@ impl Bench {
             let asked = self.unit.asks_sky();
             let sky = asked.map(|asked| prediction::sky(asked, self.satellites_there));
             self.inputs.satellites.predicted = sky;
+            let from = self.unit.catalog_from();
+            self.inputs.catalog = self.unit.looks_at_catalog().then(|| catalog(from));
             self.unit.take_request();
             self.unit.step(&self.inputs, 0.0);
         }

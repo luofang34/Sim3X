@@ -47,7 +47,7 @@ pub(crate) struct Aboard {
     /// What the last unit knew when its power went.
     memory: RefCell<Option<Box<Memory>>>,
     /// What the units beside it knew then.
-    kept: Cell<Kept>,
+    kept: RefCell<Kept>,
     /// The disk has been looked at for a memory and a card.
     #[cfg(not(target_arch = "wasm32"))]
     opened: Cell<bool>,
@@ -189,8 +189,8 @@ impl Aboard {
     }
 
     /// What the units beside the display knew when their power went last.
-    pub(crate) const fn kept(&self) -> Kept {
-        self.kept.get()
+    pub(crate) fn kept(&self) -> Kept {
+        self.kept.borrow().clone()
     }
 
     /// Keeps what `suite` remembers as its power goes, and what the units beside it have `kept`.
@@ -198,8 +198,8 @@ impl Aboard {
         if self.options.keeps == Keeps::Nothing {
             return;
         }
-        let kept = kept.or(self.kept.get());
-        self.kept.set(kept);
+        let kept = kept.or(self.kept());
+        *self.kept.borrow_mut() = kept.clone();
         let memory = suite.memory();
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(units) = self.units.borrow_mut().as_mut() {
@@ -216,7 +216,7 @@ impl Aboard {
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn keep_units_blocking(&self, kept: impl FnOnce() -> Kept) {
         if let Some(units) = self.units.borrow_mut().as_mut() {
-            tell(units.step_blocking(Instant::now(), || kept().or(self.kept.get())));
+            tell(units.step_blocking(Instant::now(), || kept().or(self.kept())));
         }
     }
 
@@ -246,7 +246,7 @@ impl Aboard {
                             lost, "units begin with what the display knows of them"
                         );
                     }
-                    self.kept.set(read.memory);
+                    *self.kept.borrow_mut() = read.memory;
                 }
                 *self.units.borrow_mut() = Some(units);
             }
