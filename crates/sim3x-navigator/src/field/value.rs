@@ -7,7 +7,7 @@ use crate::clock::Clock;
 use crate::frequency::{Frequency, Side};
 use crate::fuel::FuelField;
 use crate::navigator::Navigator;
-use crate::text::Text;
+use crate::plan::PointName;
 use crate::view::Angle;
 
 use super::{Field, FieldData};
@@ -26,7 +26,7 @@ pub enum FieldValue {
     /// The flow of the fuel, in the unit that is chosen.
     Flow(f64),
     /// A waypoint.
-    Name(Text<8>),
+    Name(PointName),
     /// A distance.
     Distance(Miles),
     /// How long something takes.

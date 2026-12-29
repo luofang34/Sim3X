@@ -8,7 +8,7 @@ use crate::navigator::Navigator;
 use crate::number::NumberEntry;
 use crate::plan::{
     Beside, IDENT_PLACES, PLAN_IN_VIEW, Place, PlanField, PlanKey, PlanNumber, PlanPage, PlanPoint,
-    PlanQuestion, PlanRow, RowKind, Waypoint, WaypointKey,
+    PlanQuestion, PlanRow, PointName, RowKind, Waypoint, WaypointKey,
 };
 use crate::scroll::Scroll;
 use crate::text::Text;
@@ -44,7 +44,7 @@ pub enum PlanPageView {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PlanListView {
     /// Where the plan begins and where it ends, for the title.
-    pub ends: [Text<8>; 2],
+    pub ends: [PointName; 2],
     /// The point outside the plan to which the aircraft flies, which stands there instead
     /// (sec. 5.6).
     pub direct: Option<Waypoint>,
@@ -72,7 +72,7 @@ impl PlanLine {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PointLine {
     /// Its identifier, or what is flown until a leg ends that ends at no point.
-    pub ident: Text<8>,
+    pub ident: PointName,
     /// Its name, which a hold has not.
     pub name: Text<24>,
     /// What the line stands for.
@@ -130,7 +130,7 @@ impl WaypointView {
     pub const fn title(&self) -> &'static str {
         match self.kind {
             RowKind::Hold => "Hold Options",
-            RowKind::Waypoint(_) | RowKind::Leg => "Waypoint Options",
+            RowKind::Waypoint(_) | RowKind::AlongTrack | RowKind::Leg => "Waypoint Options",
         }
     }
 }
@@ -163,7 +163,7 @@ pub struct QuestionView {
     /// It.
     pub question: PlanQuestion,
     /// Where the leg begins that would be flown.
-    pub from: Option<Text<8>>,
+    pub from: Option<PointName>,
 }
 
 impl QuestionView {
@@ -217,7 +217,7 @@ impl IdentView {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SeveralView {
     /// How they are called.
-    pub ident: Text<8>,
+    pub ident: PointName,
     /// Those in view.
     pub lines: [Option<Place>; LINES_IN_VIEW],
 }

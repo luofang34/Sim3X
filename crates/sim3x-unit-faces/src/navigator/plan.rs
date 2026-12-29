@@ -48,7 +48,7 @@ pub(super) fn keys(page: &PlanPageView) -> Vec<Key> {
         }
         PlanPageView::Direct(page) => super::direct::keys(page),
         PlanPageView::Parallel(page) => super::parallel::keys(page),
-        PlanPageView::Number(..) => pads::digits(),
+        PlanPageView::Number(number, _) => pads::keys_of_plan(*number),
     }
 }
 
@@ -129,7 +129,7 @@ fn of_plan(canvas: &mut Canvas<'_>, nth: usize, shown: &PointLine, writing: &Wri
     body(canvas, place);
     let kind = match shown.kind {
         RowKind::Waypoint(kind) => Some(kind),
-        RowKind::Hold | RowKind::Leg => None,
+        RowKind::AlongTrack | RowKind::Hold | RowKind::Leg => None,
     };
     let colours = [of(Theme::CYAN), Theme::WHITE];
     waypoint(

@@ -80,14 +80,15 @@ impl WaypointKey {
     /// leg that leads to it (fig. 4-4).
     pub const fn at(self, point: PlanPoint, kind: RowKind) -> Option<bool> {
         let is_airport = matches!(kind, RowKind::Waypoint(WaypointKind::Airport));
-        let is_point = matches!(kind, RowKind::Waypoint(_));
+        let is_waypoint = matches!(kind, RowKind::Waypoint(_));
         match (self, kind) {
             (Self::Remove, _) => Some(true),
             (_, RowKind::Hold) => None,
             (Self::LoadProcedure, _) if !is_airport => None,
             (Self::LoadAirway, _) if is_airport => None,
-            (Self::Activate | Self::AlongTrack, _) if point.place == 0 => Some(false),
-            (Self::LoadAirway | Self::Info | Self::AlongTrack | Self::Hold, _) => Some(is_point),
+            (Self::Activate, _) if point.place == 0 => Some(false),
+            (Self::Hold, RowKind::AlongTrack) => Some(true),
+            (Self::LoadAirway | Self::Info | Self::AlongTrack | Self::Hold, _) => Some(is_waypoint),
             _ => Some(true),
         }
     }

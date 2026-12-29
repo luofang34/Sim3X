@@ -47,7 +47,7 @@ pub(super) fn plan() -> Plan {
                 kind,
                 waypoint: match kind {
                     RowKind::Waypoint(kind) => Some(waypoint(ident, kind)),
-                    RowKind::Hold | RowKind::Leg => None,
+                    RowKind::Hold | RowKind::AlongTrack | RowKind::Leg => None,
                 },
                 track: Direction::new(20.0 * nth as f64 + 34.0)
                     .ok()

@@ -17,7 +17,7 @@ use crate::scroll::Scroll;
 use crate::system::Setting;
 use crate::text::Text;
 
-use super::PlanRequest;
+use super::{PlanRequest, PointName};
 
 choices!(
     /// What the course indicator of the aircraft shows of this unit (sec. 8.4).
@@ -35,9 +35,9 @@ pub struct Leg {
     /// Where it begins.
     pub begin: LegBegin,
     /// What it leads to.
-    pub to: Text<8>,
+    pub to: PointName,
     /// What is flown after it.
-    pub next: Option<Text<8>>,
+    pub next: Option<PointName>,
     /// Whether that follows by itself.
     pub sequence: Sequence,
     /// How the aircraft is guided along it. None while nobody knows where it is.
@@ -48,7 +48,7 @@ pub struct Leg {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LegBegin {
     /// At a point.
-    At(Text<8>),
+    At(PointName),
     /// Where the aircraft was when the crew chose to fly direct.
     Direct,
     /// At no point that has a name.

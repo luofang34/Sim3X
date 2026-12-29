@@ -2,8 +2,8 @@
 
 use sim_glass::{Canvas, PageCaps, Point, Rect, Theme, pt};
 use sim3x_navigator::{
-    Amount, AmountView, DialView, FuelField, KeySet, NameView, NumberEntry, NumberView, PlanNumber,
-    Touch,
+    AlongTrack, Amount, AmountView, DialView, FuelField, KeySet, NameView, NumberEntry, NumberView,
+    PlanNumber, PlanTouch, Touch,
 };
 
 use super::keys::{Key, Look, Way};
@@ -19,6 +19,8 @@ const DIGITS: [[u8; 5]; 2] = [[1, 2, 3, 4, 5], [6, 7, 8, 9, 0]];
 const UPPER: f32 = 42.0;
 const FIRST: Rect = Rect::new(81.0, 10.0, 66.0, 62.0);
 const SECOND: Rect = Rect::new(155.0, 10.0, 66.0, 62.0);
+/// The one key in their place that has a value (fig. 4-16).
+const WIDE: Rect = Rect::new(81.0, 10.0, 92.0, 62.0);
 const ERASE: Rect = Rect::new(402.0, 10.0, 66.0, 62.0);
 /// The title and the field with what is entered.
 const TITLE: Point = pt(317.0, 16.0);
@@ -163,6 +165,16 @@ pub(super) fn course(canvas: &mut Canvas<'_>, title: &str, number: &NumberEntry)
     entry(canvas, title, &value, number.is_changed());
 }
 
+/// The keys of the keypad for `number` on a page with the plan.
+pub(super) fn keys_of_plan(number: PlanNumber) -> Vec<Key> {
+    let mut keys = digits();
+    if let PlanNumber::AlongTrack(along) = number {
+        let look = Look::Value(AlongTrack::MODE.to_owned(), along.mode().to_owned());
+        keys.push(Key::new(WIDE, look, Touch::Plan(PlanTouch::Mode)));
+    }
+    keys
+}
+
 /// The keypad for a number on a page with the plan.
 pub(super) fn of_plan(canvas: &mut Canvas<'_>, number: PlanNumber, entered: &NumberEntry) {
     let title = number.as_str();
@@ -171,6 +183,13 @@ pub(super) fn of_plan(canvas: &mut Canvas<'_>, number: PlanNumber, entered: &Num
         PlanNumber::Offset => {
             let miles = entered.value();
             let value = miles.map_or_else(|| "__ NM".to_owned(), |miles| format!("{miles:.0} NM"));
+            entry(canvas, title, &value, entered.is_changed());
+        }
+        PlanNumber::AlongTrack(along) => {
+            let sign = if along.is_before { '-' } else { '+' };
+            let miles = entered.value();
+            let miles = miles.map_or_else(|| "___".to_owned(), |miles| format!("{miles:03.0}"));
+            let value = format!("{sign}{miles} NM");
             entry(canvas, title, &value, entered.is_changed());
         }
     }

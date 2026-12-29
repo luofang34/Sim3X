@@ -1,5 +1,6 @@
 //! The one flight plan of the navigator, on its own screen and on the display.
 
+mod along;
 mod direct;
 mod facts;
 mod fields;
@@ -290,11 +291,16 @@ fn an_approach_keeps_its_points_and_the_navigator_says_so() {
 impl Planning {
     /// Opens the options of the point at `place`.
     fn show(&mut self, place: usize) {
+        self.touch(Touch::Drag(-20));
         for _ in 0..20 {
             let count = self.flown().plan.legs.len();
             let ident = self.idents()[place].to_owned();
-            let lines = self.lines();
-            if let Some(nth) = lines.iter().position(|line| line.ident.as_str() == ident) {
+            let is_hold = self.flown().plan.legs[place].is_hold();
+            let is_it = |line: &PointLine| {
+                line.ident.as_str().replace(' ', "") == ident
+                    && (line.kind == RowKind::Hold) == is_hold
+            };
+            if let Some(nth) = self.lines().iter().position(is_it) {
                 assert!(place < count);
                 self.plan(PlanTouch::Point(nth));
                 return;
