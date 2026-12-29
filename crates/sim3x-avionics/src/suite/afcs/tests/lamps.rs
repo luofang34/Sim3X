@@ -5,8 +5,8 @@ use alloc::vec::Vec;
 use super::table::{at_localizer, cruise, on_course, on_localizer, on_radial, press as press_all};
 use super::*;
 use crate::command::Setting;
-use crate::suite::afcs::MODE_LAMPS;
 use crate::suite::light::DIMMEST;
+use crate::suite::mode_lamps::MODE_LAMPS;
 use crate::suite::settings::{BacklightControl, DisplaySetup};
 
 use AfcsKey::{

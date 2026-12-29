@@ -2,8 +2,9 @@
 
 use sim3x_avionics::navdata::NavDb;
 use sim3x_avionics::sensed::Sensed;
-use sim3x_avionics::suite::afcs::{ModeLamps, ServoCommands};
+use sim3x_avionics::suite::afcs::ServoCommands;
 use sim3x_avionics::suite::lamps::Lamps;
+use sim3x_avionics::suite::mode_lamps::ModeLamps;
 use sim3x_avionics::suite::radios::AudioLamps;
 use tracing::info;
 

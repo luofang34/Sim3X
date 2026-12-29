@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use sim_avionics_bay::PanelLamp;
 use sim_core::ControlWork;
-use sim3x_avionics::suite::afcs::MODE_LAMPS;
+use sim3x_avionics::suite::mode_lamps::MODE_LAMPS;
 use sim3x_avionics::suite::radios::AUDIO_LAMPS;
 
 use super::*;
