@@ -2,20 +2,16 @@
 
 use sim3x_lines::Refused;
 
-use crate::home::StretchSide;
-use crate::name::NameEntry;
 use crate::navigator::Navigator;
 use crate::number::NumberEntry;
 use crate::pages::Page;
 use crate::scroll::Scroll;
-use crate::text::Text;
 use crate::view::{LINES_IN_VIEW, Notice};
 
 use super::{
-    AirwayChoice, AirwayPage, AirwayTouch, AlongTrack, Around, ColumnTouch, DirectPage,
-    DirectTouch, HoldAt, HoldNumber, HoldPage, HoldTouch, IDENT_PLACES, ParallelTouch,
-    ParallelTrack, Place, PlanKey, PlanPoint, PlanRequest, PreviewPage, PreviewTouch, RowKind,
-    Waypoint, WaypointKey, WaypointKind,
+    AirwayChoice, AirwayPage, AirwayTouch, AlongTrack, ColumnTouch, DirectPage, DirectTouch,
+    HoldAt, HoldNumber, HoldPage, HoldTouch, IdentPage, ParallelTouch, ParallelTrack, PlanKey,
+    PlanPoint, PlanRequest, PreviewPage, PreviewTouch, Purpose, RowKind, Waypoint, WaypointKey,
 };
 
 /// A page that has to do with the plan.
@@ -86,34 +82,6 @@ impl PlanNumber {
     }
 }
 
-/// The keypad for an identifier.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct IdentPage {
-    pub(crate) entry: NameEntry<IDENT_PLACES>,
-    pub(crate) purpose: Purpose,
-}
-
-/// What a waypoint is looked for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Purpose {
-    /// The end of the plan.
-    Append,
-    /// The place before a point.
-    Before(PlanPoint),
-    /// The place behind a point.
-    After(PlanPoint),
-    /// A direct course.
-    Direct,
-    /// What is known of one of that kind.
-    Info(WaypointKind),
-    /// The procedures of an airport.
-    Procedures,
-    /// An end of the stretch that the crew plans.
-    Stretch(StretchSide),
-    /// Where satellites are wanted.
-    Prediction,
-}
-
 /// A question before something is done, which 'OK' answers and 'Cancel' leaves
 /// (sec. 4.2.1.1, 4.2.1.5).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -182,36 +150,6 @@ impl PlanPage {
             | Self::Airway(_)
             | Self::Number(..) => true,
             _ => false,
-        }
-    }
-}
-
-impl Purpose {
-    pub(super) const fn around(self, count: usize) -> Around {
-        match self {
-            Self::Append => Around::Before(count),
-            Self::Before(point) => Around::Before(point.place),
-            Self::After(point) => Around::Before(point.place.saturating_add(1)),
-            Self::Direct
-            | Self::Info(_)
-            | Self::Procedures
-            | Self::Stretch(_)
-            | Self::Prediction => Around::Aircraft,
-        }
-    }
-
-    /// The kind it has to be. The guide has the crew choose the kind before the identifier
-    /// (sec. 7.1); that the keypad finds no other then is assumed.
-    pub(super) const fn kind(self) -> Option<WaypointKind> {
-        match self {
-            Self::Info(kind) => Some(kind),
-            Self::Procedures => Some(WaypointKind::Airport),
-            Self::Append
-            | Self::Before(_)
-            | Self::After(_)
-            | Self::Direct
-            | Self::Stretch(_)
-            | Self::Prediction => None,
         }
     }
 }
@@ -294,13 +232,6 @@ impl Navigator {
             RowKind::Waypoint(_) | RowKind::AlongTrack | RowKind::Hold | RowKind::Leg => {}
         }
         self.open(PlanPage::Options(row.point(), row.kind, row.waypoint));
-        Ok(())
-    }
-
-    pub(crate) fn open_ident(&mut self, purpose: Purpose) -> Result<(), Refused> {
-        self.session.key_set = 0;
-        let entry = NameEntry::new(Text::EMPTY);
-        self.open(PlanPage::Ident(IdentPage { entry, purpose }));
         Ok(())
     }
 
@@ -454,40 +385,5 @@ impl Navigator {
             PlanNumber::AlongTrack(along) => self.enter_along(along, entry),
             PlanNumber::Hold(_, number) => self.enter_hold(number, entry),
         }
-    }
-
-    /// 'Enter' on the keypad takes the waypoint in the field. If several are called so the crew
-    /// chooses; the figures only tell that there are several (sec. 1.12.1).
-    pub(crate) fn enter_ident(&mut self, page: IdentPage) -> Result<(), Refused> {
-        let places = self.places().ok_or(Refused::KeyInhibited)?;
-        let [first, ..] = places.found;
-        if places.count() > 1 {
-            self.open(PlanPage::Several(page, Scroll::default()));
-            return Ok(());
-        }
-        self.take_place(page.purpose, first)
-    }
-
-    fn take_place(&mut self, purpose: Purpose, place: Option<Place>) -> Result<(), Refused> {
-        let waypoint = place.ok_or(Refused::KeyInhibited)?.waypoint;
-        let request = match purpose {
-            Purpose::Append => PlanRequest::Append(waypoint),
-            Purpose::Before(point) => PlanRequest::InsertBefore(point, waypoint),
-            Purpose::After(point) => PlanRequest::InsertAfter(point, waypoint),
-            Purpose::Direct => return self.choose_direct(waypoint),
-            Purpose::Info(_) => return self.choose_info(waypoint),
-            Purpose::Procedures => return self.choose_airport(waypoint),
-            Purpose::Stretch(side) => return self.choose_stretch_end(side, waypoint),
-            Purpose::Prediction => return self.choose_arrival(waypoint),
-        };
-        self.request(request)
-    }
-
-    /// Those that are called alike, from the first in view on.
-    pub(crate) fn several_from(&self, scroll: Scroll) -> impl Iterator<Item = Place> + use<> {
-        let found = self.places().map(|places| (places.found, places.count()));
-        let (found, count) = found.unwrap_or(([None; super::FOUND], 0));
-        let first = scroll.first(count, LINES_IN_VIEW);
-        found.into_iter().flatten().skip(first)
     }
 }

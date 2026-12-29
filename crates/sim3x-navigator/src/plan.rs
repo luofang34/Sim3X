@@ -11,6 +11,7 @@ mod course;
 mod direct;
 mod guidance;
 mod hold;
+mod ident;
 mod keys;
 mod parallel;
 mod places;
@@ -43,6 +44,7 @@ pub use guidance::{
     CourseSource, Destination, Guidance, GuidanceTouch, Leg, LegBegin, LegPoint, Sequence, Stop,
 };
 pub use hold::{Hold, HoldAt, HoldLegs, HoldLength, HoldNumber, HoldPage, HoldTouch, HoldWay};
+pub(crate) use ident::{IdentPage, Purpose};
 pub use keys::{PlanKey, WaypointKey};
 pub use parallel::{Beside, Hand, ParallelEnd, ParallelLimit, ParallelTouch, ParallelTrack};
 pub use places::{Around, FOUND, NEAREST_NM, Place, Places, Search};
@@ -52,7 +54,7 @@ pub use preview::{
 };
 pub(crate) use preview::{PREVIEW_IN_VIEW, PreviewPage};
 pub use stretch::{PlanPart, Stretch, StretchEnd, StretchFacts, SunTimes};
-pub(crate) use work::{IdentPage, PlanPage, Purpose};
+pub(crate) use work::PlanPage;
 pub use work::{PlanNumber, PlanQuestion, PlanTouch};
 
 /// Places of an identifier on the keypad (sec. 4.1).
