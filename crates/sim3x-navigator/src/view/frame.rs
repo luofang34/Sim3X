@@ -173,7 +173,9 @@ impl Navigator {
         Left {
             key: match page {
                 Page::Fuel(FuelField::OnBoard, _) => Some(LeftKey::SetCapacities),
-                Page::Settings(SystemPage::Main(SystemKey::GpsStatus)) => Some(LeftKey::Providers),
+                Page::Settings(SystemPage::Main(SystemKey::GpsStatus), _) => {
+                    Some(LeftKey::Providers)
+                }
                 Page::Dial(dial) if self.can_find(&dial) => Some(LeftKey::Find),
                 Page::Own(_, draft) => draft.place.map(|_| LeftKey::Delete),
                 Page::Plan(PlanPage::List(_) | PlanPage::Catalog(CatalogPage::List(_)))
@@ -205,9 +207,9 @@ impl Navigator {
             | Page::Capacities
             | Page::Find(_)
             | Page::Details(..)
-            | Page::Settings(_)
             | Page::Guidance(GuidancePage::Menu | GuidancePage::Fields) => Right::Empty,
             Page::Guidance(GuidancePage::Shown) => Right::Map,
+            Page::Settings(page, scroll) => self.right_of_settings(page, scroll),
             Page::Info(page) => match page {
                 InfoPage::Runways(.., scroll) | InfoPage::Services(_, scroll) => {
                     let [rows, in_view] = self.info_rows(page);
@@ -287,6 +289,13 @@ impl Navigator {
         page.scroll_mut().map_or(Right::Empty, |scroll| {
             Right::Scroll(scroll.keys(rows, in_view))
         })
+    }
+
+    fn right_of_settings(&self, page: SystemPage, scroll: Scroll) -> Right {
+        match self.settings_rows(page) {
+            [0, 0] => Right::Empty,
+            [rows, in_view] => Right::Scroll(scroll.keys(rows, in_view)),
+        }
     }
 
     fn right_of_plan(&self, page: PlanPage) -> Right {

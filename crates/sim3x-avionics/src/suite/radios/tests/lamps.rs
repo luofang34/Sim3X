@@ -2,7 +2,7 @@
 
 use alloc::vec::Vec;
 
-use super::super::{AUDIO_LAMPS, AudioLamp, AudioSource, Seat};
+use super::super::{AUDIO_LAMPS, AudioKey, AudioLamp, AudioSource, Seat};
 use super::*;
 use crate::aircraft::AudioPanelKind;
 use crate::sensed::failures::Failure;
@@ -52,6 +52,15 @@ fn step_by_step(flier: &mut Flier, steps: &[(RadioCommand, &[AudioLamp])]) {
     }
 }
 
+/// Presses each key in turn, after which these lamps are lit.
+fn key_by_key(flier: &mut Flier, steps: &[(AudioKey, &[AudioLamp])]) {
+    for (key, expected) in steps {
+        press(flier, *key);
+        flier.fly(0.1);
+        assert_eq!(lit(flier), *expected, "after {key:?}");
+    }
+}
+
 /// 190-01134-12, "Features and Operation".
 #[test]
 fn a_lamp_is_lit_while_what_its_key_selects_is_selected() {
@@ -89,39 +98,51 @@ fn a_lamp_is_lit_while_what_its_key_selects_is_selected() {
 #[test]
 fn a_lamp_is_lit_while_the_telephone_or_the_music_is_selected() {
     use AudioLamp::{Music, Telephone};
-    use AudioSwitch::{Music1, Music2, Telephone as Tel};
+    let [tel, music_1, music_2] = [AudioKey::Telephone, AudioKey::Music(0), AudioKey::Music(1)];
     let lit = |of: &[AudioLamp]| {
         let mut lamps = FIRST.to_vec();
         lamps.extend(of);
         lamps
     };
     let steps = [
-        (Tel, lit(&[Telephone])),
-        (Music2, lit(&[Telephone, Music(1)])),
-        (Music1, lit(&[Telephone, Music(0), Music(1)])),
-        (Tel, lit(&[Music(0), Music(1)])),
-        (Music1, lit(&[Music(1)])),
-        (Music2, lit(&[])),
+        (tel, lit(&[Telephone])),
+        (music_2, lit(&[Telephone, Music(1)])),
+        (music_1, lit(&[Telephone, Music(0), Music(1)])),
+        (tel, lit(&[Music(0), Music(1)])),
+        (music_1, lit(&[Music(1)])),
+        (music_2, lit(&[])),
     ];
     let mut flier = level();
-    for (switch, lamps) in &steps {
-        step_by_step(&mut flier, &[(RadioCommand::Audio(*switch), lamps)]);
+    for (key, lamps) in &steps {
+        key_by_key(&mut flier, &[(*key, lamps)]);
     }
 }
 
 /// The same guide, "Intercom System": each place on it is taken or not by its own key.
 #[test]
 fn a_lamp_of_the_intercom_is_lit_while_somebody_is_on_it() {
-    let turn = |seat| RadioCommand::Audio(AudioSwitch::OnIntercom(seat));
     let [talks, hears] = [Microphone(0), COM_1];
-    let steps: [(RadioCommand, &[AudioLamp]); 5] = [
+    let turn = AudioKey::Intercom;
+    let steps: [(AudioKey, &[AudioLamp]); 5] = [
         (turn(Seat::Pilot), &[talks, hears, COPILOT]),
         (turn(Seat::Passengers), &[talks, hears, COPILOT, PASSENGERS]),
         (turn(Seat::Copilot), &[talks, hears, PASSENGERS]),
         (turn(Seat::Passengers), &[talks, hears]),
         (turn(Seat::Pilot), &[talks, hears, PILOT]),
     ];
-    step_by_step(&mut level(), &steps);
+    key_by_key(&mut level(), &steps);
+}
+
+/// "Copilot Configured as Crew or Passenger": the key has no use while they are a passenger.
+#[test]
+fn the_lamp_of_a_copilot_is_dark_while_they_are_a_passenger() {
+    let mut flier = level();
+    let mut shows = |expected: &[AudioLamp]| {
+        hold(&mut flier, AudioKey::Intercom(Seat::Copilot), 2.2);
+        assert_eq!(lit(&flier), expected);
+    };
+    shows(&[Microphone(0), COM_1, PILOT]);
+    shows(&FIRST);
 }
 
 /// 190-01134-12, "Transmit Indications".
@@ -200,32 +221,31 @@ fn the_lamp_of_a_marker_is_lit_for_as_long_as_the_beacon_is_received() {
 /// one that is received is silenced.
 #[test]
 fn the_lamp_above_the_key_of_the_markers_is_lit_until_they_are_deselected() {
-    let key = RadioCommand::Audio(AudioSwitch::MarkerOrMute);
     let mut flier = level();
-    let mut press = |expected: &[AudioLamp]| {
-        ask(&mut flier, key.clone()).unwrap();
+    let mut shows = |expected: &[AudioLamp]| {
+        press(&mut flier, AudioKey::Marker);
         for _ in 0..10 {
             flier.fly(0.1);
             let lamps = lit(&flier);
             assert_eq!(lamps.get(FIRST.len()..), Some(expected));
         }
     };
-    press(&[MarkerAudio]);
-    press(&[]);
-    press(&[MarkerAudio]);
+    shows(&[MarkerAudio]);
+    shows(&[]);
+    shows(&[MarkerAudio]);
     flier.fault = |sensed| sensed.marker = Some(1);
     flier.fly(0.1);
-    let mut press = |expected: &[AudioLamp], is_heard| {
-        ask(&mut flier, key.clone()).unwrap();
+    let mut shows = |expected: &[AudioLamp], is_heard| {
+        press(&mut flier, AudioKey::Marker);
         flier.fly(0.1);
         assert_eq!(lit(&flier).get(FIRST.len()..), Some(expected));
         let mix = flier.suite.audio_mix();
         let level = mix.headsets[0].level(AudioSource::Marker);
         assert_eq!(level > 0.0, is_heard);
     };
-    press(&[MarkerAudio, Marker(1)], false);
-    press(&[Marker(1)], false);
-    press(&[MarkerAudio, Marker(1)], true);
+    shows(&[MarkerAudio, Marker(1)], false);
+    shows(&[Marker(1)], false);
+    shows(&[MarkerAudio, Marker(1)], true);
 }
 
 /// 190-01134-12, "Power-Up".

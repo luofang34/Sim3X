@@ -56,12 +56,22 @@ pub(super) fn cleaning(canvas: &mut Canvas<'_>) {
     }
 }
 
-/// A part of a page, with its name on its edge.
+/// A part of a page, with its name at the left on its edge.
 pub(super) fn part(canvas: &mut Canvas<'_>, over: Rect, name: &str) {
+    named_on_its_edge(canvas, over, name, |_| over.x + 16.0);
+}
+
+/// The same with its name in the middle.
+pub(super) fn part_with_name_in_the_middle(canvas: &mut Canvas<'_>, over: Rect, name: &str) {
+    named_on_its_edge(canvas, over, name, |wide| over.centre().x - wide / 2.0);
+}
+
+/// `left` tells where a name begins that is so wide.
+fn named_on_its_edge(canvas: &mut Canvas<'_>, over: Rect, name: &str, left: impl Fn(f32) -> f32) {
     canvas.rounded(over, 6.0, Some(Theme::BLACK), Some((EDGE, Theme::EDGE)));
     let style = bold(PageCaps::LABEL, Theme::WHITE).left();
-    let at = pt(over.x + 16.0, over.y);
     let wide = canvas.width(style, name).min(over.w - 32.0);
+    let at = pt(left(wide), over.y);
     let beneath = Rect::new(at.x - 4.0, at.y - 8.0, wide + 8.0, 16.0);
     canvas.fill(beneath, Theme::BENEATH);
     canvas.text_fitted(at, style, over.w - 32.0, name);

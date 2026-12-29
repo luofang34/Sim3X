@@ -135,7 +135,7 @@ impl Installation {
             navigator.preview = self.stations.preview(&self.stack, &self.suite, db);
             navigator.safe = self.stations.safe_heights(unit, flown, db);
             if let Some(plan) = &mut navigator.plan {
-                self.stations.clear_trip(unit, &self.suite, plan, db);
+                self.stations.clear_trip(&self.stack, &self.suite, plan, db);
             }
             navigator.legs = self.stations.legs(&self.stack, &self.suite, db);
             navigator.facts = self.stations.facts(unit, flown, clock_utc_s, db);
@@ -162,9 +162,10 @@ impl Installation {
         }
     }
 
-    /// What the display is told of the transponder, which is wired to the air data and attitude
-    /// unit: that one `speaks` for it, or nobody does.
-    pub(super) fn transponder(
+    /// What the display is told of the units that are no radios: of the transponder, which is wired
+    /// to the air data and attitude unit, so that this one `speaks` for it or nobody does, and of
+    /// the audio panel, to which the talk keys lead.
+    pub(super) fn other_units(
         &mut self,
         readings: &Readings<'_>,
         on_ground: bool,
@@ -173,6 +174,7 @@ impl Installation {
         RadioUnits {
             transponder: (!speaks).then_some(TransponderFault::Silent),
             replying: self.replying(readings, on_ground),
+            talk_keys: readings.cockpit.push_to_talk,
             ..RadioUnits::default()
         }
     }

@@ -5,6 +5,7 @@
 
 use sim3x_lines::Refused;
 
+use crate::home::{StretchPage, UtilityPage};
 use crate::navigator::Navigator;
 use crate::pages::Page;
 use crate::scroll::Scroll;
@@ -37,9 +38,9 @@ pub struct Catalog {
     pub can_store: bool,
     /// The number that the next new plan has.
     pub next: u32,
-    /// The one that the crew [changes](Navigator::edits). One without a waypoint is not in the
-    /// list.
-    pub changed: Option<StoredRoute>,
+    /// The one of which the crew looks at the [list](Navigator::lists). One without a waypoint is
+    /// not among the rows.
+    pub listed: Option<StoredRoute>,
 }
 
 /// A plan of the catalogue.
@@ -190,15 +191,17 @@ impl CatalogKey {
 
 impl Navigator {
     /// Whether the unit wants to be told of the catalogue now. It does so on the page of the plan,
-    /// so that the keys of the menu are right as soon as that is opened, and on all that stands
-    /// on the list of the catalogue.
+    /// so that the keys of the menu are right as soon as that is opened, on all that stands on the
+    /// list of the catalogue, and while the crew plans along a plan, which can be one of these
+    /// (fig. 14-22).
     pub fn looks_at_catalog(&self) -> bool {
         let is_plan = matches!(
             self.session.pages.shown,
             Page::Plan(PlanPage::List(_) | PlanPage::Menu)
         );
         let is_catalog = |page| matches!(page, Page::Plan(PlanPage::Catalog(_)));
-        self.is_started() && (is_plan || self.session.pages.down().any(is_catalog))
+        self.is_started()
+            && (is_plan || self.plans_along() || self.session.pages.down().any(is_catalog))
     }
 
     /// The first row of the catalogue that the unit wants to be told. A list that is moved finds
@@ -206,12 +209,16 @@ impl Navigator {
     pub fn catalog_from(&self) -> usize {
         const BEFORE: usize = (CATALOG_ROWS - PLAN_IN_VIEW) / 2;
         let list = |page| match page {
-            Page::Plan(PlanPage::Catalog(CatalogPage::List(moved))) => Some(moved),
+            Page::Plan(PlanPage::Catalog(CatalogPage::List(moved))) => {
+                Some(self.catalog_first(moved))
+            }
+            Page::Utilities(UtilityPage::Stretch(StretchPage::Plans(scroll))) => {
+                Some(self.first_stored(scroll))
+            }
             _ => None,
         };
-        let moved = self.session.pages.down().find_map(list);
-        let moved = moved.unwrap_or(Some(Scroll::default()));
-        self.catalog_first(moved).saturating_sub(BEFORE)
+        let first = self.session.pages.down().find_map(list);
+        first.unwrap_or_default().saturating_sub(BEFORE)
     }
 
     pub(crate) const fn catalog(&self) -> Option<&Catalog> {
@@ -244,7 +251,7 @@ impl Navigator {
         catalog.rows.get(nth).copied().flatten()
     }
 
-    fn catalog_used(&self) -> usize {
+    pub(crate) fn catalog_used(&self) -> usize {
         self.catalog().map_or(0, |catalog| catalog.used)
     }
 

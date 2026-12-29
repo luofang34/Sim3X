@@ -8,17 +8,7 @@ use super::*;
 /// The catalogue with a plan to KB and one to KC, and the list of the one with this `number`,
 /// which has these `idents`.
 fn told(bench: &mut Bench, number: u32, idents: &[&str]) {
-    hold(bench, &["KB", "KC"], None);
-    let changed = StoredRoute {
-        number,
-        plan: Plan {
-            from: bench.unit.stored_from(),
-            ..plan(idents, None)
-        },
-    };
-    let catalog = bench.inputs.catalog.as_mut().unwrap();
-    catalog.changed = Some(changed);
-    bench.wait(STEP_S);
+    hold_and_list(bench, &["KB", "KC"], number, idents);
 }
 
 /// The page of the plan to KC, which begins at KA and leads over KX.

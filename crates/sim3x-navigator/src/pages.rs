@@ -68,7 +68,7 @@ pub(crate) enum Page {
     /// The System page.
     System(Scroll),
     /// One of the pages behind it.
-    Settings(SystemPage),
+    Settings(SystemPage, Scroll),
     /// The list of a setting.
     Choice(Setting, Scroll),
     /// The keypad of a setting, and whether the number is behind UTC, or west.
@@ -88,6 +88,11 @@ pub(crate) enum Page {
 }
 
 impl Page {
+    /// A page of the system, from its top.
+    pub(crate) const fn system(page: SystemPage) -> Self {
+        Self::Settings(page, Scroll::at(0))
+    }
+
     /// The radio it belongs to.
     pub(crate) const fn side(self) -> Option<Side> {
         match self {
@@ -111,7 +116,7 @@ impl Page {
             | Self::Home(_)
             | Self::Messages(_)
             | Self::System(_)
-            | Self::Settings(_)
+            | Self::Settings(..)
             | Self::Choice(..)
             | Self::Amount(..)
             | Self::Plan(_)

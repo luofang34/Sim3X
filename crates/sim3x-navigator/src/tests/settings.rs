@@ -4,6 +4,18 @@ use super::*;
 
 const SETUP: SystemKey = SystemKey::Setup;
 
+/// The units in their order (fig. 15-41 and 15-44).
+const UNITS: [&str; 8] = [
+    "Altitude/Vertical Speed",
+    "Distance/Speed",
+    "Fuel",
+    "Magnetic Variation",
+    "NAV Angle",
+    "Position Format",
+    "Pressure",
+    "Temperature",
+];
+
 /// A unit on the page behind `key`, and behind `sub` on it.
 fn on(key: SystemKey, sub: Option<SubKey>) -> Bench {
     let mut bench = Bench::new();
@@ -24,6 +36,16 @@ fn lines(bench: &Bench) -> Vec<Line> {
         PageView::Settings(view) => view.lines.into_iter().flatten().collect(),
         other => panic!("{other:?}"),
     }
+}
+
+/// Every line of a list, however few are in view.
+fn whole_list(bench: &mut Bench) -> Vec<Line> {
+    while bench.touch(Touch::Up).is_ok() {}
+    let mut all = lines(bench);
+    while bench.touch(Touch::Down).is_ok() {
+        all.extend(lines(bench).last());
+    }
+    all
 }
 
 fn choose(bench: &mut Bench, setting: Setting, place: usize) -> Result<(), Refused> {
@@ -69,14 +91,16 @@ fn every_value_of_every_list_can_be_chosen_and_none_beyond() {
         Setting::Temperature,
     ];
     let mut bench = on(SystemKey::Units, None);
-    assert_eq!(lines(&bench).len(), 8);
+    assert_eq!(whole_list(&mut bench).len(), 8);
     for setting in on_units {
         for (place, words) in setting.words().iter().enumerate() {
             choose(&mut bench, setting, place).unwrap();
-            let shown = lines(&bench).into_iter().find_map(|line| match line {
-                Line::Choice(of, _, value) if of == setting => Some(value),
-                _ => None,
-            });
+            let shown = whole_list(&mut bench)
+                .into_iter()
+                .find_map(|line| match line {
+                    Line::Choice(of, _, value) if of == setting => Some(value),
+                    _ => None,
+                });
             assert_eq!(shown, Some(*words));
             bench.touch(Touch::Setting(setting)).unwrap();
             let PageView::Choice(list) = bench.page() else {
@@ -91,6 +115,41 @@ fn every_value_of_every_list_can_be_chosen_and_none_beyond() {
         bench.touch(Touch::Back).unwrap();
     }
     assert_eq!(settings(&bench).units.fuel, FuelUnit::Pounds);
+}
+
+// NUN-021, NUN-022, NSY-037
+#[test]
+fn a_list_of_settings_moves_and_stays_where_it_was_when_the_crew_comes_back() {
+    let mut bench = on(SystemKey::Units, None);
+    let keys = |bench: &Bench| match bench.view().right {
+        Right::Scroll(keys) => [keys.up, keys.down],
+        other => panic!("{other:?}"),
+    };
+    let first = |bench: &Bench| match lines(bench)[..] {
+        [Line::Choice(_, name, _) | Line::Amount(_, name, ..), _, _] => name,
+        ref other => panic!("{other:?}"),
+    };
+    assert_eq!((first(&bench), keys(&bench)), (UNITS[0], [false, true]));
+    assert_eq!(bench.touch(Touch::Up), Err(Refused::KeyInhibited));
+    bench.touch(Touch::Drag(3)).unwrap();
+    assert_eq!((first(&bench), keys(&bench)), (UNITS[3], [true, true]));
+    choose(&mut bench, Setting::NavAngle, 2).unwrap();
+    assert_eq!(first(&bench), UNITS[3]);
+    bench.touch(Touch::Amount(Amount::Variation)).unwrap();
+    bench.touch(Touch::Back).unwrap();
+    assert_eq!(first(&bench), UNITS[3]);
+    bench.touch(Touch::Drag(9)).unwrap();
+    assert_eq!((first(&bench), keys(&bench)), (UNITS[5], [true, false]));
+    assert_eq!(bench.touch(Touch::Down), Err(Refused::KeyInhibited));
+    let names = whole_list(&mut bench).into_iter().map(|line| match line {
+        Line::Choice(_, name, _) | Line::Amount(_, name, ..) => name,
+        other => panic!("{other:?}"),
+    });
+    assert!(names.eq(UNITS));
+    // A page that is no list does not move.
+    let mut bench = on(SystemKey::Audio, None);
+    assert_eq!(bench.view().right, Right::Empty);
+    assert_eq!(bench.touch(Touch::Drag(1)), Err(Refused::KeyInhibited));
 }
 
 // NSY-018 to NSY-020
@@ -340,7 +399,7 @@ fn the_click_is_set_in_percent_by_two_arrows() {
         while bench.touch(Touch::Arrow { is_up }).is_ok() {}
         assert_eq!(settings(&bench).click, end);
         let arrows = [end > 0, end < 100];
-        let line = Line::Level("Key Click Volume", i16::from(end), arrows);
+        let line = Line::Level("Click Volume", i16::from(end), arrows);
         assert_eq!(lines(&bench), [line]);
     }
 }

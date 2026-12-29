@@ -1,6 +1,7 @@
 //! The plans in the navigator's own memory (190-01004-03 Rev. P, sec. 4.3.1 and 4.3.7).
 
 mod changed;
+mod planned;
 
 use std::format;
 use std::string::String;

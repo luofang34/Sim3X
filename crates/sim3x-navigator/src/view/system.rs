@@ -4,7 +4,7 @@ use sim3x_lines::ComSpacing;
 
 use crate::clock::Clock;
 use crate::database::{Databases, waiting};
-use crate::field::{Field, FieldPlace, FieldTab, FieldValue};
+use crate::field::{Field, FieldValue};
 use crate::home::{COLUMNS, ROWS_IN_VIEW};
 use crate::navigator::Navigator;
 use crate::number::NumberEntry;
@@ -35,7 +35,7 @@ pub struct SystemView {
 pub struct SettingsView {
     /// Which. Its title is the name of its key.
     pub page: SystemPage,
-    /// What stands on it.
+    /// What stands on it. Of a list that is [longer](SystemPage::in_view) those in view.
     pub lines: [Option<Line>; LINES],
 }
 
@@ -50,6 +50,9 @@ pub enum Line {
     Switch(Switch, &'static str, bool),
     /// A key that goes on to the next value.
     Next(Switch, &'static str, &'static str),
+    /// 'Restore Defaults', under words that tell the crew to touch the field at the right
+    /// (fig. 15-39).
+    Restore,
     /// A key with a number, which opens a keypad. The last tells whether it can be edited.
     Amount(Amount, &'static str, f64, bool),
     /// A level in percent between two arrows, and whether each of them does anything.
@@ -58,7 +61,8 @@ pub enum Line {
     Light(Option<u8>),
     /// Date and time, or dashes (NSY-020).
     Clock(Option<Clock>),
-    /// A name with words.
+    /// A name with words. On the page about the unit the first two are its own, and the others
+    /// the versions of what works in it (fig. 15-5).
     Words(&'static str, &'static str),
     /// A connected unit, with a green check mark while it answers and a red cross while it does
     /// not (NSY-005).
@@ -133,16 +137,18 @@ impl Navigator {
                     rows: core::array::from_fn(|_| core::array::from_fn(|_| keys.next())),
                 })
             }
-            Page::Settings(SystemPage::Main(SystemKey::GpsStatus)) => {
+            Page::Settings(SystemPage::Main(SystemKey::GpsStatus), _) => {
                 PageView::GpsStatus(self.gps_status())
             }
-            Page::Settings(page) => PageView::Settings(SettingsView {
-                page,
-                lines: match page {
-                    SystemPage::Main(key) => self.main_lines(key),
-                    SystemPage::Sub(key) => self.sub_lines(key),
-                },
-            }),
+            Page::Settings(page, scroll) => {
+                let lines = self.settings_lines(page).into_iter().flatten();
+                let in_view = page.in_view().unwrap_or(LINES);
+                let first = scroll.first(lines.clone().count(), in_view);
+                PageView::Settings(SettingsView {
+                    page,
+                    lines: filled(lines.skip(first).take(in_view)),
+                })
+            }
             Page::Choice(setting, scroll) => {
                 let words = setting.words();
                 let chosen = setting.chosen(&self.memory.settings);
@@ -163,6 +169,21 @@ impl Navigator {
                 is_minus: amount.has_sides().then_some(is_minus),
             }),
             _ => return None,
+        })
+    }
+
+    fn settings_lines(&self, page: SystemPage) -> [Option<Line>; LINES] {
+        match page {
+            SystemPage::Main(key) => self.main_lines(key),
+            SystemPage::Sub(key) => self.sub_lines(key),
+        }
+    }
+
+    /// How many lines `page` has and how many are in view, if they are a list that moves. None of
+    /// either if they are not.
+    pub(crate) fn settings_rows(&self, page: SystemPage) -> [usize; 2] {
+        page.in_view().map_or([0; 2], |in_view| {
+            [self.settings_lines(page).iter().flatten().count(), in_view]
         })
     }
 
@@ -211,19 +232,12 @@ impl Navigator {
                 self.amount_line(Amount::Proximity, "Proximity"),
                 Line::Page(SubKey::AirspaceOptions),
             ]),
-            SystemKey::UserFields => {
-                let setting = Setting::Field(FieldPlace::Side, FieldTab::Data);
-                filled([Line::Choice(
-                    setting,
-                    "User Fields",
-                    settings.field.as_str(),
-                )])
-            }
+            SystemKey::UserFields => filled([Line::Restore]),
             SystemKey::Units => self.unit_lines(),
             SystemKey::Audio => {
                 let click = settings.click;
                 let arrows = [click > 0, click < 100];
-                filled([Line::Level("Key Click Volume", i16::from(click), arrows)])
+                filled([Line::Level("Click Volume", i16::from(click), arrows)])
             }
             SystemKey::Backlight => {
                 let (offset, light) = (settings.light_offset, self.light());
@@ -249,13 +263,15 @@ impl Navigator {
         Line::Choice(setting, name, words.copied().unwrap_or_default())
     }
 
+    /// In the order of fig. 15-41 and 15-44. That the pressure and the temperature follow is
+    /// assumed: they do in the table of the guide.
     fn unit_lines(&self) -> [Option<Line>; LINES] {
         filled([
             self.choice_line(Setting::Altitude, "Altitude/Vertical Speed"),
             self.choice_line(Setting::Distance, "Distance/Speed"),
             self.choice_line(Setting::Fuel, "Fuel"),
-            self.choice_line(Setting::NavAngle, "Nav Angle"),
             self.amount_line(Amount::Variation, "Magnetic Variation"),
+            self.choice_line(Setting::NavAngle, "NAV Angle"),
             self.choice_line(Setting::Position, "Position Format"),
             self.choice_line(Setting::Pressure, "Pressure"),
             self.choice_line(Setting::Temperature, "Temperature"),
@@ -296,6 +312,8 @@ impl Navigator {
                 let own = [
                     ("Serial Number", product.serial),
                     ("System ID", product.system),
+                    ("Main Software Version", product.software),
+                    ("GPS / WAAS Software Version", product.receiver_software),
                 ];
                 let all = own.into_iter().chain(product.parts.iter().copied());
                 filled(all.map(|(name, words)| Line::Words(name, words)))

@@ -8,6 +8,7 @@ use sim3x_avionics::demo::{Flier, STEP_S};
 use sim3x_avionics::sensed::Word;
 use sim3x_avionics::suite::afcs::AfcsKey;
 use sim3x_avionics::suite::alerts::{Alerts, Sound};
+use sim3x_avionics::suite::radios::AudioKey;
 
 use crate::{Held, LetGo, Levels, Listener, Marker, Message, Order, Stalling, Station};
 
@@ -445,6 +446,23 @@ fn the_recording_is_asked_for_with_every_press() {
     assert!(asked(&mut flier, 1));
     assert!(!asked(&mut flier, 0));
     assert!(asked(&mut flier, 1));
+}
+
+/// The recorder follows the radio that is talked on otherwise.
+#[test]
+fn what_is_received_is_recorded_while_the_crew_speaks_to_the_passengers() {
+    let mut flier = Flier::at(270.0, 20.0, 90.0);
+    let mut listener = following(&flier);
+    let mut recorded = |flier: &mut Flier, is_in| {
+        let key = RadioCommand::Key(AudioKey::Speaker, is_in);
+        flier.send(Command::Radio(key));
+        flier.fly(2.2);
+        held(&orders(&mut listener, flier)).unwrap().talked_on
+    };
+    assert_eq!(recorded(&mut flier, true), Some(0));
+    let mix = flier.suite.audio_mix();
+    assert_eq!(mix.headsets[0].talks_on, None);
+    assert_eq!(recorded(&mut flier, false), Some(0));
 }
 
 /// The display makes the tones: without power it makes none, and tells none later. The radios

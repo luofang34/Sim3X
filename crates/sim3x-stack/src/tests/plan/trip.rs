@@ -6,7 +6,6 @@ use sim3x_avionics::suite::safe::SafeAltitudes;
 use sim3x_navigator::{StretchFacts, StretchSide, StretchTouch, UtilityKey, UtilityTouch};
 
 use super::*;
-use crate::plan::stretch::way;
 
 const DAY_S: f64 = 86_400.0;
 /// The 25th of December 2026, twelve hours and forty minutes in.
@@ -18,8 +17,7 @@ impl Planning {
         let mut planning = Self::with(idents);
         planning.bench.told.navigator.clock_utc_s = Some(NOW_S);
         planning.touch(Touch::Back);
-        planning.touch(Touch::Home(HomeKey::Utilities));
-        planning.touch(Touch::Utility(UtilityTouch::Key(UtilityKey::TripPlan)));
+        planning.open_utility(UtilityKey::TripPlan);
         planning
     }
 
@@ -31,17 +29,17 @@ impl Planning {
         self.bench.told.navigator.plan.unwrap().stretch.unwrap()
     }
 
-    fn clears_ft(&self) -> Option<f64> {
+    pub(super) fn clears_ft(&self) -> Option<f64> {
         self.trip().safe.map(|height| height.get())
     }
 
     /// The places over which the stretch leads.
-    fn way(&self) -> Vec<LatLon> {
-        way(&self.trip(), &self.bench.suite)
+    pub(super) fn way(&self) -> Vec<LatLon> {
+        self.bench.stack.way(&self.trip(), &self.bench.suite)
     }
 
     /// The height that clears the ground along these places.
-    fn clear_over(&self, way: &[LatLon]) -> Option<f64> {
+    pub(super) fn clear_over(&self, way: &[LatLon]) -> Option<f64> {
         let legs = way.windows(2);
         let heights: Option<Vec<f64>> = legs
             .map(|leg| SafeAltitudes::from(leg[0], Some(leg[1]), &self.world).route_ft)
@@ -49,7 +47,7 @@ impl Planning {
         heights?.into_iter().reduce(f64::max)
     }
 
-    fn places(&self, idents: &[&str]) -> Vec<LatLon> {
+    pub(super) fn places(&self, idents: &[&str]) -> Vec<LatLon> {
         let named = |ident: &&str| self.world.named(ident, self.at()).remove(0).at;
         idents.iter().map(named).collect()
     }

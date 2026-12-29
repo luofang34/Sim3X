@@ -2,14 +2,14 @@
 
 use sim_glass::Theme;
 use sim3x_navigator::{
-    CatalogKey, CatalogLine, CatalogRow, CatalogTouch, PlanKey, PlanTouch, RouteKey, StoredPlan,
-    Touch, WaypointKind,
+    Beside, CatalogKey, CatalogLine, CatalogRow, CatalogTouch, Plan, PlanKey, PlanTouch, RouteKey,
+    RowKind, StoredPlan, StoredRoute, Touch, WaypointKind,
 };
 
 use super::bench::Bench;
 use super::ink;
 use super::planning::{planning, press, press_word};
-use super::route::{text, waypoint};
+use super::route::{plan_of, text, waypoint};
 
 /// The plans of fig. 4-63, by their ends and their names.
 const PLANS: [([(&str, WaypointKind); 2], &str); 5] = {
@@ -46,8 +46,28 @@ pub(super) fn catalog(from: usize) -> sim3x_navigator::Catalog {
         newest: Some(1),
         can_store: true,
         next: 6,
-        changed: None,
+        listed: None,
     }
+}
+
+/// The list of one of them, which leads over one more point.
+pub(super) fn route(number: u32) -> Option<StoredRoute> {
+    let nth = usize::try_from(number).unwrap() - 1;
+    let ([(from, begins), (to, ends)], name) = PLANS.get(nth)?;
+    let point = |ident, kind| (ident, "", RowKind::Waypoint(kind));
+    let between = point("CRG", WaypointKind::Vor);
+    let legs = [point(*from, *begins), between, point(*to, *ends)];
+    Some(StoredRoute {
+        number,
+        name: text(name),
+        plan: Plan {
+            active: None,
+            airport: None,
+            beside: Beside::Impossible,
+            descent: None,
+            ..plan_of(&legs, 0)
+        },
+    })
 }
 
 /// The list, moved down so many times.

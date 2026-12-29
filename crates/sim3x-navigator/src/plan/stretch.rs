@@ -20,7 +20,7 @@ pub enum StretchEnd {
     Waypoint(Waypoint),
 }
 
-/// A part of the plan.
+/// A part of a plan.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum PlanPart {
     /// All of it, which is what the crew sees until it chooses a leg (190-02327-03 Rev. H,
@@ -36,8 +36,9 @@ pub enum PlanPart {
 pub enum Stretch {
     /// From one place to another, straight over the ground.
     Between([StretchEnd; 2]),
-    /// A part of the plan.
-    Plan(PlanPart),
+    /// A part of a plan: of the one with this number in the catalogue, or of the one that is
+    /// flown.
+    Plan(Option<u32>, PlanPart),
 }
 
 /// What is known of one.
@@ -53,7 +54,8 @@ pub struct StretchFacts {
     /// The waypoints there.
     pub waypoints: [Option<Waypoint>; 2],
     /// How long it is. The leg that is flown begins at the aircraft, and so does the whole plan
-    /// with it. None for a leg that was flown already.
+    /// with it. One that nobody flies counts from its first point. None for a leg that was flown
+    /// already.
     pub distance: Option<Miles>,
     /// How far it is to its end over all legs before it.
     pub total: Option<Miles>,
@@ -90,7 +92,7 @@ impl Navigator {
             Stretch::Between([from, _]) => {
                 from != StretchEnd::Aircraft || self.position().is_some()
             }
-            Stretch::Plan(_) => true,
+            Stretch::Plan(..) => true,
         };
         (facts.stretch == stretch && is_placed).then_some(facts)
     }

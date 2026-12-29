@@ -8,14 +8,12 @@ use sim3x_avionics::refusal::{PlanRefusal, Refusal};
 use sim3x_avionics::suite::fms::{
     Catalog as StoredPlans, CatalogPlan, FlightPlan, Navigation, NavigatorCommand, PlanCommand,
 };
-use sim3x_navigator::{
-    CatalogRequest, CatalogRow, Navigator, Plan, PlanRequest, StoredPlan, StoredRoute,
-};
+use sim3x_navigator::{CatalogRequest, CatalogRow, PlanRequest, StoredPlan, StoredRoute, Text};
 
 use super::rows::Lines;
 use super::{command, told};
 use crate::Stack;
-use crate::navigator::Stored;
+use crate::navigator::{Own, Stored};
 use crate::stations::{cut, waypoint};
 
 impl Stack {
@@ -55,23 +53,11 @@ impl Stack {
             newest: catalog.newest(),
             can_store,
             next: catalog.next(),
-            changed: unit.edits().map(|number| StoredRoute {
-                number,
-                plan: self.changed(number, unit, suite),
-            }),
+            listed: unit.lists().map(|number| listed(number, own, suite)),
         })
     }
 
-    /// The plan with this `number`, of which the crew looks at the list. A new one is there only
-    /// once it has a waypoint.
-    fn changed(&self, number: u32, unit: &Navigator, suite: &Suite) -> Plan {
-        let nothing = FlightPlan::default();
-        let plan = self.stored_plan(number).unwrap_or(&nothing);
-        let lines = Lines::of(plan, unit.airway_rows());
-        told(plan, (&lines, unit.stored_from()), &plan.listed(), suite)
-    }
-
-    fn stored_plan(&self, number: u32) -> Option<&FlightPlan> {
+    pub(super) fn stored_plan(&self, number: u32) -> Option<&FlightPlan> {
         self.stored_plans()?.plan(number).ok()
     }
 
@@ -137,6 +123,21 @@ impl Stack {
         };
         let plan = catalog.to_fly(number, is_inverted, db)?;
         suite.fly_at_navigator_with(plan, db, self)
+    }
+}
+
+/// The plan with this `number`, of which the crew looks at the list. A new one is there only once it
+/// has a waypoint.
+fn listed(number: u32, own: &Own, suite: &Suite) -> StoredRoute {
+    let nothing = FlightPlan::default();
+    let mut plans = own.stored.plans().plans().iter();
+    let kept = plans.find(|kept| kept.number() == number);
+    let (unit, plan) = (&own.main.unit, kept.map_or(&nothing, CatalogPlan::plan));
+    let lines = Lines::of(plan, unit.airway_rows());
+    StoredRoute {
+        number,
+        name: kept.map_or(Text::EMPTY, |kept| cut(&kept.name())),
+        plan: told(plan, (&lines, unit.stored_from()), &plan.listed(), suite),
     }
 }
 

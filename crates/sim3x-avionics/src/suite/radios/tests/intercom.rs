@@ -1,6 +1,6 @@
 //! Who hears whom at a panel that has a key for each place on the intercom.
 
-use super::super::{AudioMix, AudioSource, Isolation, Seat};
+use super::super::{AudioKey, AudioMix, AudioSource, Isolation, Seat};
 use super::*;
 use crate::aircraft::AudioPanelKind;
 use crate::command::RadioCommand::{Audio, Hear, Intercom, Isolate};
@@ -24,7 +24,7 @@ fn with_keys() -> Flier {
 fn take_places(flier: &mut Flier, on: [bool; 3]) {
     for (seat, on) in SEATS.into_iter().zip(on) {
         if flier.suite.radios.audio.is_on_intercom(seat) != on {
-            ask(flier, Audio(AudioSwitch::OnIntercom(seat))).unwrap();
+            press(flier, AudioKey::Intercom(seat));
         }
     }
 }
@@ -136,7 +136,72 @@ fn in_a_split_the_copilot_has_the_second_radio_in_every_mode() {
     }
 }
 
-/// The same section: the alerts are for the pilots alone. Of a copilot who is by themselves it says
+/// Holds the key of the copilot in: whoever sits there is a passenger then, or crew again.
+fn make_a_passenger(flier: &mut Flier) {
+    hold(flier, AudioKey::Intercom(Copilot), 2.2);
+}
+
+/// 190-01134-12, "Copilot Configured as Crew or Passenger": they have what the passengers have.
+/// Whether their own key was lit before makes no difference.
+#[test]
+fn a_copilot_who_is_a_passenger_goes_by_the_key_of_the_passengers() {
+    for lit_before in [false, true] {
+        for (pilot, behind) in [(false, false), (false, true), (true, false), (true, true)] {
+            let mut flier = with_keys();
+            take_places(&mut flier, [pilot, lit_before, behind]);
+            make_a_passenger(&mut flier);
+            // The key has no use now.
+            press(&mut flier, AudioKey::Intercom(Copilot));
+            let together = pilot && behind;
+            let mix = flier.suite.audio_mix();
+            let expected: [&[Seat]; 3] = if together {
+                [&[Copilot, Passengers], &[Pilot, Passengers], &SEATS]
+            } else {
+                [&[], &[Passengers], &[Copilot, Passengers]]
+            };
+            let case = (pilot, lit_before, behind);
+            assert_eq!(voices(&mix), expected, "{case:?}");
+            for source in [Com(0), Nav(0), Marker] {
+                let hears = [true, behind, behind];
+                assert_eq!(hear(&mix, source), hears, "{source:?}, {case:?}");
+            }
+            let talks_on = mix.headsets.each_ref().map(|headset| headset.talks_on);
+            assert_eq!(talks_on, [Some(0), None, None], "{case:?}");
+            make_a_passenger(&mut flier);
+            let audio = &flier.suite.radios.audio;
+            assert_eq!(audio.on_intercom, [pilot, lit_before, behind]);
+            assert!(!audio.copilot_is_passenger, "crew again");
+        }
+    }
+}
+
+/// They fall silent with the other passengers while the crew listens to somebody.
+#[test]
+fn a_copilot_who_is_a_passenger_gives_way_to_a_radio_like_the_others() {
+    let mut flier = with_keys();
+    take_places(&mut flier, [true; 3]);
+    make_a_passenger(&mut flier);
+    ask(&mut flier, Audio(AudioSwitch::RadioMutesIntercom)).unwrap();
+    flier.fault = |sensed| sensed.com_receiving = [true, false];
+    flier.fly(0.1);
+    let expected: [&[Seat]; 3] = [&[], &[Pilot, Passengers], &SEATS];
+    assert_eq!(voices(&flier.suite.audio_mix()), expected);
+}
+
+/// The guide has the split give the copilot a radio in every mode, and says of a passenger there
+/// only what they have of the intercom.
+#[test]
+fn in_a_split_a_copilot_who_is_a_passenger_has_the_second_radio() {
+    let mut flier = with_keys();
+    make_a_passenger(&mut flier);
+    ask(&mut flier, Audio(AudioSwitch::Split)).unwrap();
+    let mix = flier.suite.audio_mix();
+    assert_eq!(hear(&mix, Com(1)), [false, true, false]);
+    let talks_on = mix.headsets.each_ref().map(|headset| headset.talks_on);
+    assert_eq!(talks_on, [Some(0), Some(1), None]);
+}
+
+/// The section of the modes: the alerts are for the pilots alone. Of a copilot who is by themselves it says
 /// nothing; they are taken to keep them.
 #[test]
 fn the_pilots_and_nobody_else_hear_the_alerts() {
@@ -167,17 +232,17 @@ fn each_place_has_a_volume_of_its_own() {
 /// no part in it.
 #[test]
 fn each_kind_of_panel_goes_by_its_own_selection() {
-    let changes = |kind, command| {
+    let changes = |kind, work: fn(&mut Flier)| {
         let mut flier = level();
         flier.suite.aircraft.fitted.audio_panel = kind;
         let before = flier.suite.audio_mix();
-        ask(&mut flier, command).unwrap();
+        work(&mut flier);
         flier.suite.audio_mix() != before
     };
-    let by_key = Audio(AudioSwitch::OnIntercom(Copilot));
-    let at_display = Isolate(Isolation::Pilot);
-    assert!(changes(AudioPanelKind::OwnKeys, by_key.clone()));
-    assert!(!changes(AudioPanelKind::OwnKeys, at_display.clone()));
+    let by_key = |flier: &mut Flier| press(flier, AudioKey::Intercom(Copilot));
+    let at_display = |flier: &mut Flier| ask(flier, Isolate(Isolation::Pilot)).unwrap();
+    assert!(changes(AudioPanelKind::OwnKeys, by_key));
+    assert!(!changes(AudioPanelKind::OwnKeys, at_display));
     assert!(changes(AudioPanelKind::Remote, at_display));
     assert!(!changes(AudioPanelKind::Remote, by_key));
 }

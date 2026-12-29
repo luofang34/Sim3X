@@ -3,7 +3,7 @@
 use sim_core::ControlWork;
 use sim3x_avionics::aircraft::AudioPanelKind;
 use sim3x_avionics::sensed::failures::Failure;
-use sim3x_avionics::suite::radios::AudioPanel;
+use sim3x_avionics::suite::radios::{AudioPanel, AudioSource, Seat};
 
 use super::*;
 
@@ -179,11 +179,11 @@ fn the_keys_of_a_failed_panel_do_nothing() {
 fn the_panel_goes_back_with_the_flight() {
     let mut bench = n642sp(Options::default());
     fly(&mut bench, 1.0);
-    assert!(bench.work("audio_panel.speaker", PRESS));
+    assert!(bench.work("audio_panel.hear_nav1", PRESS));
     fly(&mut bench, 3.0);
     bench.rewind(1.0).unwrap();
     let begun = audio(&bench).clone();
-    assert!(begun.speaker);
+    assert_eq!(begun.nav_heard, [true, false]);
     let flown = |bench: &mut Bench| {
         press(bench, "hear_nav2");
         press(bench, "mic_com2");
@@ -191,8 +191,35 @@ fn the_panel_goes_back_with_the_flight() {
         audio(bench).clone()
     };
     let first = flown(&mut bench);
-    assert!(first.speaker && first.mic == 1);
+    assert!(first.nav_heard == [true; 2] && first.mic == 1);
     bench.rewind(1.4).unwrap();
     assert_eq!(*audio(&bench), begun);
     assert_eq!(flown(&mut bench), first);
+}
+
+/// 190-01134-12, "Passenger Address Mode": two seconds of the speaker's key. The hold goes back with
+/// the flight too.
+#[test]
+fn the_key_of_the_speaker_held_in_has_the_pilot_speak_to_the_passengers() {
+    let mut bench = n642sp(Options::default());
+    fly(&mut bench, 1.0);
+    let addresses = |bench: &Bench| audio(bench).passenger_address;
+    assert!(bench.work("audio_panel.speaker", PRESS));
+    fly(&mut bench, 1.7);
+    bench.rewind(1.0).unwrap();
+    fly(&mut bench, 1.0);
+    assert!(!addresses(&bench), "not held for long enough");
+    fly(&mut bench, 0.5);
+    assert!(addresses(&bench));
+    assert!(bench.work("audio_panel.speaker", ControlWork::Release));
+    fly(&mut bench, 0.1);
+    assert!(addresses(&bench) && !audio(&bench).speaker);
+    bench.avionics_mut().unwrap().hold_talk_key(true);
+    fly(&mut bench, 0.1);
+    let suite = suite(&bench);
+    assert_eq!(suite.sensed.com_transmitting, [false; 2]);
+    let spoken = suite
+        .audio_mix()
+        .speaker_level(AudioSource::Voice(Seat::Pilot));
+    assert!(spoken > 0.0);
 }

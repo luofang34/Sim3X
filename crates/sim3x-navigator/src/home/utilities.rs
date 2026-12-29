@@ -246,7 +246,7 @@ impl UtilityPage {
         match self {
             Self::Menu(scroll)
             | Self::Descent(DescentPage::Targets(scroll))
-            | Self::Stretch(StretchPage::Legs(scroll))
+            | Self::Stretch(StretchPage::Plans(scroll) | StretchPage::Legs(scroll))
             | Self::Reminders(ReminderPage::List(scroll))
             | Self::Date(DatePage {
                 list: Some((_, scroll)),
@@ -360,6 +360,7 @@ impl Navigator {
         match page {
             UtilityPage::Menu(_) => [UtilityPage::ROWS, ROWS_IN_VIEW],
             UtilityPage::Descent(DescentPage::Targets(_)) => [self.targets(), LINES_IN_VIEW],
+            UtilityPage::Stretch(StretchPage::Plans(_)) => [self.stretch_plans(), LINES_IN_VIEW],
             UtilityPage::Stretch(StretchPage::Legs(_)) => [self.stretch_lines(), LINES_IN_VIEW],
             UtilityPage::Date(page) => [self.values_in_list(page), LINES_IN_VIEW],
             UtilityPage::Reminders(ReminderPage::List(_)) => {

@@ -17,7 +17,7 @@ impl Planning {
     /// Every point in the list of the plan that the crew changes.
     fn changed(&self) -> Vec<String> {
         let catalog = self.bench.told.navigator.catalog.unwrap();
-        let rows = catalog.changed.unwrap().plan.rows.into_iter().flatten();
+        let rows = catalog.listed.unwrap().plan.rows.into_iter().flatten();
         rows.map(|row| row.ident.as_str().to_owned()).collect()
     }
 

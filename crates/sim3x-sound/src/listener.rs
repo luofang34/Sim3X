@@ -204,6 +204,6 @@ fn held(suite: &Suite) -> Held {
         stalling: angle.filter(|_| !suite.sensed.on_ground).and_then(stalling),
         stations: [station(0), station(1)],
         radios: [radio(&headset, 0), radio(&headset, 1)],
-        talked_on: headset.talks_on,
+        talked_on: headset.radio,
     }
 }

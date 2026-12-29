@@ -1,5 +1,6 @@
 //! The list of the plan that the crew works on: the one that is flown, or one of the catalogue
-//! while that is changed (sec. 4.3.7 and 4.3.7.4). Both have the same pages.
+//! while that is changed (sec. 4.3.7 and 4.3.7.4). Both have the same pages. The legs of either
+//! stand in a list too while the crew plans along it (sec. 14.4.2 and 14.5.2).
 
 use crate::home::{DescentPage, StretchPage, UtilityPage};
 use crate::navigator::Navigator;
@@ -7,13 +8,15 @@ use crate::pages::Page;
 use crate::procedures::Procedures;
 use crate::scroll::Scroll;
 
-use super::{DirectPage, DirectTab, PLAN_IN_VIEW, PLAN_ROWS, Plan, PlanPage};
+use super::{DirectPage, DirectTab, PLAN_IN_VIEW, PLAN_ROWS, Plan, PlanName, PlanPage};
 
-/// A plan of the catalogue that the crew changes.
+/// A plan of the catalogue that the crew changes, or along which it plans.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct StoredRoute {
     /// Its number.
     pub number: u32,
+    /// Its name. One that is not in the catalogue has none.
+    pub name: PlanName,
     /// The part of it that the unit wants. Nobody flies it.
     pub plan: Plan,
 }
@@ -62,6 +65,12 @@ impl Navigator {
         }
     }
 
+    /// The number of the plan in the catalogue of which the unit wants to be told the list: of the
+    /// one that the crew [changes](Self::edits), or along which it [plans](Self::stretch).
+    pub fn lists(&self) -> Option<u32> {
+        self.edits().or_else(|| self.stretch_stored())
+    }
+
     /// The first row of the plan that is flown that the unit wants to be told. A list that is
     /// moved finds rows on either side of those in view, and so do the pages for one of them.
     pub fn plan_from(&self) -> usize {
@@ -82,13 +91,21 @@ impl Navigator {
         self.plan().map_or(0, |plan| plan.wanted_from(moved))
     }
 
-    /// The first row of the one that the crew changes.
+    /// The first row of the one [of the catalogue](Self::lists).
     pub fn stored_from(&self) -> usize {
-        let moved = match self.list_below() {
-            Some(PlanPage::Stored(_, moved)) => moved,
+        let moved = match (self.list_below(), self.session.pages.shown) {
+            (Some(PlanPage::Stored(_, moved)), _) => moved,
+            (_, Page::Utilities(UtilityPage::Stretch(StretchPage::Legs(scroll)))) => Some(scroll),
             _ => None,
         };
-        self.worked_plan().map_or(0, |plan| plan.wanted_from(moved))
+        let told = self.lists().and_then(|number| self.stored_route(number));
+        told.map_or(0, |route| route.plan.wanted_from(moved))
+    }
+
+    /// What the unit was told of the plan with this number.
+    pub(crate) fn stored_route(&self, number: u32) -> Option<&StoredRoute> {
+        let listed = self.catalog()?.listed.as_ref();
+        listed.filter(|route| route.number == number)
     }
 
     /// The plan that the crew works on.
@@ -96,9 +113,7 @@ impl Navigator {
         let Some(number) = self.edits() else {
             return self.plan();
         };
-        let told = self.catalog()?.changed.as_ref();
-        let told = told.filter(|route| route.number == number);
-        told.map(|route| &route.plan)
+        Some(&self.stored_route(number)?.plan)
     }
 
     /// What it has of procedures. Without a plan there are none.

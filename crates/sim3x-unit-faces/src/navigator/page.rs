@@ -67,6 +67,7 @@ pub(super) fn pitch(view: &View) -> Option<f32> {
         PageView::Owns(_) => Some(entries::OWN_PITCH),
         PageView::Choice(page) => Some(entries::choice_pitch(page)),
         PageView::Info(InfoView::Runways(_)) => Some(entries::VALUE_PITCH),
+        PageView::Settings(page) => settings::pitch(page.page),
         PageView::Planning(_)
         | PageView::Info(_)
         | PageView::Nearest(_)
@@ -87,7 +88,6 @@ pub(super) fn pitch(view: &View) -> Option<f32> {
         | PageView::Details(_)
         | PageView::Own(_)
         | PageView::OwnName(_)
-        | PageView::Settings(_)
         | PageView::GpsStatus(_)
         | PageView::Amount(_) => None,
     }

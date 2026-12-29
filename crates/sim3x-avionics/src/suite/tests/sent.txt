@@ -41,39 +41,44 @@ Radio Audio MonitorMute: 02 08 04
 Radio Audio RadioMutesIntercom: 02 08 05
 Radio Audio Radio3d: 02 08 06
 Radio Audio Intercom3d: 02 08 07
-Radio Audio OnIntercom Pilot: 02 08 08 00
-Radio Audio MarkerOrMute: 02 08 09
-Radio Audio Telephone: 02 08 0a
-Radio Audio Music1: 02 08 0b
-Radio Audio Music2: 02 08 0c
-Radio PlayBack: 02 09
-Radio Intercom: 02 0a 00 00 00 00 00
-Radio Code: 02 0b 00
-Radio VisualCode: 02 0c
-Radio Transponder Standby: 02 0d 00
-Radio Transponder On: 02 0d 01
-Radio Transponder Altitude: 02 0d 02
-Radio Ident: 02 0e
-Radio FlightId: 02 0f 00
-Radio Broadcast: 02 10 00
-Radio Isolate None: 02 11 00
-Radio Isolate Pilot: 02 11 01
-Radio Isolate Crew: 02 11 02
-Radio User Add Com: 02 12 00 00
-Radio User Name: 02 12 01 00 00
-Radio User Tune: 02 12 02 00 00
-Radio User Delete: 02 12 03 00
-Radio Link Switch: 02 13 00 00
-Radio Link Search: 02 13 01
-Radio Link Pair: 02 13 02 00
-Radio Link Confirm: 02 13 03 00
-Radio Link Connect: 02 13 04 00
-Radio Link Disconnect: 02 13 05 00
-Radio Link Reconnect: 02 13 06 00 00
-Radio Link Forget: 02 13 07 00
-Radio Link ForgetAll: 02 13 08
-Radio Link Rename: 02 13 09 00
-Radio Link RestoreDefault: 02 13 0a
+Radio Key Microphone: 02 09 00 00 00
+Radio Key Radio Com: 02 09 01 00 00 00
+Radio Key Auxiliary: 02 09 02 00
+Radio Key Marker: 02 09 03 00
+Radio Key Speaker: 02 09 04 00
+Radio Key Intercom Pilot: 02 09 05 00 00
+Radio Key Telephone: 02 09 06 00
+Radio Key Music: 02 09 07 00 00
+Radio Key Play: 02 09 08 00
+Radio Key Squelch: 02 09 09 00
+Radio PlayBack: 02 0a
+Radio Intercom: 02 0b 00 00 00 00 00
+Radio Code: 02 0c 00
+Radio VisualCode: 02 0d
+Radio Transponder Standby: 02 0e 00
+Radio Transponder On: 02 0e 01
+Radio Transponder Altitude: 02 0e 02
+Radio Ident: 02 0f
+Radio FlightId: 02 10 00
+Radio Broadcast: 02 11 00
+Radio Isolate None: 02 12 00
+Radio Isolate Pilot: 02 12 01
+Radio Isolate Crew: 02 12 02
+Radio User Add Com: 02 13 00 00
+Radio User Name: 02 13 01 00 00
+Radio User Tune: 02 13 02 00 00
+Radio User Delete: 02 13 03 00
+Radio Link Switch: 02 14 00 00
+Radio Link Search: 02 14 01
+Radio Link Pair: 02 14 02 00
+Radio Link Confirm: 02 14 03 00
+Radio Link Connect: 02 14 04 00
+Radio Link Disconnect: 02 14 05 00
+Radio Link Reconnect: 02 14 06 00 00
+Radio Link Forget: 02 14 07 00
+Radio Link ForgetAll: 02 14 08
+Radio Link Rename: 02 14 09 00
+Radio Link RestoreDefault: 02 14 0a
 Plan Edit Insert NavPoint: 03 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
 Plan Edit InsertAirway: 03 00 01 00 00 00
 Plan Edit Remove: 03 00 02 00

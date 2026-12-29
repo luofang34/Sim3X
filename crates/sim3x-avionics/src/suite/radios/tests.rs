@@ -1,6 +1,8 @@
 //! The radios as a crew works them, in the flying avionics.
 
+mod address;
 mod intercom;
+mod keys;
 mod lamps;
 mod mix;
 mod speaker;
@@ -11,7 +13,7 @@ use alloc::borrow::ToOwned;
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use super::{Band, UserFrequencyCommand, written};
+use super::{AudioKey, Band, UserFrequencyCommand, written};
 use crate::command::{AudioSwitch, Command, RadioCommand, TunerId};
 use crate::demo::Flier;
 use crate::refusal::Refusal;
@@ -24,6 +26,22 @@ fn level() -> Flier {
 
 fn ask(flier: &mut Flier, command: RadioCommand) -> Result<(), Refusal> {
     flier.ask(Command::Radio(command))
+}
+
+fn move_key(flier: &mut Flier, key: AudioKey, is_in: bool) {
+    assert_eq!(ask(flier, RadioCommand::Key(key, is_in)), Ok(()), "{key:?}");
+}
+
+/// Presses `key` of a panel that has its own, and lets it go.
+fn press(flier: &mut Flier, key: AudioKey) {
+    hold(flier, key, 0.0);
+}
+
+/// Holds `key` in for `seconds`.
+fn hold(flier: &mut Flier, key: AudioKey, seconds: f64) {
+    move_key(flier, key, true);
+    flier.fly(seconds);
+    move_key(flier, key, false);
 }
 
 #[test]
@@ -297,8 +315,7 @@ fn high_sensitivity_picks_a_faint_marker_up() {
 /// Presses the key of the markers at a panel of its own: whether they are selected then, and
 /// whether one is heard.
 fn press_marker(flier: &mut Flier) -> [bool; 2] {
-    let key = RadioCommand::Audio(AudioSwitch::MarkerOrMute);
-    assert_eq!(ask(flier, key), Ok(()));
+    press(flier, AudioKey::Marker);
     flier.fly(0.2);
     hears_marker(flier)
 }

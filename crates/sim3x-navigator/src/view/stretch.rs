@@ -1,6 +1,6 @@
 //! The stretch that the crew plans, as it stands on the pages for it (sec. 14.5).
 
-use crate::home::{StretchMode, StretchPage};
+use crate::home::{PlanChoice, StretchMode, StretchPage};
 use crate::navigator::Navigator;
 use crate::place::WrittenAngle;
 use crate::plan::{PlanPart, PointName, Waypoint};
@@ -21,11 +21,13 @@ pub struct StretchView {
     pub names: [PointName; 2],
     /// The waypoints there, as far as they are chosen or the leg that is flown has them.
     pub waypoints: [Option<Waypoint>; 2],
+    /// The plan that is chosen. None while there is none, or nothing is known of it.
+    pub plan: Option<PlanChoice>,
     /// It is all of the plan.
     pub is_whole: bool,
     /// 'Prev' and 'Next' lead somewhere.
     pub leads: [bool; 2],
-    /// There is a plan, and there are legs to choose from.
+    /// There are plans to choose from, and there are legs.
     pub has: [bool; 2],
 }
 
@@ -45,8 +47,8 @@ impl StretchView {
 /// The list from which it is chosen.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum StretchList {
-    /// The plan that is flown, by the points where it begins and ends (fig. 14-34).
-    Plans([PointName; 2]),
+    /// The plan that is flown, and those of the catalogue (fig. 14-23 and 14-34).
+    Plans([Option<PlanChoiceLine>; LINES_IN_VIEW]),
     /// All of the plan, and its legs (fig. 14-35).
     Legs([Option<StretchLine>; LINES_IN_VIEW]),
 }
@@ -62,6 +64,15 @@ impl StretchList {
             Self::Legs(_) => "Select Leg",
         }
     }
+}
+
+/// A line of the list with the plans.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PlanChoiceLine {
+    /// The plan.
+    pub plan: PlanChoice,
+    /// It is the one that is chosen.
+    pub is_chosen: bool,
 }
 
 /// A line of the list with the legs.
@@ -98,16 +109,16 @@ impl Navigator {
             StretchMode::Plan => facts.map_or([Text::EMPTY; 2], |facts| facts.names),
         };
         let beside = facts.map_or([None; 2], |facts| facts.beside);
-        let count = self.plan_count();
         Some(StretchView {
             mode: plan.mode,
             begins_here: plan.begins_here,
             here: position.map(|position| self.written(position.latitude, position.longitude)),
             names,
             waypoints,
+            plan: self.chosen_plan(),
             is_whole: self.stretch_part() == Some(PlanPart::Whole),
             leads: beside.map(|part| part.is_some()),
-            has: [count > 0, count > 1],
+            has: self.stretch_has(),
         })
     }
 
@@ -118,9 +129,13 @@ impl Navigator {
 
     pub(super) fn stretch_list(&self, page: StretchPage) -> StretchList {
         match page {
-            StretchPage::Plans => {
-                StretchList::Plans(self.plan().map_or([Text::EMPTY; 2], |plan| plan.ends))
-            }
+            StretchPage::Plans(scroll) => StretchList::Plans(core::array::from_fn(|line| {
+                let (stored, plan) = self.stretch_choice(scroll, line)?;
+                Some(PlanChoiceLine {
+                    plan,
+                    is_chosen: self.stretch_stored() == stored,
+                })
+            })),
             StretchPage::Legs(scroll) => StretchList::Legs(core::array::from_fn(|line| {
                 let (part, names) = self.stretch_line(scroll, line)?;
                 Some(StretchLine {

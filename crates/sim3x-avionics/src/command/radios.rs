@@ -4,7 +4,9 @@ use alloc::string::String;
 
 use serde::{Deserialize, Serialize};
 
-use crate::suite::radios::{Isolation, LinkCommand, Seat, TransponderMode, UserFrequencyCommand};
+use crate::suite::radios::{
+    AudioKey, Isolation, LinkCommand, TransponderMode, UserFrequencyCommand,
+};
 
 /// Which tuner.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -36,6 +38,8 @@ pub enum RadioCommand {
     Microphone(u8),
     /// Turns a switch of the audio panel over.
     Audio(AudioSwitch),
+    /// Presses a key of the audio panel, or lets it go, where that has keys of its own.
+    Key(AudioKey, bool),
     /// Plays what was last received on the radio that is talked on once more; while that
     /// plays, what was received before it.
     PlayBack,
@@ -74,6 +78,8 @@ impl RadioCommand {
             | Self::Hear(id, _) => Some(*id),
             Self::Microphone(n) => Some(TunerId::Com(*n)),
             Self::Audio(AudioSwitch::Split) => Some(TunerId::Com(1)),
+            Self::Key(AudioKey::Microphone(n), true) => Some(TunerId::Com(*n)),
+            Self::Key(AudioKey::Radio(id), true) => Some(*id),
             _ => None,
         }
     }
@@ -87,7 +93,7 @@ impl RadioCommand {
     }
 }
 
-/// A switch of the audio panel.
+/// A switch of the audio panel, as the windows of the display have them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AudioSwitch {
     /// The first radio for the pilot and the second for the copilot.
@@ -106,14 +112,4 @@ pub enum AudioSwitch {
     Radio3d,
     /// A direction for each seat.
     Intercom3d,
-    /// Somebody on the intercom, at a panel with a key for each.
-    OnIntercom(Seat),
-    /// The marker beacon's audio, at a panel whose key silences the beacon that is received first.
-    MarkerOrMute,
-    /// The telephone, at a panel with a key for it.
-    Telephone,
-    /// The first source of music, at a panel with a key for it.
-    Music1,
-    /// The second source of music.
-    Music2,
 }

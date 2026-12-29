@@ -153,10 +153,10 @@ impl PlanLeg {
         is_line && *self.leg.end() == End::Fix && self.point.is_some()
     }
 
-    /// Its fix is an airport.
+    /// It ends at an airport. A heading can name the one that it leads towards.
     pub(super) fn is_airport(&self) -> bool {
-        let point = self.point.as_ref();
-        point.is_some_and(|point| point.kind == PointKind::Airport)
+        self.ends_at()
+            .is_some_and(|point| point.kind == PointKind::Airport)
     }
 
     /// The identifier of its fix, empty without one.
