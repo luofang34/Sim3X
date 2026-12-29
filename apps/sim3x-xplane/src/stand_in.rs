@@ -1,6 +1,8 @@
 //! A stand-in for X-Plane: its UDP interface, as X-Plane 12.4.4 was seen to behave, with a
 //! simple aircraft in it.
 
+mod tests;
+
 use std::collections::BTreeMap;
 use std::net::{SocketAddr, UdpSocket};
 use std::time::Duration;
@@ -65,12 +67,15 @@ pub(crate) struct StandIn {
 
 impl StandIn {
     pub(crate) fn start() -> Self {
-        let listens = UdpSocket::bind("127.0.0.1:0").unwrap();
-        listens.set_read_timeout(Some(PATIENCE)).unwrap();
+        let bound = || {
+            let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
+            socket.set_read_timeout(Some(PATIENCE)).unwrap();
+            socket
+        };
         let mut stand_in = Self {
             datarefs: BTreeMap::new(),
-            listens,
-            answers: UdpSocket::bind("127.0.0.1:0").unwrap(),
+            listens: bound(),
+            answers: bound(),
             asked: BTreeMap::new(),
             from: None,
             loses: 0,
@@ -164,7 +169,8 @@ impl StandIn {
         }
     }
 
-    /// Sends what was asked for, all in one datagram.
+    /// Sends what was asked for, all in one datagram, which is there when this returns: one of its
+    /// own, sent behind it, has come.
     pub(crate) fn send(&self) {
         let Some(from) = self.from.filter(|_| self.is_asked()) else {
             return;
@@ -175,6 +181,10 @@ impl StandIn {
             datagram.extend(self.get(path).to_le_bytes());
         }
         self.answers.send_to(&datagram, from).unwrap();
+        let own = self.answers.local_addr().unwrap();
+        self.answers.send_to(LAST, own).unwrap();
+        let mut buffer = [0; LAST.len()];
+        while received(&self.answers, &mut buffer) != (LAST.len(), own) {}
     }
 
     /// What the servos add to the yoke: nothing, unless they are let.
