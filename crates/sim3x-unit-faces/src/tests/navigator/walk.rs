@@ -5,9 +5,9 @@ use std::collections::VecDeque;
 use sim3x_navigator::{
     Action, AirwayRows, CatalogLine, CatalogView, DescentView, DirectList, DirectView, FuelView,
     GuidanceView, Head, InfoView, Key, NearestList, NearestView, PageView, PlanLine, PlanListView,
-    PlanPageView, PreviewOf, ProcedureList, ProceduresView, Right, RowKind, Screen, StretchList,
-    StretchMode, StretchView, TimerDirection, Touch, TripPlanView, UtilitiesView, WaypointKind,
-    WindowView,
+    PlanPageView, PreviewOf, ProcedureList, ProceduresView, RemindersView, Right, RowKind, Screen,
+    StretchList, StretchMode, StretchView, TimerDirection, Touch, TripPlanView, UtilitiesView,
+    WaypointKind, WindowView,
 };
 
 use super::Shots;
@@ -150,6 +150,24 @@ fn kind_of_nearest(page: &NearestView) -> String {
     format!("nearest_{}", name.to_lowercase())
 }
 
+/// The same for a page of the scheduled messages.
+fn kind_of_reminders(page: &RemindersView) -> String {
+    match page {
+        RemindersView::List(page) => {
+            let state = if page.can_create { "" } else { "_full" };
+            format!("scheduled{state}")
+        }
+        RemindersView::Menu(_) => "scheduled_menu".to_owned(),
+        RemindersView::Asks(_) => "scheduled_asks".to_owned(),
+        RemindersView::Draft(page) => {
+            format!("scheduled_{}", page.kind.as_str().to_lowercase())
+        }
+        RemindersView::Words(_, keys) => format!("scheduled_words_{}", keys.name.len()),
+        RemindersView::Kinds(_) => "scheduled_types".to_owned(),
+        RemindersView::Timer(_) => "scheduled_timer".to_owned(),
+    }
+}
+
 /// The same for a page with a utility.
 fn kind_of_utilities(page: &UtilitiesView) -> String {
     let name = match page {
@@ -196,6 +214,7 @@ fn kind_of_utilities(page: &UtilitiesView) -> String {
             };
             format!("prediction{state}")
         }
+        UtilitiesView::Reminders(page) => kind_of_reminders(page),
         UtilitiesView::Date(page) => page.list.map_or_else(
             || "date".to_owned(),
             |list| {

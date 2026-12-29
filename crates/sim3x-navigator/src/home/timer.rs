@@ -31,7 +31,7 @@ choices!(
 );
 
 /// A time in whole seconds, which is written with its hours and minutes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct TimerTime(u32);
 
 impl TimerTime {
@@ -45,7 +45,11 @@ impl TimerTime {
         }
     }
 
-    /// The whole seconds that are over.
+    pub(super) const fn seconds(self) -> f64 {
+        self.0 as f64
+    }
+
+    /// The whole seconds that are over, none while the time is still to come.
     pub(super) fn over(seconds: f64) -> Self {
         Self(floor(seconds) as u32)
     }
@@ -93,7 +97,7 @@ impl TimerSettings {
     fn begin_s(self) -> f64 {
         match self.direction {
             TimerDirection::Up => 0.0,
-            TimerDirection::Down => f64::from(self.preset.0),
+            TimerDirection::Down => self.preset.seconds(),
         }
     }
 }

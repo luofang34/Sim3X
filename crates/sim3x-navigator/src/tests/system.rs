@@ -383,6 +383,10 @@ fn a_field_leads_to_the_same_page_as_the_keys_do() {
         (FieldPage::VerticalPlan, utility(UtilityKey::VerticalPlan)),
         (FieldPage::FuelPlan, utility(UtilityKey::FuelPlan)),
         (FieldPage::TripPlan, utility(UtilityKey::TripPlan)),
+        (
+            FieldPage::ScheduledMessages,
+            utility(UtilityKey::ScheduledMessages),
+        ),
     ];
     for (page, keys) in pages {
         let mut memory = memory();

@@ -339,7 +339,7 @@ impl Navigator {
             | Page::Guidance(GuidancePage::Course(entry)) => {
                 entry.erase();
             }
-            Page::Utilities(page) => page.entry_mut().ok_or(Refused::KeyInhibited)?.erase(),
+            Page::Utilities(page) => return page.erase(),
             _ => return Err(Refused::KeyInhibited),
         }
         Ok(())

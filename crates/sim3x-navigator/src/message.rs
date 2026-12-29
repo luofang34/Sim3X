@@ -4,8 +4,10 @@ mod cause;
 
 use core::fmt;
 
-/// How many messages there are.
-pub(crate) const COUNT: usize = Message::ALL.len();
+use crate::home::REMINDERS;
+
+/// How many lines the list can have.
+const COUNT: usize = Message::ALL.len() + REMINDERS;
 
 /// A message.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -116,8 +118,7 @@ impl fmt::Display for Named {
 }
 
 impl Message {
-    /// Every message. Those that come in the same moment stand in the list in this order; that
-    /// is assumed.
+    /// Every message.
     pub const ALL: [Self; 42] = [
         Self::TalkKeyStuck,
         Self::Flag,
@@ -257,10 +258,28 @@ impl Message {
     }
 }
 
+/// What the crew is told.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Told {
+    /// The unit tells it.
+    Unit(Message),
+    /// The crew has written it for itself. The unit keeps it in this place.
+    Crew(u8),
+}
+
+impl Told {
+    /// All that there can be. Those that come in the same moment stand in the list in this order;
+    /// that is assumed.
+    fn all() -> impl Iterator<Item = Self> {
+        let of_the_crew = (0..).take(REMINDERS).map(Self::Crew);
+        Message::ALL.into_iter().map(Self::Unit).chain(of_the_crew)
+    }
+}
+
 /// A message in the list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Listed {
-    message: Message,
+    told: Told,
     is_read: bool,
 }
 
@@ -277,19 +296,17 @@ impl Messages {
 
     /// Those that `hold` now: new ones come to the top, unread, and those whose cause is over
     /// go (NMS-007, assumed).
-    pub(crate) fn follow(&mut self, holds: impl Fn(Message) -> bool) {
+    pub(crate) fn follow(&mut self, holds: impl Fn(Told) -> bool) {
         let before = self.places;
-        let was_there =
-            |message: Message| before.iter().flatten().any(|old| old.message == message);
-        let new = Message::ALL
-            .into_iter()
-            .filter(|message| !was_there(*message))
-            .map(|message| Listed {
-                message,
+        let was_there = |told: Told| before.iter().flatten().any(|old| old.told == told);
+        let new = Told::all()
+            .filter(|told| !was_there(*told))
+            .map(|told| Listed {
+                told,
                 is_read: false,
             });
         let all = new.chain(before.iter().flatten().copied());
-        let mut holding = all.filter(|listed| holds(listed.message));
+        let mut holding = all.filter(|listed| holds(listed.told));
         for place in &mut self.places {
             *place = holding.next();
         }
@@ -310,8 +327,16 @@ impl Messages {
         self.iter().count()
     }
 
-    pub(crate) fn from(&self, first: usize) -> impl Iterator<Item = Message> {
-        self.iter().skip(first).map(|listed| listed.message)
+    pub(crate) fn from(&self, first: usize) -> impl Iterator<Item = Told> {
+        self.iter().skip(first).map(|listed| listed.told)
+    }
+
+    /// The places of those messages of the crew that it has read.
+    pub(crate) fn read_by_crew(&self) -> impl Iterator<Item = usize> {
+        self.iter().filter_map(|listed| match listed.told {
+            Told::Crew(place) if listed.is_read => Some(usize::from(place)),
+            Told::Crew(_) | Told::Unit(_) => None,
+        })
     }
 
     fn iter(&self) -> impl Iterator<Item = &Listed> {

@@ -21,6 +21,7 @@ mod power;
 mod prediction;
 mod procedures;
 mod receiving;
+mod reminders;
 mod settings;
 mod speaking;
 mod start;
@@ -226,8 +227,18 @@ impl Bench {
         matches!(self.page(), PageView::Home(_))
     }
 
-    /// Opens the list of messages, reads it from its beginning to its end, and leaves it.
+    /// What the unit tells of itself, in the list of messages.
     fn messages(&self) -> Vec<Message> {
+        let lines = self.listed().into_iter();
+        let of_the_unit = lines.filter_map(|line| match line {
+            MessageLine::Unit(message) => Some(message),
+            MessageLine::Crew(_) => None,
+        });
+        of_the_unit.collect()
+    }
+
+    /// Opens the list of messages, reads it from its beginning to its end, and leaves it.
+    fn listed(&self) -> Vec<MessageLine> {
         let mut copy = *self;
         copy.touch(Touch::Messages).unwrap();
         let mut read = Vec::new();

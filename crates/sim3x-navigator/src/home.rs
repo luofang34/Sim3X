@@ -5,6 +5,7 @@ mod calendar;
 mod descent;
 mod fuel_plan;
 mod prediction;
+mod reminder;
 mod stretch;
 mod timer;
 mod trip;
@@ -21,6 +22,10 @@ pub use fuel_plan::{FuelNumber, FuelTouch};
 pub(crate) use fuel_plan::{FuelPage, FuelPlan};
 pub(crate) use prediction::{Arrival, Prediction};
 pub use prediction::{PredictionTouch, SkyAsked, SkyTold};
+pub use reminder::{
+    REMINDER_PLACES, REMINDERS, Reminder, ReminderKey, ReminderKind, ReminderTouch, Reminders,
+};
+pub(crate) use reminder::{ReminderDraft, ReminderPage};
 pub use stretch::{StretchMode, StretchSide, StretchTouch};
 pub(crate) use stretch::{StretchPage, StretchPlan};
 pub(crate) use timer::Timer;

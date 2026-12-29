@@ -5,7 +5,7 @@ use sim3x_lines::{ComSpacing, Refused};
 use crate::action::Touch;
 use crate::field::{FieldPage, FieldPlace, FieldTab};
 use crate::frequency::Side;
-use crate::home::{DescentPage, FuelPage, TripPlanPage, UtilityPage};
+use crate::home::{DescentPage, FuelPage, ReminderPage, TripPlanPage, UtilityPage};
 use crate::info::InfoPage;
 use crate::navigator::Navigator;
 use crate::nearest::{NearestList, NearestPage};
@@ -266,6 +266,10 @@ impl Navigator {
             FieldPage::VerticalPlan => Page::Utilities(UtilityPage::Descent(DescentPage::Shown)),
             FieldPage::FuelPlan => Page::Utilities(UtilityPage::Fuel(FuelPage::Shown)),
             FieldPage::TripPlan => Page::Utilities(UtilityPage::TripPlan(TripPlanPage::Shown)),
+            FieldPage::ScheduledMessages => {
+                let list = ReminderPage::List(Scroll::default());
+                Page::Utilities(UtilityPage::Reminders(list))
+            }
             FieldPage::Nearest => Page::Nearest(NearestPage::Menu(Scroll::default())),
             FieldPage::NearestAirport => {
                 let airports = NearestList::Kind(WaypointKind::Airport);

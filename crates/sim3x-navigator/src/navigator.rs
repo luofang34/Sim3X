@@ -6,11 +6,11 @@ use sim3x_tuning::TalkKey;
 use crate::action::Key;
 use crate::database::{Databases, in_use};
 use crate::elapsed::counted;
-use crate::home::{AirPlan, Arrival, Descent, FuelPlan, Timer, Trip, TripPlan};
+use crate::home::{AirPlan, Arrival, Descent, FuelPlan, ReminderDraft, Timer, Trip, TripPlan};
 use crate::inputs::Inputs;
 use crate::keys::Keys;
 use crate::memory::Memory;
-use crate::message::Messages;
+use crate::message::{Messages, Told};
 use crate::pages::{Page, Pages};
 use crate::plan::PlanRequest;
 use crate::position::{Fix, Navigation};
@@ -87,6 +87,8 @@ pub(crate) struct Session {
     /// Where and when it wants to know whether satellites are there.
     pub(crate) arrival: Arrival,
     pub(crate) trip_plan: TripPlan,
+    /// The message that it writes for itself.
+    pub(crate) draft: ReminderDraft,
 }
 
 impl Session {
@@ -122,6 +124,7 @@ impl Session {
             fuel: FuelPlan::default(),
             arrival: Arrival::default(),
             trip_plan: TripPlan::default(),
+            draft: ReminderDraft::default(),
         }
     }
 }
@@ -183,6 +186,7 @@ impl Navigator {
             Power::Untold => Power::On { for_s: TEST_S },
             Power::Off => {
                 self.session = Session::starting(self.session.keys);
+                self.memory.reminders.begin();
                 Power::On { for_s: 0.0 }
             }
         };
@@ -194,6 +198,7 @@ impl Navigator {
         self.session.timer.pass(step_s, self.memory.timer);
         self.pass_trip(step_s);
         self.burn_fuel(step_s);
+        self.pass_reminders(step_s);
         self.pass_radios(step_s);
         self.hold_keys();
         self.follow_descent();
@@ -224,9 +229,18 @@ impl Navigator {
 
     /// The tests go on for as long as there is power: what they find is told then (NPW-029).
     pub(crate) fn follow_messages(&mut self) {
+        let is_open = matches!(self.session.pages.shown, Page::Messages(_));
         let mut messages = self.session.messages;
-        messages.follow(|message| self.has_cause(message));
-        if matches!(self.session.pages.shown, Page::Messages(_)) {
+        if !is_open {
+            for place in messages.read_by_crew() {
+                self.memory.reminders.read(place);
+            }
+        }
+        messages.follow(|told| match told {
+            Told::Unit(message) => self.has_cause(message),
+            Told::Crew(place) => self.reminders().is_due(usize::from(place)),
+        });
+        if is_open {
             messages.read();
         }
         self.session.messages = messages;

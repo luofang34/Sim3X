@@ -68,6 +68,8 @@ pub(super) struct Key {
     size: f32,
     /// What it does, if it does anything now.
     pub(super) touch: Option<Touch>,
+    /// It is drawn as if it did something, whether it does or not.
+    is_lit: bool,
 }
 
 impl Key {
@@ -77,6 +79,7 @@ impl Key {
             look,
             size: PageCaps::ROW,
             touch: Some(touch),
+            is_lit: false,
         }
     }
 
@@ -94,8 +97,13 @@ impl Key {
         Self { touch, ..self }
     }
 
+    /// It, never grey while it `is_lit`.
+    pub(super) fn lit(self, is_lit: bool) -> Self {
+        Self { is_lit, ..self }
+    }
+
     pub(super) fn draw(&self, canvas: &mut Canvas<'_>) {
-        let (rect, works) = (self.rect, self.touch.is_some());
+        let (rect, works) = (self.rect, self.touch.is_some() || self.is_lit);
         let text = bold(self.size, Theme::WHITE);
         let look = ButtonLook {
             text,

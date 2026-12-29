@@ -7,7 +7,6 @@ use crate::home::{
 use crate::info::InfoPage;
 use crate::navigator::Navigator;
 use crate::nearest::{NearestKey, NearestPage};
-use crate::number::NumberEntry;
 use crate::pages::Page;
 use crate::plan::{Beside, CatalogPage, DirectTab, GuidancePage, PLAN_IN_VIEW, Places, PlanPage};
 use crate::procedures::ProcedurePage;
@@ -168,7 +167,7 @@ impl Navigator {
             Page::Plan(page) => page.is_cancelled(),
             Page::Guidance(page) => matches!(page, GuidancePage::Course(_)),
             Page::Procedures(page) => page.is_cancelled(),
-            Page::Utilities(page) => page.entry().is_some_and(NumberEntry::is_changed),
+            Page::Utilities(page) => page.is_changed(),
             _ => false,
         };
         Left {

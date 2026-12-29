@@ -12,7 +12,9 @@ use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::navdata::{Ident, NavPoint, PointKind};
 use sim3x_avionics::suite::fms::{Catalog, CatalogPlan, FlightPlan, NavigatorCommand, PlanCommand};
 use sim3x_avionics::suite::memory::Memory;
-use sim3x_navigator::{Action, HomeKey, PlanKey, PlanTouch, Touch};
+use sim3x_navigator::{
+    Action, HomeKey, PlanKey, PlanTouch, ReminderTouch, Reminders, Touch, UtilityKey, UtilityTouch,
+};
 use sim3x_second_radio::VorInfo;
 use sim3x_stack::Kept;
 
@@ -34,11 +36,35 @@ fn set(bench: &mut Bench) {
     press(bench, "second_radio.tuning_push");
     turn(bench, "navigator.tuning_large", 3);
     turn(bench, "navigator.volume", -5);
+    remind(bench);
     turn(bench, "standby_display.setting", 5);
     for (stand, seconds) in [(0, 10.0), (1, 3.0)] {
         assert!(bench.work("elec.avionics", ControlWork::ToDetent(stand)));
         fly(bench, seconds);
     }
+}
+
+/// Has the navigator tell a message of the crew when its timer has run out.
+fn remind(bench: &mut Bench) {
+    let page = Touch::Utility(UtilityTouch::Key(UtilityKey::ScheduledMessages));
+    let own = |touch| Touch::Utility(UtilityTouch::Reminder(touch));
+    touch_all(
+        bench,
+        &[
+            Touch::Home(HomeKey::Utilities),
+            page,
+            own(ReminderTouch::Create),
+            own(ReminderTouch::Words),
+            Touch::Sign('O'),
+            Touch::Sign('K'),
+            Touch::Enter,
+            own(ReminderTouch::Timer),
+            Touch::Digit(5),
+            Touch::Digit(9),
+            Touch::Enter,
+            Touch::Enter,
+        ],
+    );
 }
 
 /// A flight in `folder` that has come to its end, and what its units kept.
@@ -80,6 +106,9 @@ fn the_next_run_of_the_program_finds_every_unit_as_it_was_left() {
     let kept = flown(folder.path());
     let recent = |kept: &Kept| kept.navigator.unwrap().radios.com.lists.recent[0];
     assert_eq!((recent(&new), recent(&kept).is_some()), (None, true));
+    let reminders = |kept: &Kept| kept.navigator.unwrap().reminders;
+    assert_eq!(reminders(&new), Reminders::default());
+    assert_ne!(reminders(&kept), Reminders::default());
     let [begun, set] = [&new, &kept].map(|kept| kept.second_radio.unwrap());
     assert_ne!(set.com.channels, begun.com.channels);
     assert_ne!(set.com.volume, begun.com.volume);
@@ -156,8 +185,8 @@ fn the_files_of_a_flight_long_ago_are_read_whole_and_written_alike() {
     assert_eq!(memory.matches(before).count(), 1);
     read_and_written::<Memory>("memory", memory, &memory.replace(before, &joined));
     // Neither are what is set on the pages of the transponder, the values on the navigator's page
-    // with the guidance and beside its plan, its timers and its descent, and what the second radio keeps besides
-    // what is there of it.
+    // with the guidance and beside its plan, its timers, its descent and its messages at a time, and
+    // what the second radio keeps besides what is there of it.
     let recent = format!(",\"recent\":[{}null]", "null,".repeat(19));
     let own = format!("{recent}{}", recent.replace("recent", "own"));
     let values = [
@@ -179,7 +208,8 @@ fn the_files_of_a_flight_long_ago_are_read_whole_and_written_alike() {
                 ",\"timer\":{\"direction\":\"Up\",\"preset\":1800},",
                 "\"trip\":{\"timer\":\"InAir\",\"departure\":\"PowerOn\"},",
                 "\"descent\":{\"altitude_ft\":1000.0,\"reference\":\"Waypoint\",",
-                "\"rate_fpm\":400.0,\"offset_nm\":4.0,\"side\":\"Before\",\"has_messages\":false}"
+                "\"rate_fpm\":400.0,\"offset_nm\":4.0,\"side\":\"Before\",\"has_messages\":false},",
+                "\"reminders\":[null,null,null,null,null,null,null,null,null,null]"
             ),
         ),
         ("\"mutes_music\":false}", own.as_str()),

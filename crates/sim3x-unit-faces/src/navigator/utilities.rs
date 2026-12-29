@@ -1,9 +1,7 @@
 //! The pages of the utilities (sec. 14).
 
 use sim_glass::{Canvas, PageCaps, Rect, Theme, pt};
-use sim3x_navigator::{
-    NumberEntry, TimersView, Touch, TripTouch, TripView, UtilitiesView, UtilityTouch,
-};
+use sim3x_navigator::{TimersView, Touch, TripTouch, TripView, UtilitiesView, UtilityTouch};
 
 use super::air;
 use super::descent;
@@ -13,6 +11,7 @@ use super::measured::measured;
 use super::pads;
 use super::planning;
 use super::prediction;
+use super::reminders;
 use super::settings::{tiles, title};
 use super::trip_plan;
 use super::writing::{Writing, in_lines};
@@ -53,6 +52,7 @@ pub(super) fn keys(page: &UtilitiesView, writing: &Writing) -> Vec<Key> {
         UtilitiesView::Fuel(page) => fuel_plan::keys(page, writing),
         UtilitiesView::Stretch(page) => planning::keys_of_list(page),
         UtilitiesView::Prediction(page) => prediction::keys(page),
+        UtilitiesView::Reminders(page) => reminders::keys(page),
         UtilitiesView::Date(page) => prediction::keys_of_date(page),
         UtilitiesView::Time(page) => prediction::keys_of_time(page),
         UtilitiesView::TripPlan(page) => trip_plan::keys(page, writing),
@@ -122,7 +122,10 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, page: &UtilitiesView, writing: &Writ
             let [.., name] = TimersView::NAMES;
             timed(canvas, WINDOW, TIME, name, &page.time.to_string());
         }
-        UtilitiesView::Preset(entry) => preset(canvas, entry),
+        UtilitiesView::Preset(entry) => {
+            let [_, name, _] = TimersView::NAMES;
+            reminders::duration(canvas, name, entry);
+        }
         UtilitiesView::Air(page) => air::draw(canvas, page, writing),
         UtilitiesView::AirEntry(input, number, is_minus) => {
             air::entry(canvas, *input, number, *is_minus, writing);
@@ -131,6 +134,7 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, page: &UtilitiesView, writing: &Writ
         UtilitiesView::Fuel(page) => fuel_plan::draw(canvas, page, writing),
         UtilitiesView::Stretch(page) => title(canvas, page.title()),
         UtilitiesView::Prediction(page) => prediction::draw(canvas, page),
+        UtilitiesView::Reminders(page) => reminders::draw(canvas, page),
         UtilitiesView::Date(page) => prediction::draw_date(canvas, page),
         UtilitiesView::Time(page) => prediction::draw_time(canvas, page),
         UtilitiesView::TripPlan(page) => trip_plan::draw(canvas, page, writing),
@@ -156,18 +160,4 @@ fn timed(canvas: &mut Canvas<'_>, window: Rect, room: Rect, name: &str, time: &s
     canvas.text_fitted(pt(middle.x, middle.y - 22.0), label, room.w, name);
     let value = bold(PageCaps::DIALLED, Theme::WHITE);
     measured(canvas, pt(middle.x, middle.y + 8.0), value, room.w, time);
-}
-
-/// The keypad for the preset.
-fn preset(canvas: &mut Canvas<'_>, number: &NumberEntry) {
-    let [_, name, _] = TimersView::NAMES;
-    let written = number.value().map_or_else(
-        || "__:__:__".to_owned(),
-        |row| {
-            let row = row as u32;
-            let [hours, minutes, seconds] = [row / 10_000, row / 100 % 100, row % 100];
-            format!("{hours:02}:{minutes:02}:{seconds:02}")
-        },
-    );
-    pads::entry(canvas, name, &written, number.is_changed());
 }
