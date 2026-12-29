@@ -7223,6 +7223,7 @@ dependencies = [
 name = "sim3x-stack"
 version = "0.1.0"
 dependencies = [
+ "libm",
  "serde",
  "sim3x-avionics",
  "sim3x-lines",

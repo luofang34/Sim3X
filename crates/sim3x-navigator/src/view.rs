@@ -12,6 +12,7 @@ mod nearest;
 mod page;
 mod parallel;
 mod plan;
+mod preview;
 mod procedures;
 mod radio;
 mod system;
@@ -40,6 +41,7 @@ pub use plan::{
     Angle, Branch, HeadLine, IdentView, LegMark, PlanLine, PlanListView, PlanMenuView,
     PlanPageView, PlanValue, PointLine, QuestionView, SeveralView, WaypointView,
 };
+pub use preview::PreviewView;
 pub use procedures::{
     ChannelView, OptionsView, OverviewView, ProcedureListView, ProceduresView, SelectionView,
     WindowView,

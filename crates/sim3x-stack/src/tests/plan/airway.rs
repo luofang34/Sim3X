@@ -10,7 +10,7 @@ use super::*;
 impl Planning {
     /// With the airways of a country: V1 leads from CHARL over BRAVO to TSV, where others cross
     /// it.
-    fn over(idents: &[&str]) -> Self {
+    pub(super) fn over(idents: &[&str]) -> Self {
         let mut planning = Self::with(idents);
         planning.world = World {
             airways: World::country().airways,
@@ -20,7 +20,7 @@ impl Planning {
         planning
     }
 
-    fn airway(&mut self, touch: AirwayTouch) {
+    pub(super) fn airway(&mut self, touch: AirwayTouch) {
         self.plan(PlanTouch::Airway(touch));
     }
 
@@ -36,7 +36,7 @@ impl Planning {
         list.lines.into_iter().flatten().map(name).collect()
     }
 
-    fn take(&mut self, name: &str) {
+    pub(super) fn take(&mut self, name: &str) {
         let nth = self.choices().iter().position(|row| row == name);
         self.airway(AirwayTouch::Row(nth.unwrap()));
     }

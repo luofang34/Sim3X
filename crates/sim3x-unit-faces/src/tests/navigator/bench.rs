@@ -14,6 +14,7 @@ use sim3x_navigator::{
 
 use super::airway::airways;
 use super::info::facts;
+use super::preview::preview;
 use super::procedures::{self, procedures};
 use super::route::{leg, places, plan};
 use crate::UnitFaces;
@@ -271,6 +272,7 @@ impl Bench {
             self.inputs.answer = self.unit.query().map(answer);
             self.inputs.places = self.unit.search().map(places);
             self.inputs.airways = self.unit.airway_list().map(airways);
+            self.inputs.preview = self.unit.preview().map(preview);
             let asked = self.unit.asks_about().filter(|_| self.knows_places);
             self.inputs.facts = asked.map(facts);
             let asked = self.unit.asks_procedures();

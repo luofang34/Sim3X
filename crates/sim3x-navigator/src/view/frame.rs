@@ -134,6 +134,15 @@ pub enum Right {
     LoadHold(bool),
     /// 'Map' (fig. 1-22).
     Map,
+    /// 'Load' (fig. 4-26).
+    LoadAirway,
+    /// 'In' and 'Out' (fig. 4-70).
+    Zoom {
+        /// 'In' leads to a shorter scale.
+        closer: bool,
+        /// 'Out' leads to a longer one.
+        farther: bool,
+    },
 }
 
 impl Navigator {
@@ -272,6 +281,7 @@ impl Navigator {
             PlanPage::Parallel(_) => {
                 Right::ActivateParallel(self.beside_the_plan() == Beside::Possible)
             }
+            PlanPage::Preview(page) => self.right_of_preview(page),
             PlanPage::Hold(_, page) => Right::LoadHold(page.is_whole()),
         }
     }

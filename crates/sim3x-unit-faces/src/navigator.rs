@@ -23,6 +23,7 @@ mod pads;
 mod page;
 mod parallel;
 mod plan;
+mod preview;
 mod procedures;
 mod settings;
 mod signs;
@@ -36,6 +37,8 @@ use sim3x_navigator::{Screen, Touch, View};
 pub use finger::NavigatorFingers;
 
 use keys::Key;
+#[cfg(test)]
+pub(crate) use preview::{AIRWAY, PLAN};
 
 /// Its size, pixels.
 pub const SCREEN: [u32; 2] = [600, 287];

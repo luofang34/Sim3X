@@ -25,18 +25,20 @@ impl Suite {
     /// one does now.
     #[must_use]
     pub fn plan_lines(&self) -> Vec<LegLine> {
-        self.lines_of(&self.fms)
+        self.lines_along(&self.fms)
     }
 
     /// Where in the plan that is `flown` the legs stand that are neither drawn nor flown.
     #[must_use]
     pub fn unflown_legs(&self, flown: &Navigation) -> Vec<usize> {
-        let lines = self.lines_of(flown).into_iter();
+        let lines = self.lines_along(flown).into_iter();
         let unflown = lines.filter(|line| line.is_unflown);
         unflown.filter_map(|line| line.index).collect()
     }
 
-    fn lines_of(&self, flown: &Navigation) -> Vec<LegLine> {
+    /// The lines of the plan that is `flown`, in the same way.
+    #[must_use]
+    pub fn lines_along(&self, flown: &Navigation) -> Vec<LegLine> {
         let attitude = self.sensed.attitude;
         let aboard = Aboard::of(&self.flight, &self.aircraft.autopilot, attitude);
         flown.lines(self.flight.last_fix.as_ref(), aboard)

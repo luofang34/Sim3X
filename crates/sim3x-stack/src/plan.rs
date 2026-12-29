@@ -156,7 +156,7 @@ fn from_airport(flown: &Navigation, suite: &Suite) -> Option<Apart> {
 }
 
 /// What the row of `leg` is called, by which a request finds it again.
-fn ident(leg: &PlanLeg, suite: &Suite) -> PointName {
+pub(crate) fn ident(leg: &PlanLeg, suite: &Suite) -> PointName {
     let name = leg_name(leg.leg(), suite.flight.variation_deg);
     // A radial at which a leg ends has such a sign as well.
     if leg.is_along_track() {
@@ -178,7 +178,7 @@ fn name(leg: &PlanLeg) -> Text<24> {
     leg.ends_at().map_or(Text::EMPTY, |point| cut(&point.name))
 }
 
-fn row_kind(leg: &PlanLeg) -> RowKind {
+pub(crate) fn row_kind(leg: &PlanLeg) -> RowKind {
     if leg.is_hold() {
         return RowKind::Hold;
     }

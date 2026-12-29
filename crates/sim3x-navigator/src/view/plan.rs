@@ -18,8 +18,13 @@ use crate::view::airway::{AirwayListView, AirwayOptionsView, AirwayView};
 use crate::view::direct::DirectView;
 use crate::view::hold::HoldView;
 use crate::view::parallel::ParallelView;
+use crate::view::preview::PreviewView;
 
 /// A page that has to do with the plan.
+#[expect(
+    clippy::large_enum_variant,
+    reason = "the unit is one value that is copied whole, without a heap"
+)]
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum PlanPageView {
     /// The list of its points.
@@ -46,6 +51,8 @@ pub enum PlanPageView {
     Airway(AirwayView),
     /// A list on it.
     AirwayList(AirwayListView),
+    /// The picture of the plan or of an airway.
+    Preview(PreviewView),
     /// The keypad for a number.
     Number(PlanNumber, NumberEntry),
 }
@@ -280,6 +287,7 @@ impl Navigator {
             PlanPage::AirwayList(page, choice, scroll) => {
                 PlanPageView::AirwayList(self.airway_list_view(page, choice, scroll))
             }
+            PlanPage::Preview(page) => PlanPageView::Preview(self.preview_view(page)),
             PlanPage::Number(number, entry) => PlanPageView::Number(number, entry),
             PlanPage::Options(point, kind, _) => PlanPageView::Options(WaypointView {
                 point,

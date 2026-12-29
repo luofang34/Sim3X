@@ -106,7 +106,7 @@ fn airway(touch: AirwayTouch) -> PlanTouch {
 }
 
 /// The page with an airway from UBG on, without what is not chosen yet.
-fn from_ubg() -> Bench {
+pub(super) fn from_ubg() -> Bench {
     let mut bench = with_airway(AirwayRows::Whole, 1);
     press(&mut bench, Touch::Drag(-9));
     press_word(&mut bench, "UBG", PlanTouch::Point(1));

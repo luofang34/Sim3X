@@ -6,7 +6,7 @@ use core::ops::Range;
 use sim3x_avionics::Suite;
 use sim3x_avionics::earth::wrap_360;
 use sim3x_avionics::refusal::Refusal;
-use sim3x_avionics::suite::fms::{FlightPlan, ListedLeg, PlanLeg};
+use sim3x_avionics::suite::fms::{FlightPlan, ListedLeg};
 use sim3x_lines::{Direction, Miles};
 use sim3x_navigator::{AirwayRows, PLAN_ROWS, PlanPoint, PlanRow, PointName, RowKind};
 
@@ -121,11 +121,11 @@ fn airway(legs: &Range<usize>, suite: &Suite) -> Option<PlanRow> {
     })
 }
 
-/// The point where the airway over `legs` is left, by which a request finds it again.
+/// The point where the airway over `legs` is left, by which a request finds it again. A hold
+/// there has the same name.
 fn exit(legs: &Range<usize>, suite: &Suite) -> Option<PointName> {
     let all = suite.fms.navigator.flown.plan.legs.get(legs.clone())?;
-    let last = all.iter().rev().find(|leg: &&PlanLeg| !leg.is_hold())?;
-    Some(ident(last, suite))
+    Some(ident(all.last()?, suite))
 }
 
 /// The place in the plan of the first leg of the airway with the row `point`, if it is still

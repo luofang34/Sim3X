@@ -112,6 +112,7 @@ pub(crate) fn step(
         course_source: given.course_source,
         places: given.places,
         airways: given.airways,
+        preview: given.preview,
         facts: given.facts,
         procedures: given.procedures,
         procedure_answer: given.procedure_answer,

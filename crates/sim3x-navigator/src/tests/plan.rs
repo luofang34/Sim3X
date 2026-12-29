@@ -9,6 +9,7 @@ mod hold;
 mod info;
 mod nearest;
 mod parallel;
+mod preview;
 
 use sim3x_lines::{GroundSpeed, Miles};
 

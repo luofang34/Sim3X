@@ -4,8 +4,8 @@ use std::collections::VecDeque;
 
 use sim3x_navigator::{
     Action, AirwayRows, DirectList, DirectView, GuidanceView, InfoView, Key, NearestList,
-    NearestView, PageView, PlanLine, PlanPageView, ProcedureList, ProceduresView, Right, RowKind,
-    Screen, Touch, WaypointKind, WindowView,
+    NearestView, PageView, PlanLine, PlanPageView, PreviewOf, ProcedureList, ProceduresView, Right,
+    RowKind, Screen, Touch, WaypointKind, WindowView,
 };
 
 use super::airway::with_airway;
@@ -216,6 +216,11 @@ fn kind_of_plan(page: &PlanPageView) -> String {
         PlanPageView::AirwayList(page) => match page.of {
             None => "airways",
             Some(_) => "airway_exits",
+        }
+        .to_owned(),
+        PlanPageView::Preview(page) => match page.of {
+            PreviewOf::Plan => "preview",
+            PreviewOf::Airway { .. } => "preview_airway",
         }
         .to_owned(),
         PlanPageView::Number(number, _) => format!("number_{}", number.as_str()),

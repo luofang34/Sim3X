@@ -10,6 +10,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+libm = { workspace = true }
 serde = { version = "1", default-features = false, features = ["derive"] }
 sim3x-avionics = { workspace = true }
 sim3x-lines = { workspace = true }
