@@ -110,7 +110,7 @@ impl Installation {
         let plan = &self.suite.fms.navigator.flown.plan;
         let (answer, found, places) = match self.stack.navigator() {
             Some(unit) => {
-                let (answer, found) = self.stations.answer(unit, db);
+                let (answer, found) = self.stations.answer(unit, plan, db);
                 (answer, found, self.stations.places(unit, plan, db))
             }
             None => Default::default(),

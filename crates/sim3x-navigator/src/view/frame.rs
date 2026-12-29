@@ -150,7 +150,6 @@ impl Navigator {
             | Page::Capacities
             | Page::Find(_)
             | Page::Details(..)
-            | Page::PlanFrequencies(_)
             | Page::Settings(_)
             | Page::Plan(PlanPage::Options(..) | PlanPage::Menu | PlanPage::Asks(_)) => {
                 Right::Empty
@@ -181,11 +180,13 @@ impl Navigator {
             | Page::Own(..)
             | Page::OwnName(..)
             | Page::Plan(PlanPage::Ident(_)) => Right::Enter,
-            Page::Recent(..) | Page::Nearest(..) | Page::Station(..) | Page::OwnList(..) => {
-                self.list().map_or(Right::Empty, |(scroll, rows)| {
-                    Right::Scroll(scroll.keys(rows, LINES_IN_VIEW))
-                })
-            }
+            Page::Recent(..)
+            | Page::Nearest(..)
+            | Page::Station(..)
+            | Page::PlanFrequencies(..)
+            | Page::OwnList(..) => self.list().map_or(Right::Empty, |(scroll, rows)| {
+                Right::Scroll(scroll.keys(rows, LINES_IN_VIEW))
+            }),
             Page::Home(scroll) => {
                 Right::Scroll(scroll.keys(HomeKey::ALL.len() / COLUMNS, ROWS_IN_VIEW))
             }

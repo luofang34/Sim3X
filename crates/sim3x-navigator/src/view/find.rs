@@ -139,11 +139,15 @@ pub struct DetailsView {
     pub details: Option<Text<48>>,
 }
 
-/// The frequencies of the flight plan. The unit has none yet.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// The stations of the flight plan (sec. 3.3.1.3).
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PlanView {
     /// The radio.
     pub side: Side,
+    /// There is a plan.
+    pub has_plan: bool,
+    /// Those in view. Without a position there are none.
+    pub lines: [Option<EntryLine>; LINES_IN_VIEW],
 }
 
 impl PlanView {
@@ -230,7 +234,11 @@ impl Navigator {
                 frequency,
                 details: self.details(station, frequency),
             }),
-            Page::PlanFrequencies(side) => PageView::Plan(PlanView { side }),
+            Page::PlanFrequencies(side, _) => PageView::Plan(PlanView {
+                side,
+                has_plan: self.plan_count() > 0,
+                lines: self.entry_lines(),
+            }),
             Page::OwnList(side, _) => PageView::Owns(OwnsView {
                 side,
                 lines: self.in_view(self.memory.radios.lists(side).own),

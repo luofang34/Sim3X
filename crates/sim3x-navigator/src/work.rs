@@ -211,6 +211,7 @@ impl Navigator {
             Page::Recent(_, scroll)
             | Page::Nearest(_, scroll)
             | Page::Station(_, _, scroll)
+            | Page::PlanFrequencies(_, scroll)
             | Page::OwnList(_, scroll) => how(scroll, list, LINES_IN_VIEW),
             Page::Plan(PlanPage::List(scroll)) => how(scroll, plan, PLAN_IN_VIEW),
             Page::Plan(PlanPage::Several(_, scroll)) => how(scroll, alike, LINES_IN_VIEW),
