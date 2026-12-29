@@ -22,19 +22,20 @@ impl Intercom {
         }
     }
 
-    /// Whether `seat` hears what is selected for everybody. With keys the pilots always do, and
-    /// the passengers while they are on the intercom (190-02177-03, section 4.5, table 4-2).
+    /// Whether `seat` hears what is selected for everybody. With keys the pilot always does, and
+    /// the others while they are on the intercom (190-01134-12, "Intercom Modes").
     pub(super) const fn has_radios(self, seat: Seat) -> bool {
         match (self, seat) {
-            (_, Seat::Pilot) | (Self::Keys(_), Seat::Copilot) => true,
-            (Self::Keys([_, _, passengers]), Seat::Passengers) => passengers,
+            (_, Seat::Pilot) => true,
+            (Self::Keys(on), _) => is_on(on, seat),
             (Self::Isolates(who), Seat::Copilot) => !matches!(who, Isolation::Pilot),
             (Self::Isolates(who), Seat::Passengers) => matches!(who, Isolation::None),
         }
     }
 
     /// The communication radios that the passengers hear. In a split those who share by the keys of
-    /// `panel` hear both, as all that is selected.
+    /// `panel` hear both, as all that is selected (190-02177-03, section 4.5, "Intercom": the
+    /// guide of a sister unit, as that of the panel says nothing of them there).
     pub(super) const fn radios_behind(self, panel: &AudioPanel) -> [bool; 2] {
         match self {
             Self::Keys([_, _, true]) => panel.com_selected(),

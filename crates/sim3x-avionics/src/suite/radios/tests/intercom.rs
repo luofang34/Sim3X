@@ -37,61 +37,113 @@ fn voices(mix: &AudioMix) -> [Vec<Seat>; 3] {
     })
 }
 
-/// 190-02177-03, section 4.5, "Intercom" and table 4-2.
+/// One of the modes of 190-01134-12, "Intercom Modes".
+struct Mode {
+    /// Whose keys are lit, of the pilot, the copilot and the passengers.
+    on: [bool; 3],
+    /// Whom each of them hears.
+    voices: [&'static [Seat]; 3],
+    /// Who hears the audio of the aircraft.
+    radios: [bool; 3],
+}
+
+/// All of them.
+const MODES: [Mode; 8] = [
+    Mode {
+        on: [true, true, true],
+        voices: [&[Copilot, Passengers], &[Pilot, Passengers], &SEATS],
+        radios: [true, true, true],
+    },
+    Mode {
+        on: [false, true, true],
+        voices: [&[], &[Passengers], &[Copilot, Passengers]],
+        radios: [true, true, true],
+    },
+    Mode {
+        on: [true, true, false],
+        voices: [&[Copilot], &[Pilot], &[Passengers]],
+        radios: [true, true, false],
+    },
+    Mode {
+        on: [true, false, true],
+        voices: [&[Passengers], &[], &[Pilot, Passengers]],
+        radios: [true, false, true],
+    },
+    Mode {
+        on: [false, false, false],
+        voices: [&[], &[], &[Passengers]],
+        radios: [true, false, false],
+    },
+    Mode {
+        on: [false, false, true],
+        voices: [&[], &[], &[Passengers]],
+        radios: [true, false, true],
+    },
+    Mode {
+        on: [false, true, false],
+        voices: [&[], &[], &[Passengers]],
+        radios: [true, true, false],
+    },
+    Mode {
+        on: [true, false, false],
+        voices: [&[], &[], &[Passengers]],
+        radios: [true, false, false],
+    },
+];
+
+/// What each headset has of `source`, more than nothing.
+fn hear(mix: &AudioMix, source: AudioSource) -> [bool; 3] {
+    let headsets = mix.headsets.each_ref();
+    headsets.map(|headset| headset.level(source) > 0.0)
+}
+
 #[test]
-fn those_whose_keys_are_lit_hear_each_other() {
-    // Who is on it, and whom the pilot, the copilot and the passengers hear.
-    let rows: [([bool; 3], [&[Seat]; 3]); 8] = [
-        ([false, false, false], [&[], &[], &[Passengers]]),
-        ([true, false, false], [&[], &[], &[Passengers]]),
-        ([false, true, false], [&[], &[], &[Passengers]]),
-        ([false, false, true], [&[], &[], &[Passengers]]),
-        ([true, true, false], [&[Copilot], &[Pilot], &[Passengers]]),
-        (
-            [false, true, true],
-            [&[], &[Passengers], &[Copilot, Passengers]],
-        ),
-        (
-            [true, false, true],
-            [&[Passengers], &[], &[Pilot, Passengers]],
-        ),
-        (
-            [true, true, true],
-            [&[Copilot, Passengers], &[Pilot, Passengers], &SEATS],
-        ),
-    ];
+fn the_keys_say_who_hears_whom_and_who_hears_the_aircraft() {
     let mut flier = with_keys();
-    for (on, expected) in rows {
+    for mode in MODES {
+        let on = mode.on;
         take_places(&mut flier, on);
         let mix = flier.suite.audio_mix();
-        assert_eq!(voices(&mix), expected, "{on:?}");
-        for (seat, headset) in SEATS.iter().zip(&mix.headsets) {
-            let has_radios = *seat != Passengers || on[2];
-            for source in [Com(0), Nav(0), Marker, Alerts] {
-                let heard = headset.level(source) > 0.0;
-                assert_eq!(heard, has_radios, "{seat:?}, {source:?}, {on:?}");
-            }
+        assert_eq!(voices(&mix), mode.voices, "{on:?}");
+        for source in [Com(0), Nav(0), Marker] {
+            assert_eq!(hear(&mix, source), mode.radios, "{source:?}, {on:?}");
         }
         let talks_on = mix.headsets.each_ref().map(|headset| headset.talks_on);
-        assert_eq!(talks_on, [Some(0), Some(0), None], "{on:?}");
+        let copilot = mode.radios[1].then_some(0);
+        assert_eq!(talks_on, [Some(0), copilot, None], "{on:?}");
     }
 }
 
-/// The same section: whoever is on it hears the radios that are selected, which in a split are both.
+/// The same modes in a split, which gives a copilot who is by themselves a radio of their own. Of
+/// the passengers in a split only the guide of a sister unit speaks (190-02177-03, section 4.5,
+/// "Intercom"): whoever is on it hears the radios that are selected, which then are both.
 #[test]
-fn in_a_split_the_passengers_hear_both_radios_by_their_key() {
+fn in_a_split_the_copilot_has_the_second_radio_in_every_mode() {
     let mut flier = with_keys();
     ask(&mut flier, Audio(AudioSwitch::Split)).unwrap();
-    let radios = |flier: &Flier| {
-        let levels = |seat: usize| {
-            let mix = flier.suite.audio_mix();
-            [Com(0), Com(1)].map(|radio| mix.headsets[seat].level(radio) > 0.0)
-        };
-        [levels(0), levels(1), levels(2)]
-    };
-    assert_eq!(radios(&flier), [[true, false], [false, true], [false; 2]]);
-    take_places(&mut flier, [true; 3]);
-    assert_eq!(radios(&flier), [[true, false], [false, true], [true; 2]]);
+    for mode in MODES {
+        let (on, [_, crew, behind]) = (mode.on, mode.radios);
+        take_places(&mut flier, on);
+        let mix = flier.suite.audio_mix();
+        assert_eq!(voices(&mix), mode.voices, "{on:?}");
+        assert_eq!(hear(&mix, Com(0)), [true, false, behind], "{on:?}");
+        assert_eq!(hear(&mix, Com(1)), [false, true, behind], "{on:?}");
+        for station in [Nav(0), Marker] {
+            assert_eq!(hear(&mix, station), [true, crew, behind], "{on:?}");
+        }
+        let talks_on = mix.headsets.each_ref().map(|headset| headset.talks_on);
+        assert_eq!(talks_on, [Some(0), Some(1), None], "{on:?}");
+    }
+}
+
+/// Both pilots have the alerts, whoever is on it.
+#[test]
+fn the_keys_leave_the_pilots_their_alerts() {
+    let mut flier = with_keys();
+    for Mode { on, .. } in MODES {
+        take_places(&mut flier, on);
+        assert_eq!(hear(&flier.suite.audio_mix(), Alerts), [true, true, on[2]]);
+    }
 }
 
 #[test]
