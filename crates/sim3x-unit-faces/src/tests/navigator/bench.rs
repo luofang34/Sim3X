@@ -17,7 +17,7 @@ use super::figures;
 use super::info::facts;
 use super::preview::preview;
 use super::procedures::{self, procedures};
-use super::route::{leg, places, plan};
+use super::route::{leg, places, plan, stretch_of};
 use crate::UnitFaces;
 
 /// A step, seconds. Sums of it are exact.
@@ -280,6 +280,10 @@ impl Bench {
             self.inputs.legs = asked.map_or([None; LegsAsked::COUNT], figures::told);
             let asked = self.unit.asks_procedures();
             self.inputs.procedure_answer = asked.map(procedures::answer);
+            let asked = self.unit.stretch();
+            if let Some(plan) = &mut self.inputs.plan {
+                plan.stretch = asked.map(|stretch| stretch_of(plan, stretch));
+            }
             self.unit.take_request();
             self.unit.step(&self.inputs, 0.0);
         }

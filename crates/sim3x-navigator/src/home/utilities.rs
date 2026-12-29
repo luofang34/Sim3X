@@ -3,13 +3,14 @@
 use sim3x_lines::Refused;
 
 use super::{
-    AirInput, AirTouch, DescentPage, DescentTouch, ROWS_IN_VIEW, TimerDirection, TimerTime,
-    TripTouch,
+    AirInput, AirTouch, DescentPage, DescentTouch, FuelPage, FuelTouch, ROWS_IN_VIEW, StretchPage,
+    StretchTouch, TimerDirection, TimerTime, TripTouch,
 };
 use crate::navigator::Navigator;
 use crate::number::NumberEntry;
 use crate::pages::Page;
 use crate::scroll::Scroll;
+use crate::view::LINES_IN_VIEW;
 
 /// Keys that stand side by side (fig. 14-1).
 const COLUMNS: usize = 3;
@@ -101,6 +102,10 @@ pub enum UtilityTouch {
     Descent(DescentTouch),
     /// A key of the page for density altitude, true airspeed and winds.
     Air(AirTouch),
+    /// A key of the page for the fuel.
+    Fuel(FuelTouch),
+    /// Something that has to do with the stretch which the crew plans.
+    Stretch(StretchTouch),
     /// 'Compute Data' or 'Edit Input Data'.
     Compute,
 }
@@ -124,17 +129,22 @@ pub(crate) enum UtilityPage {
     AirEntry(AirInput, NumberEntry, bool),
     /// What is worked out.
     AirResults,
+    /// The planning of the fuel.
+    Fuel(FuelPage),
+    /// A list for the stretch that the crew plans.
+    Stretch(StretchPage),
 }
 
 impl UtilityPage {
-    pub(crate) const ROWS: usize = UtilityKey::ROWS.len();
+    const ROWS: usize = UtilityKey::ROWS.len();
 
     /// What is typed on it, if it is a keypad.
     pub(crate) const fn entry(&self) -> Option<&NumberEntry> {
         match self {
             Self::Preset(entry)
             | Self::AirEntry(_, entry, _)
-            | Self::Descent(DescentPage::Number(_, entry, _)) => Some(entry),
+            | Self::Descent(DescentPage::Number(_, entry, _))
+            | Self::Fuel(FuelPage::Number(_, entry)) => Some(entry),
             _ => None,
         }
     }
@@ -144,7 +154,20 @@ impl UtilityPage {
         match self {
             Self::Preset(entry)
             | Self::AirEntry(_, entry, _)
-            | Self::Descent(DescentPage::Number(_, entry, _)) => Some(entry),
+            | Self::Descent(DescentPage::Number(_, entry, _))
+            | Self::Fuel(FuelPage::Number(_, entry)) => Some(entry),
+            _ => None,
+        }
+    }
+}
+
+impl UtilityPage {
+    /// Where the list on it stands, if it has one.
+    pub(crate) const fn scroll_mut(&mut self) -> Option<&mut Scroll> {
+        match self {
+            Self::Menu(scroll)
+            | Self::Descent(DescentPage::Targets(scroll))
+            | Self::Stretch(StretchPage::Legs(scroll)) => Some(scroll),
             _ => None,
         }
     }
@@ -172,6 +195,7 @@ impl Navigator {
                     UtilityKey::VerticalPlan => UtilityPage::Descent(DescentPage::Shown),
                     UtilityKey::Timers => UtilityPage::Timers,
                     UtilityKey::AirData => UtilityPage::Air,
+                    UtilityKey::FuelPlan => UtilityPage::Fuel(FuelPage::Shown),
                     _ => return self.not_available(),
                 };
                 self.open_utility(page);
@@ -196,8 +220,29 @@ impl Navigator {
                 self.open_utility(UtilityPage::AirResults);
                 Ok(())
             }
-            (UtilityPage::AirResults, UtilityTouch::Compute) => self.go_back(),
+            (UtilityPage::Fuel(FuelPage::Shown), UtilityTouch::Compute) => {
+                self.open_utility(UtilityPage::Fuel(FuelPage::Results));
+                Ok(())
+            }
+            (
+                UtilityPage::AirResults | UtilityPage::Fuel(FuelPage::Results),
+                UtilityTouch::Compute,
+            ) => self.go_back(),
+            (UtilityPage::Fuel(FuelPage::Shown), UtilityTouch::Fuel(touch)) => {
+                self.touch_fuel(touch)
+            }
+            (page, UtilityTouch::Stretch(touch)) => self.touch_stretch(page, touch),
             _ => Err(Refused::KeyInhibited),
+        }
+    }
+
+    /// How many rows the list on `page` has, and how many of them are in view.
+    pub(crate) fn utility_rows(&self, page: UtilityPage) -> [usize; 2] {
+        match page {
+            UtilityPage::Menu(_) => [UtilityPage::ROWS, ROWS_IN_VIEW],
+            UtilityPage::Descent(DescentPage::Targets(_)) => [self.targets(), LINES_IN_VIEW],
+            UtilityPage::Stretch(StretchPage::Legs(_)) => [self.stretch_lines(), LINES_IN_VIEW],
+            _ => [0; 2],
         }
     }
 

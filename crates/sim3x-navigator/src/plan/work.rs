@@ -2,6 +2,7 @@
 
 use sim3x_lines::Refused;
 
+use crate::home::StretchSide;
 use crate::name::NameEntry;
 use crate::navigator::Navigator;
 use crate::number::NumberEntry;
@@ -107,6 +108,8 @@ pub(crate) enum Purpose {
     Info(WaypointKind),
     /// The procedures of an airport.
     Procedures,
+    /// An end of the stretch that the crew plans.
+    Stretch(StretchSide),
 }
 
 /// A question before something is done, which 'OK' answers and 'Cancel' leaves
@@ -187,7 +190,7 @@ impl Purpose {
             Self::Append => Around::Before(count),
             Self::Before(point) => Around::Before(point.place),
             Self::After(point) => Around::Before(point.place.saturating_add(1)),
-            Self::Direct | Self::Info(_) | Self::Procedures => Around::Aircraft,
+            Self::Direct | Self::Info(_) | Self::Procedures | Self::Stretch(_) => Around::Aircraft,
         }
     }
 
@@ -197,7 +200,9 @@ impl Purpose {
         match self {
             Self::Info(kind) => Some(kind),
             Self::Procedures => Some(WaypointKind::Airport),
-            Self::Append | Self::Before(_) | Self::After(_) | Self::Direct => None,
+            Self::Append | Self::Before(_) | Self::After(_) | Self::Direct | Self::Stretch(_) => {
+                None
+            }
         }
     }
 }
@@ -463,6 +468,7 @@ impl Navigator {
             Purpose::Direct => return self.choose_direct(waypoint),
             Purpose::Info(_) => return self.choose_info(waypoint),
             Purpose::Procedures => return self.choose_airport(waypoint),
+            Purpose::Stretch(side) => return self.choose_stretch_end(side, waypoint),
         };
         self.request(request)
     }

@@ -7,12 +7,11 @@ use sim3x_avionics::suite::fms::{LegKind, ListedLeg, Navigation, PlanLeg};
 use sim3x_lines::Height;
 use sim3x_navigator::{DescentTarget, PlanPoint};
 
-use super::{goal, ident_at};
+use super::{goal, place_again};
 use crate::stations::waypoint;
 
 /// The `chosen` one of the plan that is `flown`, or its last one, and how far it is. `figures` are
-/// those of the legs. A plan can have several points of one name: the one that is nearest to the
-/// place of the chosen one is it, for legs before it may have come and gone.
+/// those of the legs.
 pub(super) fn target(
     chosen: Option<PlanPoint>,
     flown: &Navigation,
@@ -40,12 +39,8 @@ pub(super) fn target(
         .filter(|(_, leg)| goal(leg).is_some())
         .map(|(at, _)| at);
     let last = places.clone().next_back()?;
-    let is_it = |place: &usize| {
-        let ident = ident_at(&flown.plan, *place, suite);
-        chosen.is_some_and(|chosen| ident == Some(chosen.ident))
-    };
-    let far = |place: &usize| chosen.map(|chosen| place.abs_diff(chosen.place));
-    let place = places.filter(is_it).min_by_key(far).unwrap_or(last);
+    let again = chosen.and_then(|chosen| place_again(chosen, places, &flown.plan, suite));
+    let place = again.unwrap_or(last);
     let point = flown.plan.legs.get(place).and_then(PlanLeg::ends_at)?;
     let ahead_nm = if place < active {
         // The legs since then lie behind the aircraft, but for the rest of the one that it flies.

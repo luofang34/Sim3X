@@ -3,8 +3,9 @@
 use sim3x_lines::{ComChannel, Direction, Height, Latitude, Longitude, Miles, NavChannel, Seconds};
 use sim3x_navigator::{
     ActiveRow, Apart, Beside, DescentTarget, Destination, FOUND, Frequency, Guidance, Leg,
-    LegBegin, LegPoint, Listed, PLAN_ROWS, Place, Places, Plan, PlanRow, RowKind, Search, Sequence,
-    Stop, Text, ToFrom, Waypoint, WaypointKind,
+    LegBegin, LegPoint, Listed, PLAN_ROWS, Place, Places, Plan, PlanPart, PlanPoint, PlanRow,
+    RowKind, Search, Sequence, Stop, Stretch, StretchEnd, StretchFacts, Text, ToFrom, Waypoint,
+    WaypointKind,
 };
 
 pub(super) fn text<const N: usize>(words: &str) -> Text<N> {
@@ -96,6 +97,61 @@ pub(super) fn plan_of(legs: &[(&str, &str, RowKind)], active: usize) -> Plan {
                 ahead_nm: Some(20.0 * (legs.len() - 1) as f64),
                 is_final: false,
             }),
+        stretch: None,
+    }
+}
+
+/// What the databases and `plan` tell of a stretch. Two places are as far from each other as in
+/// fig. 14-28, and the legs so far as `plan` has it.
+pub(super) fn stretch_of(plan: &Plan, stretch: Stretch) -> StretchFacts {
+    let far = Miles::new(443.9).ok();
+    let known = StretchFacts {
+        stretch,
+        part: None,
+        names: [Text::EMPTY; 2],
+        waypoints: [None; 2],
+        distance: far,
+        total: far,
+        beside: [None; 2],
+    };
+    let rows: Vec<PlanRow> = plan.rows.iter().flatten().copied().collect();
+    let leg = |place: usize| {
+        let ident = rows.get(place)?.ident;
+        Some(PlanPart::Leg(PlanPoint { place, ident }))
+    };
+    match stretch {
+        Stretch::Between(ends) => {
+            let of_leg = [("KBKE", 0), ("KPUC", 1)];
+            StretchFacts {
+                waypoints: of_leg.map(|(ident, side)| match ends[side] {
+                    StretchEnd::Leg => Some(waypoint(ident, WaypointKind::Airport)),
+                    StretchEnd::Aircraft => None,
+                    StretchEnd::Waypoint(waypoint) => Some(waypoint),
+                }),
+                ..known
+            }
+        }
+        Stretch::Plan(PlanPart::Whole) => StretchFacts {
+            part: Some(PlanPart::Whole),
+            names: plan.ends,
+            beside: [None, leg(1)],
+            ..known
+        },
+        Stretch::Plan(PlanPart::Leg(point)) => {
+            let place = point.place;
+            let before = place - 1;
+            StretchFacts {
+                part: leg(place),
+                names: [rows[before].ident, rows[place].ident],
+                distance: rows[place].distance,
+                total: rows[place].total,
+                beside: [
+                    leg(before).filter(|_| before > 0).or(Some(PlanPart::Whole)),
+                    leg(place + 1),
+                ],
+                ..known
+            }
+        }
     }
 }
 

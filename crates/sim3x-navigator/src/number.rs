@@ -64,6 +64,7 @@ impl NumberEntry {
     pub(crate) const fn of_time(before: f64) -> Self {
         Self {
             too_large: NO_TIME,
+            places: 0,
             ..Self::new(Some(before))
         }
     }

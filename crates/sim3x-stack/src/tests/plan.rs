@@ -13,6 +13,7 @@ mod nearest;
 mod parallel;
 mod preview;
 mod procedures;
+mod stretch;
 
 use std::borrow::ToOwned;
 use std::vec::Vec;

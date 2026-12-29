@@ -10,7 +10,7 @@ use super::*;
 
 /// A procedure of the field called `key`, along the fixes of each way. `COAST` is where it is
 /// joined or left.
-fn coded(kind: Kind, key: &str, fixes: &[&str]) -> Procedure {
+pub(in crate::tests::plan) fn coded(kind: Kind, key: &str, fixes: &[&str]) -> Procedure {
     let to = |ident: &&str| {
         let from_field_nm = match *ident {
             "COAST" => 30.0,

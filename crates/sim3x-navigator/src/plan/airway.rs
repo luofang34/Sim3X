@@ -3,7 +3,7 @@
 use sim3x_lines::Refused;
 
 use crate::choices::choices;
-use crate::home::{DescentPage, UtilityPage};
+use crate::home::{DescentPage, StretchPage, UtilityPage};
 use crate::navigator::Navigator;
 use crate::pages::Page;
 use crate::scroll::Scroll;
@@ -137,9 +137,10 @@ impl Navigator {
     pub const fn airway_rows(&self) -> AirwayRows {
         match self.session.pages.shown {
             Page::Plan(PlanPage::Direct(_))
-            | Page::Utilities(UtilityPage::Descent(DescentPage::Targets(_))) => {
-                AirwayRows::Unmarked
-            }
+            | Page::Utilities(
+                UtilityPage::Descent(DescentPage::Targets(_))
+                | UtilityPage::Stretch(StretchPage::Legs(_)),
+            ) => AirwayRows::Unmarked,
             _ if self.session.collapses_airways => AirwayRows::Collapsed,
             _ => AirwayRows::Whole,
         }

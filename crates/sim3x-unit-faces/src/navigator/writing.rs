@@ -3,8 +3,8 @@
 use sim3x_lines::{ComSpacing, Direction, Miles, Seconds};
 use sim3x_navigator::{
     AirInput, AltitudeUnit, Amount, AmountView, Angle, Clock, CourseView, DescentNumber,
-    DistanceUnit, Field, FieldData, FieldValue, FieldView, Frequency, FuelField, FuelUnit,
-    NavAngle, PressureUnit, Received, Side, TemperatureUnit, Units, View,
+    DistanceUnit, Field, FieldData, FieldValue, FieldView, Frequency, FuelField, FuelNumber,
+    FuelUnit, NavAngle, PressureUnit, Received, Side, TemperatureUnit, Units, View,
 };
 
 /// From here on a distance has no decimals.
@@ -162,6 +162,26 @@ impl Writing {
         signed(value, places, unit, is_minus)
     }
 
+    /// A number with which the planning of the fuel begins, in the units of the crew.
+    pub(super) fn of_fuel(&self, number: FuelNumber, value: Option<f64>) -> String {
+        match number {
+            FuelNumber::OnBoard => fuel(FuelField::OnBoard, value, self.units.fuel),
+            FuelNumber::Flow => fuel(FuelField::Flow, value, self.units.fuel),
+            FuelNumber::GroundSpeed => whole(value, self.speed_unit()),
+        }
+    }
+
+    pub(super) const fn fuel_unit(&self) -> FuelUnit {
+        self.units.fuel
+    }
+
+    /// How far one unit of fuel lasts, which is so many nautical miles (fig. 14-28).
+    pub(super) fn efficiency(&self, nm: Option<f64>) -> String {
+        let (one, mile) = self.mile();
+        let far = nm.map_or_else(|| DASHES.to_owned(), |nm| format!("{:.1}", nm * one));
+        format!("{far} {mile}/{}", self.units.fuel.as_str())
+    }
+
     fn temperature(&self, celsius: f64) -> String {
         let degrees = self.units.temperature.of_celsius(celsius);
         whole(Some(degrees), self.temperature_unit())
@@ -306,6 +326,17 @@ pub(super) fn duration(time: Option<Seconds>) -> String {
         [seconds / 3_600, seconds / 60 % 60]
     };
     format!("{large:02}:{small:02}")
+}
+
+/// Hours, minutes and seconds. Less than none has a sign.
+pub(super) fn lasting(seconds: Option<f64>) -> String {
+    let Some(seconds) = seconds else {
+        return "__:__:__".to_owned();
+    };
+    let whole = seconds.abs().round() as u64;
+    let sign = if seconds < 0.0 && whole > 0 { "-" } else { "" };
+    let [hours, minutes, seconds] = [whole / 3_600, whole / 60 % 60, whole % 60];
+    format!("{sign}{hours:02}:{minutes:02}:{seconds:02}")
 }
 
 /// An amount of fuel, or its flow (sec. 1.6).

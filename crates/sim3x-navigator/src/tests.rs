@@ -9,6 +9,7 @@ mod descent;
 mod emergency;
 mod finding;
 mod fuel;
+mod fuel_plan;
 mod home;
 mod keys;
 mod light;

@@ -1,7 +1,7 @@
 //! What stands round a page.
 
 use crate::fuel::FuelField;
-use crate::home::{COLUMNS, DescentPage, HomeKey, ROWS_IN_VIEW, UtilityPage};
+use crate::home::{COLUMNS, DescentPage, FuelPage, HomeKey, ROWS_IN_VIEW, UtilityPage};
 use crate::info::InfoPage;
 use crate::navigator::Navigator;
 use crate::nearest::{NearestKey, NearestPage};
@@ -224,20 +224,7 @@ impl Navigator {
                 let rows = SystemKey::ALL.len().div_ceil(COLUMNS);
                 Right::Scroll(scroll.keys(rows, ROWS_IN_VIEW))
             }
-            Page::Utilities(UtilityPage::Menu(scroll)) => {
-                Right::Scroll(scroll.keys(UtilityPage::ROWS, ROWS_IN_VIEW))
-            }
-            Page::Utilities(UtilityPage::Descent(page)) => match page {
-                DescentPage::Shown | DescentPage::Menu => Right::Empty,
-                DescentPage::Number(..) => Right::Enter,
-                DescentPage::Targets(scroll) => {
-                    Right::Scroll(scroll.keys(self.targets(), LINES_IN_VIEW))
-                }
-            },
-            Page::Utilities(UtilityPage::Timers) => Right::TripTimers,
-            Page::Utilities(UtilityPage::Trip) => Right::GenericTimer,
-            Page::Utilities(UtilityPage::Air) => Right::ComputeData,
-            Page::Utilities(UtilityPage::AirResults) => Right::EditData,
+            Page::Utilities(page) => self.right_of_utilities(page),
             Page::Choice(setting, scroll) => {
                 Right::Scroll(scroll.keys(setting.words().len(), setting.in_view()))
             }
@@ -253,8 +240,7 @@ impl Navigator {
             | Page::Own(..)
             | Page::OwnName(..)
             | Page::Guidance(GuidancePage::Course(_))
-            | Page::Procedures(ProcedurePage::Channel(..))
-            | Page::Utilities(UtilityPage::Preset(_) | UtilityPage::AirEntry(..)) => Right::Enter,
+            | Page::Procedures(ProcedurePage::Channel(..)) => Right::Enter,
             Page::Recent(..)
             | Page::NearestFrequencies(..)
             | Page::Station(..)
@@ -276,6 +262,25 @@ impl Navigator {
                 Right::Scroll(scroll.keys(self.session.messages.count(), MESSAGES_IN_VIEW))
             }
         }
+    }
+
+    fn right_of_utilities(&self, mut page: UtilityPage) -> Right {
+        if page.entry().is_some() {
+            return Right::Enter;
+        }
+        match page {
+            UtilityPage::Timers => return Right::TripTimers,
+            UtilityPage::Trip => return Right::GenericTimer,
+            UtilityPage::Air | UtilityPage::Fuel(FuelPage::Shown) => return Right::ComputeData,
+            UtilityPage::AirResults | UtilityPage::Fuel(FuelPage::Results) => {
+                return Right::EditData;
+            }
+            _ => {}
+        }
+        let [rows, in_view] = self.utility_rows(page);
+        page.scroll_mut().map_or(Right::Empty, |scroll| {
+            Right::Scroll(scroll.keys(rows, in_view))
+        })
     }
 
     fn right_of_plan(&self, page: PlanPage) -> Right {

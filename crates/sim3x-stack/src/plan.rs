@@ -10,6 +10,7 @@ mod fixes;
 mod guidance;
 mod holds;
 mod rows;
+mod stretch;
 
 use alloc::vec::Vec;
 
@@ -105,6 +106,7 @@ fn shown(suite: &Suite, unit: &Navigator) -> Plan {
             .messages
             .contains(&NavigatorMessage::HoldExpired),
         descent: descent::target(unit.descent_point(), flown, &figures, suite),
+        stretch: unit.stretch().map(|stretch| stretch::facts(stretch, suite)),
     }
 }
 
@@ -162,6 +164,20 @@ fn from_airport(flown: &Navigation, suite: &Suite) -> Option<Apart> {
 pub(crate) fn ident_at(plan: &FlightPlan, place: usize, suite: &Suite) -> Option<PointName> {
     let next = place.checked_add(1).and_then(|next| plan.legs.get(next));
     Some(ident(plan.legs.get(place)?, next, suite))
+}
+
+/// Where the `chosen` point stands now, of the `places` in `plan`. Several points can have one name:
+/// the one that is nearest to the place of the chosen one is it, for legs before it may have come
+/// and gone.
+fn place_again(
+    chosen: PlanPoint,
+    places: impl Iterator<Item = usize>,
+    plan: &FlightPlan,
+    suite: &Suite,
+) -> Option<usize> {
+    places
+        .filter(|place| ident_at(plan, *place, suite) == Some(chosen.ident))
+        .min_by_key(|place| place.abs_diff(chosen.place))
 }
 
 /// The same for `leg`, behind which `next` is flown.

@@ -3,10 +3,10 @@
 use std::collections::VecDeque;
 
 use sim3x_navigator::{
-    Action, AirwayRows, DescentView, DirectList, DirectView, GuidanceView, Head, InfoView, Key,
-    NearestList, NearestView, PageView, PlanLine, PlanListView, PlanPageView, PreviewOf,
-    ProcedureList, ProceduresView, Right, RowKind, Screen, TimerDirection, Touch, UtilitiesView,
-    WaypointKind, WindowView,
+    Action, AirwayRows, DescentView, DirectList, DirectView, FuelView, GuidanceView, Head,
+    InfoView, Key, NearestList, NearestView, PageView, PlanLine, PlanListView, PlanPageView,
+    PreviewOf, ProcedureList, ProceduresView, Right, RowKind, Screen, StretchList, StretchMode,
+    StretchView, TimerDirection, Touch, UtilitiesView, WaypointKind, WindowView,
 };
 
 use super::Shots;
@@ -175,11 +175,35 @@ fn kind_of_utilities(page: &UtilitiesView) -> String {
         UtilitiesView::Descent(DescentView::Number(number, ..)) => {
             format!("descent_{}", number.as_str().to_lowercase())
         }
+        UtilitiesView::Fuel(FuelView::Shown(page)) => {
+            let source = if page.uses_sensors { "told" } else { "entered" };
+            format!("fuel_{source}_{}", kind_of_stretch(page.stretch))
+        }
+        UtilitiesView::Fuel(FuelView::Number(number, _)) => {
+            format!("fuel_{}", number.as_str().to_lowercase())
+        }
+        UtilitiesView::Fuel(FuelView::Results(page)) => {
+            format!("fuel_results_{}", kind_of_stretch(page.stretch))
+        }
+        UtilitiesView::Stretch(StretchList::Plans(_)) => "stretch_plans".to_owned(),
+        UtilitiesView::Stretch(StretchList::Legs(_)) => "stretch_legs".to_owned(),
     };
     let signs = name
         .chars()
         .map(|sign| if sign.is_alphanumeric() { sign } else { '_' });
     format!("utilities_{}", signs.collect::<String>())
+}
+
+const fn kind_of_stretch(stretch: Option<StretchView>) -> &'static str {
+    match stretch {
+        Some(stretch) => match (stretch.mode, stretch.begins_here, stretch.is_whole) {
+            (StretchMode::Points, false, _) => "points",
+            (StretchMode::Points, true, _) => "from_here",
+            (StretchMode::Plan, _, true) => "plan",
+            (StretchMode::Plan, _, false) => "leg",
+        },
+        None => "nowhere",
+    }
 }
 
 /// The same for a page with procedures.

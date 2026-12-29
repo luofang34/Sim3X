@@ -9,6 +9,7 @@ mod descent;
 mod direct;
 mod find;
 mod frame;
+mod fuel_plan;
 mod guidance;
 mod hold;
 mod info;
@@ -20,6 +21,7 @@ mod plan;
 mod preview;
 mod procedures;
 mod radio;
+mod stretch;
 mod system;
 mod utilities;
 
@@ -35,6 +37,7 @@ pub use find::{
     OwnsView, PlanView, RecentView, StationView,
 };
 pub use frame::{BackKey, Ink, Left, LeftKey, MessageKey, Right};
+pub use fuel_plan::{FuelResultsView, FuelShown, FuelView};
 pub use guidance::{
     Annunciations, BeginView, EndView, GuidanceShown, GuidanceView, LegView, NeedleView,
 };
@@ -60,6 +63,7 @@ pub use procedures::{
     WindowView,
 };
 pub use radio::{RadioSign, RadioWindow};
+pub use stretch::{StretchLine, StretchList, StretchView};
 pub use system::{
     AmountView, ChoiceView, FieldView, GpsStatusView, Line, SettingsView, SystemView,
 };

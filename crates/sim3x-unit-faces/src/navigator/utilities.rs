@@ -7,8 +7,10 @@ use sim3x_navigator::{
 
 use super::air;
 use super::descent;
+use super::fuel_plan;
 use super::keys::{Key, Look};
 use super::pads;
+use super::planning;
 use super::settings::{tiles, title};
 use super::writing::{Writing, in_lines};
 use crate::faces::bold;
@@ -45,6 +47,8 @@ pub(super) fn keys(page: &UtilitiesView, writing: &Writing) -> Vec<Key> {
         UtilitiesView::Air(page) => air::keys(page, writing),
         UtilitiesView::AirEntry(input, entry, _) => air::keys_of_entry(*input, entry),
         UtilitiesView::AirResults(_) => Vec::new(),
+        UtilitiesView::Fuel(page) => fuel_plan::keys(page, writing),
+        UtilitiesView::Stretch(page) => planning::keys_of_list(page),
     }
 }
 
@@ -117,6 +121,8 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, page: &UtilitiesView, writing: &Writ
             air::entry(canvas, *input, number, *is_minus, writing);
         }
         UtilitiesView::AirResults(page) => air::results(canvas, page, writing),
+        UtilitiesView::Fuel(page) => fuel_plan::draw(canvas, page, writing),
+        UtilitiesView::Stretch(page) => title(canvas, page.title()),
         UtilitiesView::Trip(page) => {
             title(canvas, TimersView::TITLE);
             let departure = page.departure.map(|time| time.to_string());
