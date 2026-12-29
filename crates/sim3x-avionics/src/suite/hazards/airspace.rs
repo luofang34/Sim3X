@@ -21,7 +21,7 @@ const AHEAD_MIN: f64 = 10.0;
 const LOOKS: u8 = 40;
 /// Times the stretch of track across an edge is halved, to find where it crosses.
 const HALVINGS: u8 = 8;
-/// The height above and below an airspace that is near it for the display, feet.
+/// The height above and below an airspace that counts as its own for the display, feet.
 pub const MARGIN_FT: f64 = 200.0;
 
 /// How near an airspace is.
@@ -131,8 +131,9 @@ pub fn reach_nm(ground_speed_kt: f64) -> f64 {
 }
 
 /// How `space` stands to an aircraft at `altitude_ft` that keeps its track, its speed and
-/// its altitude; none when it need not know of it. One that ends less than `margin_ft` above or
-/// below the aircraft is near it.
+/// its altitude; none when it need not know of it. An aircraft less than `margin_ft` above or below
+/// it is told as one at its height is ("Setting Airspace Alerts", 190-02177-03 Rev. B), but it is
+/// inside only between the limits themselves, and enters nothing over which it flies already.
 #[must_use]
 pub fn standing(
     space: &Airspace,
@@ -153,7 +154,7 @@ pub fn standing(
             entry_s: None,
         });
     }
-    let entry_s = entry_s(&space.outline, fix).filter(|_| level);
+    let entry_s = entry_s(&space.outline, fix).filter(|_| !over);
     let near = over || distance_nm(&space.outline, fix.at) <= NEAR_NM;
     let nearness = match (near, entry_s.is_some()) {
         (true, true) => Nearness::NearAndAhead,

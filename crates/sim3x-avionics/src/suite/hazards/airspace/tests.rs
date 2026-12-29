@@ -19,9 +19,9 @@ fn space() -> Airspace {
     }
 }
 
-/// How it stands to an aircraft at 120 knots, `nm` west of the field, flying `track`.
-fn seen(nm: f64, track: f64, altitude_ft: f64) -> Option<Standing> {
-    let fix = GpsFix {
+/// An aircraft at 120 knots, `nm` west of the field, flying `track`.
+fn flying(nm: f64, track: f64, altitude_ft: f64) -> GpsFix {
+    GpsFix {
         at: FIELD.moved(270.0, nm),
         altitude_ft: Some(altitude_ft),
         ground_speed_kt: 120.0,
@@ -30,7 +30,12 @@ fn seen(nm: f64, track: f64, altitude_ft: f64) -> Option<Standing> {
         accuracy_ft: 10.0,
         augmented: true,
         integrity_lost: false,
-    };
+    }
+}
+
+/// How the airspace stands to it.
+fn seen(nm: f64, track: f64, altitude_ft: f64) -> Option<Standing> {
+    let fix = flying(nm, track, altitude_ft);
     standing(&space(), &fix, altitude_ft, MARGIN_FT)
 }
 
@@ -61,9 +66,35 @@ fn the_time_to_entry_is_told() {
 #[test]
 fn an_airspace_the_aircraft_flies_over_is_not_ahead() {
     assert_eq!(seen(20.0, 90.0, 4_000.0), None);
-    // Just above it, it is near and no more.
-    let above = |nm| seen(nm, 90.0, 2_600.0).map(|standing| standing.nearness);
-    assert_eq!((above(20.0), above(1.0)), (None, Some(Nearness::Near)));
+    assert_eq!(seen(20.0, 90.0, 2_700.0), None, "at the margin");
+}
+
+/// An aircraft that climbs or sinks a little is in it, so it is told as early as one at the height
+/// of the airspace: "Setting Airspace Alerts", 190-02177-03 Rev. B.
+#[test]
+fn an_airspace_close_above_or_below_is_ahead_when_the_track_leads_there() {
+    let above = |nm, track| seen(nm, track, 2_600.0).unwrap();
+    let of = |nm, track| above(nm, track).nearness;
+    assert_eq!(of(20.0, 90.0), Nearness::Ahead);
+    assert_eq!(of(4.5, 90.0), Nearness::NearAndAhead);
+    assert_eq!(of(4.5, 360.0), Nearness::Near);
+    let seconds = above(20.0, 90.0).entry_s.unwrap();
+    assert!((seconds - 510.0).abs() < 2.0, "{seconds}");
+    // Over it already, it is near and no more.
+    let over = above(1.0, 90.0);
+    assert_eq!((over.nearness, over.entry_s), (Nearness::Near, None));
+
+    let high = Airspace {
+        floor_ft: 2_000.0,
+        ..space()
+    };
+    let below = |altitude_ft, margin_ft| {
+        let fix = flying(20.0, 90.0, altitude_ft);
+        standing(&high, &fix, altitude_ft, margin_ft).map(|standing| standing.nearness)
+    };
+    let ahead = Some(Nearness::Ahead);
+    assert_eq!([1_801.0, 1_800.0].map(|ft| below(ft, 200.0)), [ahead, None]);
+    assert_eq!([301.0, 300.0].map(|ft| below(1_700.0, ft)), [ahead, None]);
 }
 
 #[test]
