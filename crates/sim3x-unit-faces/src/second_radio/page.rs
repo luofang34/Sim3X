@@ -24,6 +24,7 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, page: Rect, open: &PageView) {
         PageView::ComSettings(settings) => com_settings(canvas, page, settings),
         PageView::Messages(messages) => self::messages(canvas, page, *messages),
         PageView::Search(search) => super::search::draw(canvas, page, search),
+        PageView::Sheet(sheet) => super::lines::draw(canvas, page, sheet),
         PageView::Editor(editor) => super::editor::draw(canvas, page, editor),
     }
 }
@@ -31,6 +32,7 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, page: Rect, open: &PageView) {
 /// The tabs one below the other, and beside them what stands on the open one.
 fn menu(canvas: &mut Canvas<'_>, page: Rect, view: &MenuView) {
     let tall = page.h / 3.0;
+    let high = page.h / view.items.len().clamp(3, 5) as f32;
     for (nth, tab) in [Tab::Display, Tab::Setup, Tab::System]
         .into_iter()
         .enumerate()
@@ -59,18 +61,19 @@ fn menu(canvas: &mut Canvas<'_>, page: Rect, view: &MenuView) {
         let (column, holds) = match item {
             MenuItem::VorInfo(info) => (0, *info == view.vor_info),
             MenuItem::Function(function) => (1, *function == view.function),
-            MenuItem::ComSettings | MenuItem::Messages => (0, false),
+            MenuItem::ComSettings | MenuItem::Messages | MenuItem::Sheet(_) => (0, false),
         };
         let is_choice = matches!(item, MenuItem::VorInfo(_) | MenuItem::Function(_));
         let wide = if is_choice { room.w / 2.0 } else { room.w };
         let Some(row) = rows.get_mut(column) else {
             continue;
         };
+        let high = if is_choice { tall } else { high };
         let place = Rect::new(
             room.x + wide * column as f32,
-            room.y + tall * f32::from(*row),
+            room.y + high * f32::from(*row),
             wide,
-            tall,
+            high,
         );
         *row = row.wrapping_add(1);
         self::item(

@@ -35,7 +35,11 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, [mut active, mut lower]: [Rect; 2], 
     }
     if let Some(distance) = nav.distance {
         let style = bold(PageCaps::SMALL, colour(distance.ink)).right();
-        let miles = format!("{:.1} NM", distance.value.get());
+        let miles = format!(
+            "{:.1} {}",
+            distance.value.number,
+            distance.value.unit.sign()
+        );
         let at = pt(active.x + BESIDE, row(active, 2));
         canvas.text_fitted(at, style, BESIDE - 6.0, &miles);
     }

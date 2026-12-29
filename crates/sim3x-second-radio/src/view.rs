@@ -3,6 +3,7 @@
 mod bar;
 mod course;
 mod editor;
+mod lines;
 mod navigation;
 mod search;
 mod timer;
@@ -13,10 +14,12 @@ use sim3x_tuning::Pair;
 pub use bar::{Bar, Turn, Words};
 pub use course::{Beyond, CourseView, Pointer};
 pub use editor::EditorView;
+pub use lines::{Fact, LINES, SheetView};
 pub use navigation::{Bearing, IdentSign, Lower, NavView};
 pub use search::{Head, SearchView, Shown};
 pub use timer::TimerView;
 
+use crate::choices::Shortcut;
 use crate::elapsed::Lasting;
 use crate::memory::{Function, VorInfo};
 use crate::messages::{MESSAGES, Message};
@@ -25,7 +28,7 @@ use crate::power::Power;
 use crate::radio::SecondRadio;
 use crate::settings::{ComItem, ComSettings, Percent};
 use crate::text::{LABEL, Text};
-use crate::times::KEYS_LIT_S;
+use crate::times::{BLINK_S, KEYS_LIT_S};
 
 /// The colour something stands in, by what it means.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -87,6 +90,10 @@ pub enum SoftKey {
     FindNav,
     /// Opens the volume for navigation.
     NavVolume,
+    /// Is a talk key.
+    Talk,
+    /// Opens the list of messages and closes it.
+    Messages,
     /// Leads to the frequencies.
     Home,
     /// Leads to the page before.
@@ -112,6 +119,8 @@ impl SoftKey {
             Self::FindCom => "Find COM",
             Self::FindNav => "Find NAV",
             Self::NavVolume => "NAV VOL",
+            Self::Talk => "PTT",
+            Self::Messages => "MSG",
             Self::Home => "Home",
             Self::Back => "Back",
             Self::Edit => "Edit",
@@ -136,6 +145,8 @@ pub struct StartPicture {
 pub struct View {
     /// The names beside the soft keys, the upper first.
     pub soft_keys: [Option<SoftKey>; 2],
+    /// The name of the lower one blinks for a new message, and is not seen just now.
+    pub is_key_dark: bool,
     /// The radio for speech.
     pub com: ComView,
     /// What stands at its right.
@@ -192,6 +203,8 @@ pub enum PageView {
     Menu(MenuView),
     /// The settings of the radio for speech.
     ComSettings(ComSettingsView),
+    /// A page of lines.
+    Sheet(SheetView),
     /// The list of messages, from the one that the knob has scrolled it to.
     Messages([Option<Message>; MESSAGES]),
     /// The search for a frequency.
@@ -243,6 +256,9 @@ impl SecondRadio {
     pub fn view(&self) -> Option<View> {
         self.is_working().then(|| View {
             soft_keys: self.soft_keys(),
+            is_key_dark: self.session.inbox.state() == Some(true)
+                && self.session.blink_s >= BLINK_S / 2.0
+                && self.soft_keys().contains(&Some(SoftKey::Messages)),
             com: self.com_view(),
             side: self.side(),
             bar: self.bar(),
@@ -258,8 +274,7 @@ impl SecondRadio {
             return self.page_keys(page);
         }
         match (self.session.focus, self.memory.function) {
-            (Focus::Com, _) => [Some(SoftKey::FindCom), Some(SoftKey::NavVolume)],
-            (Focus::Nav, _) => [Some(SoftKey::FindNav), Some(SoftKey::NavVolume)],
+            (Focus::Com | Focus::Nav, _) => self.free_keys(),
             (Focus::NavVolume, _) => [Some(SoftKey::Home), Some(SoftKey::Back)],
             (Focus::Function, Function::Timer) => self.timer_keys(),
             // Without a bearing to the station no way leads straight to it.
@@ -268,6 +283,24 @@ impl SecondRadio {
                 [direct, Some(SoftKey::Back)]
             }
         }
+    }
+
+    /// Those that nothing needs do what the crew has chosen. A message has the lower one
+    /// (190-02766-02, "Active Message Indication").
+    fn free_keys(&self) -> [Option<SoftKey>; 2] {
+        let [upper, lower] = self
+            .memory
+            .choices
+            .soft_keys
+            .map(|shortcut| match shortcut {
+                Shortcut::Find if self.session.focus.band() == Band::Nav => Some(SoftKey::FindNav),
+                Shortcut::Find => Some(SoftKey::FindCom),
+                Shortcut::NavVolume => Some(SoftKey::NavVolume),
+                Shortcut::Talk => Some(SoftKey::Talk),
+                Shortcut::Blank => None,
+            });
+        let message = self.session.inbox.state().map(|_| SoftKey::Messages);
+        [upper, message.or(lower)]
     }
 
     /// Those of an open page. That the one which changes a frequency of the crew stands above
@@ -281,6 +314,9 @@ impl SecondRadio {
             }
             _ => (false, false),
         };
+        if page == Page::Messages && self.session.inbox.state().is_some() {
+            return [Some(SoftKey::Home), Some(SoftKey::Messages)];
+        }
         match (is_entering, is_own) {
             (true, _) => [Some(SoftKey::Home), Some(SoftKey::Cancel)],
             (false, true) => [Some(SoftKey::Edit), Some(SoftKey::Back)],
@@ -345,7 +381,7 @@ impl SecondRadio {
         match self.session.pages.top() {
             Page::Home => Side::Nav(self.nav_view()),
             Page::Menu { tab, place } => {
-                let items = tab.items(self.setup.has_cdi);
+                let items = tab.items(&self.setup);
                 Side::Page(PageView::Menu(MenuView {
                     tab,
                     items,
@@ -360,6 +396,9 @@ impl SecondRadio {
                 settings: self.memory.com.settings,
             })),
             Page::Messages => Side::Page(PageView::Messages(self.scrolled_messages())),
+            Page::Sheet { sheet, place } => {
+                Side::Page(PageView::Sheet(self.sheet_view(sheet, place)))
+            }
             Page::Search(band) => Side::Page(match self.editor_view() {
                 Some(editor) if band == Band::Com => PageView::Editor(editor),
                 _ => PageView::Search(self.search_view(band)),

@@ -7,6 +7,7 @@
 mod bar;
 mod com;
 mod editor;
+mod lines;
 mod navigation;
 mod needle;
 mod page;
@@ -114,7 +115,7 @@ pub(crate) const fn colour(ink: Ink) -> Rgba8 {
 pub(crate) fn draw(canvas: &mut Canvas<'_>, view: &View) {
     let layout = Layout::of(matches!(view.side, Side::Page(_)));
     canvas.fill(rect(AREA), Theme::BLACK);
-    soft_keys(canvas, &layout, view.soft_keys);
+    soft_keys(canvas, &layout, view);
     com::draw(canvas, &layout, &view.com);
     match &view.side {
         Side::Nav(nav) => {
@@ -147,11 +148,40 @@ pub(crate) fn start(canvas: &mut Canvas<'_>) {
     );
 }
 
-fn soft_keys(canvas: &mut Canvas<'_>, layout: &Layout, names: [Option<SoftKey>; 2]) {
-    for (area, name) in layout.soft_keys.into_iter().zip(names) {
+fn soft_keys(canvas: &mut Canvas<'_>, layout: &Layout, view: &View) {
+    for (area, name) in layout.soft_keys.into_iter().zip(view.soft_keys) {
         let Some(name) = name else { continue };
+        if name == SoftKey::Messages {
+            if !view.is_key_dark {
+                message_key(canvas, rect(area), name.as_str());
+            }
+            continue;
+        }
         words(canvas, rect(area), PageCaps::LABEL, name.as_str());
     }
+}
+
+/// The sign that there are messages: a triangle over a white field with the name of the key.
+fn message_key(canvas: &mut Canvas<'_>, place: Rect, name: &str) {
+    let middle = place.centre();
+    let top = middle.y - 22.0;
+    let sign = [
+        pt(middle.x, top),
+        pt(middle.x + 10.0, top + 17.0),
+        pt(middle.x - 10.0, top + 17.0),
+    ];
+    canvas.outline(&sign, RULE, Theme::WHITE);
+    canvas.line(
+        pt(middle.x, top + 6.0),
+        pt(middle.x, top + 11.0),
+        1.8,
+        Theme::WHITE,
+    );
+    canvas.disc(pt(middle.x, top + 14.0), 1.1, Theme::WHITE);
+    let field = Rect::new(place.x, middle.y, place.w - 6.0, 21.0);
+    canvas.rounded(field, 3.0, Some(Theme::WHITE), None);
+    let style = bold(PageCaps::LABEL, Theme::BLACK);
+    canvas.text_fitted(field.centre(), style, field.w - 6.0, name);
 }
 
 /// Letters the words of `text` in white one below the other in the middle of `place`.

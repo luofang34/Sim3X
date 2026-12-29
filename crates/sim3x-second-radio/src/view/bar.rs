@@ -96,7 +96,7 @@ impl SecondRadio {
         let double = if keys.waits(Key::DoubleKnob) {
             Some(Words::Hold("Hold for Find"))
         } else {
-            Some(self.double_words())
+            self.double_words()
         };
         let has_three =
             is_home && self.function_takes_knob() && self.session.focus != Focus::NavVolume;
@@ -108,12 +108,17 @@ impl SecondRadio {
         }
     }
 
-    fn double_words(&self) -> Words {
+    /// What the double knob does. On a page that can only be read it does nothing.
+    fn double_words(&self) -> Option<Words> {
         let page = self.session.pages.top();
         if let (Page::Search(Band::Com), Some(editor)) = (page, self.editor()) {
-            return editor_words(editor);
+            return Some(editor_words(editor));
         }
-        match page {
+        Some(match page {
+            Page::Sheet { sheet, .. } => {
+                sheet.changeable().next()?;
+                each("Item", "Edit", None)
+            }
             Page::Home => self.home_words(),
             Page::Menu { .. } => each("Tab", "Item", None),
             Page::ComSettings { place } => {
@@ -128,7 +133,7 @@ impl SecondRadio {
             }
             Page::Search(band) if self.search(band).station().is_some() => whole("Freq", None),
             Page::Search(_) => each("Category", "Freq", None),
-        }
+        })
     }
 
     const fn home_words(&self) -> Words {

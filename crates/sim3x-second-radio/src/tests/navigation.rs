@@ -342,7 +342,7 @@ fn the_distance_of_the_database_stands_there_in_magenta_and_zero_is_one() {
         });
         bench.wait(STEP_S);
         let distance = bench.nav_view().distance.unwrap();
-        assert_eq!((distance.value.get(), distance.ink), (miles, Ink::Magenta));
+        assert_eq!((distance.value.number, distance.ink), (miles, Ink::Magenta));
     }
 }
 

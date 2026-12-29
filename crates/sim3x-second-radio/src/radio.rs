@@ -69,7 +69,7 @@ impl SecondRadio {
             return;
         }
         let is_course = self.memory.function == Function::Cdi;
-        self.session.pass(inputs.talk, is_course, step_s);
+        self.session.pass(self.talk_keys(), is_course, step_s);
         self.run_timer(step_s);
         self.settle_function();
         self.decode(step_s);

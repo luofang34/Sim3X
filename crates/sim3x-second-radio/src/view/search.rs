@@ -1,8 +1,9 @@
 //! The search for a frequency on the screen.
 
-use sim3x_lines::{Miles, StationIdent};
+use sim3x_lines::StationIdent;
 
 use super::{Ink, Lit};
+use crate::choices::{Distance, DistanceUnit};
 use crate::find::{Entry, Frequency, Offer};
 use crate::navigation::whole_degrees;
 use crate::place::Band;
@@ -69,7 +70,7 @@ pub enum Shown {
         /// The name of the place.
         name: Text<24>,
         /// How far it is.
-        distance: Option<Lit<Miles>>,
+        distance: Option<Lit<Distance>>,
         /// The bearing to it, whole degrees from 1 to 360.
         bearing: Option<Lit<u16>>,
         /// Its frequency, if it has only one. The guide does not show where that stands.
@@ -103,7 +104,11 @@ impl SecondRadio {
                 .station()
                 .map_or_else(|| self.category_head(band, search.category), Head::Station),
             shown: match found {
-                Some((item, _)) => shown(item, search.station().is_some()),
+                Some((item, _)) => shown(
+                    item,
+                    search.station().is_some(),
+                    self.memory.choices.distance,
+                ),
                 None => self.why_nothing(band, search),
             },
         }
@@ -145,7 +150,7 @@ impl SecondRadio {
 }
 
 /// How `item` stands in the window. A line of the frequencies of a station is a frequency.
-fn shown(item: Item, is_of_station: bool) -> Shown {
+fn shown(item: Item, is_of_station: bool, unit: DistanceUnit) -> Shown {
     match item {
         Item::Channel(frequency, label) => Shown::Frequency {
             frequency,
@@ -164,7 +169,7 @@ fn shown(item: Item, is_of_station: bool) -> Shown {
         Item::Entry(entry) => Shown::Station {
             station: entry.station,
             name: entry.name,
-            distance: entry.way.map(|way| magenta(way.distance)),
+            distance: entry.way.map(|way| magenta(unit.of(way.distance))),
             bearing: entry.way.map(|way| magenta(whole_degrees(way.bearing, 0))),
             frequency: match entry.offer {
                 Offer::One(frequency) => Some(frequency),

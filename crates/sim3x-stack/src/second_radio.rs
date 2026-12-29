@@ -11,6 +11,7 @@ use sim3x_second_radio::{Action, Heard, Inputs, Memory, Pair, SecondRadio};
 use crate::Told;
 use crate::broken::{Broken, SECOND, silence};
 use crate::heard;
+use crate::light::light;
 use crate::stack::Fed;
 use crate::stuck::stuck;
 
@@ -62,6 +63,8 @@ pub(crate) fn step(
         known: told.second_radio.known,
         has_position: told.second_radio.has_position,
         lacks_database: told.second_radio.lacks_database,
+        edition: told.second_radio.edition,
+        cockpit_light: light(sensed),
         answer: told.second_radio.answer,
         // No indicator of this rack selects a course for it: that of the display is its own.
         course: None,

@@ -3,12 +3,12 @@
 use alloc::vec::Vec;
 
 use sim3x_avionics::earth::LatLon;
-use sim3x_avionics::navdata::{Database, NavDb, NavPoint, PointKind};
+use sim3x_avionics::navdata::{Database, Holds, NavDb, NavPoint, PointKind};
 use sim3x_lines::{ComChannel, Miles, NavChannel};
 use sim3x_navigator::{Found, Navigator};
 use sim3x_second_radio::{
-    Answer, Band, ENTRIES, Entry, Frequency, KnownStation, LABEL, Labels, LookUp, Named, Nearest,
-    Offer, Query, REACH_NM, SecondRadio, Text, Way, is_range, label,
+    Answer, Band, ENTRIES, Edition, Entry, Frequency, KnownStation, LABEL, Labels, LookUp, Named,
+    Nearest, Offer, Query, REACH_NM, SecondRadio, Text, Way, is_range, label,
 };
 
 use super::{AIRPORTS, AROUND, Here, LIST_NM, NAMES_NM, cut, entry, kind};
@@ -25,6 +25,7 @@ pub struct SecondStations {
     labels: Option<(LatLon, LookUp, Labels)>,
     /// Where the range on its active channel stands, likewise.
     known: Option<(LatLon, NavChannel, Option<LatLon>)>,
+    edition: Option<Option<Edition>>,
 }
 
 impl SecondStations {
@@ -45,9 +46,28 @@ impl SecondStations {
             has_position: here.is_some(),
             lacks_database,
             answer: self.listed(unit.query(), here, db),
+            edition: self.edition(unit, db),
             labels: reaches.map_or_else(Labels::default, |here| self.labels(unit, here.at, db)),
             known: reaches.and_then(|here| self.known(unit, here.at, db)),
         }
+    }
+
+    /// The database that the lists come from, asked for once each time that its page opens.
+    fn edition(&mut self, unit: &SecondRadio, db: &dyn NavDb) -> Option<Edition> {
+        if !unit.wants_edition() {
+            self.edition = None;
+            return None;
+        }
+        *self.edition.get_or_insert_with(|| {
+            let editions = db.editions();
+            let mut holding = editions.iter().filter(|one| one.holds == Holds::Navigation);
+            holding.next().map(|edition| Edition {
+                cycle: text(&edition.cycle),
+                region: text(&edition.coverage),
+                effective: text(&edition.effective),
+                expires: text(&edition.expires),
+            })
+        })
     }
 
     fn listed(

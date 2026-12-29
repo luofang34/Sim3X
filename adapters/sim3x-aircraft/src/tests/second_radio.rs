@@ -61,7 +61,7 @@ fn the_crew_finds_the_broadcast_of_the_field_below_and_tunes_it() {
         panic!("{:?}", flown.found());
     };
     assert_eq!(station.as_str(), "KTST");
-    assert!(distance.unwrap().value.get() < 1.0);
+    assert!(distance.unwrap().value.number < 1.0);
     flown.turn_and_push(0);
     assert!(matches!(flown.found(), Shown::Frequency { name, .. } if name.as_str() == "ATIS"));
     flown.turn_and_push(0);

@@ -222,7 +222,10 @@ fn what_is_around_stands_there_with_the_way_to_it() {
         station: ident("KABC"),
         name: text("SOMEWHERE"),
         distance: Some(Lit {
-            value: Miles::new(12.3).unwrap(),
+            value: Distance {
+                number: 12.3,
+                unit: DistanceUnit::Nautical,
+            },
             ink: Ink::Magenta,
         }),
         bearing: Some(magenta(360)),

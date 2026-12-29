@@ -26,6 +26,9 @@ pub struct Setup {
     /// The bought feature for a stronger transmitter is there (RCM-037, RCM-047): an installer
     /// sets it, or a card with software 2.22 or later.
     pub has_high_power: bool,
+    /// The crew can choose what the soft keys do, which takes software 2.22 or later
+    /// (190-02766-02, "Assign Soft Key Shortcuts").
+    pub has_shortcuts: bool,
     /// The unit's intercom is set up, which takes software 2.22 or later (RCM-030).
     pub has_intercom: bool,
 }
@@ -41,6 +44,7 @@ impl Default for Setup {
             tunes_distance: false,
             sidetone: Percent::new(50),
             has_high_power: false,
+            has_shortcuts: false,
             has_intercom: false,
         }
     }

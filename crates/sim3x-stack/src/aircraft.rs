@@ -37,6 +37,7 @@ pub fn n642sp() -> Fitting {
         second_radio: Some(sim3x_second_radio::Setup {
             hears_display: true,
             hears_position: true,
+            has_shortcuts: true,
             ..sim3x_second_radio::Setup::default()
         }),
         transponder: Some(sim3x_transponder::Setup::default()),

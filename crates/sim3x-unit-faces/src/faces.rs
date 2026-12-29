@@ -26,7 +26,8 @@ impl UnitFaces {
         }
     }
 
-    /// What stands on the screen of `radio` now: nothing while it is dark.
+    /// What stands on the screen of `radio` now, as light as the unit makes it: nothing while it
+    /// is dark. Where nobody tells the unit how light the cockpit is, it has its full light.
     ///
     /// # Errors
     ///
@@ -36,10 +37,12 @@ impl UnitFaces {
         radio: &SecondRadio,
     ) -> Result<Option<UnitFrame>, GlassError> {
         if let Some(view) = radio.view() {
-            return self.second_radio(&view).map(Some);
+            let frame = self.second_radio(&view)?;
+            return Ok(Some(lit(frame, radio.light())));
         }
         let start = radio.start_picture();
-        start.map(|it| self.second_radio_starts(it)).transpose()
+        let frame = start.map(|it| self.second_radio_starts(it)).transpose()?;
+        Ok(frame.map(|frame| lit(frame, radio.light())))
     }
 
     /// What stands on the screen of `transponder` now: nothing while it is dark.

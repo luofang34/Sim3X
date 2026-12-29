@@ -1,6 +1,7 @@
 //! The screen of the second radio.
 
 mod editor;
+mod lines;
 mod names;
 mod needle;
 mod search;
@@ -118,6 +119,7 @@ pub(super) fn shots(faces: &mut UnitFaces) -> Vec<(&'static str, UnitFrame)> {
     let mut shots: Vec<_> = shown
         .into_iter()
         .chain(search::shots())
+        .chain(lines::shots())
         .chain(names::shots())
         .chain(editor::shots())
         .chain(timer::shots())

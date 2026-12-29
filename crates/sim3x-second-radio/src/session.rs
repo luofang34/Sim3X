@@ -10,7 +10,7 @@ use crate::place::{Focus, Page, Pages};
 use crate::recent::Loaded;
 use crate::search::Search;
 use crate::timer::Timer;
-use crate::times::{CAMERA_S, NAV_IN_USE_S, TURNED_S, VOLUME_S};
+use crate::times::{BLINK_S, CAMERA_S, NAV_IN_USE_S, TURNED_S, VOLUME_S};
 
 /// Everything that begins anew when the unit comes on.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -50,6 +50,8 @@ pub(crate) struct Session {
     pub(crate) round_s: f64,
     /// See there.
     pub(crate) round: u32,
+    /// How far the blinking of what is new has gone, seconds.
+    pub(crate) blink_s: f64,
     /// The sign of a picture that was written.
     pub(crate) camera: Lasting,
 }
@@ -66,6 +68,7 @@ impl Session {
         self.volume_turned.pass(step_s, VOLUME_S);
         self.camera.pass(step_s, CAMERA_S);
         self.idle_s += step_s;
+        self.blink_s = (self.blink_s + step_s) % BLINK_S;
         self.round_s += step_s;
         if self.round_s >= ROUND_S {
             self.round_s = 0.0;

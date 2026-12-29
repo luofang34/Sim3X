@@ -45,6 +45,8 @@ pub(crate) struct Inbox {
     /// For each of [`Message::ALL`] its number in the order in which they came.
     came: [Option<u32>; MESSAGES],
     last: u32,
+    /// One of them came since the crew has last read the list.
+    has_new: bool,
     /// How many stand above the page, which the knob has scrolled.
     above: usize,
 }
@@ -58,6 +60,7 @@ impl Inbox {
     /// `message` comes. One that is there already comes anew.
     pub(crate) fn add(&mut self, message: Message) {
         self.last = self.last.wrapping_add(1);
+        self.has_new = true;
         let last = self.last;
         if let Some(place) = self.place(message) {
             *place = Some(last);
@@ -82,10 +85,17 @@ impl Inbox {
 
     /// The crew has seen the list: what does not hold for longer goes.
     pub(crate) fn acknowledge(&mut self) {
+        self.has_new = false;
         self.above = 0;
         if let Some(place) = self.place(Message::TimeIsUp) {
             *place = None;
         }
+    }
+
+    /// Whether there is any, and whether the crew has not read one yet.
+    pub(crate) fn state(&self) -> Option<bool> {
+        let is_any = self.came.iter().any(Option::is_some);
+        is_any.then_some(self.has_new)
     }
 
     /// The latest first, without gaps.

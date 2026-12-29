@@ -1,8 +1,9 @@
 //! The windows of the receiver for navigation.
 
-use sim3x_lines::{Miles, NavChannel};
+use sim3x_lines::NavChannel;
 
 use super::{CourseView, Ink, Lit, Standby, TimerView, VolumeView, green, waiting};
+use crate::choices::Distance;
 use crate::memory::{Function, VorInfo};
 use crate::navigation::is_range;
 use crate::place::Focus;
@@ -24,7 +25,7 @@ pub struct NavView {
     /// The bearing to the active station or its radial, if one was chosen.
     pub bearing: Option<Bearing>,
     /// The distance to it, which stands with the bearing.
-    pub distance: Option<Lit<Miles>>,
+    pub distance: Option<Lit<Distance>>,
     /// The needle between the two channels, while the standby is listened to.
     pub between: Option<CourseView>,
     /// What stands below the active channel.
@@ -138,13 +139,13 @@ impl SecondRadio {
 
     /// The distance is that of the database and the position, and only for a range (RNV-026,
     /// RNV-027).
-    fn station_distance(&self) -> Option<Lit<Miles>> {
+    fn station_distance(&self) -> Option<Lit<Distance>> {
         if self.memory.vor_info == VorInfo::Off || !is_range(self.memory.nav.channels.active) {
             return None;
         }
-        let value = self.known_station()?.distance;
+        let miles = self.known_station()?.distance;
         Some(Lit {
-            value,
+            value: self.memory.choices.distance.of(miles),
             ink: Ink::Magenta,
         })
     }

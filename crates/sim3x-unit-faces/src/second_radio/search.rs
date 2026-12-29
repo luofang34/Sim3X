@@ -117,14 +117,15 @@ fn shown(canvas: &mut Canvas<'_>, window: Rect, shown: &Shown) {
             let style = bold(PageCaps::KEY, Theme::CYAN).left();
             canvas.text_fitted(pt(left, upper), style, room - WAY, station.as_str());
             if let Some(distance) = distance {
-                let miles = format!("{:.1}", distance.value.get());
+                let miles = format!("{:.1}", distance.value.number);
+                let unit = distance.value.unit.sign();
                 let at = pt(right, window.y + 14.0);
                 measured(
                     canvas,
                     at,
                     distance.ink,
                     (&miles, false),
-                    ("NM", distance.ink),
+                    (unit, distance.ink),
                 );
             }
             if let Some(bearing) = bearing {

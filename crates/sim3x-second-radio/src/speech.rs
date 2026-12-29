@@ -1,10 +1,13 @@
 //! What the radio for speech hears and sends.
 
 use sim3x_lines::{ComChannel, ComFault, Volume};
+use sim3x_tuning::Press;
 
+use crate::action::Key;
 use crate::radio::SecondRadio;
 use crate::settings::{Percent, SidetoneBase};
 use crate::times::STUCK_S;
+use crate::view::SoftKey;
 
 /// The power of the transmitter, watts (RCM-036).
 const WATTS: f64 = 10.0;
@@ -58,12 +61,17 @@ impl SecondRadio {
     pub fn transmission(&self) -> Option<Transmission> {
         self.is_sending().then_some(Transmission {
             channel: self.memory.com.channels.active,
-            watts: if self.setup.has_high_power {
-                HIGH_WATTS
-            } else {
-                WATTS
-            },
+            watts: self.watts(),
         })
+    }
+
+    /// What its transmitter has, watts.
+    pub(crate) const fn watts(&self) -> f64 {
+        if self.setup.has_high_power {
+            HIGH_WATTS
+        } else {
+            WATTS
+        }
     }
 
     /// What is heard of the radio for speech. Nothing at all without power or with a fault.
@@ -83,6 +91,16 @@ impl SecondRadio {
             has_noise: self.session.squelch_open && !is_sending && heard != Some(Heard::Active),
             sidetone: is_sending.then(|| self.sidetone()),
         })
+    }
+
+    /// The talk keys that are held. A soft key that is one counts as the first; that is assumed.
+    pub(crate) fn talk_keys(&self) -> [bool; 2] {
+        let [first, second] = self.inputs.talk;
+        let keys = [Key::UpperSoft, Key::LowerSoft].into_iter();
+        let mut talking = keys.zip(self.soft_keys()).filter(|(key, does)| {
+            *does == Some(SoftKey::Talk) && self.session.keys.get(*key) != Press::Up
+        });
+        [first || talking.next().is_some(), second]
     }
 
     /// The time of a talk key that is held counts by itself, so that the message can name it.

@@ -5,10 +5,11 @@ use std::string::{String, ToString};
 use std::vec::Vec;
 
 use sim3x_avionics::earth::{LatLon, wrap_360};
-use sim3x_avionics::navdata::{EmptyNavDb, NavDb, PointKind};
+use sim3x_avionics::navdata::{EmptyNavDb, Holds, NavDb, PointKind};
 use sim3x_navigator::Found;
 use sim3x_second_radio::{
-    Answer, Entry, Frequency, Head, Labels, Offer, PageView, Query, REACH_NM, Shown, Side, is_range,
+    Answer, Entry, Fact, Frequency, Head, Labels, Offer, PageView, Query, REACH_NM, Shown, Side,
+    is_range,
 };
 
 use super::*;
@@ -306,4 +307,29 @@ fn both_radios_find_the_same_station_on_a_frequency() {
     assert!(name.as_str().starts_with(near.ident.as_str()), "{name:?}");
     let name = nav.name.unwrap().value;
     assert!(name.as_str().starts_with(range.ident.as_str()), "{name:?}");
+}
+
+/// The page about the database, on the unit's own way there.
+#[test]
+fn the_unit_says_which_database_it_searches() {
+    let (mut bench, world) = country();
+    bench.push(Key::Menu);
+    bench.work(Action::Outer(2));
+    bench.work(Action::Inner(2));
+    assert_eq!(asked(&bench, &world).edition, None, "nobody has asked");
+    bench.push(Key::DoubleKnob);
+    let told = asked(&bench, &world).edition.unwrap();
+    let editions = world.editions();
+    let navigation = editions.iter().find(|one| one.holds == Holds::Navigation);
+    let navigation = navigation.unwrap();
+    assert_eq!(told.cycle.as_str(), navigation.cycle);
+    assert_eq!(told.effective.as_str(), navigation.effective);
+    assert_eq!(told.expires.as_str(), navigation.expires);
+    assert!(navigation.coverage.starts_with(told.region.as_str()));
+    bench.look_up(&world);
+    let Some(PageView::Sheet(sheet)) = bench.page() else {
+        panic!("{:?}", bench.page());
+    };
+    assert_eq!(sheet.lines[0].unwrap().1, Some(Fact::Told(told.cycle)));
+    assert_eq!(asked(&bench, &EmptyNavDb).edition, None);
 }

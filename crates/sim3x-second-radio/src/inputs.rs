@@ -5,6 +5,7 @@ use sim3x_lines::{ComChannel, Miles, NavChannel, NavSignal};
 use crate::course::Course;
 use crate::find::Answer;
 use crate::lookup::Labels;
+use crate::text::Text;
 
 /// What the database and the position together say of the station on a channel.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -13,6 +14,19 @@ pub struct KnownStation {
     pub channel: NavChannel,
     /// The distance to it.
     pub distance: Miles,
+}
+
+/// What the database in use says of itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Edition {
+    /// Its cycle.
+    pub cycle: Text<24>,
+    /// What it covers.
+    pub region: Text<24>,
+    /// The day from which on it is good.
+    pub effective: Text<24>,
+    /// The day on which it ends.
+    pub expires: Text<24>,
 }
 
 /// Everything the unit knows of the world in one step.
@@ -42,6 +56,12 @@ pub struct Inputs {
     /// The stations on its channels, by the databases and the position, as
     /// [`SecondRadio::looks_up`](crate::SecondRadio::looks_up) asks for them.
     pub labels: Labels,
+    /// The database in use, while [`SecondRadio::wants_edition`](crate::SecondRadio::wants_edition)
+    /// asks for that.
+    pub edition: Option<Edition>,
+    /// The light that suits a picture where the unit is, as a share of the full one: the cell
+    /// in its front measures it.
+    pub cockpit_light: Option<f64>,
     /// What its databases say to [`SecondRadio::query`](crate::SecondRadio::query).
     pub answer: Option<Answer>,
     /// The course that is selected on an indicator beside the unit.
@@ -67,6 +87,8 @@ impl Default for Inputs {
             has_position: false,
             lacks_database: false,
             labels: Labels::default(),
+            edition: None,
+            cockpit_light: None,
             answer: None,
             course: None,
             talk: [false; 2],

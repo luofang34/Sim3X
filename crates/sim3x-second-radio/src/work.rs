@@ -147,6 +147,10 @@ impl SecondRadio {
             Some(SoftKey::FindCom) => session.pages.open_search(Band::Com),
             Some(SoftKey::FindNav) => session.pages.open_search(Band::Nav),
             Some(SoftKey::NavVolume) => session.focus = Focus::NavVolume,
+            // It works for as long as it is down, like the talk keys at the yokes.
+            Some(SoftKey::Talk) => {}
+            Some(SoftKey::Messages) if session.pages.has_messages() => self.go_back(),
+            Some(SoftKey::Messages) => session.pages.open(Opened::Messages),
             Some(SoftKey::Home) => session.go_home(),
             Some(SoftKey::Edit) => {
                 let place = self.own_place(Band::Com);
@@ -200,12 +204,12 @@ impl SecondRadio {
             Page::Home if self.enter_countdown() => {}
             Page::Home => self.pass_knob_on(),
             Page::Menu { tab, place } => {
-                let item = tab.items(self.setup.has_cdi).get(place);
+                let item = tab.items(&self.setup).get(place);
                 self.select(*item.ok_or(Refused::KeyInhibited)?);
             }
             Page::ComSettings { place } => return self.push_setting(place),
             Page::Search(band) => return self.push_search(band),
-            Page::Messages => return Err(Refused::KeyInhibited),
+            Page::Messages | Page::Sheet { .. } => return Err(Refused::KeyInhibited),
         }
         Ok(())
     }
@@ -244,6 +248,7 @@ impl SecondRadio {
             MenuItem::Function(function) => self.choose(function),
             MenuItem::ComSettings => self.session.pages.open(Opened::ComSettings(0)),
             MenuItem::Messages => self.session.pages.open(Opened::Messages),
+            MenuItem::Sheet(sheet) => self.session.pages.open(Opened::Sheet(sheet, 0)),
         }
     }
 
@@ -260,6 +265,7 @@ impl SecondRadio {
                 Ok(())
             }
             Page::Search(band) => self.turn_search(band, clicks, true),
+            Page::Sheet { sheet, place } => self.turn_sheet((sheet, place), clicks, true),
             Page::Messages => self.scroll_messages(clicks),
         }
     }
@@ -268,11 +274,12 @@ impl SecondRadio {
         match self.session.pages.top() {
             Page::Home => self.turn_home(clicks, false),
             Page::Menu { .. } => {
-                self.session.pages.turn_item(clicks, self.setup.has_cdi);
+                self.session.pages.turn_item(clicks, &self.setup);
                 Ok(())
             }
             Page::ComSettings { place } => self.turn_setting(place, clicks),
             Page::Search(band) => self.turn_search(band, clicks, false),
+            Page::Sheet { sheet, place } => self.turn_sheet((sheet, place), clicks, false),
             Page::Messages => self.scroll_messages(clicks),
         }
     }

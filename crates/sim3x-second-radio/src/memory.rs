@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use sim3x_lines::{ComChannel, NavChannel, Volume};
 use sim3x_tuning::Pair;
 
+use crate::choices::Choices;
 use crate::course::Course;
 use crate::owned::Owned;
 use crate::recent::Recents;
@@ -83,6 +84,9 @@ pub struct Memory {
     /// The time from which the timer counts down (190-02766-02, "Set Countdown Timer").
     #[serde(default)]
     pub countdown: Countdown,
+    /// What the crew has chosen for the unit as a whole.
+    #[serde(default)]
+    pub choices: Choices,
 }
 
 impl Memory {
@@ -112,6 +116,7 @@ impl Memory {
             function: Function::Standby,
             course: Course::NORTH,
             countdown: Countdown::FACTORY,
+            choices: Choices::default(),
         }
     }
 }
