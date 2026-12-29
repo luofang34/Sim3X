@@ -33,23 +33,6 @@ pub enum Lateral {
 }
 
 impl Lateral {
-    /// The annunciation.
-    #[must_use]
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::Roll => "ROL",
-            Self::Heading => "HDG",
-            Self::Track => "TRK",
-            Self::Gps => "GPS",
-            Self::Vor => "VOR",
-            Self::Localizer => "LOC",
-            Self::BackCourse => "BC",
-            Self::Level => "LVL",
-            Self::Takeoff => "TO",
-            Self::GoAround => "GA",
-        }
-    }
-
     /// The key that selects the mode, whose light stands for it.
     #[must_use]
     pub const fn key(self) -> Option<AfcsKey> {
@@ -111,26 +94,6 @@ pub enum Vertical {
 }
 
 impl Vertical {
-    /// The annunciation.
-    #[must_use]
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::Pitch => "PIT",
-            Self::SelectedCapture => "ALTS",
-            Self::ProfileCapture => "ALTV",
-            Self::Altitude => "ALT",
-            Self::VerticalSpeed => "VS",
-            Self::Airspeed => "IAS",
-            Self::Glide => "GLD",
-            Self::Profile => "VNAV",
-            Self::Glidepath => "GP",
-            Self::Glideslope => "GS",
-            Self::Level => "LVL",
-            Self::Takeoff => "TO",
-            Self::GoAround => "GA",
-        }
-    }
-
     /// The key that selects the mode, whose light stands for it. An altitude is captured
     /// without one.
     #[must_use]

@@ -16,6 +16,7 @@ use crate::command::{Command, NavCommand, RadioCommand, Select, TunerId, VnavCom
 use crate::demo::{FIELD, Flier, LOCALIZER_KHZ, VOR_KHZ, point};
 use crate::navdata::PointKind;
 use crate::suite::fms::{PlanCommand, PlanEdit};
+use crate::suite::mode_words::{lateral_word, vertical_word};
 use crate::suite::nav::NavSource;
 use crate::suite::vnav::VnavProfile;
 
@@ -90,25 +91,25 @@ fn status_box(flier: &Flier) -> String {
     }
     let mut lateral = String::new();
     if let Some(armed) = afcs.lateral_armed {
-        lateral += &format!("[{}] ", armed.label());
+        lateral += &format!("[{}] ", lateral_word(armed));
     }
     if let Some((lost, _)) = afcs.flashing.lost_lateral {
-        lateral += &format!("{}! ", lost.label());
+        lateral += &format!("{}! ", lateral_word(lost));
     }
-    lateral += afcs.lateral.label();
+    lateral += lateral_word(afcs.lateral);
     if afcs.flashing.lateral_s > 0.0 {
         lateral.push('*');
     }
     let mut vertical = String::new();
     if let Some((lost, _)) = afcs.flashing.lost_vertical {
-        vertical += &format!("{}! ", lost.label());
+        vertical += &format!("{}! ", vertical_word(lost));
     }
-    vertical += afcs.vertical.label();
+    vertical += vertical_word(afcs.vertical);
     if afcs.flashing.vertical_s > 0.0 {
         vertical.push('*');
     }
     for armed in afcs.vertical_armed() {
-        vertical += &format!(" [{}]", armed.label());
+        vertical += &format!(" [{}]", vertical_word(armed));
     }
     format!("{status} | {lateral} | {vertical}")
 }

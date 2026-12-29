@@ -14,6 +14,7 @@ use crate::calendar::{Date, time_of_day};
 
 use super::Suite;
 use super::afcs::Afcs;
+use super::mode_words::{lateral_word, vertical_word};
 
 /// One value of a row.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -238,8 +239,16 @@ fn log_autopilot(afcs: &Afcs, row: &mut LogRow) {
     row.text("Flight director", on(afcs.director));
     row.text("Autopilot", on(afcs.engaged));
     let modes = afcs.director || afcs.engaged;
-    let lateral = if modes { afcs.lateral.label() } else { "" };
-    let vertical = if modes { afcs.vertical.label() } else { "" };
+    let lateral = if modes {
+        lateral_word(afcs.lateral)
+    } else {
+        ""
+    };
+    let vertical = if modes {
+        vertical_word(afcs.vertical)
+    } else {
+        ""
+    };
     row.text("Lateral mode", lateral);
     row.text("Vertical mode", vertical);
 }

@@ -23,6 +23,7 @@ pub mod log_row;
 pub mod logs;
 pub mod memory;
 pub mod messages;
+pub mod mode_words;
 pub mod nav;
 pub mod proximity;
 pub mod radios;
