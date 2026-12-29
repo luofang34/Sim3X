@@ -92,7 +92,7 @@ pub(super) static FLIGHTS: [Script; 15] = [
         "losses",
         || in_wind(on_course()),
         losses,
-        [0x09b2_eb8a_122e_babc, 0xc313_fdf0_4795_34b1],
+        [0xa949_5b72_24d7_2ca5, 0xb51c_843c_ddb5_3d46],
     ),
     script(
         "from the ground",
@@ -390,7 +390,8 @@ fn losses(flight: &mut Flight<'_>) {
         |sensed| sensed.servos.available = false,
         |sensed| sensed.servos.trim_failed = true,
         |sensed| sensed.servos.trim_switch = true,
-        |sensed| sensed.servos.unpowered = true,
+        // As a breaker does: servos without power are not ready either.
+        |sensed| (sensed.servos.available, sensed.servos.unpowered) = (false, true),
         |sensed| sensed.display_unpowered = true,
     ];
     for fault in faults {
