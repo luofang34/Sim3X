@@ -8,6 +8,7 @@ use sim_glass::{MapContent, Point, pt};
 use sim3x_avionics::command::{Command, RadioCommand, Setting, TunerId};
 use sim3x_avionics::navdata::{Airspace, AirspaceClass};
 use sim3x_avionics::suite::fms::{PlanCommand, PlanEdit};
+use sim3x_avionics::suite::light::DIMMEST;
 use sim3x_avionics::suite::settings::{
     AlarmSetup, BacklightControl, ColourMode, DisplaySetup, Inset, LocationFormat, MapDatum,
     NextWaypointAlarm, PositionSetup, PressureUnit,
@@ -84,7 +85,7 @@ fn the_backlight_follows_the_finger_or_the_light_in_the_cockpit() {
     // A finger that runs off the end leaves the screen readable.
     let end = along(&crew, Slider::Backlight, 0.2);
     crew.finger(&[end, pt(end.x - 400.0, end.y + 60.0)]);
-    assert!((crew.frame().brightness - DisplaySetup::DIMMEST).abs() < 1e-6);
+    assert!((crew.frame().brightness - DIMMEST).abs() < 1e-6);
 
     // The cockpit has no dimmer wired to the display, so none is offered.
     crew.tap_on(|act| match act {
@@ -130,7 +131,7 @@ fn a_dimmer_that_is_turned_off_leaves_the_display_bright_by_day() {
     assert!((shown(&mut crew) - 0.6).abs() < 1e-6);
     // Nearly off, the least that can be read in the dark is left.
     crew.flier.fault = |sensed| sensed.light_bus = Some(0.03);
-    assert!((shown(&mut crew) - DisplaySetup::DIMMEST).abs() < 1e-6);
+    assert!((shown(&mut crew) - DIMMEST).abs() < 1e-6);
     crew.flier.fault = |sensed| {
         sensed.light_bus = Some(0.0);
         sensed.cockpit_lux = Some(20_000.0);
