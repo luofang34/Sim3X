@@ -1,5 +1,6 @@
 //! What the avionics make of the sensors, against where the aeroplane truly is.
 
+use sim_core::analog::auxiliary::EngineSources;
 use sim_core::{AirframeArticulation, EngineReadout};
 use sim_geo::LocalFrame;
 use sim3x_avionics::aircraft::CoDetector;
@@ -225,6 +226,39 @@ fn the_tanks_and_the_probes_are_read_in_the_displays_units() {
     assert_eq!(engine.fuel_right_gal, Some(10.0));
     assert!((engine.manifold_inhg.unwrap() - 24.0).abs() < 1e-9);
     assert_eq!(engine.pitch_trim, Some(0.25));
+}
+
+/// The simulator puts a figure in the place of each of these that its aircraft does not have.
+#[test]
+fn a_gauge_that_the_aircraft_does_not_have_shows_no_figure() {
+    let sense = |sources| {
+        let mut airframe = AirframeArticulation::default();
+        let [first, ..] = &mut airframe.gauges.engines;
+        *first = EngineReadout {
+            sources,
+            rpm: 2_400.0,
+            ..EngineReadout::default()
+        };
+        let engine = crate::engine::sense(&airframe, &Electrics::default());
+        [
+            engine.rpm.is_some(),
+            engine.egt_f.iter().all(Option::is_some),
+            engine.fuel_flow_gph.is_some(),
+            engine.oil_psi.is_some(),
+            engine.oil_f.is_some(),
+        ]
+    };
+    for nth in 0..5 {
+        let has = |place| place == nth;
+        let sources = EngineSources {
+            rpm: has(0),
+            egt: has(1),
+            flow: has(2),
+            pressure: has(3),
+            temperature: has(4),
+        };
+        assert_eq!(sense(sources), [0, 1, 2, 3, 4].map(has));
+    }
 }
 
 /// Flies in over Wilmington's outer marker for a minute, and gives how long it was heard,
