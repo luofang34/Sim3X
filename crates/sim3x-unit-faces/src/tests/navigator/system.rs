@@ -2,12 +2,14 @@
 
 use sim_glass::{Point, Rect, Theme};
 use sim3x_navigator::{
-    Action, FieldData, HomeKey, Provider, Setting, SubKey, Switch, SystemKey, Touch,
+    Action, FieldData, HomeKey, PageView, Provider, Screen, Setting, SubKey, Switch, SystemKey,
+    Touch,
 };
 
 use super::bench::Bench;
 use super::planning::press;
-use super::{Ink, ink, touched};
+use super::walk::pages;
+use super::{Ink, PLACE, ink, touched};
 
 /// A unit on the page behind `key`.
 fn on(key: SystemKey) -> Bench {
@@ -214,4 +216,45 @@ fn the_field_at_the_right_is_chosen_where_it_stands() {
         press(&mut bench, touch);
     }
     assert!(!ink(&bench).says("OFF"), "on any other page it is empty");
+}
+
+/// Those that open over a page: fig. 3-7, 3-10, 3-13, 3-20, 3-24 and 15-42. The others: fig. 3-8,
+/// 3-9, 3-14 and 16-1.
+#[test]
+fn a_list_that_opens_over_a_page_has_its_title_in_the_middle() {
+    let mut seen = [0_u32; 2];
+    for (name, bench) in pages() {
+        let Some(Screen::Page(view)) = bench.unit.screen() else {
+            continue;
+        };
+        let is_over = match view.page {
+            PageView::Choice(_)
+            | PageView::Find(_)
+            | PageView::Station(_)
+            | PageView::Details(_)
+            | PageView::Own(_) => true,
+            PageView::Recent(_)
+            | PageView::NearestFrequencies(_)
+            | PageView::Plan(_)
+            | PageView::Messages(_) => false,
+            _ => continue,
+        };
+        let words = ink(&bench).words.into_iter().map(|word| word.over);
+        let title = words.filter(|over| {
+            let is_in_line = (over.centre().y - PLACE.y - 14.0).abs() < 4.0;
+            is_in_line && (78.0..470.0).contains(&(over.x - PLACE.x))
+        });
+        let ends = title.fold([f32::MAX, f32::MIN], |[left, right], over| {
+            [left.min(over.x), right.max(over.right())]
+        });
+        let [left, right] = ends.map(|end| end - PLACE.x);
+        let off = if is_over {
+            (left + right) / 2.0 - 274.0
+        } else {
+            left - 84.0
+        };
+        assert!(off.abs() < 2.0, "{name}: {left} to {right}");
+        seen[usize::from(is_over)] += 1;
+    }
+    assert!(seen[0] >= 4 && seen[1] > 15, "{seen:?}");
 }
