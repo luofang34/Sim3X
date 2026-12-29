@@ -175,3 +175,35 @@ fn runways_share_an_entry_of_the_list_only_where_all_is_flown_alike() {
     // Without the text no more is flown than the one fix.
     assert_eq!(titles(None), ["LEEAH6"]);
 }
+
+/// A database without the legs does not tell the runways of this departure apart, and gives it
+/// one key for all. With the legs that key names none of them, and nothing is flown in its place.
+#[test]
+fn a_departure_kept_under_a_name_the_database_has_no_longer_is_taken_out_and_told() {
+    const FOR_ALL: &str = "LEEAH6";
+    let [before, now] = [None, Some(legs_of_the_cycle())].map(|text| {
+        let db = Sim3xNavDb::new(Parts {
+            service_levels: text,
+            ..parts()
+        });
+        db.expect("every part is sound")
+    });
+    let mut suite = Suite::new(c172s("N12345"));
+    let load = PlanCommand::Load {
+        airport: "KMIV".to_owned(),
+        key: FOR_ALL.to_owned(),
+        transition: None,
+        activate: false,
+    };
+    assert_eq!(suite.command(Command::Plan(load), &before), Ok(()));
+    let looked_up = |db: &Sim3xNavDb| {
+        let mut suite = Suite::remembering(c172s("N12345"), suite.memory());
+        suite.look_up_plans(db);
+        let keys = suite.fms.plan.procedures.iter().map(|p| p.key.clone());
+        let told = suite.alerts.messages.iter().map(|m| m.text.clone());
+        (keys.collect::<Vec<_>>(), told.collect::<Vec<_>>())
+    };
+    assert_eq!(looked_up(&before), (vec![FOR_ALL.to_owned()], Vec::new()));
+    let told = "Procedures not in the database were taken out of flight plans";
+    assert_eq!(looked_up(&now), (Vec::new(), vec![told.to_owned()]));
+}
