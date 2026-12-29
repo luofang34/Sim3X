@@ -159,3 +159,14 @@ fn a_frequency_stands_there_with_its_service() {
     assert_eq!(ink.word("Washington Center Radio1").colour, Theme::WHITE);
     assert!(ink.says("KWWWM") && ink.says("1 of 2"));
 }
+
+/// A number at the end of one line and its unit on the next is read as something else.
+#[test]
+fn a_distance_stays_on_one_line_with_its_unit() {
+    let ink = answered(searching(false, 6), &[]).ink();
+    assert!(
+        ink.says("None within") && ink.says("200 NM"),
+        "{:?}",
+        ink.words
+    );
+}
