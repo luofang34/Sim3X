@@ -5,7 +5,7 @@ use crate::action::Key;
 use crate::database::Card;
 use crate::inputs::InnerCardFault;
 use crate::navigator::Navigator;
-use crate::plan::Beside;
+use crate::plan::ParallelLimit;
 use crate::position::{Loss, Navigation};
 use crate::times::STUCK_S;
 use crate::units::NavAngle;
@@ -55,7 +55,10 @@ impl Navigator {
             Message::Variation => inputs.is_variation_unsure,
             Message::NavFailed => faults.nav.is_silent,
             Message::NavService => faults.nav.needs_service,
-            Message::ParallelEnds => matches!(self.beside_the_plan(), Beside::Flown(Some(_))),
+            Message::ParallelEnds => self.parallel_end().is_some(),
+            Message::ParallelLeg => self.parallel_limit() == Some(ParallelLimit::Leg),
+            Message::ParallelTurn => self.parallel_limit() == Some(ParallelLimit::Turn),
+            Message::ParallelApproach => self.parallel_limit() == Some(ParallelLimit::Approach),
             Message::HoldExpired => self.plan().is_some_and(|plan| plan.is_hold_expired),
         }
     }

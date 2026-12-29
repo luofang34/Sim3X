@@ -24,8 +24,8 @@ use sim3x_avionics::suite::fms::{
 use sim3x_avionics::suite::nav::{NAVIGATOR_RECEIVER, NavSource};
 use sim3x_lines::{Direction, Miles, Seconds};
 use sim3x_navigator::{
-    ActiveRow, AirwayAt, Apart, Beside, CourseSource, Navigator, ParallelTrack, Plan, PlanPoint,
-    PlanRequest, PointName, RowKind, Text, Waypoint,
+    ActiveRow, AirwayAt, Apart, Beside, CourseSource, Navigator, ParallelEnd, ParallelLimit,
+    ParallelTrack, Plan, PlanPoint, PlanRequest, PointName, RowKind, Text, Waypoint,
 };
 
 use self::holds::{crew_hold, side};
@@ -109,14 +109,31 @@ fn shown(suite: &Suite, unit: &Navigator) -> Plan {
 fn beside(suite: &Suite, track: Option<ParallelTrack>) -> Beside {
     let unit = &suite.fms.navigator;
     if unit.flown.parallel().is_some() {
-        let left_s = unit.advice.parallel_ends_s;
-        return Beside::Flown(left_s.and_then(|left_s| Seconds::new(left_s).ok()));
+        let limit = unit.messages.iter().find_map(|message| match message {
+            NavigatorMessage::NoParallel(limit) => Some(*limit),
+            _ => None,
+        });
+        let left = unit.advice.parallel_ends_s;
+        let left = left.and_then(|left_s| Seconds::new(left_s).ok());
+        return Beside::Flown(left.map(|left| ParallelEnd {
+            left,
+            limit: limit.map(limit_of),
+        }));
     }
     let could_be = track.is_some_and(|track| unit.flown.could_fly_beside(course_of(track)));
     if could_be {
         Beside::Possible
     } else {
         Beside::Impossible
+    }
+}
+
+/// `limit` in the terms of the unit.
+const fn limit_of(limit: fms::ParallelLimit) -> ParallelLimit {
+    match limit {
+        fms::ParallelLimit::Leg => ParallelLimit::Leg,
+        fms::ParallelLimit::Turn => ParallelLimit::Turn,
+        fms::ParallelLimit::Approach => ParallelLimit::Approach,
     }
 }
 

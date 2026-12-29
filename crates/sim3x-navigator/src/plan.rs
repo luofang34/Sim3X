@@ -38,7 +38,7 @@ pub use guidance::{
 };
 pub use hold::{Hold, HoldAt, HoldLegs, HoldLength, HoldNumber, HoldPage, HoldTouch, HoldWay};
 pub use keys::{PlanKey, WaypointKey};
-pub use parallel::{Beside, Hand, ParallelTouch, ParallelTrack};
+pub use parallel::{Beside, Hand, ParallelEnd, ParallelLimit, ParallelTouch, ParallelTrack};
 pub use places::{Around, FOUND, NEAREST_NM, Place, Places, Search};
 pub(crate) use work::{IdentPage, PlanPage, Purpose};
 pub use work::{PlanNumber, PlanQuestion, PlanTouch};

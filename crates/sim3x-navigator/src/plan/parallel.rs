@@ -40,11 +40,31 @@ impl ParallelTrack {
     };
 }
 
+/// Why such a course cannot go on along the next leg (sec. 17).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ParallelLimit {
+    /// It is of a type that has none.
+    Leg,
+    /// The plan turns too sharply.
+    Turn,
+    /// It is one of an approach, behind the fix at which that begins.
+    Approach,
+}
+
+/// How a course beside the plan ends.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ParallelEnd {
+    /// The time until then.
+    pub left: Seconds,
+    /// Why, unless the plan ends too.
+    pub limit: Option<ParallelLimit>,
+}
+
 /// What there is of a course beside the plan.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Beside {
-    /// The aircraft flies there. Close to its end this tells the time until then.
-    Flown(Option<Seconds>),
+    /// The aircraft flies there. This tells of its end once that is close.
+    Flown(Option<ParallelEnd>),
     /// The one [that the crew looks at](Navigator::parallel_track) can be flown.
     Possible,
     /// It cannot, by the legs of the plan, or nobody looks at one.
@@ -74,6 +94,19 @@ impl Navigator {
 
     pub(crate) fn beside_the_plan(&self) -> Beside {
         self.plan().map_or(Beside::Impossible, |plan| plan.beside)
+    }
+
+    /// How the one that is flown ends, once that is close.
+    pub(crate) fn parallel_end(&self) -> Option<ParallelEnd> {
+        match self.beside_the_plan() {
+            Beside::Flown(end) => end,
+            Beside::Possible | Beside::Impossible => None,
+        }
+    }
+
+    /// Why it does.
+    pub(crate) fn parallel_limit(&self) -> Option<ParallelLimit> {
+        self.parallel_end()?.limit
     }
 
     /// The key of the menu opens the page, or ends the course that is flown.

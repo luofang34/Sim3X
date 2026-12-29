@@ -11,6 +11,7 @@ use sim3x_navigator::{
 
 use super::*;
 
+mod beside;
 mod routes;
 
 /// How far the aircraft goes in a step, nautical miles: fast enough for a test, and slow enough
@@ -85,16 +86,20 @@ impl Planning {
             if is_there(self) {
                 return;
             }
-            let end = self.flown().leg.as_ref().unwrap().to.point().unwrap().at;
-            let fix = self.bench.readings.navigator.fix.as_mut().unwrap();
-            // Past a point where the plan waits the aircraft goes straight on.
-            if fix.at.distance_nm(end) > STRIDE_NM {
-                fix.track_deg = fix.at.course_deg(end);
-            }
-            fix.at = fix.at.moved(fix.track_deg, STRIDE_NM);
-            self.step();
+            self.fly_a_step();
         }
         panic!("it is on the way to {} still", self.flies_to());
+    }
+
+    fn fly_a_step(&mut self) {
+        let end = self.flown().leg.as_ref().unwrap().to.point().unwrap().at;
+        let fix = self.bench.readings.navigator.fix.as_mut().unwrap();
+        // Past a point where the plan waits the aircraft goes straight on.
+        if fix.at.distance_nm(end) > STRIDE_NM {
+            fix.track_deg = fix.at.course_deg(end);
+        }
+        fix.at = fix.at.moved(fix.track_deg, STRIDE_NM);
+        self.step();
     }
 
     fn sequence_word(&self) -> &'static str {

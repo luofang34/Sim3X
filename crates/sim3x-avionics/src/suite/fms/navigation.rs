@@ -230,10 +230,11 @@ impl Navigation {
     pub(super) fn leg_at(&self, index: usize) -> Option<PlanLeg> {
         let leg = self.plan.legs.get(index)?;
         // Where a plan or a procedure begins there is still a way to its first fix.
-        match leg.leg().path() {
-            Path::Start => leg.straight(),
-            _ => Some(self.moved_beside(index, leg.clone())),
-        }
+        let leg = match leg.leg().path() {
+            Path::Start => leg.straight()?,
+            _ => leg.clone(),
+        };
+        Some(self.moved_beside(index, leg))
     }
 
     /// The final segment of the approach is flown, or the way in to its beginning. A course
