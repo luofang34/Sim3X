@@ -13,6 +13,7 @@ mod along_track;
 mod annunciated;
 mod another_approach;
 mod card;
+mod catalog;
 mod drawn;
 mod final_path;
 mod holds;

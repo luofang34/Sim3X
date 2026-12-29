@@ -38,7 +38,7 @@ impl FlightPlan {
     /// Puts a waypoint `nm` nautical miles behind the one at which the leg `index` ends, or before
     /// it where that is negative, and tells its place. It lies on the leg that leads there: that
     /// one farther away is refused is assumed.
-    fn add_along(&mut self, index: usize, nm: i16) -> Result<usize, Refusal> {
+    pub(super) fn add_along(&mut self, index: usize, nm: i16) -> Result<usize, Refusal> {
         let out_nm = f64::from(nm.unsigned_abs());
         let leg = self.legs.get(index).filter(|leg| !leg.is_hold());
         let of = leg.and_then(PlanLeg::ends_at).map(|point| point.ident);

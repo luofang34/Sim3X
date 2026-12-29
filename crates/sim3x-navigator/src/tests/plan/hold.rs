@@ -18,7 +18,7 @@ fn degrees(deg: f64) -> Direction {
 /// degrees to the west.
 fn opened() -> Bench {
     let mut bench = planning(plan(&["KA", "KB", "KC"], Some(1)));
-    bench.inputs.variation_deg = Some(-11.0);
+    bench.inputs.variation.deg = Some(-11.0);
     bench.wait(STEP_S);
     bench.plan(PlanTouch::Point(1)).unwrap();
     bench.of_point(WaypointKey::Hold).unwrap();

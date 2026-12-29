@@ -6,6 +6,7 @@
 mod failed;
 mod sensors;
 mod sky;
+mod stored;
 
 use sim3x_avionics::command::TunerId;
 use sim3x_avionics::earth::wrap_360;
@@ -16,7 +17,7 @@ use sim3x_avionics::suite::radios::{RadioView, Radios};
 use sim3x_lines::{
     ComChannel, Direction, NavChannel, PressureAltitude, Radio, RadioRequest, Refused, Volume,
 };
-use sim3x_navigator::{Action, Heard, Inputs, Memory, Navigator, Pair, Setup};
+use sim3x_navigator::{Action, Heard, Inputs, Memory, Navigator, Pair, Setup, Variation};
 
 use crate::Told;
 use crate::broken::silence;
@@ -26,6 +27,7 @@ use crate::stack::Fed;
 use crate::stuck::stuck;
 
 use failed::Failed;
+pub(crate) use stored::Stored;
 
 /// The number of its radios in the names of the failures.
 const FIRST: u8 = 1;
@@ -34,9 +36,11 @@ const COM: TunerId = TunerId::Com(0);
 const NAV: TunerId = TunerId::Nav(0);
 
 /// The navigator with its two supplies.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Own {
     pub(crate) main: Fed<Navigator>,
+    /// The plans in its memory.
+    pub(crate) stored: Stored,
     /// The supply of its radio for speech.
     com: Fed<()>,
 }
@@ -49,6 +53,7 @@ impl Own {
         unit.step(&Inputs::only(true), 0.0);
         Self {
             main: Fed::new(unit),
+            stored: Stored::default(),
             com: Fed::new(()),
         }
     }
@@ -108,15 +113,18 @@ pub(crate) fn step(
         answer: given.answer,
         found: given.found,
         plan: given.plan,
+        catalog: given.catalog,
         leg: given.leg,
         course_source: given.course_source,
         places: given.places,
         airways: given.airways,
         preview: given.preview,
         facts: given.facts,
-        procedures: given.procedures,
         procedure_answer: given.procedure_answer,
-        variation_deg: given.variation_deg,
+        variation: Variation {
+            deg: given.variation_deg,
+            ..Variation::NONE
+        },
         sensors: given.sensors,
         safe: given.safe,
         legs: given.legs,

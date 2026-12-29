@@ -23,10 +23,17 @@ impl Suite {
     /// Whether `plan` may be done now. While a glide has put the plan of the external
     /// navigator aside, there is none to work on; flying direct to somewhere ends the glide.
     pub(in crate::suite) fn may_change_plan(&self, plan: &PlanCommand) -> Result<(), Refusal> {
-        let flown = self.emergency_glide.active.as_ref();
-        let aside = flown.is_some_and(|glide| glide.replaced.is_some());
         let direct = matches!(plan, PlanCommand::DirectTo(..));
-        if aside && !direct && plan.changes_way() {
+        if direct || !plan.changes_way() {
+            return Ok(());
+        }
+        self.may_fly_other_plan()
+    }
+
+    /// The same for a whole plan that the external navigator is to fly instead.
+    pub(in crate::suite) fn may_fly_other_plan(&self) -> Result<(), Refusal> {
+        let flown = self.emergency_glide.active.as_ref();
+        if flown.is_some_and(|glide| glide.replaced.is_some()) {
             return Err(PlanRefusal::PutAside.into());
         }
         Ok(())

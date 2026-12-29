@@ -239,7 +239,7 @@ fn what_is_flown_stands_in_the_list_with_what_ends_it() {
         row.course = Some(course(is_all));
     }
     bench.inputs.preview = Some(given);
-    bench.inputs.variation_deg = Some(-10.0);
+    bench.inputs.variation.deg = Some(-10.0);
     bench.wait(STEP_S);
     let [Some(first), Some(second), ..] = shown(&bench).lines else {
         panic!("{:?}", shown(&bench).lines);

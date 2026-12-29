@@ -93,7 +93,7 @@ fn nothing_loaded() -> Procedures {
 fn opened(procedures: Procedures) -> Bench {
     let mut bench = Bench::new();
     bench.inputs.plan = Some(plan(&["KBOI", "KTWF"], Some(1)));
-    bench.inputs.procedures = Some(procedures);
+    bench.has(procedures);
     bench.wait(STEP_S);
     bench.touch(Touch::Home(HomeKey::Procedures)).unwrap();
     bench
@@ -107,6 +107,11 @@ fn selecting() -> Bench {
 }
 
 impl Bench {
+    /// The plan has these `procedures`.
+    fn has(&mut self, procedures: Procedures) {
+        self.inputs.plan.as_mut().unwrap().procedures = procedures;
+    }
+
     /// Touches it, and answers what the unit asks then.
     fn of_procedures(&mut self, touch: ProcedureTouch) -> Result<(), Refused> {
         let done = self.touch(Touch::Procedures(touch));

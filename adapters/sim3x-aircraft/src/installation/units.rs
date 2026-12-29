@@ -5,6 +5,7 @@ use sim3x_avionics::navdata::NavDb;
 use sim3x_avionics::refusal::Refusal;
 use sim3x_avionics::sensed::units::{RadioUnits, TransponderFault};
 use sim3x_avionics::sensed::{Satellite, Sensed};
+use sim3x_avionics::suite::fms::Catalog;
 use sim3x_avionics::suite::radios::Operation;
 use sim3x_lines::{Radio, Refused, SupplyInput};
 use sim3x_stack::{Feeds, Fitting, Kept, Stack, ToNavigator, ToStandby, Told};
@@ -28,6 +29,13 @@ impl Installation {
     pub fn fit_units(&mut self, fitting: &Fitting, kept: &Kept) -> Result<(), Refused> {
         self.stack = Stack::new(fitting, kept, &self.suite.radios)?;
         Ok(())
+    }
+
+    /// The navigator among them has these `plans` in its memory, with the waypoints of the crew as
+    /// the display has them. Nothing happens without the unit.
+    pub fn remember_plans(&mut self, plans: Catalog) {
+        let crew = &self.suite.fms.user_points;
+        self.stack.remember_plans(plans, crew);
     }
 
     /// The units beside the display.
@@ -113,23 +121,23 @@ impl Installation {
             clock_utc_s,
             selected_course_deg: Some(course_deg),
             plan: self.stack.plan(&self.suite),
+            catalog: self.stack.catalog(&self.suite),
             leg: self.stack.leg(&self.suite),
             course_source: self.stack.course_source(&self.suite),
-            procedures: self.stack.procedures(&self.suite),
             variation_deg: Some(self.suite.flight.variation_deg),
             sensors: self.stack.sensors(&self.suite),
             ..ToNavigator::default()
         };
         if let Some(unit) = self.stack.navigator() {
             (navigator.answer, navigator.found) = self.stations.answer(unit, &flown.plan, db);
-            navigator.places = self.stations.places(unit, flown, db);
+            navigator.places = self.stations.places(&self.stack, flown, db);
             navigator.airways = self.stations.airways(unit, db);
-            navigator.preview = self.stations.preview(unit, &self.suite, db);
+            navigator.preview = self.stations.preview(&self.stack, &self.suite, db);
             navigator.safe = self.stations.safe_heights(unit, flown, db);
             if let Some(plan) = &mut navigator.plan {
                 self.stations.clear_trip(unit, &self.suite, plan, db);
             }
-            navigator.legs = self.stations.legs(unit, &self.suite, db);
+            navigator.legs = self.stations.legs(&self.stack, &self.suite, db);
             navigator.facts = self.stations.facts(unit, flown, clock_utc_s, db);
             navigator.procedure_answer = self.stations.procedures(unit, db);
             if let Some(asked) = unit.asks_sky() {

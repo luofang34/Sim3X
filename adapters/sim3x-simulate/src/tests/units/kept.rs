@@ -1,12 +1,18 @@
 //! What the units keep from flight to flight, and from one run of the program to the next.
 
+mod plans;
+
 use std::path::Path;
 
 use avionics_memory::MemoryFile;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
+use sim3x_avionics::earth::LatLon;
+use sim3x_avionics::navdata::{Ident, NavPoint, PointKind};
+use sim3x_avionics::suite::fms::{Catalog, CatalogPlan, FlightPlan, NavigatorCommand, PlanCommand};
 use sim3x_avionics::suite::memory::Memory;
+use sim3x_navigator::{Action, HomeKey, PlanKey, PlanTouch, Touch};
 use sim3x_second_radio::VorInfo;
 use sim3x_stack::Kept;
 
@@ -205,6 +211,8 @@ fn the_files_of_a_flight_long_ago_are_read_whole_and_written_alike() {
     }
     let mut bench = n642sp(in_folder(folder.path()));
     assert_eq!(units(&bench).kept(), read);
+    let plans = units(&bench).stored_plans().unwrap();
+    assert!(plans.plans().is_empty(), "nobody had a file of them");
     fly(&mut bench, 0.2);
     assert_eq!(suite(&bench).radios.transponder.code, 0o0363);
     let messages = suite(&bench).alerts.messages.iter();
@@ -216,16 +224,66 @@ fn the_files_of_a_flight_long_ago_are_read_whole_and_written_alike() {
     }
 }
 
+/// The names of the plans that the navigator keeps.
+fn stored(bench: &Bench) -> Vec<String> {
+    let plans = units(bench).stored_plans().unwrap().plans();
+    plans.iter().map(CatalogPlan::name).collect()
+}
+
+/// A plan from one point to another.
+fn between(ends: [&str; 2]) -> FlightPlan {
+    let point = |(ident, latitude): (&str, f64)| {
+        let at = LatLon::new(latitude, -75.0);
+        NavPoint::new(Ident::new(ident).unwrap(), PointKind::Fix, at)
+    };
+    FlightPlan::through(ends.into_iter().zip([39.0, 40.0]).map(point))
+}
+
+/// The display flies a plan between these `ends`, and the crew has the navigator store it.
+fn store(bench: &mut Bench, ends: [&str; 2]) {
+    store_plan(bench, between(ends));
+}
+
+/// The same with a `plan`.
+fn store_plan(bench: &mut Bench, plan: FlightPlan) {
+    let fly_it = NavigatorCommand::Plan(PlanCommand::Replace(Box::new(plan)));
+    let command = Command::Navigator(fly_it);
+    deck_mut(bench).command(command).unwrap();
+    fly(bench, 0.2);
+    touch_all(
+        bench,
+        &[
+            Touch::Home(HomeKey::FlightPlan),
+            Touch::Plan(PlanTouch::Menu),
+            Touch::Plan(PlanTouch::Key(PlanKey::Store)),
+        ],
+    );
+}
+
+fn touch_all(bench: &mut Bench, touches: &[Touch]) {
+    for touch in touches {
+        let unit = deck_mut(bench).units_mut().navigator_mut().unwrap();
+        unit.act(Action::Touch(*touch)).unwrap();
+        fly(bench, 0.2);
+    }
+}
+
 /// Nobody switches off when the program is stopped from outside.
 #[test]
 fn what_the_units_keep_is_written_while_they_have_power() {
     let folder = tempfile::tempdir().unwrap();
     let mut bench = n642sp(in_folder(folder.path()));
     radio(&mut bench, RadioCommand::Code(0o4271));
+    let mut plans = Catalog::default();
+    plans.store(&between(["ALPHA", "BRAVO"])).unwrap();
+    let units_beside = deck_mut(&mut bench).units_mut();
+    units_beside.remember_plans(plans, &[]);
     bench.attend();
     let kept = units(&bench).kept();
     assert_eq!(kept.transponder.unwrap().code.get(), 0o4271);
     assert_eq!(next_run(folder.path(), |_| ()), kept);
+    let again = n642sp(in_folder(folder.path()));
+    assert_eq!(stored(&again), ["ALPHA / BRAVO"]);
 }
 
 /// A flight that begins with what was kept, taken back to its beginning, goes the same way.
@@ -242,7 +300,7 @@ fn a_flight_with_what_was_kept_does_the_same_again() {
         fly(&mut bench, 2.0);
         // What is written meanwhile is not what the flight goes back to.
         bench.attend();
-        let after = (*units(&bench), suite(&bench).clone());
+        let after = (units(&bench).clone(), suite(&bench).clone());
         bench.rewind_fully().unwrap();
         after
     };

@@ -215,11 +215,11 @@ fn the_longest_scale_is_taken_for_a_plan_round_the_world() {
 
 /// The picture that is shown now, and as it is without a map that was drawn before.
 fn shown_and_new(planning: &mut Planning) -> [Preview; 2] {
-    let unit = planning.bench.stack.navigator().unwrap();
+    let stack = &planning.bench.stack;
     let (suite, world) = (&planning.bench.suite, &planning.world);
     let mut without = Stations::default();
     [&mut planning.stations, &mut without]
-        .map(|stations| stations.preview(unit, suite, world).unwrap())
+        .map(|stations| stations.preview(stack, suite, world).unwrap())
 }
 
 #[test]

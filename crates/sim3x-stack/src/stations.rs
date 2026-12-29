@@ -90,7 +90,7 @@ pub struct Stations {
     places: Option<(LatLon, Places)>,
     /// The list for an airway that was asked for last.
     airways: Option<(AirwayList, Vec<AirwayRow>)>,
-    /// The way along an airway of which a picture was asked for last.
+    /// The way along an airway or by a stored plan of which a picture was asked for last.
     pub(crate) way: Option<(PreviewOf, Navigation)>,
     /// The map of the last picture.
     pub(crate) map: KeptMap,

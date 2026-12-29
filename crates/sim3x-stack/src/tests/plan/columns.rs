@@ -12,7 +12,7 @@ use super::*;
 
 impl Planning {
     /// The plan over these points, with these figures beside them.
-    fn showing(idents: &[&str], columns: [PlanColumn; 2]) -> Self {
+    pub(super) fn showing(idents: &[&str], columns: [PlanColumn; 2]) -> Self {
         let mut planning = Self::with(idents);
         let mut kept = planning.bench.stack.kept();
         let memory = kept.navigator.as_mut().unwrap();
@@ -28,7 +28,7 @@ impl Planning {
         planning
     }
 
-    fn legs(&self) -> Vec<LegMore> {
+    pub(super) fn legs(&self) -> Vec<LegMore> {
         let legs = self.bench.told.navigator.legs;
         legs.into_iter().flatten().collect()
     }
@@ -152,10 +152,10 @@ fn a_leg_has_the_height_that_clears_everything_along_it() {
     );
     // They are kept: a database without anything is not asked.
     let again = |planning: &mut Planning| {
-        let unit = planning.bench.stack.navigator().unwrap();
+        let bench = &planning.bench;
         let told = planning
             .stations
-            .legs(unit, &planning.bench.suite, &EmptyNavDb);
+            .legs(&bench.stack, &bench.suite, &EmptyNavDb);
         told.map(|leg| leg.unwrap().safe)
     };
     let kept: Vec<_> = told.iter().map(|leg| leg.safe).collect();

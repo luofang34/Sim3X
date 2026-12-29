@@ -52,7 +52,7 @@ impl<U> Fed<U> {
 }
 
 /// The units that an aircraft has beside its display.
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct Stack {
     pub(crate) navigator: Option<navigator::Own>,
     pub(crate) second_radio: Option<Fed<SecondRadio>>,
@@ -208,10 +208,16 @@ impl Beside for Stack {
         request: PlanRequest<'_>,
         here: Here,
     ) -> Result<(), Refusal> {
-        BuiltIn.ask(heard, request, here)
+        BuiltIn.ask(heard, request, here)?;
+        if let (Some(own), PlanRequest::MovePoint(before, point)) = (&mut self.navigator, request) {
+            own.stored.plans_mut().move_point(before, point);
+        }
+        Ok(())
     }
 
     fn look_up(&mut self, heard: &mut NavigatorView<'_>, db: &dyn NavDb) -> bool {
-        BuiltIn.look_up(heard, db)
+        let own = self.navigator.as_mut();
+        let lost = own.is_some_and(|own| own.stored.plans_mut().look_up_again(heard.flown, db));
+        BuiltIn.look_up(heard, db) || lost
     }
 }

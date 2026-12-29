@@ -10,6 +10,7 @@ mod along_track;
 mod apart;
 mod approach;
 mod card;
+mod catalog;
 mod command;
 mod direct;
 mod edit;
@@ -46,6 +47,7 @@ pub use apart::{NavigatorView, PlanChange, PlanRequest, Told};
 pub use approach::{CourseWidth, FinalDescent, FinalPath, GlidepathSignal};
 pub use avionics_plan::{ServiceLevel, ServiceMessage};
 pub use card::{Card, CardCommand, CardFile, CardJob, CardOutcome};
+pub use catalog::{Catalog, CatalogPlan, MAX_CATALOG};
 pub use command::{
     Answer, Here, NavigatorCommand, PlanCommand, PlanEdit, StoredCommand, UserCommand,
 };

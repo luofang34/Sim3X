@@ -50,7 +50,7 @@ pub(super) fn flying(leg: Leg, setup: Setup) -> Bench {
     let noon = Seconds::new(20_812.5 * 86_400.0).ok();
     bench.inputs.leg = Some(leg);
     bench.inputs.course_source = Some(CourseSource::Gps);
-    bench.inputs.variation_deg = Some(-11.0);
+    bench.inputs.variation.deg = Some(-11.0);
     bench.inputs.satellites.report = Some(PositionReport {
         ground_speed: GroundSpeed::new(101.0).ok(),
         track: Direction::new(98.0).ok(),

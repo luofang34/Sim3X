@@ -117,6 +117,16 @@ impl FlightPlan {
         lost
     }
 
+    /// [The same](Self::look_up_again) for one that nobody flies, with its approach where it was
+    /// when it was stored, whichever navigator that was for.
+    pub(super) fn look_up_stored(&mut self, how: Loading, db: &dyn NavDb) -> bool {
+        let how = Loading {
+            over_destination: self.is_over_destination(),
+            ..how
+        };
+        self.look_up_again(how, db)
+    }
+
     /// The approach in it.
     #[must_use]
     pub fn approach(&self) -> Option<&super::LoadedProcedure> {

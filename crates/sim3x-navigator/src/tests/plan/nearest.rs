@@ -152,7 +152,7 @@ fn each_list_asks_for_its_waypoints_and_has_its_title() {
 #[test]
 fn the_list_moves_and_the_key_of_an_airport_opens_its_page() {
     let mut bench = Bench::nearest(kind(WaypointKind::Airport));
-    bench.inputs.variation_deg = Some(-11.0);
+    bench.inputs.variation.deg = Some(-11.0);
     assert_eq!(bench.near(NearestTouch::Waypoint(0)), NOT_THERE);
     let mut around: Vec<_> = (0..FOUND)
         .map(|nth| place(&format!("K{nth}"), "Field"))

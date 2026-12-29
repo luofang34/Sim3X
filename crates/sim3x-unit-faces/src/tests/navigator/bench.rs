@@ -8,16 +8,17 @@ use sim3x_lines::{
 use sim3x_navigator::{
     Action, Answer, Card, CourseSource, Database, DatabaseKind, Databases, Day, ENTRIES, Entry,
     Found, Frequency, Inputs, LegsAsked, Memory, Navigator, Offer, OwnFrequency, PageView, Pair,
-    Product, Provider, Quality, Query, Radios, Satellite, Satellites, Screen, Setup, Side, Text,
-    Touch, Tracking,
+    Procedures, Product, Provider, Quality, Query, Radios, Satellite, Satellites, Screen, Setup,
+    Side, Text, Touch, Tracking, Variation,
 };
 
 use super::airway::airways;
+use super::catalog::catalog;
 use super::figures;
 use super::info::facts;
 use super::prediction;
 use super::preview::preview;
-use super::procedures::{self, procedures};
+use super::procedures;
 use super::route::{leg, places, plan, stretch_of};
 use crate::UnitFaces;
 
@@ -182,10 +183,12 @@ fn inputs() -> Inputs {
         ],
         answers: std::array::from_fn(|place| place == 0),
         plan: Some(plan()),
-        procedures: Some(procedures()),
         leg: Some(leg()),
         course_source: Some(CourseSource::Gps),
-        variation_deg: Some(15.0),
+        variation: Variation {
+            deg: Some(15.0),
+            ..Variation::NONE
+        },
         ..Inputs::only(true)
     }
 }
@@ -270,6 +273,11 @@ impl Bench {
         bench
     }
 
+    /// The plan has these `procedures`.
+    pub(super) fn has(&mut self, procedures: Procedures) {
+        self.inputs.plan.as_mut().unwrap().procedures = procedures;
+    }
+
     /// Goes on for `for_s` seconds. What the unit asks of the databases it is told.
     pub(super) fn wait(&mut self, for_s: f64) {
         for _ in 0..(for_s / STEP_S) as u32 {
@@ -291,6 +299,8 @@ impl Bench {
             let asked = self.unit.asks_sky();
             let sky = asked.map(|asked| prediction::sky(asked, self.satellites_there));
             self.inputs.satellites.predicted = sky;
+            let from = self.unit.catalog_from();
+            self.inputs.catalog = self.unit.looks_at_catalog().then(|| catalog(from));
             self.unit.take_request();
             self.unit.step(&self.inputs, 0.0);
         }

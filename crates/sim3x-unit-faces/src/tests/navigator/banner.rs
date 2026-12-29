@@ -77,7 +77,7 @@ pub(super) fn in_plan(active: usize) -> Bench {
     };
     let mut bench = Bench::new();
     bench.inputs.plan = Some(plan(active));
-    bench.inputs.procedures = Some(Procedures {
+    bench.has(Procedures {
         loaded: [
             loaded("KTWF", "RW25.SNAKO1.JACKS", None),
             loaded("KMDW", "BDF.MOTIF3.ALL", None),

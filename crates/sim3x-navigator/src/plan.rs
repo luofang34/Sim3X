@@ -6,25 +6,25 @@
 
 mod airway;
 mod along;
+mod catalog;
 mod columns;
 mod course;
 mod direct;
 mod guidance;
 mod hold;
+mod ident;
 mod keys;
 mod parallel;
 mod places;
 mod preview;
+mod stored;
 mod stretch;
 mod work;
 
 use sim3x_lines::{Direction, Height, Latitude, Longitude, Miles};
 
-use crate::home::{DescentPage, StretchPage, UtilityPage};
 use crate::navigator::Navigator;
-use crate::pages::Page;
-use crate::procedures::{ApproachFix, ProcedureKind, ProcedureRequest};
-use crate::scroll::Scroll;
+use crate::procedures::{ApproachFix, ProcedureKind, ProcedureRequest, Procedures};
 use crate::text::Text;
 use crate::view::Notice;
 
@@ -34,6 +34,11 @@ pub use airway::{
     AirwayTouch, Airways,
 };
 pub use along::AlongTrack;
+pub(crate) use catalog::CatalogPage;
+pub use catalog::{
+    CATALOG_PLANS, CATALOG_ROWS, Catalog, CatalogKey, CatalogQuestion, CatalogRequest, CatalogRow,
+    CatalogTouch, PlanName, RouteKey, StoredPlan,
+};
 pub use columns::{ColumnTouch, LegAltitude, LegMore, LegsAsked, PlanColumn};
 pub use course::{CourseBy, LegCourse};
 pub(crate) use direct::DirectPage;
@@ -43,6 +48,7 @@ pub use guidance::{
     CourseSource, Destination, Guidance, GuidanceTouch, Leg, LegBegin, LegPoint, Sequence, Stop,
 };
 pub use hold::{Hold, HoldAt, HoldLegs, HoldLength, HoldNumber, HoldPage, HoldTouch, HoldWay};
+pub(crate) use ident::{IdentPage, Purpose};
 pub use keys::{PlanKey, WaypointKey};
 pub use parallel::{Beside, Hand, ParallelEnd, ParallelLimit, ParallelTouch, ParallelTrack};
 pub use places::{Around, FOUND, NEAREST_NM, Place, Places, Search};
@@ -50,9 +56,10 @@ pub use preview::{
     MapRange, PREVIEW_CORNERS, PREVIEW_MARKS, PREVIEW_ROWS, Preview, PreviewAsked, PreviewCorner,
     PreviewMap, PreviewMark, PreviewOf, PreviewRow, PreviewTouch,
 };
-pub(crate) use preview::{PREVIEW_IN_VIEW, PreviewPage};
+pub(crate) use preview::{PREVIEW_IN_VIEW, PreviewPage, PreviewWay};
+pub use stored::StoredRoute;
 pub use stretch::{PlanPart, Stretch, StretchEnd, StretchFacts, SunTimes};
-pub(crate) use work::{IdentPage, PlanPage, Purpose};
+pub(crate) use work::PlanPage;
 pub use work::{PlanNumber, PlanQuestion, PlanTouch};
 
 /// Places of an identifier on the keypad (sec. 4.1).
@@ -88,6 +95,8 @@ pub struct Plan {
     pub direct: Option<Waypoint>,
     /// Where the aircraft is from the last airport of the plan.
     pub airport: Option<Apart>,
+    /// What it has of procedures.
+    pub procedures: Procedures,
     /// What there is of a course beside it.
     pub beside: Beside,
     /// The time is over at which the crew expected to be cleared on from a hold it has made.
@@ -213,7 +222,7 @@ impl PlanRow {
     }
 
     /// Whether the row stands for legs that belong together and not for one.
-    pub(crate) const fn is_head(&self) -> bool {
+    pub const fn is_head(&self) -> bool {
         matches!(self.kind, RowKind::Airway { .. } | RowKind::Procedure(_))
     }
 
@@ -328,6 +337,8 @@ pub enum PlanRequest {
     Follow(CourseSource),
     /// Does something with a procedure (sec. 6).
     Procedure(ProcedureRequest),
+    /// Does something with the plans in memory (sec. 4.3.1 and 4.3.7).
+    Catalog(CatalogRequest),
 }
 
 impl Plan {
@@ -358,64 +369,20 @@ impl Plan {
 }
 
 impl Navigator {
-    /// The plan, once the start pages are over.
+    /// The plan that is flown, once the start pages are over.
     pub(crate) fn plan(&self) -> Option<&Plan> {
         self.inputs.plan.as_ref().filter(|_| self.is_started())
-    }
-
-    /// How many legs it has.
-    pub(crate) fn plan_count(&self) -> usize {
-        self.plan().map_or(0, |plan| plan.count)
-    }
-
-    /// The first row of the plan that the unit wants to be told. A list that is moved finds
-    /// rows on either side of those in view, and so do the pages for one of them.
-    pub fn plan_from(&self) -> usize {
-        const BEFORE: usize = (PLAN_ROWS - PLAN_IN_VIEW) / 2;
-        let list = |page| match page {
-            Page::Plan(PlanPage::List(moved)) => Some(self.list_scroll(moved)),
-            Page::Plan(PlanPage::Direct(DirectPage {
-                tab: DirectTab::Plan,
-                scroll,
-                ..
-            })) => Some(scroll),
-            Page::Utilities(UtilityPage::Descent(DescentPage::Targets(scroll))) => {
-                Some(Scroll::at(self.first_target(scroll)))
-            }
-            Page::Utilities(UtilityPage::Stretch(StretchPage::Legs(scroll))) => Some(scroll),
-            _ => None,
-        };
-        let scroll = self.session.pages.down().find_map(list);
-        let scroll = scroll.unwrap_or(self.plan_top());
-        let first = scroll.first(self.plan_rows(), PLAN_IN_VIEW);
-        first.saturating_sub(BEFORE)
-    }
-
-    /// The rows of the list, and the key for one more point (sec. 4.1).
-    pub(crate) fn plan_rows(&self) -> usize {
-        self.plan_lines().saturating_add(1)
-    }
-
-    /// The rows of the list without that key.
-    pub(crate) fn plan_lines(&self) -> usize {
-        self.plan().map_or(0, |plan| plan.lines)
-    }
-
-    /// Where the list stands that was opened with `moved`: where the crew has moved it.
-    pub(crate) fn list_scroll(&self, moved: Option<Scroll>) -> Scroll {
-        moved.unwrap_or(self.plan_top())
-    }
-
-    /// Where the list stands until the crew moves it: with the leg that is flown in view, and
-    /// the point where it begins. That is assumed.
-    pub(crate) fn plan_top(&self) -> Scroll {
-        let active = self.plan().and_then(|plan| plan.active);
-        Scroll::at(active.map_or(0, |row| row.line.saturating_sub(1)))
     }
 
     /// What the crew has asked to be done to the plan since this was last called.
     pub const fn take_request(&mut self) -> Option<PlanRequest> {
         self.session.request.take()
+    }
+
+    /// The number of the plan in the catalogue to which that is to be done. None if it is for the
+    /// one that is flown.
+    pub const fn request_for(&self) -> Option<u32> {
+        self.session.request_for
     }
 
     /// What was asked last could not be done.

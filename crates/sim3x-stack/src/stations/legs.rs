@@ -1,15 +1,28 @@
 //! What the navigator shows beside the legs of its plan and their rows do not have
 //! (190-01004-03 Rev. P, sec. 4.3.6).
 
+use alloc::vec::Vec;
+
 use sim3x_avionics::Suite;
 use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::navdata::{AltitudeLimit, NavDb};
-use sim3x_avionics::suite::fms::{Navigation, PlanLeg, enroute_s};
+use sim3x_avionics::suite::fms::{FlightPlan, PlanLeg, enroute_s};
 use sim3x_avionics::suite::safe::SafeAltitudes;
 use sim3x_lines::{Height, Seconds};
 use sim3x_navigator::{LegAltitude, LegMore, LegsAsked, Navigator, PlanColumn};
 
 use super::{Here, LIST_NM, Stations};
+use crate::Stack;
+
+/// The plan on whose list the crew works.
+#[derive(Debug, Clone, Copy)]
+struct Worked<'a> {
+    plan: &'a FlightPlan,
+    /// The leg that is flown. Nobody flies one of the catalogue.
+    active: Option<usize>,
+    /// Where the aircraft is.
+    here: Option<LatLon>,
+}
 
 /// The way of a leg, straight over the ground.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -28,11 +41,11 @@ pub(super) struct Cleared {
 }
 
 impl Way {
-    /// That of the leg at `place` of the plan `flown`, for an aircraft that is `here`. One that was
-    /// flown has none any more, and one that begins or ends at no point has none yet.
-    fn of(place: usize, flown: &Navigation, here: Option<LatLon>) -> Option<Self> {
-        let end = |place: usize| flown.plan.legs.get(place).and_then(PlanLeg::place);
-        let from = match flown.active_index() {
+    /// That of the leg at `place`. One that was flown has none any more, and one that begins or
+    /// ends at no point has none yet.
+    fn of(place: usize, Worked { plan, active, here }: Worked<'_>) -> Option<Self> {
+        let end = |place: usize| plan.legs.get(place).and_then(PlanLeg::place);
+        let from = match active {
             Some(active) if place < active => return None,
             Some(active) if place == active => here?,
             _ => end(place.checked_sub(1)?)?,
@@ -50,27 +63,39 @@ impl Way {
 }
 
 impl Stations {
-    /// The answer to what `unit` [asks](Navigator::asks_legs) about the legs of its plan, which
-    /// `suite` has.
+    /// The answer to what the unit in the `stack` [asks](Navigator::asks_legs) about the legs of
+    /// the plan on whose list the crew works: the one that `suite` flies or one of the catalogue.
+    /// Nobody flies those, and so it is not known how long their legs take.
     pub fn legs(
         &mut self,
-        unit: &Navigator,
+        stack: &Stack,
         suite: &Suite,
         db: &dyn NavDb,
     ) -> [Option<LegMore>; LegsAsked::COUNT] {
         let flown = &suite.fms.navigator.flown;
-        let Some(asked) = unit.asks_legs() else {
+        let unit = stack.navigator();
+        let asked = unit.and_then(Navigator::asks_legs);
+        let (Some(unit), Some(asked), Some(plan)) = (unit, asked, stack.worked_plan(flown)) else {
             self.cleared = [None; LegsAsked::COUNT];
             return [None; LegsAsked::COUNT];
         };
-        let here = Here::of(unit).map(|here| here.at);
-        self.clear(&asked, flown, here, db);
-        let listed = flown.listed(&suite.unflown_legs(flown));
+        let is_flown = unit.edits().is_none();
+        let worked = Worked {
+            plan,
+            active: flown.active_index().filter(|_| is_flown),
+            here: Here::of(unit).map(|here| here.at),
+        };
+        self.clear(&asked, worked, db);
+        let listed = if is_flown {
+            flown.listed(&suite.unflown_legs(flown))
+        } else {
+            Vec::new()
+        };
         let fix = suite.sensed.navigator.fix.as_ref();
         let time = |nm: Option<f64>| Seconds::new(enroute_s(nm?, fix?.ground_speed_kt)?).ok();
         asked.places.map(|place| {
             let place = place?;
-            let leg = flown.plan.legs.get(place)?;
+            let leg = plan.legs.get(place)?;
             let figures = listed.get(place).copied().unwrap_or_default();
             let mut cleared = self.cleared.iter().flatten();
             let cleared = cleared.find(|cleared| cleared.place == place);
@@ -85,18 +110,12 @@ impl Stations {
     }
 
     /// Looks up the heights along the legs that are `asked` for, if they are shown and not known.
-    fn clear(
-        &mut self,
-        asked: &LegsAsked,
-        flown: &Navigation,
-        here: Option<LatLon>,
-        db: &dyn NavDb,
-    ) {
+    fn clear(&mut self, asked: &LegsAsked, worked: Worked<'_>, db: &dyn NavDb) {
         let known = self.cleared;
         let is_shown = asked.shows(PlanColumn::SafeAltitude);
         self.cleared = asked.places.map(|place| {
             let place = place.filter(|_| is_shown)?;
-            let way = Way::of(place, flown, here)?;
+            let way = Way::of(place, worked)?;
             let mut known = known.into_iter().flatten();
             let still = known.find(|known| known.way.is_still(&way));
             let (way, height) = still.map_or_else(

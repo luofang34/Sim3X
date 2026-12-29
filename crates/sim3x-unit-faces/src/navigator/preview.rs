@@ -34,7 +34,7 @@ const PLATE: f32 = 17.0;
 
 pub(super) fn draw(canvas: &mut Canvas<'_>, page: &PreviewView) {
     let ([list, map], title) = match &page.of {
-        PreviewOf::Plan => (PLAN, PreviewView::TITLE.to_owned()),
+        PreviewOf::Plan | PreviewOf::Stored(_) => (PLAN, PreviewView::TITLE.to_owned()),
         PreviewOf::Airway {
             airway,
             entry,

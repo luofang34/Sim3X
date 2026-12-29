@@ -41,12 +41,12 @@ impl Navigator {
 
     /// The true direction of the nose. None while the variation is not known.
     pub(crate) fn true_heading(&self) -> Option<Direction> {
-        turned(self.inputs.heading?, self.inputs.variation_deg?)
+        turned(self.inputs.heading?, self.inputs.variation.deg?)
     }
 
     /// How far to the east of the true north the one lies from which the crew counts, degrees.
     pub(crate) fn north_deg(&self) -> Option<f64> {
-        self.north_with(self.inputs.variation_deg)
+        self.north_with(self.inputs.variation.deg)
     }
 
     fn north_with(&self, variation_deg: Option<f64>) -> Option<f64> {

@@ -2,6 +2,7 @@
 
 mod airway;
 mod along;
+mod catalog;
 mod columns;
 mod descent;
 mod direct;
@@ -87,20 +88,20 @@ impl Planning {
         let flown = &bench.suite.fms.navigator.flown;
         let unit = bench.stack.navigator().unwrap();
         (bench.told.navigator.answer, _) = self.stations.answer(unit, &flown.plan, world);
-        bench.told.navigator.places = self.stations.places(unit, flown, world);
+        bench.told.navigator.places = self.stations.places(&bench.stack, flown, world);
         bench.told.navigator.airways = self.stations.airways(unit, world);
-        bench.told.navigator.preview = self.stations.preview(unit, &bench.suite, world);
+        bench.told.navigator.preview = self.stations.preview(&bench.stack, &bench.suite, world);
         bench.told.navigator.safe = self.stations.safe_heights(unit, flown, world);
-        bench.told.navigator.legs = self.stations.legs(unit, &bench.suite, world);
+        bench.told.navigator.legs = self.stations.legs(&bench.stack, &bench.suite, world);
         let clock = bench.told.navigator.clock_utc_s;
         bench.told.navigator.facts = self.stations.facts(unit, flown, clock, world);
-        bench.told.navigator.procedures = bench.stack.procedures(&bench.suite);
         bench.told.navigator.procedure_answer = self.stations.procedures(unit, world);
         let mut plan = bench.stack.plan(&bench.suite);
         if let Some(plan) = &mut plan {
             self.stations.clear_trip(unit, &bench.suite, plan, world);
         }
         bench.told.navigator.plan = plan;
+        bench.told.navigator.catalog = bench.stack.catalog(&bench.suite);
         bench.told.navigator.leg = bench.stack.leg(&bench.suite);
         bench.told.navigator.course_source = bench.stack.course_source(&bench.suite);
         bench.told.navigator.sensors = bench.stack.sensors(&bench.suite);

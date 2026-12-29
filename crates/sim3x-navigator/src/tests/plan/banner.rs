@@ -37,16 +37,16 @@ fn with_procedures(active: usize) -> Bench {
             level: None,
         })
     };
-    let mut bench = Bench::new();
-    bench.inputs.plan = Some(plan);
-    bench.inputs.procedures = Some(Procedures {
+    plan.procedures = Procedures {
         loaded: [
             loaded("KTWF", "RW25.SNAKO1.JACKS"),
             loaded("KMDW", "BDF.MOTIF3.ALL"),
             loaded("KMDW", "ILS 13C"),
         ],
         ..Procedures::default()
-    });
+    };
+    let mut bench = Bench::new();
+    bench.inputs.plan = Some(plan);
     bench.wait(STEP_S);
     bench.touch(Touch::Home(HomeKey::FlightPlan)).unwrap();
     bench
@@ -127,7 +127,7 @@ fn what_is_flown_stands_in_the_line_of_a_leg_without_a_waypoint() {
             is_all,
         });
     }
-    bench.inputs.variation_deg = Some(-10.0);
+    bench.inputs.variation.deg = Some(-10.0);
     bench.wait(STEP_S);
     bench.touch(Touch::Down).unwrap();
     let points = list(&bench).lines.into_iter().flatten();

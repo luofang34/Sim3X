@@ -3,6 +3,7 @@
 mod air;
 mod airway;
 mod angle;
+mod catalog;
 mod columns;
 mod course;
 mod descent;
@@ -30,6 +31,7 @@ mod utilities;
 pub use air::{AirResultsView, AirView};
 pub use airway::{AirwayListView, AirwayOptionsView, AirwayView};
 pub use angle::Angle;
+pub use catalog::{CatalogLine, CatalogListView, CatalogView, RouteOptionsView};
 pub use columns::PlanValue;
 pub use course::CourseView;
 pub use descent::{DescentShown, DescentStatus, DescentView};

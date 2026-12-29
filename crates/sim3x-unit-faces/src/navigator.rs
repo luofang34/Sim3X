@@ -11,6 +11,7 @@
 
 mod air;
 mod airway;
+mod catalog;
 mod column;
 mod columns;
 mod descent;

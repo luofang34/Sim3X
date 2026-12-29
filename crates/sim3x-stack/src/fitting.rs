@@ -4,8 +4,8 @@ use serde::{Deserialize, Serialize};
 use sim3x_avionics::sensed::{NavSignal, Satellite, Standby};
 use sim3x_lines::SupplyInput;
 use sim3x_navigator::{
-    Airways, Answer, CourseSource, Facts, Found, Leg, LegMore, LegsAsked, Places, Plan, Preview,
-    ProcedureAnswer, Procedures, SATELLITES, SafeHeights, Sensors, Sight, SkyAsked, SkyTold,
+    Airways, Answer, Catalog, CourseSource, Facts, Found, Leg, LegMore, LegsAsked, Places, Plan,
+    Preview, ProcedureAnswer, SATELLITES, SafeHeights, Sensors, Sight, SkyAsked, SkyTold,
 };
 use sim3x_second_radio::KnownStation;
 
@@ -25,6 +25,9 @@ pub struct Fitting {
 
 /// What the units keep while they have no power, as far as it is known. A unit of which nothing
 /// is known begins with what the display last heard of it.
+///
+/// The plans in the navigator's memory are not among it: they are many times as long as all the
+/// rest, and [`Stack::stored_plans`](crate::Stack::stored_plans) gives them.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
 pub struct Kept {
     /// The navigator.
@@ -97,7 +100,10 @@ pub struct ToNavigator {
     pub found: [Option<Found>; 4],
     /// What it shows of its plan, which [`Stack::plan`](crate::Stack::plan) gives.
     pub plan: Option<Plan>,
-    /// The leg of it that is flown, which [`Stack::leg`](crate::Stack::leg) gives.
+    /// What it shows of the plans in its memory, which [`Stack::catalog`](crate::Stack::catalog)
+    /// gives.
+    pub catalog: Option<Catalog>,
+    /// The leg of the plan that is flown, which [`Stack::leg`](crate::Stack::leg) gives.
     pub leg: Option<Leg>,
     /// The answer to [`Navigator::asks_legs`](sim3x_navigator::Navigator::asks_legs).
     pub legs: [Option<LegMore>; LegsAsked::COUNT],
@@ -113,9 +119,6 @@ pub struct ToNavigator {
     pub preview: Option<Preview>,
     /// What they answer to [`Navigator::asks_about`](sim3x_navigator::Navigator::asks_about).
     pub facts: Option<Facts>,
-    /// What its plan has of procedures, which
-    /// [`Stack::procedures`](crate::Stack::procedures) gives.
-    pub procedures: Option<Procedures>,
     /// What its databases answer to
     /// [`Navigator::asks_procedures`](sim3x_navigator::Navigator::asks_procedures).
     pub procedure_answer: Option<ProcedureAnswer>,

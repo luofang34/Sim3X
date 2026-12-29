@@ -98,11 +98,11 @@ fn a_code_dialled_in_the_cockpit_is_the_one_the_display_has() {
 fn the_units_go_back_with_the_flight() {
     let mut bench = n642sp(Options::default());
     fly(&mut bench, 4.0);
-    let before = (*units(&bench), shown(&bench));
+    let before = (units(&bench).clone(), shown(&bench));
     dial(&mut bench, "42");
     turn(&mut bench, "second_radio.tuning_large", 5);
     fly(&mut bench, 1.0);
-    let after = (*units(&bench), shown(&bench));
+    let after = (units(&bench).clone(), shown(&bench));
     assert_ne!(after, before);
     bench.rewind_fully().unwrap();
     let code = |bench: &Bench| units(bench).transponder().unwrap().screen().unwrap();
@@ -127,9 +127,9 @@ fn the_units_do_the_same_again_after_the_flight_went_back() {
         turn(bench, "navigator.tuning_large", 1);
         dial(bench, "42");
         fly(bench, 3.0);
-        *units(bench)
+        units(bench).clone()
     };
-    let begun = *units(&bench);
+    let begun = units(&bench).clone();
     assert!(begun.standby().unwrap().view().is_some());
     let first = flown(&mut bench);
     assert_eq!(

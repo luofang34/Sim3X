@@ -26,7 +26,7 @@ fn told(bench: &mut Bench) {
     };
     bench.inputs.heading = Direction::new(73.0).ok();
     // The variation is 11 degrees to the west.
-    bench.inputs.variation_deg = Some(-11.0);
+    bench.inputs.variation.deg = Some(-11.0);
     let report = bench.inputs.satellites.report.as_mut().unwrap();
     report.track = Direction::new(62.0).ok();
     report.ground_speed = GroundSpeed::new(130.0).ok();

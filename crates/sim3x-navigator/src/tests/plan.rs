@@ -3,6 +3,7 @@
 mod airway;
 mod along;
 mod banner;
+mod catalog;
 mod columns;
 mod direct;
 mod fields;
@@ -67,6 +68,7 @@ pub(super) fn plan(idents: &[&str], active: Option<usize>) -> Plan {
         is_hold_expired: false,
         descent: None,
         stretch: None,
+        procedures: Procedures::default(),
     }
 }
 
@@ -450,7 +452,7 @@ fn the_tracks_are_counted_as_the_crew_likes() {
     };
     assert_eq!(track(&bench), PlanValue::Angle(None));
     for (variation_deg, wanted_deg) in [(12.0, 78.0), (-14.0, 104.0), (100.0, 350.0)] {
-        bench.inputs.variation_deg = Some(variation_deg);
+        bench.inputs.variation.deg = Some(variation_deg);
         bench.wait(STEP_S);
         let wanted = Angle {
             direction: Direction::new(wanted_deg).unwrap(),

@@ -5,7 +5,7 @@ use crate::refusal::{PlanRefusal, Refusal};
 use crate::suite::Suite;
 use crate::suite::beside::Beside;
 use crate::suite::emergency_glide::Ending;
-use crate::suite::fms::{Fms, Here, NavigatorCommand, PlanCommand};
+use crate::suite::fms::{FlightPlan, Fms, Here, NavigatorCommand, PlanCommand};
 use crate::suite::messages::Notice;
 use crate::suite::nav::NavSource;
 
@@ -70,6 +70,22 @@ impl Suite {
         if direct {
             self.end_glide(Ending::ElsewhereBound, db, beside);
         }
+        Ok(())
+    }
+
+    pub(in crate::suite) fn fly_at_navigator(
+        &mut self,
+        plan: FlightPlan,
+        db: &dyn NavDb,
+        beside: &mut dyn Beside,
+    ) -> Result<(), Refusal> {
+        if !self.aircraft.navigators.external {
+            return Err(PlanRefusal::NavigatorOff.into());
+        }
+        self.may_fly_other_plan()?;
+        let mut fms = self.fms.clone();
+        fms.fly_at_navigator(plan, self.flight.variation_deg, db, beside)?;
+        self.go_on_along(fms, beside);
         Ok(())
     }
 

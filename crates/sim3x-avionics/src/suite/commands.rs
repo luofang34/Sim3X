@@ -20,6 +20,7 @@ use crate::refusal::Refusal;
 
 use super::Suite;
 use super::beside::{Beside, BuiltIn};
+use super::fms::FlightPlan;
 use super::messages::Notice;
 
 /// `value`, if it is a number at all: a command may come over a network.
@@ -62,18 +63,48 @@ impl Suite {
         );
         let asked = command.clone();
         let done = self.act(command, db, beside);
+        if steers || done.is_err() {
+            let notice = done.err().and_then(|refusal| Notice::of(refusal, &asked));
+            self.go_on_after(done, notice, beside);
+        }
+        self.nav.measure(&self.sensed, db);
+        done
+    }
+
+    /// Has the external navigator fly `plan`, which its crew has chosen from the
+    /// [list](super::fms::Catalog) in its own memory, with units that are not the suite's own.
+    ///
+    /// # Errors
+    ///
+    /// Returns why it was refused. The crew is told too, and nothing else has changed.
+    pub fn fly_at_navigator_with(
+        &mut self,
+        plan: FlightPlan,
+        db: &dyn NavDb,
+        beside: &mut dyn Beside,
+    ) -> Result<(), Refusal> {
+        let done = self.fly_at_navigator(plan, db, beside);
+        self.go_on_after(done, None, beside);
+        self.nav.measure(&self.sensed, db);
+        done
+    }
+
+    /// Works a change to what is flown into the guidance, or tells the crew why there is none,
+    /// in the words of `notice` if it has some.
+    fn go_on_after(
+        &mut self,
+        done: Result<(), Refusal>,
+        notice: Option<Notice>,
+        beside: &mut dyn Beside,
+    ) {
         match done {
-            Ok(()) if steers => self.navigate(beside),
-            Ok(()) => {}
+            Ok(()) => self.navigate(beside),
             Err(refusal) => {
-                let notice = Notice::of(refusal, &asked).map(Notice::text);
-                if let Some(message) = notice.or(refusal.message()) {
+                if let Some(message) = notice.map(Notice::text).or(refusal.message()) {
                     self.alerts.tell(message, self.sensed.uptime_s);
                 }
             }
         }
-        self.nav.measure(&self.sensed, db);
-        done
     }
 
     fn act(

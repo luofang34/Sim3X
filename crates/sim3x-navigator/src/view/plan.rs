@@ -13,6 +13,7 @@ use crate::scroll::Scroll;
 use crate::text::Text;
 use crate::view::LINES_IN_VIEW;
 use crate::view::airway::{AirwayListView, AirwayOptionsView, AirwayView};
+use crate::view::catalog::CatalogView;
 use crate::view::columns::PlanValue;
 use crate::view::course::CourseView;
 use crate::view::direct::DirectView;
@@ -55,6 +56,8 @@ pub enum PlanPageView {
     Columns([PlanColumn; 2]),
     /// The picture of the plan or of an airway.
     Preview(PreviewView),
+    /// One of those with the plans in memory.
+    Catalog(CatalogView),
     /// The keypad for a number.
     Number(PlanNumber, NumberEntry),
 }
@@ -281,7 +284,9 @@ impl SeveralView {
 impl Navigator {
     pub(super) fn plan_page(&self, page: PlanPage) -> PlanPageView {
         match page {
-            PlanPage::List(moved) => PlanPageView::List(self.plan_list(self.list_scroll(moved))),
+            PlanPage::List(moved) | PlanPage::Stored(_, moved) => {
+                PlanPageView::List(self.plan_list(self.list_scroll(moved)))
+            }
             PlanPage::Direct(page) => PlanPageView::Direct(self.direct_view(page)),
             PlanPage::Parallel(track) => PlanPageView::Parallel(self.parallel_view(track)),
             PlanPage::Hold(at, page) => PlanPageView::Hold(HoldView { at, page }),
@@ -292,6 +297,7 @@ impl Navigator {
             }
             PlanPage::Columns => PlanPageView::Columns(self.memory.settings.plan_columns),
             PlanPage::Preview(page) => PlanPageView::Preview(self.preview_view(page)),
+            PlanPage::Catalog(page) => PlanPageView::Catalog(self.catalog_view(page)),
             PlanPage::Number(number, entry) => PlanPageView::Number(number, entry),
             PlanPage::Options(point, kind, _) => PlanPageView::Options(WaypointView {
                 point,
@@ -309,7 +315,7 @@ impl Navigator {
                     airway: None,
                 };
                 let of = |point: PlanPoint| {
-                    let plan = self.plan()?;
+                    let plan = self.worked_plan()?;
                     Some((plan.before(point.place), plan.airway(point.place)))
                 };
                 let (from, airway) = view.point().and_then(of).unwrap_or_default();
@@ -343,7 +349,7 @@ impl Navigator {
 
     fn plan_list(&self, scroll: Scroll) -> PlanListView {
         let columns = self.memory.settings.plan_columns;
-        let plan = self.plan();
+        let plan = self.worked_plan();
         let first = scroll.first(self.plan_rows(), PLAN_IN_VIEW);
         let line = |nth: usize| {
             let line = first.saturating_add(nth);
@@ -392,7 +398,9 @@ impl Navigator {
 
     /// How the line of the points under the row of an airway goes on at the one in `line`.
     fn branch(&self, line: usize) -> Branch {
-        let next = line.checked_add(1).and_then(|next| self.plan()?.row(next));
+        let next = line
+            .checked_add(1)
+            .and_then(|next| self.worked_plan()?.row(next));
         if next.is_some_and(|row| row.is_under_head) {
             Branch::GoesOn
         } else {
@@ -403,7 +411,7 @@ impl Navigator {
     /// The mark on the row of an airway at `line`, which stands for the leg that is flown or
     /// for the one before it.
     fn airway_mark(&self, line: usize) -> Option<LegMark> {
-        let plan = self.plan()?;
+        let plan = self.worked_plan()?;
         let active = plan.active?;
         if active.line == line {
             return Some(if active.is_direct {
@@ -421,7 +429,7 @@ impl Navigator {
 
     fn leg_mark(&self, row: &PlanRow) -> Option<LegMark> {
         let place = row.place;
-        let active = self.plan()?.active?;
+        let active = self.worked_plan()?.active?;
         if active.place == place {
             return Some(if active.is_direct {
                 LegMark::Direct

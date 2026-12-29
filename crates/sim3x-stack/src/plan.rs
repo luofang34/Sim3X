@@ -5,6 +5,7 @@
 //! to it as the same request at the display is. So neither screen can show another plan than the
 //! other.
 
+mod catalog;
 mod descent;
 mod fixes;
 mod guidance;
@@ -21,8 +22,8 @@ use sim3x_avionics::legs::{End, Path};
 use sim3x_avionics::navdata::{NavDb, NavPoint};
 use sim3x_avionics::refusal::Refusal;
 use sim3x_avionics::suite::fms::{
-    self, FlightPlan, LegKind, Navigation, NavigatorCommand, NavigatorMessage, PlanCommand,
-    PlanEdit, PlanLeg,
+    self, FlightPlan, LegKind, ListedLeg, Navigation, NavigatorCommand, NavigatorMessage,
+    PlanCommand, PlanEdit, PlanLeg,
 };
 use sim3x_avionics::suite::nav::{NAVIGATOR_RECEIVER, NavSource};
 use sim3x_lines::{Direction, Miles, Seconds};
@@ -51,12 +52,18 @@ impl Stack {
     /// Has `suite` do what the crew has asked of the plan at the navigator since this was last
     /// called. The unit shows it if that cannot be done.
     pub fn work_plan(&mut self, suite: &mut Suite, db: &dyn NavDb) {
-        let asked = self.navigator_mut().and_then(|unit| unit.take_request());
-        let Some(request) = asked else {
+        let asked = self
+            .navigator_mut()
+            .and_then(|unit| Some((unit.take_request()?, unit.request_for())));
+        let Some((request, stored)) = asked else {
             return;
         };
-        let done =
-            command(request, suite, db).and_then(|command| suite.command_with(command, db, self));
+        let done = match (request, stored) {
+            (PlanRequest::Catalog(request), _) => self.work_catalog(request, suite, db),
+            (request, Some(number)) => self.change_stored(number, request, suite, db),
+            (request, None) => command(request, &suite.fms.navigator.flown.plan, suite, db)
+                .and_then(|command| suite.command_with(command, db, self)),
+        };
         if done.is_err()
             && let Some(unit) = self.navigator_mut()
         {
@@ -81,16 +88,14 @@ fn shown(suite: &Suite, unit: &Navigator) -> Plan {
     };
     let from = unit.plan_from();
     let lines = Lines::of(&flown.plan, unit.airway_rows());
-    let name_of = |point: &NavPoint| cut(&point.ident);
+    let mut plan = told(&flown.plan, (&lines, from), &figures, suite);
+    // The leg beside the plan begins at such a point as well (fig. 4-52).
+    let is_beside =
+        |place: usize| flown.is_beside(place) || flown.is_beside(place.saturating_add(1));
+    for row in plan.rows.iter_mut().flatten().filter(|row| !row.is_head()) {
+        row.is_beside = is_beside(row.place);
+    }
     Plan {
-        ends: flown
-            .plan
-            .ends()
-            .map(|end| end.map_or(Text::EMPTY, name_of)),
-        count: flown.plan.legs.len(),
-        lines: lines.count(),
-        from,
-        rows: lines.rows(from, &figures, suite),
         active: flown.active_index().map(|place| ActiveRow {
             place,
             line: lines.of_leg(place),
@@ -99,6 +104,7 @@ fn shown(suite: &Suite, unit: &Navigator) -> Plan {
         }),
         direct: direct.and_then(waypoint),
         airport: from_airport(flown, suite),
+        procedures: procedures::flown(suite),
         beside: beside(suite, unit.parallel_track()),
         is_hold_expired: suite
             .fms
@@ -109,6 +115,33 @@ fn shown(suite: &Suite, unit: &Navigator) -> Plan {
         stretch: unit
             .stretch()
             .map(|stretch| stretch::facts(stretch, unit.trip_day(), suite)),
+        ..plan
+    }
+}
+
+/// `plan` as the navigator is told it while nobody flies it: its `lines` from the one at `from`
+/// on, with `figures` beside its legs.
+fn told(
+    plan: &FlightPlan,
+    (lines, from): (&Lines, usize),
+    figures: &[ListedLeg],
+    suite: &Suite,
+) -> Plan {
+    let name_of = |point: &NavPoint| cut(&point.ident);
+    Plan {
+        ends: plan.ends().map(|end| end.map_or(Text::EMPTY, name_of)),
+        count: plan.legs.len(),
+        lines: lines.count(),
+        from,
+        rows: lines.rows(from, figures, plan, suite),
+        active: None,
+        direct: None,
+        airport: None,
+        procedures: procedures::of(plan),
+        beside: Beside::Impossible,
+        is_hold_expired: false,
+        descent: None,
+        stretch: None,
     }
 }
 
@@ -238,18 +271,25 @@ fn goal(leg: &PlanLeg) -> Option<Waypoint> {
     leg.ends_at().filter(|_| !goes_round).and_then(waypoint)
 }
 
-/// `request` in the terms of the display.
-fn command(request: PlanRequest, suite: &Suite, db: &dyn NavDb) -> Result<Command, Refusal> {
-    let flown = &suite.fms.navigator.flown;
-    let place = |point: PlanPoint| place(point, flown, suite);
-    let known = |waypoint| find(waypoint, flown, db).ok_or(Refusal::NoSuchWaypoint);
+/// `request` for `plan` in the terms of the display.
+fn command(
+    request: PlanRequest,
+    plan: &FlightPlan,
+    suite: &Suite,
+    db: &dyn NavDb,
+) -> Result<Command, Refusal> {
+    let place = |point: PlanPoint| place(point, plan, suite);
+    let known = |waypoint| {
+        let flown = &suite.fms.navigator.flown;
+        find(waypoint, plan, flown, db).ok_or(Refusal::NoSuchWaypoint)
+    };
     let insert = |place: usize, waypoint: Waypoint| {
         let point = known(waypoint)?;
         Ok::<_, Refusal>(PlanCommand::Edit(PlanEdit::Insert(place, point.into())))
     };
     let magnetic = |course: Direction| wrap_360(course.get() - suite.flight.variation_deg);
     let asked = match request {
-        PlanRequest::Append(waypoint) => insert(flown.plan.legs.len(), waypoint)?,
+        PlanRequest::Append(waypoint) => insert(plan.legs.len(), waypoint)?,
         PlanRequest::InsertBefore(point, waypoint) => insert(place(point)?, waypoint)?,
         PlanRequest::InsertAfter(point, waypoint) => {
             insert(place(point)?.saturating_add(1), waypoint)?
@@ -267,21 +307,21 @@ fn command(request: PlanRequest, suite: &Suite, db: &dyn NavDb) -> Result<Comman
                     exit,
                 },
                 AirwayAt::Instead(airway) => PlanEdit::ReplaceAirway {
-                    place: place_of_airway(airway, suite)?,
+                    place: place_of_airway(airway, plan, suite)?,
                     route,
                     exit,
                 },
             })
         }
-        PlanRequest::RemoveAirway(airway) => {
-            PlanCommand::Edit(PlanEdit::RemoveAirway(place_of_airway(airway, suite)?))
-        }
+        PlanRequest::RemoveAirway(airway) => PlanCommand::Edit(PlanEdit::RemoveAirway(
+            place_of_airway(airway, plan, suite)?,
+        )),
         PlanRequest::Activate(point) => PlanCommand::ActivateLeg(place(point)?),
         PlanRequest::Invert => PlanCommand::Edit(PlanEdit::Invert),
         PlanRequest::Delete => PlanCommand::Clear,
         PlanRequest::HoldAt(point, hold) => {
             let place = place(point)?;
-            let leg = flown.plan.legs.get(place);
+            let leg = plan.legs.get(place);
             let at = leg.and_then(PlanLeg::ends_at).map(|point| point.at);
             let hold = crew_hold(hold, at.ok_or(Refusal::NoSuchWaypoint)?, suite, db)?;
             PlanCommand::Edit(PlanEdit::Hold(place, hold))
@@ -305,6 +345,8 @@ fn command(request: PlanRequest, suite: &Suite, db: &dyn NavDb) -> Result<Comman
         PlanRequest::Parallel(track) => PlanCommand::Parallel(track.map(course_of)),
         PlanRequest::Follow(source) => return follow(source, suite),
         PlanRequest::Procedure(request) => return Ok(procedures::command(request)),
+        // The display has no command for the plans that are not in its memory.
+        PlanRequest::Catalog(_) => return Err(Refusal::NoSuchPlan),
     };
     Ok(Command::Navigator(NavigatorCommand::Plan(asked)))
 }
@@ -322,10 +364,10 @@ fn follow(source: CourseSource, suite: &Suite) -> Result<Command, Refusal> {
     })))
 }
 
-/// Where `point` stands in the plan, if it is still there: the display can have changed it
+/// Where `point` stands in `plan`, if it is still there: the display can have changed it
 /// meanwhile.
-fn place(point: PlanPoint, flown: &Navigation, suite: &Suite) -> Result<usize, Refusal> {
-    let ident = ident_at(&flown.plan, point.place, suite);
+fn place(point: PlanPoint, plan: &FlightPlan, suite: &Suite) -> Result<usize, Refusal> {
+    let ident = ident_at(plan, point.place, suite);
     ident
         .filter(|ident| *ident == point.ident)
         .map(|_| point.place)

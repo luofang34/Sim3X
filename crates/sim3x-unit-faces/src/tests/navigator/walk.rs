@@ -3,10 +3,11 @@
 use std::collections::VecDeque;
 
 use sim3x_navigator::{
-    Action, AirwayRows, DescentView, DirectList, DirectView, FuelView, GuidanceView, Head,
-    InfoView, Key, NearestList, NearestView, PageView, PlanLine, PlanListView, PlanPageView,
-    PreviewOf, ProcedureList, ProceduresView, Right, RowKind, Screen, StretchList, StretchMode,
-    StretchView, TimerDirection, Touch, TripPlanView, UtilitiesView, WaypointKind, WindowView,
+    Action, AirwayRows, CatalogLine, CatalogView, DescentView, DirectList, DirectView, FuelView,
+    GuidanceView, Head, InfoView, Key, NearestList, NearestView, PageView, PlanLine, PlanListView,
+    PlanPageView, PreviewOf, ProcedureList, ProceduresView, Right, RowKind, Screen, StretchList,
+    StretchMode, StretchView, TimerDirection, Touch, TripPlanView, UtilitiesView, WaypointKind,
+    WindowView,
 };
 
 use super::Shots;
@@ -317,9 +318,11 @@ fn kind_of_plan(page: &PlanPageView) -> String {
         .to_owned(),
         PlanPageView::Preview(page) => match page.of {
             PreviewOf::Plan => "preview",
+            PreviewOf::Stored(_) => "preview_stored",
             PreviewOf::Airway { .. } => "preview_airway",
         }
         .to_owned(),
+        PlanPageView::Catalog(page) => kind_of_catalog(page),
         PlanPageView::Number(number, _) => format!("number_{}", number.as_str()),
     };
     let signs = name
@@ -327,6 +330,19 @@ fn kind_of_plan(page: &PlanPageView) -> String {
         .filter(|sign| sign.is_alphanumeric() || "_ ".contains(*sign));
     let name: String = signs.collect();
     format!("plan_{}", name.replace(' ', "_").to_lowercase())
+}
+
+/// The same for a page with the plans in memory.
+fn kind_of_catalog(page: &CatalogView) -> String {
+    match page {
+        CatalogView::List(page) if page.lines[2] == Some(CatalogLine::Create(true)) => {
+            "catalog_down".to_owned()
+        }
+        CatalogView::List(_) => "catalog".to_owned(),
+        CatalogView::Options(_) => "catalog_options".to_owned(),
+        CatalogView::Menu(_) => "catalog_menu".to_owned(),
+        CatalogView::Asks(question) => format!("catalog_{}", question.words()),
+    }
 }
 
 /// Each page once, with a unit that shows it.

@@ -10,18 +10,19 @@ use std::sync::Arc;
 use std::time::Instant;
 
 #[cfg(not(target_arch = "wasm32"))]
-use avionics_memory::{MemoryError, MemoryFile};
+use avionics_memory::{MemoryError, MemoryFile, Remembered};
 use sim_avionics_bay::Ground;
 use sim_geo::Geodetic;
 use sim3x_avionics::Suite;
 use sim3x_avionics::aircraft::Aircraft;
 use sim3x_avionics::earth::{FEET_PER_METRE, LatLon};
 use sim3x_avionics::sensed::Yoke;
+use sim3x_avionics::suite::fms::Catalog;
 use sim3x_avionics::suite::memory::Memory;
 use sim3x_navdata::{Parts, Sim3xNavDb};
 #[cfg(not(target_arch = "wasm32"))]
 use sim3x_panel::Storage;
-use sim3x_stack::Kept;
+use sim3x_stack::{Kept, Stack};
 #[cfg(not(target_arch = "wasm32"))]
 use tracing::{info, warn};
 
@@ -48,6 +49,8 @@ pub(crate) struct Aboard {
     memory: RefCell<Option<Box<Memory>>>,
     /// What the units beside it knew then.
     kept: Cell<Kept>,
+    /// The plans that the navigator among them had then.
+    plans: RefCell<Catalog>,
     /// The disk has been looked at for a memory and a card.
     #[cfg(not(target_arch = "wasm32"))]
     opened: Cell<bool>,
@@ -56,6 +59,10 @@ pub(crate) struct Aboard {
     /// The memory of the units beside the display, on the same disk.
     #[cfg(not(target_arch = "wasm32"))]
     units: RefCell<Option<MemoryFile<Kept>>>,
+    /// The navigator's plans have a file of their own. A full catalogue is megabytes, which would
+    /// be written with every frequency otherwise, while a frame waits.
+    #[cfg(not(target_arch = "wasm32"))]
+    plans_file: RefCell<Option<MemoryFile<Catalog>>>,
 }
 
 impl Aboard {
@@ -193,17 +200,29 @@ impl Aboard {
         self.kept.get()
     }
 
-    /// Keeps what `suite` remembers as its power goes, and what the units beside it have `kept`.
-    pub(crate) fn put_to_sleep(&self, suite: &Suite, kept: Kept) {
+    /// The plans that the navigator beside the display had then.
+    pub(crate) fn plans(&self) -> Catalog {
+        self.plans.borrow().clone()
+    }
+
+    /// Keeps what `suite` remembers as its power goes, and what the `units` beside it do.
+    pub(crate) fn put_to_sleep(&self, suite: &Suite, units: &Stack) {
         if self.options.keeps == Keeps::Nothing {
             return;
         }
-        let kept = kept.or(self.kept.get());
+        let kept = units.kept().or(self.kept.get());
         self.kept.set(kept);
+        if let Some(plans) = units.stored_plans() {
+            *self.plans.borrow_mut() = plans.beside(&suite.fms.user_points);
+        }
         let memory = suite.memory();
         #[cfg(not(target_arch = "wasm32"))]
-        if let Some(units) = self.units.borrow_mut().as_mut() {
-            tell(units.keep_blocking(kept));
+        if let Some(file) = self.units.borrow_mut().as_mut() {
+            tell(file.keep_blocking(kept));
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(file) = self.plans_file.borrow_mut().as_mut() {
+            tell(file.keep_blocking(self.plans()));
         }
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(storage) = self.storage.borrow_mut().as_mut() {
@@ -212,11 +231,18 @@ impl Aboard {
         *self.memory.borrow_mut() = Some(Box::new(memory));
     }
 
-    /// Writes down now and then what the units beside the display have `kept`.
+    /// Writes down now and then what the `units` beside the display with this `suite` keep.
     #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) fn keep_units_blocking(&self, kept: impl FnOnce() -> Kept) {
-        if let Some(units) = self.units.borrow_mut().as_mut() {
-            tell(units.step_blocking(Instant::now(), || kept().or(self.kept.get())));
+    pub(crate) fn keep_units_blocking(&self, suite: &Suite, units: &Stack) {
+        let now = Instant::now();
+        if let Some(file) = self.units.borrow_mut().as_mut() {
+            tell(file.step_blocking(now, || units.kept().or(self.kept.get())));
+        }
+        if let (Some(file), Some(plans)) =
+            (self.plans_file.borrow_mut().as_mut(), units.stored_plans())
+        {
+            let crew = &suite.fms.user_points;
+            tell(file.step_blocking(now, || plans.beside(crew)));
         }
     }
 
@@ -239,16 +265,14 @@ impl Aboard {
                 *self.storage.borrow_mut() = Some(storage);
                 let mut units = MemoryFile::in_folder(folder, "units");
                 if let Some(read) = units.read_blocking() {
-                    if let Some(damage) = &read.damage {
-                        let (error, lost) = (damage as &dyn Error, read.lost.join(", "));
-                        warn!(
-                            error,
-                            lost, "units begin with what the display knows of them"
-                        );
-                    }
-                    self.kept.set(read.memory);
+                    self.kept.set(what_is_left(read));
                 }
                 *self.units.borrow_mut() = Some(units);
+                let mut plans = MemoryFile::in_folder(folder, "navigator_plans");
+                if let Some(read) = plans.read_blocking() {
+                    *self.plans.borrow_mut() = what_is_left(read);
+                }
+                *self.plans_file.borrow_mut() = Some(plans);
             }
             Err(error) => warn!(%error, "the panel forgets when the program ends, and has no card"),
         }
@@ -259,6 +283,19 @@ impl Aboard {
     pub(crate) fn with_storage<T>(&self, work: impl FnOnce(&mut Storage) -> T) -> Option<T> {
         self.storage.borrow_mut().as_mut().map(work)
     }
+}
+
+/// What the units have kept, as it was `read`. Tells of what is lost of it.
+#[cfg(not(target_arch = "wasm32"))]
+fn what_is_left<T>(read: Remembered<T>) -> T {
+    if let Some(damage) = &read.damage {
+        let (error, lost) = (damage as &dyn Error, read.lost.join(", "));
+        warn!(
+            error,
+            lost, "units begin with what the display knows of them"
+        );
+    }
+    read.memory
 }
 
 /// Tells of a memory of the units that was not kept.

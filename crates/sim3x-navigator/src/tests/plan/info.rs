@@ -6,7 +6,7 @@ use super::*;
 const NOT_THERE: Result<(), Refused> = Err(Refused::KeyInhibited);
 
 /// `ident` of that `kind`, three degrees of longitude to the west of the airports.
-fn waypoint(ident: &str, kind: WaypointKind) -> Place {
+pub(super) fn waypoint(ident: &str, kind: WaypointKind) -> Place {
     let mut place = place(ident, "Somewhere");
     place.waypoint.kind = kind;
     place.waypoint.longitude = Longitude::new(-77.0).unwrap();
@@ -14,7 +14,7 @@ fn waypoint(ident: &str, kind: WaypointKind) -> Place {
 }
 
 /// What the databases tell of `place`, where north by the compass is 8 degrees to the west.
-fn facts(place: Place) -> Facts {
+pub(super) fn facts(place: Place) -> Facts {
     Facts {
         place,
         what: Text::EMPTY,
@@ -49,7 +49,7 @@ fn service(name: &str, frequency: Frequency, details: Option<&str>) -> Service {
 
 /// Everything there is of an airport: two runways, the second with lights on a frequency, and four
 /// frequencies.
-fn airport() -> AirportFacts {
+pub(super) fn airport() -> AirportFacts {
     let mut runways = [None; RUNWAYS];
     let lit = Lights::Piloted(Frequency::Com(com(118_200)));
     let both = [
@@ -79,15 +79,15 @@ fn airport() -> AirportFacts {
 }
 
 impl Bench {
-    fn info(&mut self, touch: InfoTouch) -> Result<(), Refused> {
+    pub(super) fn info(&mut self, touch: InfoTouch) -> Result<(), Refused> {
         self.touch(Touch::Info(touch))
     }
 
-    fn of_airport(&mut self, key: AirportKey) -> Result<(), Refused> {
+    pub(super) fn of_airport(&mut self, key: AirportKey) -> Result<(), Refused> {
         self.info(InfoTouch::Airport(key))
     }
 
-    fn tell(&mut self, facts: Facts) {
+    pub(super) fn tell(&mut self, facts: Facts) {
         self.inputs.facts = Some(facts);
         self.wait(STEP_S);
     }
@@ -95,7 +95,7 @@ impl Bench {
     /// The page of the kind of `known`, once that was entered on it.
     fn informed(known: Facts) -> Self {
         let mut bench = Self::new();
-        bench.inputs.variation_deg = Some(-11.0);
+        bench.inputs.variation.deg = Some(-11.0);
         bench.touch(Touch::Home(HomeKey::WaypointInfo)).unwrap();
         let Waypoint { ident, kind, .. } = known.place.waypoint;
         bench.info(InfoTouch::Menu(InfoKey::Kind(kind))).unwrap();
@@ -402,40 +402,4 @@ fn an_answer_about_another_waypoint_is_not_shown() {
     let shown = point_page(&bench);
     assert_eq!(shown.chosen.unwrap().ident, text("KTWF"));
     assert_eq!((shown.name, shown.khz), (Text::EMPTY, None));
-}
-
-/// Every page that can be opened on the way to the last one leads back to the one before it.
-#[test]
-fn the_longest_way_down_leads_all_the_way_back() {
-    let mut bench = planning(plan(&["KA", "KB", "KC"], Some(1)));
-    bench.plan(PlanTouch::Point(2)).unwrap();
-    bench.of_point(WaypointKey::Info).unwrap();
-    bench.tell(Facts {
-        airport: Some(airport()),
-        ..facts(place("KC", "Somewhere"))
-    });
-    bench.of_airport(AirportKey::Runways).unwrap();
-    bench.info(InfoTouch::Runway).unwrap();
-    bench.press(Key::DirectTo).unwrap();
-    let direct = PlanTouch::Direct(DirectTouch::Waypoint);
-    bench.plan(direct).unwrap();
-    let alike = [place("KX", "One"), waypoint("KX", WaypointKind::Airport)];
-    bench.look_up("KX", &alike, None);
-    bench.touch(Touch::Enter).unwrap();
-    for touch in [
-        Touch::StandbyWindow,
-        Touch::Find,
-        Touch::FindBy(FindKey::User),
-        Touch::AddOwn,
-        Touch::OwnName,
-        Touch::Messages,
-    ] {
-        bench.touch(touch).unwrap();
-    }
-    let mut back = 0;
-    while bench.touch(Touch::Back).is_ok() {
-        back += 1;
-    }
-    assert!(bench.is_home(), "{:?}", bench.page());
-    assert_eq!(back, 14);
 }

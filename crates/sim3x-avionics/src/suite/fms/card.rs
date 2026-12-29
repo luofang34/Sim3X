@@ -292,14 +292,12 @@ impl Fms {
     /// Stores a waypoint of a file. Tells whether it is stored now: one that is stored at
     /// another place under its name stays as it is. Nothing when the memory is full.
     fn import_point(&mut self, mut point: NavPoint) -> Option<bool> {
-        /// Two places closer than this are one, nautical miles.
-        const SAME_NM: f64 = 0.01;
         if point.ident.is_empty() {
             point.ident = self.free_name();
         }
         let known = self.user_points.iter().find(|p| p.ident == point.ident);
         if let Some(known) = known {
-            return Some(known.at.distance_nm(point.at) < SAME_NM);
+            return Some(known.at.distance_nm(point.at) < super::user::SAME_NM);
         }
         if self.user_points.len() >= super::MAX_USER {
             return None;

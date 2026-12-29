@@ -8,6 +8,7 @@ use sim3x_navigator::{
 };
 
 use super::airway;
+use super::catalog;
 use super::columns::{self, VALUES};
 use super::entries::{EDGE, ROWS, TITLE, frame, row, shown, title};
 use super::keys::Key;
@@ -31,7 +32,9 @@ const BRANCH: f32 = 108.0;
 const OPTIONS: Rect = Rect::new(76.0, 28.0, 396.0, 218.0);
 /// What stands on the page while something is asked, and its key.
 const QUESTION: Rect = Rect::new(120.0, 30.0, 310.0, 190.0);
-const ACCEPT: Rect = Rect::new(215.0, 144.0, 120.0, 60.0);
+pub(super) const ACCEPT: Rect = Rect::new(215.0, 144.0, 120.0, 60.0);
+/// What the question is about.
+const ABOUT: Point = pt(275.0, 100.0);
 /// The field for an identifier, what stands under it, and the two keys at its right.
 const IDENT: Rect = Rect::new(76.0, 14.0, 164.0, 30.0);
 const NAMED: Point = pt(78.0, 59.0);
@@ -60,6 +63,7 @@ pub(super) fn keys(page: &PlanPageView) -> Vec<Key> {
         PlanPageView::AirwayList(page) => airway::of_list(page),
         PlanPageView::Columns(columns) => columns::keys(*columns),
         PlanPageView::Preview(_) => Vec::new(),
+        PlanPageView::Catalog(page) => catalog::keys(page),
         PlanPageView::Number(number, _) => pads::keys_of_plan(*number),
     }
 }
@@ -83,11 +87,12 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, page: &PlanPageView, writing: &Writi
         PlanPageView::AirwayList(page) => airway::list(canvas, page),
         PlanPageView::Columns(columns) => columns::draw(canvas, *columns),
         PlanPageView::Preview(page) => preview::draw(canvas, page),
+        PlanPageView::Catalog(page) => catalog::draw(canvas, page),
         PlanPageView::Number(number, entry) => pads::of_plan(canvas, *number, entry),
     }
 }
 
-fn heading(canvas: &mut Canvas<'_>, words: &str) {
+pub(super) fn heading(canvas: &mut Canvas<'_>, words: &str) {
     let at = pt(OPTIONS.centre().x, TITLE.y);
     canvas.text_fitted(at, bold(PageCaps::ROW, Theme::WHITE), 380.0, words);
 }
@@ -338,21 +343,22 @@ fn of_menu(page: &PlanMenuView) -> Vec<Key> {
     page.keys.iter().map(key).collect()
 }
 
-fn question(canvas: &mut Canvas<'_>, page: &QuestionView) {
+/// The window of a question in the words `asked`, with what it is `about` under them.
+pub(super) fn window(canvas: &mut Canvas<'_>, asked: &str, about: &str) {
     let edge = Some((2.0, Theme::EDGE));
     canvas.rounded(QUESTION, 6.0, Some(Theme::WINDOW), edge);
-    let middle = QUESTION.centre().x;
     let style = bold(PageCaps::TITLE, Theme::WHITE);
-    canvas.text_fitted(
-        pt(middle, QUESTION.y + 24.0),
-        style,
-        QUESTION.w - 20.0,
-        page.words(),
-    );
+    let at = pt(QUESTION.centre().x, QUESTION.y + 24.0);
+    canvas.text_fitted(at, style, QUESTION.w - 20.0, asked);
+    canvas.text_fitted(ABOUT, style, QUESTION.w - 20.0, about);
+}
+
+fn question(canvas: &mut Canvas<'_>, page: &QuestionView) {
+    window(canvas, page.words(), "");
     let Some(point) = page.point() else {
         return;
     };
-    let at = pt(middle, QUESTION.y + 70.0);
+    let (at, style) = (ABOUT, bold(PageCaps::TITLE, Theme::WHITE));
     if let Some(airway) = page.airway {
         let whole = with_exit(airway.as_str(), point.ident.as_str());
         return canvas.text(at, style, &whole);

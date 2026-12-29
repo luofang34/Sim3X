@@ -257,16 +257,10 @@ impl Procedures {
 }
 
 impl Navigator {
-    /// What the plan has of procedures, once the start pages are over.
-    pub(crate) fn procedures(&self) -> Procedures {
-        let told = self.inputs.procedures.filter(|_| self.is_started());
-        told.unwrap_or_default()
-    }
-
     /// What the crew has to answer before it does anything else on the screen. About a hold it is
     /// asked once, as it activates the approach (sec. 6.7).
     pub(crate) fn window(&self) -> Option<WindowView> {
-        let told = self.procedures();
+        let told = self.plan()?.procedures;
         if told.asks_missed {
             return Some(WindowView::Missed);
         }
@@ -279,7 +273,8 @@ impl Navigator {
     /// activates another later.
     pub(crate) fn follow_hold(&mut self) {
         let is_done = self.session.request.is_none();
-        if is_done && self.procedures().hold.is_none() {
+        let hold = self.plan().and_then(|plan| plan.procedures.hold);
+        if is_done && hold.is_none() {
             self.session.asks_hold = false;
         }
     }

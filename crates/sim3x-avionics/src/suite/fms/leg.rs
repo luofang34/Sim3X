@@ -196,6 +196,13 @@ impl PlanLeg {
         self.leg.altitude = limit;
     }
 
+    /// Forgets what the crew has set for one flight: its altitude, and when it expects to be
+    /// cleared on.
+    pub(super) const fn forget_flight(&mut self) {
+        self.leg.altitude = None;
+        self.cleared_s = None;
+    }
+
     /// Its fix is at `point` from now on.
     pub(super) fn lead_to(&mut self, point: NavPoint) {
         self.leg = self.leg.clone().at_fix(fix_of(&point));

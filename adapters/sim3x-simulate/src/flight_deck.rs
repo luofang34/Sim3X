@@ -77,6 +77,7 @@ impl FlightDeck {
                 "the units beside the display cannot begin with what it remembers of them"
             );
         }
+        installation.remember_plans(aboard.plans());
         for planned in &aboard.options.failures {
             let from_s = on_for_s + planned.after_s;
             installation.failures.fail_at(planned.failure, from_s);
@@ -254,8 +255,7 @@ impl InstalledAvionics for FlightDeck {
     }
 
     fn switch_off(&mut self) {
-        let kept = self.units().kept();
-        self.aboard.put_to_sleep(self.suite(), kept);
+        self.aboard.put_to_sleep(self.suite(), self.units());
     }
 
     fn route(&self) -> Option<Vec<RoutePoint>> {

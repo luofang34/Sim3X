@@ -67,6 +67,8 @@ pub(crate) struct Session {
     pub(crate) key_set: usize,
     /// What is asked to be done to the plan, until somebody takes it.
     pub(crate) request: Option<PlanRequest>,
+    /// The number of the plan in the catalogue to which that is to be done.
+    pub(crate) request_for: Option<u32>,
     /// The crew has had an approach activated, and is asked about a hold in it.
     pub(crate) asks_hold: bool,
     /// Only the rows of the airways are shown and not their points. That it holds until power
@@ -110,6 +112,7 @@ impl Session {
             tuner: Tuner::default(),
             key_set: 0,
             request: None,
+            request_for: None,
             asks_hold: false,
             collapses_airways: false,
             timer: Timer::default(),

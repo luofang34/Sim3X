@@ -53,7 +53,7 @@ impl Navigator {
             Message::SmallKnobStuck => keys.is_stuck(Key::SmallKnob),
             Message::VolumeKnobStuck => keys.is_stuck(Key::VolumeKnob),
             Message::LossOfIntegrity => navigation == Navigation::WithoutIntegrity,
-            Message::Variation => inputs.is_variation_unsure,
+            Message::Variation => inputs.variation.is_unsure,
             Message::NavFailed => faults.nav.is_silent,
             Message::NavService => faults.nav.needs_service,
             Message::ParallelEnds => self.parallel_end().is_some(),

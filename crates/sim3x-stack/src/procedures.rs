@@ -9,62 +9,66 @@ use alloc::vec::Vec;
 
 use sim3x_avionics::Suite;
 use sim3x_avionics::command::Command;
-use sim3x_avionics::navdata::{ApproachGuidance, PointKind, ProcedureKind as Kind, PublishedRoute};
+use sim3x_avionics::navdata::{
+    ApproachGuidance, NavPoint, PointKind, ProcedureKind as Kind, PublishedRoute,
+};
 use sim3x_avionics::suite::fms::{
-    LoadedProcedure as Loaded, Navigation, NavigatorCommand, PlanCommand, PlanEdit,
+    FlightPlan, LoadedProcedure as Loaded, NavigatorCommand, PlanCommand, PlanEdit,
 };
 use sim3x_navigator::{
     FlyKey, ForRunway, LoadedProcedure, ProcedureKind, ProcedureRequest, Procedures, Text,
 };
 
-use crate::Stack;
 use crate::stations::cut;
 
 /// What the databases put behind the kind of an approach by satellites. The unit has a sign of its
 /// own for it, behind the name (fig. 6-17).
 const BY_SATELLITES: &str = " (GPS)";
 
-impl Stack {
-    /// What the navigator is to be told of the procedures in its plan, which `suite` has. None
-    /// without the unit.
-    #[must_use]
-    pub fn procedures(&self, suite: &Suite) -> Option<Procedures> {
-        self.navigator()?;
-        let flown = &suite.fms.navigator.flown;
-        let of = |kind| flown.plan.procedure(kind_of(kind));
-        Some(Procedures {
-            loaded: ProcedureKind::ALL.map(|kind| of(kind).map(loaded)),
-            airports: ProcedureKind::ALL.map(|kind| {
-                let own = of(kind).map(|loaded| cut(&loaded.airport));
-                own.or_else(|| airport(kind, flown))
-            }),
-            offers_approach: flown.offers_approach(),
-            offers_vectors: flown.offers_vectors(),
-            offers_missed: flown.offers_missed(),
-            asks_missed: suite.fms.navigator.advice.asks_missed,
-            hold: flown.hold_ahead().map(|hold| cut(hold.ident())),
-        })
+/// What the navigator is to be told of the procedures in `plan` while nobody flies it.
+pub(crate) fn of(plan: &FlightPlan) -> Procedures {
+    let of = |kind| plan.procedure(kind_of(kind));
+    Procedures {
+        loaded: ProcedureKind::ALL.map(|kind| of(kind).map(loaded)),
+        airports: ProcedureKind::ALL.map(|kind| {
+            let own = of(kind).map(|loaded| cut(&loaded.airport));
+            own.or_else(|| airport(kind, plan).map(|point| cut(&point.ident)))
+        }),
+        ..Procedures::default()
     }
 }
 
-/// The airport at which `flown` needs a procedure of `kind`: a departure at the first of the plan,
-/// the others at its destination. Without a plan that is the airport to which the aircraft flies
-/// direct; that is assumed.
-fn airport(kind: ProcedureKind, flown: &Navigation) -> Option<Text<8>> {
-    let is_airport = |point: &&_| is_airport(point);
-    let of_plan = match kind {
-        ProcedureKind::Departure => flown.plan.points().find(is_airport),
-        ProcedureKind::Arrival | ProcedureKind::Approach => flown.plan.destination(),
+/// The same of those in its own plan, which `suite` has. Without one an arrival or an approach is
+/// looked for at the airport to which the aircraft flies direct; that is assumed.
+pub(crate) fn flown(suite: &Suite) -> Procedures {
+    let flown = &suite.fms.navigator.flown;
+    let of_plan = of(&flown.plan);
+    let direct = || {
+        let point = flown.leg.as_ref()?.to.point().filter(is_airport)?;
+        Some(cut(&point.ident))
     };
-    let direct = || flown.leg.as_ref()?.to.point().filter(is_airport);
-    let point = match kind {
-        ProcedureKind::Departure => of_plan,
-        ProcedureKind::Arrival | ProcedureKind::Approach => of_plan.or_else(direct),
-    };
-    point.map(|point| cut(&point.ident))
+    let [departure, arrival, approach] = of_plan.airports;
+    Procedures {
+        airports: [departure, arrival.or_else(direct), approach.or_else(direct)],
+        offers_approach: flown.offers_approach(),
+        offers_vectors: flown.offers_vectors(),
+        offers_missed: flown.offers_missed(),
+        asks_missed: suite.fms.navigator.advice.asks_missed,
+        hold: flown.hold_ahead().map(|hold| cut(hold.ident())),
+        ..of_plan
+    }
 }
 
-fn is_airport(point: &sim3x_avionics::navdata::NavPoint) -> bool {
+/// The airport at which `plan` needs a procedure of `kind`: a departure at its first one, the
+/// others at its destination.
+fn airport(kind: ProcedureKind, plan: &FlightPlan) -> Option<&NavPoint> {
+    match kind {
+        ProcedureKind::Departure => plan.points().find(is_airport),
+        ProcedureKind::Arrival | ProcedureKind::Approach => plan.destination(),
+    }
+}
+
+fn is_airport(point: &&NavPoint) -> bool {
     point.kind == PointKind::Airport
 }
 

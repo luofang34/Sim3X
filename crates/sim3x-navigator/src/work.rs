@@ -12,7 +12,9 @@ use crate::navigator::Navigator;
 use crate::nearest::{NearestKey, NearestPage};
 use crate::number::NumberEntry;
 use crate::pages::{Page, Pages, Pending};
-use crate::plan::{DirectTab, GuidancePage, PLAN_IN_VIEW, PREVIEW_IN_VIEW, Places, PlanPage};
+use crate::plan::{
+    CatalogPage, DirectTab, GuidancePage, PLAN_IN_VIEW, PREVIEW_IN_VIEW, Places, PlanPage,
+};
 use crate::procedures::ProcedurePage;
 use crate::scroll::Scroll;
 use crate::system::SystemKey;
@@ -257,6 +259,7 @@ impl Navigator {
             _ => [0; 2],
         };
         let preview = self.preview_count();
+        let (stored, stored_top) = (self.catalog_rows(), self.catalog_top());
         let info = match self.session.pages.shown {
             Page::Info(page) => self.info_rows(page),
             _ => [0; 2],
@@ -282,7 +285,9 @@ impl Navigator {
             | Page::PlanFrequencies(_, scroll)
             | Page::OwnList(_, scroll)
             | Page::Nearest(NearestPage::Stations(_, scroll)) => how(scroll, list, LINES_IN_VIEW),
-            Page::Plan(PlanPage::List(moved)) => how(moved.get_or_insert(top), plan, PLAN_IN_VIEW),
+            Page::Plan(PlanPage::List(moved) | PlanPage::Stored(_, moved)) => {
+                how(moved.get_or_insert(top), plan, PLAN_IN_VIEW)
+            }
             Page::Plan(PlanPage::Direct(page)) if page.tab != DirectTab::Waypoint => {
                 how(&mut page.scroll, direct, LINES_IN_VIEW)
             }
@@ -290,6 +295,9 @@ impl Navigator {
             | Page::Nearest(NearestPage::Waypoints(_, scroll)) => how(scroll, found, LINES_IN_VIEW),
             Page::Plan(PlanPage::AirwayList(.., scroll)) => how(scroll, airways, LINES_IN_VIEW),
             Page::Plan(PlanPage::Preview(page)) => how(&mut page.scroll, preview, PREVIEW_IN_VIEW),
+            Page::Plan(PlanPage::Catalog(CatalogPage::List(moved))) => {
+                how(moved.get_or_insert(stored_top), stored, PLAN_IN_VIEW)
+            }
             Page::Nearest(NearestPage::Menu(scroll)) => how(
                 scroll,
                 NearestKey::ALL.len().div_ceil(COLUMNS),
