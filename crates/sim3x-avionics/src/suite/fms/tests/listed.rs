@@ -5,8 +5,8 @@ use alloc::vec::Vec;
 
 use super::eastbound;
 use crate::demo::World;
-use crate::navdata::NavDb;
-use crate::suite::fms::{FlightPlan, ListedLeg, leg_name};
+use crate::navdata::{FixRole, NavDb};
+use crate::suite::fms::{FlightPlan, ListedLeg, leg_name, leg_role};
 
 /// The aircraft is on its way from ALPHA to BRAVO, four miles before that, and CHARL lies ten
 /// miles behind.
@@ -54,6 +54,31 @@ fn nobody_knows_how_far_it_is_behind_a_leg_that_cannot_be_flown() {
     assert_eq!(listed[1], ListedLeg::default());
     assert_eq!(listed[2].total_nm, None);
     assert!(listed[2].nm.is_some());
+}
+
+/// The coded missed approach ends in a hold, which the data call a part of it as its other legs.
+#[test]
+fn the_last_leg_of_a_missed_approach_is_its_hold() {
+    let world = World::coded();
+    let heads = world.procedures("KTST");
+    let head = heads.iter().find(|head| head.title == "RNAV Y 09").unwrap();
+    let legs: Vec<_> = world.procedure("KTST", &head.key, None);
+    let behind = |nth: usize| legs.get(nth + 1).map(|next| &next.leg);
+    let roles = legs.iter().enumerate();
+    let roles: Vec<_> = roles
+        .map(|(nth, leg)| leg_role(&leg.leg, behind(nth)))
+        .collect();
+    let missed = legs
+        .iter()
+        .position(|leg| leg.leg.role.is_missed())
+        .unwrap();
+    let (hold, before) = roles[missed..].split_last().unwrap();
+    assert_eq!(*hold, FixRole::MissedHold);
+    assert!(
+        before.iter().all(|role| *role == FixRole::Missed),
+        "{roles:?}"
+    );
+    assert_eq!(roles[missed - 1], FixRole::MissedApproachPoint);
 }
 
 /// A leg of a procedure that ends at no fix is called by what is flown until it ends.

@@ -13,6 +13,7 @@ use sim3x_navigator::{
     AirwayRows, PLAN_ROWS, PlanPoint, PlanRow, PointName, ProcedureKind, RowKind, Text,
 };
 
+use super::fixes::fix_in_row;
 use super::{goal, ident, name, row_kind};
 use crate::procedures::kind_of;
 use crate::stations::cut;
@@ -110,6 +111,7 @@ fn leg(place: usize, figures: ListedLeg, suite: &Suite) -> Option<PlanRow> {
         ident: ident(leg, suite),
         name: name(leg),
         kind: row_kind(leg),
+        fix: fix_in_row(&flown.plan, place),
         waypoint: goal(leg),
         is_under_head: flown.plan.airway_at(place).is_some(),
         track: figures
@@ -132,6 +134,7 @@ fn airway(legs: &Range<usize>, suite: &Suite) -> Option<PlanRow> {
         ident: exit(legs, suite)?,
         name: cut(plan.airway_at(legs.start)?),
         kind: RowKind::Airway { legs: legs.len() },
+        fix: None,
         waypoint: entry.and_then(goal),
         is_under_head: false,
         track: None,
@@ -148,6 +151,7 @@ const fn procedure(kind: ProcedureKind, place: usize) -> PlanRow {
         ident: Text::EMPTY,
         name: Text::EMPTY,
         kind: RowKind::Procedure(kind),
+        fix: None,
         waypoint: None,
         is_under_head: false,
         track: None,

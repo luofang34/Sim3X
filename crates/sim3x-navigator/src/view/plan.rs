@@ -10,7 +10,7 @@ use crate::plan::{
     Beside, IDENT_PLACES, PLAN_IN_VIEW, Place, PlanField, PlanKey, PlanNumber, PlanPage, PlanPoint,
     PlanQuestion, PlanRow, PointName, RowKind, Waypoint, WaypointKey,
 };
-use crate::procedures::{LoadedProcedure, ProcedureKind};
+use crate::procedures::{ApproachFix, LoadedProcedure, ProcedureKind};
 use crate::scroll::Scroll;
 use crate::text::Text;
 use crate::view::LINES_IN_VIEW;
@@ -121,6 +121,8 @@ pub struct PointLine {
     pub name: Text<24>,
     /// What the line stands for.
     pub kind: RowKind,
+    /// What the point is for in the approach (fig. 4-47 and 6-22).
+    pub fix: Option<ApproachFix>,
     /// The figures beside it.
     pub values: [PlanValue; 2],
     /// The leg that is flown begins or ends there.
@@ -363,6 +365,7 @@ impl Navigator {
                 ident: row.ident,
                 name: row.name,
                 kind: row.kind,
+                fix: row.fix,
                 values: columns.map(|column| self.plan_value(column, &row)),
                 leg: self.leg_mark(&row),
                 is_beside: row.is_beside,

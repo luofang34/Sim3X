@@ -1,10 +1,13 @@
 //! What stands for a waypoint and for a direct course on the pages with the flight plan.
 
 use sim_glass::{ButtonLook, Canvas, PageCaps, Point, Rect, Rgba8, Theme, Ui, pt};
-use sim3x_navigator::{PlanTouch, Touch, WaypointKind};
+use sim3x_navigator::{ApproachFix, PlanTouch, Touch, WaypointKind};
 
 use super::keys::{Key, Look};
 use crate::faces::bold;
+
+/// How far the disc reaches on which stands what the point of an approach is for.
+pub(super) const FIX_DISC: f32 = 8.0;
 
 /// A key that is drawn with what stands on it.
 pub(super) fn bare(place: Rect, touch: PlanTouch) -> Key {
@@ -36,6 +39,13 @@ pub(super) fn waypoint(
     if let Some(kind) = kind {
         symbol(canvas, pt(place.right() - 15.0, at.y), kind);
     }
+}
+
+/// What the point of an approach is for, on a disc round `at` (fig. 6-20 and 8-48).
+pub(super) fn fix_disc(canvas: &mut Canvas<'_>, at: Point, fix: ApproachFix, colour: Rgba8) {
+    canvas.disc(at, FIX_DISC, colour);
+    let style = bold(PageCaps::LABEL, Theme::BLACK);
+    canvas.text(at, style, fix.letter());
 }
 
 /// The symbol of a waypoint, simpler than those of the figures: what kind of airport it is they

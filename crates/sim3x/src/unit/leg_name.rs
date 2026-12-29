@@ -13,13 +13,11 @@ pub(crate) fn leg_name(suite: &Suite, leg: &Leg) -> String {
 /// What the fix of `leg` is for in its approach, and what is flown at it where that is more
 /// than to go there. `next` is the leg behind it.
 pub(crate) fn leg_part(leg: &Leg, next: Option<&Leg>) -> String {
-    let role = match leg.role {
+    let role = match fms::leg_role(leg, next) {
         FixRole::Initial => "IA",
         FixRole::Final => "FA",
         FixRole::MissedApproachPoint => "MA",
         FixRole::MissedHold => "MH",
-        // Data that do not tell the hold: the missed approach leads to it with its last leg.
-        FixRole::Missed if next.is_none_or(|next| !next.role.is_missed()) => "MH",
         FixRole::Missed | FixRole::Enroute => "",
     };
     let flown = match leg.path() {

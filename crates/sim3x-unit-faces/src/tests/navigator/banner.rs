@@ -3,8 +3,8 @@
 
 use sim_glass::Theme;
 use sim3x_navigator::{
-    HomeKey, LoadedProcedure, Plan, PlanRow, PlanTouch, ProcedureKind, Procedures, RowKind, Text,
-    Touch, WaypointKind,
+    ApproachFix, HomeKey, LoadedProcedure, Plan, PlanRow, PlanTouch, ProcedureKind, Procedures,
+    RowKind, Text, Touch, WaypointKind,
 };
 
 use super::bench::Bench;
@@ -32,12 +32,14 @@ fn plan(active: usize) -> Plan {
         active,
     );
     let mut rows: Vec<PlanRow> = plan.rows.into_iter().flatten().collect();
+    [rows[5].fix, rows[6].fix] = [ApproachFix::Final, ApproachFix::MissedPoint].map(Some);
     for (kind, place) in ProcedureKind::ALL.into_iter().zip(BEGINS).rev() {
         let row = PlanRow {
             place,
             ident: Text::EMPTY,
             name: Text::EMPTY,
             kind: RowKind::Procedure(kind),
+            fix: None,
             waypoint: None,
             track: None,
             distance: None,
@@ -113,6 +115,30 @@ fn a_procedure_stands_with_its_airport_on_a_key_over_its_points() {
             let mut bench = in_plan(begin);
             press_word(&mut bench, word, PlanTouch::Point(0));
             assert!(ink(&bench).says(options), "{word}");
+        }
+    }
+}
+
+/// What it is for stands before the symbol of a point, in white, and in magenta where the aircraft
+/// flies to.
+#[test]
+fn a_point_of_the_approach_tells_what_it_is_for() {
+    for (active, colours) in [
+        (5, [Theme::MAGENTA, Theme::WHITE]),
+        (6, [Theme::WHITE, Theme::MAGENTA]),
+    ] {
+        let mut bench = in_plan(active);
+        if active == 6 {
+            // The list begins with the leg that is flown.
+            press(&mut bench, Touch::Up);
+        }
+        let page = ink(&bench);
+        for ((ident, fix), colour) in [("COLDI", "faf"), ("RW16", "map")].into_iter().zip(colours) {
+            let [ident, fix] = [ident, fix].map(|word| page.word(word));
+            assert_eq!(fix.colour, colour, "{}", fix.text);
+            let apart = ident.over.centre().y - fix.over.centre().y;
+            assert!(apart.abs() < 3.0, "{apart}");
+            assert!(ident.over.right() < fix.over.x);
         }
     }
 }

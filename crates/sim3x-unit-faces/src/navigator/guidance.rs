@@ -1,16 +1,16 @@
 //! The page with the guidance along the flight plan (sec. 1.11, 8.4 and 8.5).
 
-use sim_glass::{Canvas, PageCaps, Point, Rect, Theme, pt};
+use sim_glass::{Canvas, PageCaps, Point, Rect, Rgba8, Theme, pt};
 use sim3x_navigator::{
-    BeginView, Field, FieldView, GuidanceShown, GuidanceTouch, GuidanceView, LegBegin, LegView,
-    NeedleView, ToFrom, Touch,
+    BeginView, Field, FieldView, GuidanceShown, GuidanceTouch, GuidanceView, LegBegin, LegPoint,
+    LegView, NeedleView, ToFrom, Touch,
 };
 
 use super::entries::frame;
 use super::keys::{Key, Look};
 use super::pads;
 use super::settings::title;
-use super::signs::{direct, head};
+use super::signs::{FIX_DISC, direct, fix_disc, head};
 use super::writing::{Writing, angle, in_lines};
 use crate::faces::bold;
 
@@ -148,14 +148,30 @@ fn points(canvas: &mut Canvas<'_>, leg: &LegView) {
     if !matches!(leg.begin, BeginView::Leg(LegBegin::Direct)) {
         arrow(canvas, first, Theme::MAGENTA);
     }
-    canvas.text_fitted(to, magenta, 110.0, leg.to.as_str());
-    if let Some(ident) = &leg.next {
+    point(canvas, to, &leg.to, (110.0, Theme::MAGENTA));
+    if let Some(leg) = &leg.next {
         arrow(canvas, second, Theme::WHITE);
-        canvas.text_fitted(next, white, 100.0, ident.as_str());
+        point(canvas, next, leg, (100.0, Theme::WHITE));
     }
 }
 
-fn arrow(canvas: &mut Canvas<'_>, centre: Point, colour: sim_glass::Rgba8) {
+/// A point in the middle of `room` round `centre`, with the disc that tells what it is for in the
+/// approach (fig. 8-48).
+fn point(canvas: &mut Canvas<'_>, centre: Point, shown: &LegPoint, (room, colour): (f32, Rgba8)) {
+    let style = bold(PageCaps::VALUE, colour);
+    let ident = shown.ident.as_str();
+    let Some(fix) = shown.fix else {
+        return canvas.text_fitted(centre, style, room, ident);
+    };
+    let disc = 2.0 * FIX_DISC + 1.0;
+    let room = room - disc;
+    let wide = canvas.width(style, ident).min(room);
+    canvas.text_fitted(pt(centre.x - disc / 2.0, centre.y), style, room, ident);
+    let at = pt(centre.x + (wide + 1.0) / 2.0, centre.y);
+    fix_disc(canvas, at, fix, colour);
+}
+
+fn arrow(canvas: &mut Canvas<'_>, centre: Point, colour: Rgba8) {
     let ends = [pt(centre.x - 8.0, centre.y), pt(centre.x + 3.0, centre.y)];
     canvas.path(&ends, 2.0, colour);
     head(canvas, pt(centre.x + 8.0, centre.y), colour);

@@ -20,7 +20,7 @@ use sim3x_lines::{Direction, Latitude, Longitude, Miles};
 use crate::choices::choices;
 use crate::navigator::Navigator;
 use crate::pages::Page;
-use crate::procedures::{ProcedureKind, ProcedureRequest};
+use crate::procedures::{ApproachFix, ProcedureKind, ProcedureRequest};
 use crate::scroll::Scroll;
 use crate::text::Text;
 use crate::view::Notice;
@@ -35,7 +35,7 @@ pub(crate) use direct::DirectPage;
 pub use direct::{DirectTab, DirectTouch};
 pub(crate) use guidance::GuidancePage;
 pub use guidance::{
-    CourseSource, Destination, Guidance, GuidanceTouch, Leg, LegBegin, Sequence, Stop,
+    CourseSource, Destination, Guidance, GuidanceTouch, Leg, LegBegin, LegPoint, Sequence, Stop,
 };
 pub use hold::{Hold, HoldAt, HoldLegs, HoldLength, HoldNumber, HoldPage, HoldTouch, HoldWay};
 pub use keys::{PlanKey, WaypointKey};
@@ -123,6 +123,8 @@ pub struct PlanRow {
     pub name: Text<24>,
     /// What is flown there.
     pub kind: RowKind,
+    /// What that point is for in the approach.
+    pub fix: Option<ApproachFix>,
     /// The waypoint at its end, if the aircraft can fly direct to it (sec. 5.2). Of an airway it
     /// is the one where that is joined.
     pub waypoint: Option<Waypoint>,

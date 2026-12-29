@@ -13,12 +13,19 @@ fn magnetic(deg: f64) -> FieldValue {
     })
 }
 
+fn to(ident: &str) -> LegPoint {
+    LegPoint {
+        ident: text(ident),
+        fix: None,
+    }
+}
+
 /// The leg from KTWF to KPUC and on to KDEN, 100 degrees by the map, which goes on by itself.
 pub(super) fn leg() -> Leg {
     Leg {
         begin: LegBegin::At(text("KTWF")),
-        to: text("KPUC"),
-        next: Some(text("KDEN")),
+        to: to("KPUC"),
+        next: Some(to("KDEN")),
         sequence: Sequence::Runs(Some(Stop::Course)),
         guidance: Some(Guidance {
             phase: text("TERM"),
@@ -105,7 +112,7 @@ fn it_shows_the_leg_that_is_flown_and_six_values() {
     assert_eq!(values(&bench), known.map(Some));
     let leg = page.leg.unwrap();
     assert_eq!(leg.begin, BeginView::Leg(LegBegin::At(text("KTWF"))));
-    assert_eq!((leg.to, leg.next), (text("KPUC"), Some(text("KDEN"))));
+    assert_eq!((leg.to, leg.next), (to("KPUC"), Some(to("KDEN"))));
     let needle = NeedleView {
         right: Some(-0.4),
         to_from: Some(ToFrom::To),

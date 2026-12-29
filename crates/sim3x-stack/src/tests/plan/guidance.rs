@@ -59,8 +59,8 @@ fn the_page_shows_the_leg_as_the_display_flies_it() {
     let (leg, next) = (flown.leg.clone().unwrap(), flown.next_leg().unwrap());
     let page = planning.guidance();
     let shown = page.leg.unwrap();
-    assert_eq!(shown.to.as_str(), leg.to.ident());
-    assert_eq!(shown.next.unwrap().as_str(), next.ident());
+    assert_eq!(shown.to.ident.as_str(), leg.to.ident());
+    assert_eq!(shown.next.unwrap().ident.as_str(), next.ident());
     let from = LegBegin::At(Text::new(&leg.from_ident).unwrap());
     assert_eq!(shown.begin, BeginView::Leg(from));
     let [distance, track, bearing, ..] = page.fields.map(|field| field.unwrap().value.unwrap());
@@ -101,7 +101,7 @@ fn a_leg_from_a_point_along_the_plan_tells_its_name_with_the_gap() {
     }
     planning.step();
     let shown = planning.guidance().leg.unwrap();
-    assert_eq!(shown.to.as_str(), "ALPHA");
+    assert_eq!(shown.to.ident.as_str(), "ALPHA");
     let from = LegBegin::At(Text::new("BRAVO +3").unwrap());
     assert_eq!(shown.begin, BeginView::Leg(from));
 }

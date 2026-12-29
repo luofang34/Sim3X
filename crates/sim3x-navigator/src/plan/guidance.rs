@@ -13,6 +13,7 @@ use crate::navigator::Navigator;
 use crate::number::NumberEntry;
 use crate::output::ToFrom;
 use crate::pages::{Page, Pages};
+use crate::procedures::ApproachFix;
 use crate::scroll::Scroll;
 use crate::system::Setting;
 use crate::text::Text;
@@ -35,13 +36,22 @@ pub struct Leg {
     /// Where it begins.
     pub begin: LegBegin,
     /// What it leads to.
-    pub to: PointName,
+    pub to: LegPoint,
     /// What is flown after it.
-    pub next: Option<PointName>,
+    pub next: Option<LegPoint>,
     /// Whether that follows by itself.
     pub sequence: Sequence,
     /// How the aircraft is guided along it. None while nobody knows where it is.
     pub guidance: Option<Guidance>,
+}
+
+/// What a leg leads to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LegPoint {
+    /// What it is called.
+    pub ident: PointName,
+    /// What it is for in the approach.
+    pub fix: Option<ApproachFix>,
 }
 
 /// Where a leg begins.

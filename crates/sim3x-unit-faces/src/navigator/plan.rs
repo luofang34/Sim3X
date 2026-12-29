@@ -2,9 +2,9 @@
 
 use sim_glass::{Align, Canvas, PageCaps, Point, Rect, Text, Theme, pt};
 use sim3x_navigator::{
-    Branch, Head, HeadLine, IdentView, LegMark, Place, PlanKey, PlanLine, PlanListView,
-    PlanMenuView, PlanPageView, PlanTouch, PlanValue, PointLine, QuestionView, RowKind,
-    SeveralView, Touch, WaypointKey, WaypointView,
+    ApproachFix, Branch, Head, HeadLine, IdentView, LegMark, Place, PlanKey, PlanLine,
+    PlanListView, PlanMenuView, PlanPageView, PlanTouch, PlanValue, PointLine, QuestionView,
+    RowKind, SeveralView, Touch, WaypointKey, WaypointView,
 };
 
 use super::airway;
@@ -219,11 +219,17 @@ fn of_plan(canvas: &mut Canvas<'_>, nth: usize, shown: &PointLine, writing: &Wri
         kind,
         colours,
     );
-    if shown.is_beside {
-        let at = pt(place.right() - 28.0, place.y + 20.0);
-        let style = bold(PageCaps::LABEL, of(Theme::WHITE)).right();
-        canvas.text(at, style, "-P");
-    }
+    let fix = shown.fix.map(ApproachFix::as_str);
+    let marks: Vec<&str> = fix
+        .into_iter()
+        .chain(shown.is_beside.then_some("-P"))
+        .collect();
+    let style = bold(PageCaps::ROW, of(Theme::WHITE)).right();
+    canvas.text(
+        pt(place.right() - 26.0, place.y + 20.0),
+        style,
+        &marks.join(" "),
+    );
     let [x, wide] = VALUES;
     let style = bold(PageCaps::TITLE, of(Theme::WHITE)).right();
     for (value, y) in shown.values.iter().zip([place.y + 19.0, place.y + 48.0]) {

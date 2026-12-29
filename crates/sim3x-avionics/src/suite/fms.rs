@@ -55,7 +55,7 @@ pub use guidance::{CdiScale, FlightPhase, GpsGuidance, HeadingToFly, Transition}
 pub use holds::CrewHold;
 pub use leg::{LegFigures, PlanLeg, PointOrigin};
 pub use lines::{LegLine, OnLine};
-pub use listed::{ListedLeg, leg_name};
+pub use listed::{ListedLeg, leg_name, leg_role};
 pub use memory::{KeptPlan, PlanMemory};
 pub use navigation::Navigation;
 pub use navigator::{NavigatorMessage, NavigatorUnit};

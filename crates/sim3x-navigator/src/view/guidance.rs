@@ -4,7 +4,7 @@ use crate::field::{Field, FieldPlace};
 use crate::navigator::Navigator;
 use crate::number::NumberEntry;
 use crate::output::ToFrom;
-use crate::plan::{CourseSource, GuidancePage, LegBegin, PointName, Sequence};
+use crate::plan::{CourseSource, GuidancePage, LegBegin, LegPoint, Sequence};
 
 use super::Ink;
 use super::angle::Angle;
@@ -58,9 +58,9 @@ pub struct LegView {
     /// What stands before the point that it leads to.
     pub begin: BeginView,
     /// That point.
-    pub to: PointName,
+    pub to: LegPoint,
     /// The one behind it.
-    pub next: Option<PointName>,
+    pub next: Option<LegPoint>,
 }
 
 /// What stands before the point to which the leg leads.

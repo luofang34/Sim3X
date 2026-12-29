@@ -14,6 +14,7 @@ fn with_procedures(active: usize) -> Bench {
             ident: Text::EMPTY,
             name: Text::EMPTY,
             kind: RowKind::Procedure(kind),
+            fix: None,
             waypoint: None,
             track: None,
             distance: None,
@@ -92,6 +93,22 @@ fn a_procedure_that_is_taken_out_from_the_plan_leads_back_to_it() {
     let request = bench.unit.take_request();
     assert_eq!(request, Some(PlanRequest::Procedure(removed)));
     assert_eq!(idents(&bench).len(), 3);
+}
+
+/// Fig. 6-22.
+#[test]
+fn a_point_of_an_approach_tells_in_its_line_what_it_is_for() {
+    let mut bench = with_procedures(4);
+    let told = bench.inputs.plan.as_mut().unwrap();
+    let last = told.rows.iter_mut().flatten().last().unwrap();
+    last.fix = Some(ApproachFix::Final);
+    bench.wait(STEP_S);
+    let fixes = list(&bench).lines.map(|line| match line {
+        Some(PlanLine::Point(point)) => Some((point.ident.as_str().to_owned(), point.fix)),
+        _ => None,
+    });
+    let coldi = Some(("COLDI".to_owned(), Some(ApproachFix::Final)));
+    assert_eq!(fixes, [None, coldi, None]);
 }
 
 /// The mark of the leg that is flown runs from point to point, past the row between them.

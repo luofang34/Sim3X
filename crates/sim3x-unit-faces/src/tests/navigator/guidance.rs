@@ -3,14 +3,14 @@
 use sim_glass::{Rect, Rgba8, Theme};
 use sim3x_lines::Direction;
 use sim3x_navigator::{
-    CourseSource, FieldTab, GuidanceTouch, GuidanceView, HomeKey, Leg, LegBegin, Sequence, Stop,
-    ToFrom, Touch,
+    ApproachFix, CourseSource, FieldTab, GuidanceTouch, GuidanceView, HomeKey, Leg, LegBegin,
+    LegPoint, Sequence, Stop, ToFrom, Touch,
 };
 
 use super::super::ink::{Ink, Shape};
 use super::bench::Bench;
 use super::planning::press;
-use super::route::leg;
+use super::route::{leg, text};
 use super::{PageView, Shots, ink, touched};
 
 /// The bench on `leg` with the page on its screen.
@@ -20,6 +20,19 @@ fn guided(leg: Leg) -> Bench {
     bench.wait(0.25);
     press(&mut bench, Touch::Home(HomeKey::DefaultNavigation));
     bench
+}
+
+/// To the final approach fix, as in fig. 8-48.
+fn on_approach() -> Leg {
+    let point = |ident, fix| LegPoint {
+        ident: text(ident),
+        fix: Some(fix),
+    };
+    Leg {
+        to: point("KEYCY", ApproachFix::Final),
+        next: Some(point("RW27", ApproachFix::MissedPoint)),
+        ..leg()
+    }
 }
 
 fn with(sequence: Sequence) -> Leg {
@@ -40,6 +53,7 @@ pub(super) fn shots() -> Shots {
     let shots = [
         ("held", guided(with(Sequence::Held(held)))),
         ("waits", guided(with(Sequence::Waits))),
+        ("approach", guided(on_approach())),
         (
             "direct",
             guided(Leg {
@@ -81,6 +95,23 @@ fn the_leg_and_its_figures_stand_over_the_course_indicator() {
     let middle = |word: &str| page.word(word).over.centre();
     assert!((middle("GPS").x - 273.0).abs() < 1.0);
     assert!(middle("KSLE").y > middle("118 KT").y);
+}
+
+/// What a point of an approach is for stands on a disc of its colour behind it.
+#[test]
+fn a_disc_tells_what_a_point_of_the_approach_is_for() {
+    let page = ink(&guided(on_approach()));
+    for (ident, letter, colour) in [("KEYCY", "f", Theme::MAGENTA), ("RW27", "m", Theme::WHITE)] {
+        let [ident, letter] = [ident, letter].map(|word| page.word(word));
+        assert_eq!([ident.colour, letter.colour], [colour, Theme::BLACK]);
+        let discs = page.fills.iter().filter(|fill| fill.colour == colour);
+        let mut discs = discs.filter(|disc| disc.over.contains(letter.over.centre()));
+        let disc = discs.next().unwrap().over;
+        assert!(disc.x >= ident.over.right(), "{disc:?}");
+        assert!(disc.x < ident.over.right() + 3.0, "{disc:?}");
+    }
+    // A point that is for nothing there has none.
+    assert!(!ink(&guided(leg())).says("f"));
 }
 
 /// Under an hour they are minutes and seconds, as in fig. 8-48, and then hours and minutes, as in

@@ -4,6 +4,7 @@
 //! what of that can be flown now, whoever flies by the plan tells with every step, and does what
 //! the crew asks for here ([`Navigator::take_request`]).
 
+mod fix;
 mod lists;
 mod work;
 
@@ -11,6 +12,7 @@ use crate::navigator::Navigator;
 use crate::text::Text;
 use crate::view::WindowView;
 
+pub use fix::ApproachFix;
 pub use lists::{
     Channel, ForRunway, KEY_PLACES, PROCEDURE_ROWS, Procedure, ProcedureAnswer, ProcedureList,
     ProcedureQuery, ProcedureRow, Transition,

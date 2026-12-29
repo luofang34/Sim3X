@@ -72,6 +72,7 @@ fn over_v165(how: AirwayRows, active: usize) -> Plan {
         ident: text("LSO"),
         name: text("V165"),
         kind: RowKind::Airway { legs: 2 },
+        fix: None,
         waypoint: rows[1].waypoint,
         is_under_head: false,
         track: None,

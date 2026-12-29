@@ -6,6 +6,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use crate::legs::{End, Leg, Path};
+use crate::navdata::FixRole;
 use crate::suite::selections::compass;
 
 use super::{FlightPlan, Navigation};
@@ -67,6 +68,16 @@ impl Navigation {
     pub fn listed(&self, unflown: &[usize]) -> Vec<ListedLeg> {
         let guided = self.guidance.map(|g| (g.shown_deg, g.distance_nm));
         self.plan.listed_as(self.active_index(), guided, unflown)
+    }
+}
+
+/// What the fix of `leg` is for in its approach. `next` is the leg behind it.
+#[must_use]
+pub fn leg_role(leg: &Leg, next: Option<&Leg>) -> FixRole {
+    match leg.role {
+        // Data that do not tell the hold: the missed approach leads to it with its last leg.
+        FixRole::Missed if next.is_none_or(|next| !next.role.is_missed()) => FixRole::MissedHold,
+        role => role,
     }
 }
 
