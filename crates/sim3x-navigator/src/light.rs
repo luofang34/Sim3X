@@ -16,8 +16,8 @@ impl Navigator {
     /// and when nobody tells how light it is.
     pub fn light(&self) -> Option<f64> {
         let offset = f64::from(self.memory.settings.light_offset) / 100.0;
-        let by_sensor = self.inputs.cockpit_light.map(|light| light + offset);
-        let asked = self.inputs.dimmer.or(by_sensor);
+        let by_sensor = self.inputs.light.sensor.map(|light| light + offset);
+        let asked = self.inputs.light.dimmer.or(by_sensor);
         let light = asked.filter(|light| self.is_on() && light.is_finite())?;
         let most = if self.inputs.faults.hot { HOT } else { 1.0 };
         Some(light.clamp(LEAST, most))

@@ -68,11 +68,8 @@ pub struct Inputs {
     pub conflicts: Databases,
     /// Whether each of the units in the setup answers.
     pub answers: [bool; CONNECTED],
-    /// The light in the cockpit at the sensor, as the share of the full light of the picture
-    /// that suits it.
-    pub cockpit_light: Option<f64>,
-    /// The dimmer of the panel, as such a share, while there is one and it is active.
-    pub dimmer: Option<f64>,
+    /// What tells how bright the picture has to be.
+    pub light: Light,
     /// The answer to [`Navigator::asks_about`](crate::Navigator::asks_about).
     pub facts: Option<Facts>,
     /// The answer to [`Navigator::asks_procedures`](crate::Navigator::asks_procedures).
@@ -112,8 +109,7 @@ impl Inputs {
             safe: SafeHeights::NONE,
             conflicts: [None; DATABASES],
             answers: [false; CONNECTED],
-            cockpit_light: None,
-            dimmer: None,
+            light: Light::NONE,
             faults: Faults::NONE,
         }
     }
@@ -133,6 +129,23 @@ impl Variation {
     pub const NONE: Self = Self {
         deg: None,
         is_unsure: false,
+    };
+}
+
+/// What tells how bright the picture has to be, each as a share of its full light.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Light {
+    /// What suits the light in the cockpit at the sensor.
+    pub sensor: Option<f64>,
+    /// The dimmer of the panel, while there is one and it is active.
+    pub dimmer: Option<f64>,
+}
+
+impl Light {
+    /// Neither tells anything.
+    pub const NONE: Self = Self {
+        sensor: None,
+        dimmer: None,
     };
 }
 
