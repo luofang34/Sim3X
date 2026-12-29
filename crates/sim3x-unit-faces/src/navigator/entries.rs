@@ -3,12 +3,12 @@
 
 use sim_glass::{Canvas, PageCaps, Point, Rect, Text, Theme, polar, pt};
 use sim3x_navigator::{
-    ChoiceView, DetailsView, Entry, EntryLine, FieldTab, FindView, MessagesView, NearestView,
-    OwnView, OwnsView, PlanView, RecentView, Setting, Side, StationView, Touch,
+    ChoiceView, DetailsView, EntryLine, FieldTab, FindView, MessagesView, NearestView, OwnView,
+    OwnsView, PlanView, RecentView, Setting, Side, StationView, Touch,
 };
 
 use super::keys::{Key, Look};
-use super::writing::{Writing, degrees, in_lines};
+use super::writing::{Writing, angle, in_lines};
 use crate::faces::bold;
 
 /// Where the title of a list begins.
@@ -154,7 +154,7 @@ pub(super) fn nearest(canvas: &mut Canvas<'_>, page: &NearestView, writing: &Wri
     let kind = page.filter.as_str();
     let radio = side(page.filter.side());
     title(canvas, &format!("Nearest {kind} {radio} FREQs"));
-    for (nth, EntryLine(entry)) in shown(&page.lines) {
+    for (nth, entry) in shown(&page.lines) {
         let row = row(ROWS, page.lines.len(), nth);
         frame(canvas, row);
         let [room, _] = parts(row);
@@ -170,9 +170,10 @@ const fn side(side: Side) -> &'static str {
 }
 
 /// A station with its name, and the way to it.
-fn station(canvas: &mut Canvas<'_>, room: Rect, entry: &Entry, writing: &Writing) {
+fn station(canvas: &mut Canvas<'_>, room: Rect, line: &EntryLine, writing: &Writing) {
     /// How wide the part with the way is.
     const WAY: f32 = 96.0;
+    let entry = &line.entry;
     let rule = room.right() - WAY;
     let left = room.x + 7.0;
     let [upper, lower] = [room.y + 20.0, room.y + 49.0];
@@ -186,9 +187,7 @@ fn station(canvas: &mut Canvas<'_>, room: Rect, entry: &Entry, writing: &Writing
     let right = room.right() - 8.0;
     let distance = writing.distance(entry.distance);
     canvas.text_fitted(pt(right, upper), small.right(), WAY - 14.0, &distance);
-    // The bearing is a magnetic one whatever is chosen: the unit does not know the variation.
-    let bearing = degrees(Some(entry.bearing));
-    canvas.text_fitted(pt(right, lower), small.right(), 50.0, &bearing);
+    canvas.text_fitted(pt(right, lower), small.right(), 50.0, &angle(line.bearing));
     if let Some(ahead) = entry.ahead {
         needle(canvas, pt(rule + 20.0, lower), ahead.get() as f32);
     }
@@ -211,7 +210,7 @@ pub(super) fn of_station(page: &StationView, writing: &Writing) -> Vec<Key> {
     for (nth, entry) in shown(&page.lines) {
         let [room, key] = parts(row(ROWS, page.lines.len(), nth));
         if entry.has_more() {
-            let name = entry.0.name.as_str().to_owned();
+            let name = entry.entry.name.as_str().to_owned();
             let look = Look::Titled(name, EntryLine::MORE);
             keys.push(Key::new(room.inset(1.0), look, Touch::MoreInformation(nth)));
         }
@@ -236,7 +235,7 @@ pub(super) fn station_page(canvas: &mut Canvas<'_>, page: &StationView) {
             let [room, _] = parts(row);
             let at = pt(room.x + 7.0, room.centre().y);
             let style = bold(PageCaps::TITLE, Theme::WHITE).left();
-            canvas.text_fitted(at, style, room.w - 14.0, entry.0.name.as_str());
+            canvas.text_fitted(at, style, room.w - 14.0, entry.entry.name.as_str());
         }
     }
 }
