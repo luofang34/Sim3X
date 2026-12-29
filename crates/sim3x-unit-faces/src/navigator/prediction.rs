@@ -9,6 +9,7 @@ use sim3x_navigator::{
 
 use super::entries::{self, EDGE, row, shown};
 use super::keys::{Key, Look};
+use super::measured::measured;
 use super::pads;
 use super::planning::{GAP, GRID, cell};
 use super::settings::title;
@@ -84,7 +85,7 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, page: &PredictionView) {
     };
     let words = page.result.as_str().unwrap_or("____");
     let at = pt(FRAME.centre().x, FRAME.y + RESULT);
-    canvas.text_fitted(at, bold(PageCaps::ROW, ink), FRAME.w - 12.0, words);
+    measured(canvas, at, bold(PageCaps::ROW, ink), FRAME.w - 12.0, words);
 }
 
 /// The place of the key for a part of a day.

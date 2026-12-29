@@ -16,6 +16,24 @@ pub(super) struct Word {
     pub(super) colour: Rgba8,
 }
 
+impl Word {
+    /// Whether `next` was drawn right after it and stands right behind it. Around a dash there is a
+    /// gap, which is no more than a part of its height.
+    fn goes_on_with(&self, next: &Self) -> bool {
+        let gap = next.over.x - self.over.right();
+        let has_dash = self.text.ends_with('_') || next.text.starts_with('_');
+        let widest = if has_dash { 0.3 * self.over.h } else { 0.1 };
+        self.nth + 1 == next.nth && (-0.1..widest).contains(&gap)
+    }
+
+    /// Makes `next` a part of it.
+    fn take(&mut self, next: &Self) {
+        self.over = over(&[self.over, next.over].map(corners).concat());
+        self.text.push_str(&next.text);
+        self.nth = next.nth;
+    }
+}
+
 /// Something that is filled or framed, or a line, and its colour.
 #[derive(Debug, Clone)]
 pub(super) struct Shape {
@@ -83,6 +101,11 @@ fn over(points: &[[f32; 2]]) -> Rect {
 impl Ink {
     /// The ink of every scene of `frame`.
     pub(super) fn of(frame: &UnitFrame) -> Self {
+        Self::as_lettered(frame).with_dashes()
+    }
+
+    /// The same, in which each dash of an empty field is a word.
+    pub(super) fn as_lettered(frame: &UnitFrame) -> Self {
         let faces = Faces::load().unwrap();
         let mut ink = Self::default();
         for slot in frame.sheets.iter().flat_map(|sheet| &sheet.scenes) {
@@ -94,20 +117,32 @@ impl Ink {
     /// The same, in which a value and its unit are one word again: the unit is lettered in a size of
     /// its own right behind the figures.
     pub(super) fn with_units(mut self) -> Self {
-        let mut before: Option<(usize, bool, f32)> = None;
+        let mut was_unit = false;
         for word in std::mem::take(&mut self.words) {
-            let (nth, over) = (word.nth, word.over);
             let is_unit = is_unit(&word.text);
-            let goes_on = before.is_some_and(|(last, was_unit, right)| {
-                last + 1 == nth && was_unit != is_unit && (right - over.x).abs() < 0.1
+            let turns = was_unit != is_unit;
+            was_unit = is_unit;
+            let before = self.words.last_mut();
+            match before.filter(|before| turns && before.goes_on_with(&word)) {
+                Some(value) => value.take(&word),
+                None => self.words.push(word),
+            }
+        }
+        self
+    }
+
+    /// The same, in which a word with the dashes of an empty field is one again: each of them is
+    /// lettered on its own.
+    fn with_dashes(mut self) -> Self {
+        for word in std::mem::take(&mut self.words) {
+            let before = self.words.last_mut().filter(|before| {
+                let both = [&before.text, &word.text];
+                let is_empty = both.iter().any(|text| text.contains('_'))
+                    && !both.iter().any(|text| text.contains(char::is_alphanumeric));
+                is_empty && before.goes_on_with(&word)
             });
-            before = Some((nth, is_unit, over.right()));
-            match self.words.last_mut().filter(|_| goes_on) {
-                Some(value) => {
-                    let ends = [value.over, over].map(corners);
-                    value.over = self::over(&ends.concat());
-                    value.text.push_str(&word.text);
-                }
+            match before {
+                Some(before) => before.take(&word),
                 None => self.words.push(word),
             }
         }

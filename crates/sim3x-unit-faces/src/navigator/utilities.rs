@@ -9,6 +9,7 @@ use super::air;
 use super::descent;
 use super::fuel_plan;
 use super::keys::{Key, Look};
+use super::measured::measured;
 use super::pads;
 use super::planning;
 use super::prediction;
@@ -154,7 +155,7 @@ fn timed(canvas: &mut Canvas<'_>, window: Rect, room: Rect, name: &str, time: &s
     let label = bold(PageCaps::ROW, Theme::WHITE);
     canvas.text_fitted(pt(middle.x, middle.y - 22.0), label, room.w, name);
     let value = bold(PageCaps::DIALLED, Theme::WHITE);
-    canvas.text_fitted(pt(middle.x, middle.y + 8.0), value, room.w, time);
+    measured(canvas, pt(middle.x, middle.y + 8.0), value, room.w, time);
 }
 
 /// The keypad for the preset.

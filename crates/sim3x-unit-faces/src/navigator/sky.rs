@@ -138,7 +138,7 @@ fn bars(canvas: &mut Canvas<'_>, satellites: &[Option<Satellite>; SATELLITES]) {
         let under = pt(place.centre().x, BARS.bottom() + NUMBERS);
         let style = bold(PageCaps::SMALL, Theme::WHITE);
         let Some(satellite) = satellite else {
-            canvas.text(under, style, "__");
+            measured(canvas, under, style, place.w, "__");
             continue;
         };
         canvas.text(under, style, &format!("{:02}", satellite.number));
