@@ -16,7 +16,7 @@ use alloc::borrow::ToOwned;
 use alloc::boxed::Box;
 
 /// On the final leg of the approach, a mile and a half before the runway.
-fn on_final() -> Flier {
+pub(super) fn on_final() -> Flier {
     let mut flier = Flier::at(270.0, 2.0, 90.0);
     flier.altitude_ft = 1_300.0;
     let load = PlanCommand::Load {
