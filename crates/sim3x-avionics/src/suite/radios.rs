@@ -1,6 +1,7 @@
 //! The communication and navigation radios, the audio panel and the transponder.
 
 mod command;
+mod lamps;
 mod mix;
 mod panel;
 mod transponder;
@@ -15,6 +16,7 @@ mod tests;
 use alloc::vec::Vec;
 use serde::{Deserialize, Serialize};
 
+pub use lamps::{AUDIO_LAMPS, AudioLamp, AudioLamps};
 pub use mix::{AudioMix, AudioSource, Headset, Heard, MutedBy, Seat};
 pub use panel::{AudioPanel, Isolation};
 pub use transponder::{Broadcast, Operation, Reply, Transponder, TransponderMode, VFR_CODE};

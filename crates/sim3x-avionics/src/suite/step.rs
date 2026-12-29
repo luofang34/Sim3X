@@ -76,6 +76,7 @@ impl Suite {
         self.flight
             .step(&self.sensed, self.selections.baro_inhg, dt_s);
         self.radios.step(&mut self.sensed, dt_s, beside);
+        self.watch_audio_panel();
         self.nav.range(&self.sensed, db);
         self.navigate_with(Some(db), beside);
         self.nav.measure(&self.sensed, db);

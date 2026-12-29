@@ -4,7 +4,7 @@ use alloc::string::String;
 
 use serde::{Deserialize, Serialize};
 
-use crate::suite::radios::{Isolation, LinkCommand, TransponderMode, UserFrequencyCommand};
+use crate::suite::radios::{Isolation, LinkCommand, Seat, TransponderMode, UserFrequencyCommand};
 
 /// Which tuner.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -106,4 +106,6 @@ pub enum AudioSwitch {
     Radio3d,
     /// A direction for each seat.
     Intercom3d,
+    /// Somebody on the intercom, at a panel with a key for each.
+    OnIntercom(Seat),
 }

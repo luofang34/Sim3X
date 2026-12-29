@@ -2,18 +2,19 @@
 //! hand does there is done whatever window is open.
 //!
 //! What they select is what the display has selected too, since there is but one panel for both.
-//! How each key works follows the window of the display that has the same button: no guide of a
-//! panel with keys of its own was found.
+//! How each key works follows the window of the display that has the same button, and
+//! 190-02177-03, sections 4.1 and 4.5, the guide of a sister unit with the same keys: none of a
+//! panel of this kind was found.
 
 use avionics_simulate::{Fitted, Hands};
 use cockpit_link::Way::{Press, Turn};
 use cockpit_link::{Control, Key as Part, Movement, Place, Ring, TwoRings, Way};
 use sim_avionics_bay::{PanelControl, Signal};
 use sim3x_avionics::command::{AudioSwitch, RadioCommand, TunerId};
-use sim3x_avionics::suite::radios::AudioPanel;
+use sim3x_avionics::suite::radios::{AudioPanel, Seat};
 
 /// What an aircraft calls the audio panel.
-const AUDIO_PANEL: &str = "audio_panel";
+pub(super) const AUDIO_PANEL: &str = "audio_panel";
 
 /// What a key is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -49,10 +50,15 @@ impl AudioKey {
 
 /// One of them: which it is, how it is moved, what a person calls it and what it is for. One that
 /// is for nothing moves in the cockpit and does nothing.
-type Line = (Control, Way, &'static str, Option<AudioKey>);
+pub(super) type Line = (Control, Way, &'static str, Option<AudioKey>);
 
 const fn key(part: Part, label: &'static str, is_for: AudioKey) -> Line {
     (Control::Key(part), Press, label, Some(is_for))
+}
+
+/// The key that takes somebody on the intercom or off it.
+const fn intercom(part: Part, label: &'static str, seat: Seat) -> Line {
+    key(part, label, AudioKey::Switch(AudioSwitch::OnIntercom(seat)))
 }
 
 const fn idle(part: Part, label: &'static str) -> Line {
@@ -63,7 +69,7 @@ const fn ring(ring: Ring, way: Way, label: &'static str) -> Line {
     (Control::Knob(TwoRings::Audio, ring), way, label, None)
 }
 
-const LINES: [Line; 20] = [
+pub(super) const LINES: [Line; 20] = [
     ring(Ring::Large, Turn, "Audio knob, outer"),
     ring(Ring::Small, Turn, "Audio knob, inner"),
     ring(Ring::Small, Press, "Audio knob, push"),
@@ -84,9 +90,13 @@ const LINES: [Line; 20] = [
         "Speaker key",
         AudioKey::Switch(AudioSwitch::Speaker),
     ),
-    idle(Part::IntercomPilot, "Pilot intercom key"),
-    idle(Part::IntercomCopilot, "Copilot intercom key"),
-    idle(Part::IntercomPassengers, "Passenger intercom key"),
+    intercom(Part::IntercomPilot, "Pilot intercom key", Seat::Pilot),
+    intercom(Part::IntercomCopilot, "Copilot intercom key", Seat::Copilot),
+    intercom(
+        Part::IntercomPassengers,
+        "Passenger intercom key",
+        Seat::Passengers,
+    ),
     idle(Part::Telephone, "Telephone key"),
     idle(Part::Music1, "Music 1 key"),
     idle(Part::Music2, "Music 2 key"),

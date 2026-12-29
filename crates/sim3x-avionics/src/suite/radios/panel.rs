@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::mix::Seat;
 use crate::command::{AudioSwitch, TunerId};
 use crate::refusal::Refusal;
 
@@ -47,9 +48,19 @@ pub struct AudioPanel {
     pub radio_3d: bool,
     /// Each voice of the intercom is heard from its seat.
     pub intercom_3d: bool,
+    /// The pilot, the copilot and the passengers are on the intercom, each by a key of its own on
+    /// the panel. A panel that is worked at the display has the `isolation` instead.
+    #[serde(default = "crew_on_intercom")]
+    pub on_intercom: [bool; 3],
     /// How often the crew has asked for the recording of the radio that is talked on. The
     /// recording itself is with whoever makes the sound.
     pub played: u32,
+}
+
+/// Who is on the intercom of a panel on which nobody has chosen it yet, or that does not
+/// remember: the pilots.
+const fn crew_on_intercom() -> [bool; 3] {
+    [true, true, false]
 }
 
 impl Default for AudioPanel {
@@ -68,6 +79,7 @@ impl Default for AudioPanel {
             radio_mutes_intercom: false,
             radio_3d: false,
             intercom_3d: false,
+            on_intercom: crew_on_intercom(),
             played: 0,
         }
     }
@@ -88,6 +100,17 @@ impl AudioPanel {
     #[must_use]
     pub const fn keys(&self, n: u8) -> bool {
         self.split || self.mic == n
+    }
+
+    /// Whether `seat` is on the intercom by its key.
+    #[must_use]
+    pub const fn is_on_intercom(&self, seat: Seat) -> bool {
+        let [pilot, copilot, passengers] = self.on_intercom;
+        match seat {
+            Seat::Pilot => pilot,
+            Seat::Copilot => copilot,
+            Seat::Passengers => passengers,
+        }
     }
 
     /// Talks on radio `n`. It is always heard; the one before it only when both were.
@@ -134,6 +157,14 @@ impl AudioPanel {
             AudioSwitch::RadioMutesIntercom => &mut self.radio_mutes_intercom,
             AudioSwitch::Radio3d => &mut self.radio_3d,
             AudioSwitch::Intercom3d => &mut self.intercom_3d,
+            AudioSwitch::OnIntercom(seat) => {
+                let [pilot, copilot, passengers] = &mut self.on_intercom;
+                match seat {
+                    Seat::Pilot => pilot,
+                    Seat::Copilot => copilot,
+                    Seat::Passengers => passengers,
+                }
+            }
         };
         *on = !*on;
     }

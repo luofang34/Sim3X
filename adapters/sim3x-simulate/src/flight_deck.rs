@@ -51,7 +51,7 @@ pub struct FlightDeck {
     on_units: OnUnits,
     /// Where the aircraft tells of the buses they live on.
     buses: ElectricSignals,
-    /// The lamps of the mode controller, as the last step left them.
+    /// The lamps of the mode controller and the audio panel, as the last step left them.
     lamps: lamps::Lit,
     /// Steps since it was switched on.
     steps: u64,
@@ -238,7 +238,8 @@ impl InstalledAvionics for FlightDeck {
         if let Some(utc_s) = utc_s {
             self.learn_time(utc_s as i64);
         }
-        self.lamps = lamps::lit(&self.installation.mode_lamps());
+        let units = &self.installation;
+        self.lamps = lamps::lit(&units.mode_lamps(), &units.audio_lamps());
         // Nobody knows for how long one was held that is free again, so it moves no trim.
         servo_demand(&asked, self.installation.yoke(self.yoke()))
     }

@@ -3,6 +3,8 @@
 use sim3x_avionics::navdata::NavDb;
 use sim3x_avionics::sensed::Sensed;
 use sim3x_avionics::suite::afcs::{ModeLamps, ServoCommands};
+use sim3x_avionics::suite::lamps::Lamps;
+use sim3x_avionics::suite::radios::AudioLamps;
 use tracing::info;
 
 use super::{
@@ -25,11 +27,21 @@ impl Installation {
         self.has_started
     }
 
-    /// How the lamps of the mode controller are lit. It is on the bus of the avionics, as all
-    /// units are taken to be, and dark without them.
+    /// How the lamps of the mode controller are lit.
     #[must_use]
     pub fn mode_lamps(&self) -> ModeLamps {
-        let lamps = self.suite.mode_lamps();
+        self.supplied(self.suite.mode_lamps())
+    }
+
+    /// How the lamps of the audio panel are lit.
+    #[must_use]
+    pub fn audio_lamps(&self) -> AudioLamps {
+        self.supplied(self.suite.audio_lamps())
+    }
+
+    /// `lamps` of a unit on the bus of the avionics, on which all units are taken to be: dark
+    /// without them.
+    fn supplied<L: Copy + PartialEq, const N: usize>(&self, lamps: Lamps<L, N>) -> Lamps<L, N> {
         if self.power.is_on() {
             lamps
         } else {

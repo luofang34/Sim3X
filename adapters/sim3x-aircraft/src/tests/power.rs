@@ -1,8 +1,9 @@
 //! What becomes of the deck when the bus of its aeroplane goes dead, and when it is back.
 
 use avionics_base::readings::{Amperes, Volts};
-use sim3x_avionics::command::{RadioCommand, TunerId};
+use sim3x_avionics::command::{AudioSwitch, RadioCommand, TunerId};
 use sim3x_avionics::sensed::failures::{DisplayFailure, Failure};
+use sim3x_avionics::suite::radios::{AUDIO_LAMPS, AudioLamp};
 use sim3x_avionics::suite::selections::STANDARD_INHG;
 use sim3x_avionics::suite::{DisplayPower, Reversion};
 
@@ -162,4 +163,35 @@ fn without_the_display_no_mode_is_lit() {
         .fail(Failure::Display(DisplayFailure::Power));
     flown.fly(1.0);
     assert_eq!(lamps(&flown), []);
+}
+
+/// 190-02177-03, section 4.5: the audio panel tests itself as its power comes on, and then is as
+/// it was left.
+#[test]
+fn the_audio_panel_is_dark_on_a_dead_bus_and_tests_itself_when_it_is_back() {
+    let mut flown = engaged();
+    flown.send(Command::Radio(RadioCommand::Audio(AudioSwitch::Speaker)));
+    flown.step();
+    let lit = |flown: &Flown| flown.deck.audio_lamps().lit().collect::<Vec<_>>();
+    let left = lit(&flown);
+    assert!(left.contains(&AudioLamp::Speaker) && left.len() < AUDIO_LAMPS.len());
+    flown.bus(0.0);
+    flown.fly(1.0);
+    assert_eq!(lit(&flown), []);
+    flown.bus(LIVE_V);
+    flown.step();
+    assert_eq!(lit(&flown), AUDIO_LAMPS);
+    flown.fly(1.5);
+    assert_eq!(lit(&flown), AUDIO_LAMPS);
+    flown.fly(1.0);
+    assert_eq!(lit(&flown), left);
+}
+
+/// A flight that begins in the air has had its avionics on for long.
+#[test]
+fn a_panel_that_has_been_on_for_long_does_not_test_itself() {
+    let mut flown = Flown::at(FIELD, 0.0);
+    flown.step();
+    assert!(flown.deck.suite.sensed.uptime_s > 60.0);
+    assert!(flown.deck.audio_lamps().lit().count() < AUDIO_LAMPS.len());
 }

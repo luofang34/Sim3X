@@ -462,6 +462,11 @@
       "radio_mutes_intercom": false,
       "radio_3d": false,
       "intercom_3d": false,
+      "on_intercom": [
+        true,
+        true,
+        false
+      ],
       "played": 0
     },
     "transponder": {

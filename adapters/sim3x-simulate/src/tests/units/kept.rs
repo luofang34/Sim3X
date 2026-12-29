@@ -116,8 +116,8 @@ fn a_damaged_entry_costs_that_unit_its_memory_and_nothing_else() {
     }
 }
 
-/// What a file with `text` gives, which has to be all of it, and is written with the same bytes.
-fn read_and_written<T>(name: &str, text: &str) -> T
+/// What a file with `text` gives, which has to be all of it. It is written again as `anew`.
+fn read_and_written<T>(name: &str, text: &str, anew: &str) -> T
 where
     T: Serialize + DeserializeOwned + Default + Clone + PartialEq,
 {
@@ -130,7 +130,7 @@ where
     let mut written = MemoryFile::in_folder(new.path(), name);
     written.keep_blocking(read.memory.clone()).unwrap();
     let written = std::fs::read_to_string(path(new.path())).unwrap();
-    assert_eq!(written, text, "{name}");
+    assert_eq!(written, anew, "{name}");
     read.memory
 }
 
@@ -142,8 +142,12 @@ fn the_files_of_a_flight_long_ago_are_read_whole_and_written_alike() {
         include_str!("kept/memory.json"),
         include_str!("kept/units.json"),
     ];
-    read_and_written::<Memory>("memory", memory);
-    let read = read_and_written::<Kept>("units", kept);
+    // Who is on the intercom is not in this file, and joins the others where it is written.
+    let before = "\"intercom_3d\":false,";
+    let joined = format!("{before}\"on_intercom\":[true,true,false],");
+    assert_eq!(memory.matches(before).count(), 1);
+    read_and_written::<Memory>("memory", memory, &memory.replace(before, &joined));
+    let read = read_and_written::<Kept>("units", kept, kept);
     let folder = tempfile::tempdir().unwrap();
     for (name, text) in [("memory.json", memory), ("units.json", kept)] {
         std::fs::write(folder.path().join(name), text).unwrap();
