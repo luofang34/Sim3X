@@ -8,8 +8,10 @@ use alloc::collections::{BTreeMap, VecDeque};
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
+use std::io::Write as _;
 
 use super::super::{Afcs, AfcsKey, Disconnect, Lateral, Vertical};
+use super::bits::{Sums, of_autopilot, refusal};
 use crate::demo::STEP_S;
 use crate::refusal::Refusal;
 use crate::suite::Suite;
@@ -41,6 +43,17 @@ const KEYS: [AfcsKey; 19] = [
     AfcsKey::Acknowledge,
     AfcsKey::Protection,
 ];
+
+/// What the search comes to, bit for bit, in an aircraft with everything and in one without
+/// what can be left out. A change that is to change nothing leaves both as they are.
+const SUMS_OF_THE_WHOLE: Sums = Sums {
+    flown: 0xe7b1_5506_db18_72a4,
+    timers: 0x18f7_ccea_c06d_14aa,
+};
+const SUMS_OF_THE_BARE: Sums = Sums {
+    flown: 0x5426_9b96_8649_b481,
+    timers: 0xc27c_e9e5_7260_f4ef,
+};
 
 /// What tells two states apart; times and references do not. The search meets most states
 /// thousands of times, so this is no text.
@@ -162,6 +175,8 @@ struct Search {
     found: BTreeMap<Key, (Afcs, String)>,
     open: VecDeque<Key>,
     wrong: Vec<String>,
+    /// Over what every step and every key came to, in the order of the search.
+    sums: Sums,
 }
 
 impl Search {
@@ -179,6 +194,11 @@ impl Search {
 }
 
 impl Search {
+    /// Adds what the autopilot has come to.
+    fn sum_up(&mut self, afcs: &Afcs) {
+        of_autopilot(afcs, &mut |name, bits| self.sums.add(name, bits));
+    }
+
     fn reached(&self, wanted: &dyn Fn(&Afcs) -> bool) -> bool {
         self.found.values().any(|(afcs, _)| wanted(afcs))
     }
@@ -282,8 +302,9 @@ fn wrong_key(
     (now != expected).then(|| format!("in {}, p. {page} gives {expected:?}", world.name))
 }
 
-/// From every state, one step in every world and every key there.
-fn explore(worlds: &[World]) -> Search {
+/// From every state, one step in every world and every key there. `look` is told of each step
+/// with its keys: the way to it, and the sum so far.
+fn explore(worlds: &[World], look: &mut dyn FnMut(&dyn Fn() -> String, Sums)) -> Search {
     let mut search = Search::default();
     search.add(&Afcs::default(), String::new, None);
     while let Some(key) = search.open.pop_front() {
@@ -295,18 +316,25 @@ fn explore(worlds: &[World]) -> Search {
             after.step(&situation, &mut selections, STEP_S);
             let way = || format!("{way} @{}", world.name);
             search.add(&after, way, wrong_step(&afcs, &after, world));
+            search.sum_up(&after);
+            search
+                .sums
+                .add("bug_turn_deg", selections.heading_turn_deg.to_bits());
             for key in KEYS {
                 let mut copy = after.clone();
                 let done = copy.press(key, &situation);
                 let wrong = wrong_key(key, &after, done.map(|()| &copy), world);
                 let way = || format!("{} {key:?}", way());
-                if done.is_ok() {
-                    search.add(&copy, way, wrong);
-                } else {
+                if let Err(why) = done {
                     let told = wrong.map(|wrong| format!("{wrong}: {}", way()));
                     search.wrong.extend(told);
+                    search.sums.add("refused", refusal(why));
+                } else {
+                    search.add(&copy, way, wrong);
+                    search.sum_up(&copy);
                 }
             }
+            look(&way, search.sums);
         }
         if search.wrong.len() > 5 {
             break;
@@ -320,7 +348,8 @@ fn explore(worlds: &[World]) -> Search {
 #[test]
 fn every_state_and_every_key_do_what_the_table_says() {
     let worlds = worlds::all(worlds::WHOLE);
-    let search = explore(&worlds);
+    let search = explore(&worlds, &mut |_, _| {});
+    assert_eq!(search.sums, SUMS_OF_THE_WHOLE, "bit for bit");
     let reached = |wanted: &dyn Fn(&Afcs) -> bool| search.reached(wanted);
     for mode in [
         Lateral::Roll,
@@ -374,12 +403,26 @@ fn every_state_and_every_key_do_what_the_table_says() {
 #[test]
 fn what_is_not_installed_is_never_reached() {
     let worlds = worlds::all(worlds::BARE);
-    let search = explore(&worlds);
+    let search = explore(&worlds, &mut |_, _| {});
+    assert_eq!(search.sums, SUMS_OF_THE_BARE, "bit for bit");
     for mode in [Lateral::Level, Lateral::Track, Lateral::Takeoff] {
         assert!(!search.reached(&|afcs| afcs.lateral == mode), "{mode:?}");
     }
     assert!(search.reached(&|afcs| afcs.lateral == Lateral::GoAround));
     can_be_left(&search, &worlds[0].suite);
+}
+
+/// To find the first step that differs where one of these sums does, as for the
+/// [flights](super::bits).
+#[test]
+#[ignore = "prints every step of the search, to compare two versions"]
+fn every_step() {
+    let mut out = std::io::BufWriter::new(std::io::stdout());
+    for installed in [worlds::WHOLE, worlds::BARE] {
+        explore(&worlds::all(installed), &mut |way, sums| {
+            writeln!(out, "{:x} {:x}{}", sums.flown, sums.timers, way()).unwrap();
+        });
+    }
 }
 
 /// From every state the button takes the autopilot off, the level key levels where there is
