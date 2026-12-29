@@ -33,7 +33,7 @@ pub use tuner::{
 pub use view::RadioView;
 pub use wireless::{DEVICE_NAME, DeviceLink, LinkCommand, LinkStage, PairedDevice, Wireless};
 
-use crate::aircraft::Aircraft;
+use crate::aircraft::{Aircraft, AudioPanelKind};
 use crate::sensed::units::{ComFault, NavFault};
 use crate::sensed::{Broadcasts, NavGuidance, Sensed, Word};
 use crate::suite::beside::Beside;
@@ -80,8 +80,15 @@ impl Radios {
     }
 
     /// Follows the units, and takes away what one that has failed cannot give. The units are
-    /// heard from `beside`, once the readings are as the display takes them.
-    pub(super) fn step(&mut self, sensed: &mut Sensed, dt_s: f64, beside: &mut dyn Beside) {
+    /// heard from `beside`, once the readings are as the display takes them. The audio panel is of
+    /// this `kind`.
+    pub(super) fn step(
+        &mut self,
+        sensed: &mut Sensed,
+        kind: AudioPanelKind,
+        dt_s: f64,
+        beside: &mut dyn Beside,
+    ) {
         let units = sensed.units;
         for (receiving, fault) in sensed.com_receiving.iter_mut().zip(units.com) {
             *receiving &= !fault.is_some_and(ComFault::is_silence);
@@ -118,7 +125,7 @@ impl Radios {
         if sensed.audio_panel_works() {
             self.audio.hold_keys(dt_s);
             self.audio.rest_knob(dt_s);
-            self.record(sensed, dt_s);
+            self.record(sensed, kind, dt_s);
         } else {
             self.audio.lose_power();
         }
@@ -127,14 +134,20 @@ impl Radios {
     }
 
     /// Has the recorder follow what is received in the `dt_s` seconds of this step.
-    fn record(&mut self, sensed: &Sensed, dt_s: f64) {
+    fn record(&mut self, sensed: &Sensed, kind: AudioPanelKind, dt_s: f64) {
         let radio = self.audio.recorded_radio();
+        let [first, second] = self.audio.com_selected();
+        let calls = [
+            first && self.receives(sensed, 0),
+            second && self.receives(sensed, 1),
+        ];
         let received = Received {
             radio,
             words: self.said_on(sensed, radio),
+            calls,
         };
         let recorder = &mut self.audio.recorder;
-        recorder.step(received, sensed.uptime_s, dt_s);
+        recorder.step(received, kind.recorder(), sensed.uptime_s, dt_s);
     }
 
     /// The broadcast that communication radio `n` gives now, word by word: that on its active

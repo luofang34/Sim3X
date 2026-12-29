@@ -1,5 +1,6 @@
 //! The recorder of the audio panel: it keeps what was received last on the radio that is talked on,
-//! and plays it once more (190-02472-00, "PLAY BUTTON").
+//! and plays it once more (190-02472-00, "PLAY BUTTON"; 190-01134-12, "Clearance Recorder and
+//! Player").
 //!
 //! A message that is known by its words need not be kept as sound: when it was received says the
 //! same.
@@ -8,10 +9,9 @@ use alloc::vec::Vec;
 
 use serde::{Deserialize, Serialize};
 
+use crate::aircraft::RecorderKind;
 use crate::sensed::Word;
 
-/// Seconds of reception that are kept.
-const HOLDS_S: f64 = 60.0;
 /// Receptions that are kept at most.
 const KEPT: usize = 8;
 
@@ -47,6 +47,9 @@ pub struct Recorder {
     /// The radio whose reception the first of them still is.
     #[serde(skip)]
     receiving: Option<u8>,
+    /// The radios on which somebody was heard at the last step.
+    #[serde(skip)]
+    calls: [bool; 2],
     /// What it plays.
     pub playing: Option<Playing>,
     /// How often the crew has asked for an older reception than it has, which it answers with two
@@ -61,11 +64,20 @@ pub(super) struct Received<'a> {
     pub(super) radio: u8,
     /// What is said on it; nothing while nobody is received whose words are known.
     pub(super) words: &'a [Word],
+    /// Whether somebody is received on each of the radios that are heard.
+    pub(super) calls: [bool; 2],
 }
 
 impl Recorder {
-    /// Records what is `received` in the `dt_s` seconds until `now_s`.
-    pub(super) fn step(&mut self, received: Received<'_>, now_s: f64, dt_s: f64) {
+    /// Records what is `received` in the `dt_s` seconds until `now_s`, as a recorder of this `kind`
+    /// of panel does.
+    pub(super) fn step(
+        &mut self,
+        received: Received<'_>,
+        kind: RecorderKind,
+        now_s: f64,
+        dt_s: f64,
+    ) {
         if self
             .playing
             .as_ref()
@@ -73,21 +85,27 @@ impl Recorder {
         {
             self.playing = None;
         }
-        self.record(received, now_s, dt_s);
-        self.forget_before(HOLDS_S);
+        let begins = self.record(received, now_s, dt_s);
+        self.forget_before(f64::from(kind.holds_s));
+        let mut calls = received.calls.iter().zip(self.calls);
+        let comes_in = begins || calls.any(|(now, before)| *now && !before);
+        self.calls = received.calls;
+        if comes_in && kind.gives_way {
+            self.stop();
+        }
     }
 
-    /// Records the step until `now_s`.
-    fn record(&mut self, received: Received<'_>, now_s: f64, dt_s: f64) {
-        let Received { radio, words } = received;
+    /// Records the step until `now_s`, and answers whether a reception began with it.
+    fn record(&mut self, received: Received<'_>, now_s: f64, dt_s: f64) -> bool {
+        let Received { radio, words, .. } = received;
         if words.is_empty() {
             self.receiving = None;
-            return;
+            return false;
         }
         let last = self.kept.first_mut().filter(|last| last.words == words);
         if let Some(last) = last.filter(|_| self.receiving == Some(radio)) {
             last.to_s = now_s;
-            return;
+            return false;
         }
         self.receiving = Some(radio);
         self.kept.truncate(KEPT - 1);
@@ -103,6 +121,7 @@ impl Recorder {
         if let Some(playing) = &mut self.playing {
             playing.back = playing.back.saturating_add(1);
         }
+        true
     }
 
     /// Records over what is older than the last `holds_s` seconds of reception.
@@ -131,6 +150,11 @@ impl Recorder {
         if self.playing.is_none() {
             self.beeps = self.beeps.wrapping_add(1);
         }
+    }
+
+    /// Plays no longer. False if it did not.
+    pub(super) fn stop(&mut self) -> bool {
+        self.playing.take().is_some()
     }
 
     /// Has nothing any more.

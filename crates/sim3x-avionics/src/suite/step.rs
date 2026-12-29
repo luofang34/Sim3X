@@ -76,7 +76,8 @@ impl Suite {
         self.cross_fill(dt_s);
         self.flight
             .step(&self.sensed, self.selections.baro_inhg, dt_s);
-        self.radios.step(&mut self.sensed, dt_s, beside);
+        let panel = self.aircraft.fitted.audio_panel;
+        self.radios.step(&mut self.sensed, panel, dt_s, beside);
         self.watch_audio_panel();
         self.nav.range(&self.sensed, db);
         self.navigate_with(Some(db), beside);

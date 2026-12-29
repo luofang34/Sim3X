@@ -413,7 +413,7 @@ impl Radios {
     }
 
     /// Whether somebody is received on radio `n`.
-    fn receives(&self, sensed: &Sensed, n: u8) -> bool {
+    pub(super) fn receives(&self, sensed: &Sensed, n: u8) -> bool {
         self.speech(sensed, n).is_some_and(|speech| speech.receives)
     }
 }

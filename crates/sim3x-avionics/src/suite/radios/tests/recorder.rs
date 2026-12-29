@@ -9,7 +9,7 @@ use crate::demo::STEP_S;
 use crate::sensed::failures::Failure;
 use crate::sensed::{Broadcasts, Sensed, Word};
 
-use AudioKey::{Play, Radio};
+use AudioKey::{Marker, Play, Radio};
 
 /// Somebody who says `figure` is received on the first radio.
 fn call(sensed: &mut Sensed, figure: u8) {
@@ -41,6 +41,17 @@ fn on_the_other_radio(sensed: &mut Sensed) {
     first(sensed);
     sensed.com_receiving.reverse();
     sensed.broadcasts.reverse();
+}
+
+/// Somebody whose words are not known.
+fn stranger(sensed: &mut Sensed) {
+    silence(sensed);
+    sensed.com_receiving = [true, false];
+}
+
+fn stranger_on_the_other(sensed: &mut Sensed) {
+    silence(sensed);
+    sensed.com_receiving = [false, true];
 }
 
 fn hears(flier: &mut Flier, what: fn(&mut Sensed), seconds: f64) {
@@ -123,11 +134,14 @@ fn it_is_heard_as_many_seconds_later_as_it_began() {
     assert!((playing(&flier).unwrap().late_s - late_s).abs() < 1.5 * STEP_S);
 }
 
-/// It holds about 60 seconds, and the oldest is recorded over.
+/// The two guides give the time that is held: 2.5 minutes and about 60 seconds. The oldest is
+/// recorded over.
 #[test]
-fn it_holds_a_minute_and_records_over_the_oldest() {
-    let holds_s = 60.0;
-    for kind in [AudioPanelKind::OwnKeys, AudioPanelKind::Remote] {
+fn it_holds_as_much_as_its_panel_does_and_records_over_the_oldest() {
+    for (kind, holds_s) in [
+        (AudioPanelKind::OwnKeys, 150.0),
+        (AudioPanelKind::Remote, 60.0),
+    ] {
         let mut flier = with(kind);
         hears(&mut flier, first, holds_s + 30.0);
         press(&mut flier, Play);
@@ -165,7 +179,31 @@ fn only_the_radio_that_is_talked_on_is_recorded() {
     assert_eq!(figure(&flier), Some(1));
 }
 
-/// Who asks for the recording while somebody is received hears it.
+/// 190-01134-12, "Clearance Recorder and Player". The other panel's guide says nothing of it.
+#[test]
+fn a_call_ends_what_a_panel_with_keys_of_its_own_plays() {
+    for (kind, goes_on) in [
+        (AudioPanelKind::OwnKeys, false),
+        (AudioPanelKind::Remote, true),
+    ] {
+        for who in [first, stranger, stranger_on_the_other] {
+            let mut flier = called_twice(kind);
+            ask(&mut flier, RadioCommand::Hear(TunerId::Com(1), true)).unwrap();
+            press(&mut flier, Play);
+            hears(&mut flier, silence, 0.3);
+            assert_eq!(figure(&flier), Some(2));
+            hears(&mut flier, who, 0.1);
+            assert_eq!(figure(&flier).is_some(), goes_on, "{kind:?}");
+        }
+    }
+    // One on a radio that nobody listens to is none.
+    let mut flier = called_twice(AudioPanelKind::OwnKeys);
+    press(&mut flier, Play);
+    hears(&mut flier, stranger_on_the_other, 0.1);
+    assert_eq!(figure(&flier), Some(2));
+}
+
+/// Who asks for the recording while somebody is received hears it: no call comes in then.
 #[test]
 fn it_plays_what_is_still_being_received() {
     let mut flier = with(AudioPanelKind::OwnKeys);
@@ -177,7 +215,22 @@ fn it_plays_what_is_still_being_received() {
     assert_eq!(figure(&flier), None);
 }
 
-/// 190-01134-12, "Clearance Recorder and Player".
+/// 190-01134-12, "Controls" and "Clearance Recorder and Player": the key that silences the markers
+/// ends it too, and has done with it then.
+#[test]
+fn the_key_of_the_markers_ends_what_is_played() {
+    let mut flier = called_twice(AudioPanelKind::OwnKeys);
+    press(&mut flier, Play);
+    press(&mut flier, Marker);
+    assert_eq!(playing(&flier), None);
+    assert!(!flier.suite.radios.audio.marker_heard);
+    press(&mut flier, Marker);
+    assert!(flier.suite.radios.audio.marker_heard);
+    press(&mut flier, Play);
+    assert_eq!(figure(&flier), Some(2), "the last again");
+}
+
+/// The same section.
 #[test]
 fn nothing_is_left_of_it_once_the_panel_was_without_power() {
     let mut flier = called_twice(AudioPanelKind::OwnKeys);

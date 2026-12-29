@@ -176,7 +176,13 @@ impl AudioPanel {
             AudioKey::Microphone(n) if self.held.has_other_microphone(n) => self.split = true,
             AudioKey::Microphone(n) => self.talk_on(n)?,
             AudioKey::Radio(id) => self.hear(id, !self.hears(id))?,
-            AudioKey::Marker => self.select_or_mute_marker(sensed.marker),
+            AudioKey::Marker => {
+                // While the recorder plays, the key ends that ("Clearance Recorder and Player"). It is
+                // taken to leave the markers as they are then.
+                if !self.recorder.stop() {
+                    self.select_or_mute_marker(sensed.marker);
+                }
+            }
             AudioKey::Speaker => turn(&mut self.speaker),
             // The key has no use then ("Copilot Configured as Crew or Passenger").
             AudioKey::Intercom(Seat::Copilot) if self.copilot_is_passenger => {}
