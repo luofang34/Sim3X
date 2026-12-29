@@ -140,10 +140,11 @@ const fn has_gates(leg: &PlanLeg) -> bool {
 fn ways(suite: &Suite, active: &ActiveLeg) -> Vec<WayAhead> {
     let fms = &suite.fms;
     let held = fms.obs_deg().is_some();
-    let mut lines = suite.plan_lines();
+    let lines = suite.plan_lines();
+    let mut lines: Vec<&LegLine> = lines.iter().collect();
     lines.sort_by_key(|line| (!line.is_active, line.index));
     let mut ways = Vec::new();
-    for mut line in lines {
+    for line in lines {
         // No gates lead on behind a leg that is not flown.
         if line.is_unflown && (line.is_active || line.index > fms.active_index()) {
             break;
@@ -156,6 +157,7 @@ fn ways(suite: &Suite, active: &ActiveLeg) -> Vec<WayAhead> {
         let Some(leg) = leg.filter(|leg| has_gates(leg)) else {
             break;
         };
+        let mut line = line.clone();
         if held {
             // No gates lead beyond the point of a held course.
             line.pieces.truncate(1);

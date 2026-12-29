@@ -1,14 +1,16 @@
 //! What the navigator shows of a way before it is flown: its points and a map with its line
 //! (190-01004-03 Rev. P, sec. 4.2.2 and 4.3.9.1).
 
+use alloc::sync::Arc;
 use alloc::vec::Vec;
+use core::array;
 use core::cmp::Reverse;
 
 use sim3x_avionics::Suite;
 use sim3x_avionics::earth::{LatLon, wrap_360};
 use sim3x_avionics::legs::Segment;
 use sim3x_avionics::navdata::NavDb;
-use sim3x_avionics::suite::fms::{LegLine, Navigation, Phase, PlanLeg};
+use sim3x_avionics::suite::fms::{Navigation, Phase, PlanLeg, PlanLines};
 use sim3x_lines::Direction;
 use sim3x_navigator::{
     MapRange, Navigator, PointName, Preview, PreviewAsked, PreviewCorner, PreviewMap, PreviewMark,
@@ -44,17 +46,27 @@ impl Stations {
                     let ends = [entry.ident.as_str(), exit.as_str()];
                     self.way = Some((asked.of, along(airway.as_str(), ends, db)));
                 }
-                &self.way.as_ref()?.1
+                let way = &mut self.way.as_mut()?.1;
+                suite.keep_lines_along(way);
+                way
             }
         };
         let rows: Vec<PreviewRow> = rows(way, suite).collect();
         let mut wanted = rows.iter().skip(asked.from).copied();
+        let shown = array::from_fn(|_| wanted.next());
+        let count = rows.len();
+        let lines = suite.lines_along(way);
+        let kept = self.map.0.as_ref();
+        if !kept.is_some_and(|kept| kept.fits(asked, &rows, &lines)) {
+            let drawn = Drawn::new(way, asked, rows, lines);
+            self.map = KeptMap(drawn.map(Arc::new));
+        }
         Some(Preview {
             of: asked.of,
-            count: rows.len(),
+            count,
             from: asked.from,
-            rows: core::array::from_fn(|_| wanted.next()),
-            map: map(way, asked, suite, Here::of(unit))?,
+            rows: shown,
+            map: self.map.0.as_ref()?.with(Here::of(unit)),
         })
     }
 }
@@ -78,7 +90,40 @@ fn rows<'a>(way: &'a Navigation, suite: &'a Suite) -> impl Iterator<Item = Previ
     })
 }
 
+/// The map that was drawn last. It is nothing that the databases told: without it, it is drawn
+/// again and is the same.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct KeptMap(Option<Arc<Drawn>>);
+
+#[cfg(test)]
+impl KeptMap {
+    /// Whether it is the very map that `before` is.
+    pub(crate) fn is_that_of(&self, before: &Self) -> bool {
+        let both = self.0.as_ref().zip(before.0.as_ref());
+        both.is_some_and(|(one, other)| Arc::ptr_eq(one, other))
+    }
+}
+
+impl PartialEq for KeptMap {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+/// A map, with all that it was drawn from.
+#[derive(Debug)]
+struct Drawn {
+    of: PreviewOf,
+    range: Option<MapRange>,
+    rows: Vec<PreviewRow>,
+    lines: PlanLines,
+    sheet: Sheet,
+    /// The map without the aircraft, which is elsewhere in every step.
+    map: PreviewMap,
+}
+
 /// Places in lengths of the scale from the middle of the map.
+#[derive(Debug, Clone, Copy)]
 struct Sheet {
     middle: LatLon,
     scale_nm: f64,
@@ -130,46 +175,69 @@ impl Sheet {
     }
 }
 
-/// The map of `way`.
-fn map(
-    way: &Navigation,
-    asked: PreviewAsked,
-    suite: &Suite,
-    here: Option<Here>,
-) -> Option<PreviewMap> {
-    let window = asked.of.window();
-    let lines = suite.lines_along(way);
-    let ends = way.plan.legs.iter().filter_map(PlanLeg::ends_at);
-    let mut places: Vec<LatLon> = ends.map(|point| point.at).collect();
-    places.extend(strokes(&lines).flat_map(|(_, places)| places));
-    let whole = Sheet::around(&places, window)?;
-    let range = asked.range;
-    let range = range.unwrap_or_else(|| MapRange::of_at_least(whole.scale_nm));
-    let sheet = Sheet {
-        scale_nm: range.nautical_miles(),
-        ..whole
-    };
-    let mut marks = marks(way, suite, &sheet)
-        .into_iter()
-        .filter(|mark| is_on(window, [mark.at; 2]));
-    let mut corners = corners(&lines, &sheet, window).into_iter();
-    // Only the figure of the plan has the aircraft on it.
-    let here = here.filter(|_| asked.of == PreviewOf::Plan);
-    Some(PreviewMap {
-        range,
-        marks: core::array::from_fn(|_| marks.next()),
-        corners: core::array::from_fn(|_| corners.next()),
-        aircraft: here.map(|Here { at, track_deg }| {
-            let track = track_deg.and_then(|deg| Direction::new(wrap_360(deg)).ok());
-            (sheet.at(at), track)
-        }),
-    })
+impl Drawn {
+    /// The map of `way`, which has these rows and is drawn with these lines.
+    fn new(
+        way: &Navigation,
+        asked: PreviewAsked,
+        rows: Vec<PreviewRow>,
+        lines: PlanLines,
+    ) -> Option<Self> {
+        let window = asked.of.window();
+        let ends = way.plan.legs.iter().filter_map(PlanLeg::ends_at);
+        let mut places: Vec<LatLon> = ends.map(|point| point.at).collect();
+        places.extend(strokes(&lines).flat_map(|(_, places)| places));
+        let whole = Sheet::around(&places, window)?;
+        let range = asked.range;
+        let range = range.unwrap_or_else(|| MapRange::of_at_least(whole.scale_nm));
+        let sheet = Sheet {
+            scale_nm: range.nautical_miles(),
+            ..whole
+        };
+        let mut marks = marks(way, &rows, &sheet)
+            .into_iter()
+            .filter(|mark| is_on(window, [mark.at; 2]));
+        let mut corners = corners(&lines, &sheet, window).into_iter();
+        let map = PreviewMap {
+            range,
+            marks: array::from_fn(|_| marks.next()),
+            corners: array::from_fn(|_| corners.next()),
+            aircraft: None,
+        };
+        Some(Self {
+            of: asked.of,
+            range: asked.range,
+            rows,
+            lines,
+            sheet,
+            map,
+        })
+    }
+
+    fn fits(&self, asked: PreviewAsked, rows: &[PreviewRow], lines: &PlanLines) -> bool {
+        self.of == asked.of
+            && self.range == asked.range
+            && self.rows == rows
+            && self.lines.are_still(lines)
+    }
+
+    /// The map with the aircraft, which only the figure of the plan has on it.
+    fn with(&self, here: Option<Here>) -> PreviewMap {
+        let here = here.filter(|_| self.of == PreviewOf::Plan);
+        PreviewMap {
+            aircraft: here.map(|Here { at, track_deg }| {
+                let track = track_deg.and_then(|deg| Direction::new(wrap_360(deg)).ok());
+                (self.sheet.at(at), track)
+            }),
+            ..self.map
+        }
+    }
 }
 
 /// The points of `way`: the one that is flown to, its ends and then the others.
-fn marks(way: &Navigation, suite: &Suite, sheet: &Sheet) -> Vec<PreviewMark> {
+fn marks(way: &Navigation, rows: &[PreviewRow], sheet: &Sheet) -> Vec<PreviewMark> {
     let last = way.plan.legs.len().saturating_sub(1);
-    let legs = way.plan.legs.iter().zip(rows(way, suite)).enumerate();
+    let legs = way.plan.legs.iter().zip(rows.iter().copied()).enumerate();
     let waypoints = legs.filter(|(_, (leg, _))| !leg.is_hold());
     let mut marks: Vec<(bool, PreviewMark)> = waypoints
         .filter_map(|(place, (leg, point))| {
@@ -183,7 +251,7 @@ fn marks(way: &Navigation, suite: &Suite, sheet: &Sheet) -> Vec<PreviewMark> {
 }
 
 /// The places along everything that is drawn, what is flown now first, and whether it is that.
-fn strokes(lines: &[LegLine]) -> impl Iterator<Item = (bool, Vec<LatLon>)> + '_ {
+fn strokes(lines: &PlanLines) -> impl Iterator<Item = (bool, Vec<LatLon>)> + '_ {
     let of = |is_active: bool| {
         let strokes = lines.iter().flat_map(|line| &line.strokes);
         let strokes = strokes.filter(move |stroke| (stroke.phase == Phase::Active) == is_active);
@@ -208,7 +276,7 @@ fn bends(piece: &Segment) -> impl Iterator<Item = LatLon> + '_ {
 
 /// What of the lines can be seen. When there are more than the unit has room for, the last are
 /// missing.
-fn corners(lines: &[LegLine], sheet: &Sheet, window: [f32; 2]) -> Vec<PreviewCorner> {
+fn corners(lines: &PlanLines, sheet: &Sheet, window: [f32; 2]) -> Vec<PreviewCorner> {
     let mut corners = Vec::new();
     for (is_active, places) in strokes(lines) {
         let mut kept: Vec<[f32; 2]> = Vec::new();

@@ -100,7 +100,7 @@ fn a_real_missed_approach_is_flown_into_its_hold() {
     flier.ask(plan(PlanCommand::Resume)).expect("it goes on");
     let holds = |flier: &Flier| {
         let lines = flier.suite.plan_lines();
-        at_role(flier, FixRole::Missed) && lines.last().is_some_and(|line| line.is_active)
+        at_role(flier, FixRole::Missed) && lines.iter().last().is_some_and(|line| line.is_active)
     };
     assert!(flier.fly_until(2_000.0, holds));
     let mut farthest_nm = 0.0_f64;

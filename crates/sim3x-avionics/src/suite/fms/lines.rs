@@ -1,6 +1,9 @@
 //! The lines of a plan as they are drawn: the way that is flown, with its turns, its holds
 //! and its arcs.
 
+mod kept;
+
+use alloc::sync::Arc;
 use alloc::vec::Vec;
 
 use crate::earth::LatLon;
@@ -10,6 +13,9 @@ use crate::sensed::GpsFix;
 
 use super::strokes::{Drawn, Mark, Phase, Stroke, plate};
 use super::{Aboard, Navigation, PlanLeg};
+
+pub(super) use kept::KeptLines;
+use kept::{Flight, Others};
 
 /// Slower than this an aircraft does not fly the turns ahead, and they are drawn as for
 /// `DRAWN_FOR_KT`, knots.
@@ -129,52 +135,125 @@ fn begin_behind(planned: &PlanLeg, next: Option<&PlanLeg>) -> Option<Begin> {
     })
 }
 
+/// The lines of a plan in the order they are flown.
+#[derive(Debug, Clone)]
+pub struct PlanLines {
+    /// Those of the legs that are not flown now.
+    others: Arc<Others>,
+    /// That of the one that is.
+    active: Option<LegLine>,
+}
+
+impl PlanLines {
+    /// One after the other.
+    pub fn iter(&self) -> impl Iterator<Item = &LegLine> + Clone {
+        let Others { before, behind, .. } = &*self.others;
+        before.iter().chain(&self.active).chain(behind)
+    }
+
+    /// Whether what is drawn of these lines is still what was drawn of `before`.
+    #[must_use]
+    pub fn are_still(&self, before: &Self) -> bool {
+        self.are_kept_since(before) && self.strokes() == before.strokes()
+    }
+
+    /// Whether the legs that are not flown have the very lines that they had in `before`.
+    pub(super) fn are_kept_since(&self, before: &Self) -> bool {
+        Arc::ptr_eq(&self.others, &before.others)
+    }
+
+    /// What the leg that is flown is drawn with. How far there is to go on it changes in every
+    /// step and is not drawn.
+    fn strokes(&self) -> Option<&[Stroke]> {
+        self.active.as_ref().map(|line| &*line.strokes)
+    }
+}
+
 impl Navigation {
-    /// The lines of the plan in the order they are flown, and that of the leg being flown
-    /// where it leads elsewhere.
-    pub(in crate::suite) fn lines(&self, fix: Option<&GpsFix>, aboard: Aboard<'_>) -> Vec<LegLine> {
-        let here = fix.map(|fix| fix.at);
-        // Before there is a position nobody knows whether the leg can be flown.
-        let is_unflown = fix.is_some_and(|fix| !self.can_be_flown(fix, aboard));
-        if !self.flies_procedures {
-            return self.straight_lines(here, is_unflown);
+    /// The lines of the plan, and that of the leg being flown where it leads elsewhere.
+    pub(in crate::suite) fn lines(&self, fix: Option<&GpsFix>, aboard: Aboard<'_>) -> PlanLines {
+        let flight = self.flight(fix, aboard);
+        let kept = self.kept.of(self, &flight);
+        PlanLines {
+            others: kept.unwrap_or_else(|| Arc::new(self.others(flight))),
+            active: self.active(fix.map(|fix| fix.at), &flight),
         }
+    }
+
+    /// Works out the lines of the legs that are not flown, if others than those that are kept are
+    /// to be drawn now.
+    pub(in crate::suite) fn keep_lines(&mut self, fix: Option<&GpsFix>, aboard: Aboard<'_>) {
+        let flight = self.flight(fix, aboard);
+        if self.kept.of(self, &flight).is_none() {
+            self.kept = KeptLines::new(Arc::new(self.others(flight)));
+        }
+    }
+
+    fn flight(&self, fix: Option<&GpsFix>, aboard: Aboard<'_>) -> Flight {
         let flies = fix.filter(|fix| fix.ground_speed_kt >= FLIES_KT);
-        let pace = flies.map_or_else(
-            || self.pace_at(DRAWN_FOR_KT, aboard),
-            |fix| self.pace(fix, aboard),
-        );
-        let active = self.active_index();
-        let all = self.plan.legs.len();
-        let mut lines = self.chained(0..active.unwrap_or(all), None, &pace);
-        let Some(leg) = &self.leg else {
-            return lines;
+        Flight {
+            // Before there is a position nobody knows whether the leg can be flown.
+            is_unflown: fix.is_some_and(|fix| !self.can_be_flown(fix, aboard)),
+            is_fast: flies.is_some(),
+            bank_deg: aboard.autopilot.bank_deg,
+            pace: flies.map_or_else(
+                || self.pace_at(DRAWN_FOR_KT, aboard),
+                |fix| self.pace(fix, aboard),
+            ),
+        }
+    }
+
+    /// The lines of the legs that are not flown now.
+    fn others(&self, flight: Flight) -> Others {
+        let lines = if self.flies_procedures {
+            let all = self.plan.legs.len();
+            let before = 0..self.active_index().unwrap_or(all);
+            let before = self.chained(before, None, &flight.pace);
+            [before, self.behind(&flight)]
+        } else {
+            [self.straight_lines(), Vec::new()]
         };
-        let next = self.next_index();
-        lines.extend(self.active_line(here, is_unflown, || {
+        Others::new(self, flight, lines)
+    }
+
+    /// Those behind the leg that is flown.
+    fn behind(&self, flight: &Flight) -> Vec<LegLine> {
+        let Some((leg, next)) = self.leg.as_ref().zip(self.next_index()) else {
+            return Vec::new();
+        };
+        let begin = match &self.flown {
+            Some(flown) => Some((&leg.to, Some(flown.row().next))),
+            None if flight.is_unflown => {
+                let behind = self.leg_at(next);
+                Some((&leg.to, begin_behind(&leg.to, behind.as_ref())))
+            }
+            None => None,
+        };
+        self.chained(next..self.plan.legs.len(), begin, &flight.pace)
+    }
+
+    /// The line of the leg that is flown.
+    fn active(&self, here: Option<LatLon>, flight: &Flight) -> Option<LegLine> {
+        let leg = self.leg.as_ref()?;
+        self.active_line(here, flight.is_unflown, || {
+            if !self.flies_procedures {
+                let ends = [leg.from?, leg.to.place()?];
+                return Some(LegLine::through(ends, Phase::Active));
+            }
             let flown = self.flown.as_ref()?;
+            let active = self.active_index();
             let before = active.and_then(|index| self.leg_at(index.checked_sub(1)?));
             let drawn = Drawn {
                 planned: &leg.to,
                 row: flown.row(),
-                pace: &pace,
+                pace: &flight.pace,
                 phase: Phase::Active,
                 turns_back: flown.is_turned_onto() && before.as_ref().is_some_and(turns_back),
                 holds: flown.is_holding(),
             };
-            let next = next.and_then(|index| self.leg_at(index));
+            let next = self.next_index().and_then(|index| self.leg_at(index));
             Some(LegLine::of(&drawn, next.as_ref()))
-        }));
-        if let Some(next) = next {
-            let behind = self.leg_at(next);
-            let begin = match &self.flown {
-                Some(flown) => Some((&leg.to, Some(flown.row().next))),
-                None if is_unflown => Some((&leg.to, begin_behind(&leg.to, behind.as_ref()))),
-                None => None,
-            };
-            lines.extend(self.chained(next..all, begin, &pace));
-        }
-        lines
+        })
     }
 
     /// How far the flight has come with the plan's leg `index`, which is not the one flown.
@@ -249,28 +328,19 @@ impl Navigation {
         lines
     }
 
-    /// The lines of a plan that is a row of places.
-    fn straight_lines(&self, here: Option<LatLon>, is_unflown: bool) -> Vec<LegLine> {
+    /// Those of a plan that is a row of places.
+    fn straight_lines(&self) -> Vec<LegLine> {
         let active = self.active_index();
         let places = self.plan.legs.iter().map(PlanLeg::place);
         let ends = (1..).zip(places.clone().zip(places.skip(1)));
         let others = ends.filter(|(index, _)| Some(*index) != active);
-        let mut lines: Vec<_> = others
-            .filter_map(|(index, (from, to))| {
-                Some(LegLine {
-                    index: Some(index),
-                    ..LegLine::through([from?, to?], self.phase_of(index))
-                })
+        let lines = others.filter_map(|(index, (from, to))| {
+            Some(LegLine {
+                index: Some(index),
+                ..LegLine::through([from?, to?], self.phase_of(index))
             })
-            .collect();
-        lines.extend(self.active_line(here, is_unflown, || {
-            let leg = self.leg.as_ref()?;
-            Some(LegLine::through(
-                [leg.from?, leg.to.place()?],
-                Phase::Active,
-            ))
-        }));
-        lines
+        });
+        lines.collect()
     }
 
     /// The line of the leg being flown: the course that is held, or else its `own` unless it

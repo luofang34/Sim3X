@@ -3,8 +3,9 @@
 //! Of the timers of the unit this is the one that the crew works with keys; it is called generic
 //! there. What it does in these cases no document that was searched tells, and is assumed: one that
 //! nobody has started stands where its key would lead it back to, one that runs goes on from there
-//! when the key is touched, one whose way is changed goes on from where it stands, and one that has
-//! counted down stays at nothing and stops.
+//! when the key is touched, one whose way is changed goes on from where it stands, or stops there
+//! where that is nothing and the way is down, and one that has counted down stays at nothing and
+//! stops.
 
 use core::fmt;
 
@@ -168,7 +169,12 @@ impl Timer {
 
     /// It is about to count the other way than in `set`. The time that is shown stays as it is.
     pub(crate) fn turn_round(&mut self, set: TimerSettings) {
-        self.at_s = self.at_s.map(|_| f64::from(self.time(set).0));
+        let shown = self.time(set);
+        self.at_s = self.at_s.map(|_| f64::from(shown.0));
+        // From nothing there is no way down, and none was counted.
+        if set.direction == TimerDirection::Up && shown.0 == 0 {
+            self.state = State::Stopped;
+        }
         self.rest();
     }
 

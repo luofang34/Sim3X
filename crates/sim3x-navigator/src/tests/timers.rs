@@ -255,6 +255,19 @@ fn the_message_goes_too_when_the_timer_is_to_count_up() {
 }
 
 #[test]
+fn one_that_is_turned_round_at_nothing_has_not_counted_down() {
+    let mut bench = timing();
+    work(&mut bench, UtilityTouch::Run);
+    bench.wait(0.5);
+    work(&mut bench, UtilityTouch::Direction);
+    bench.wait(1.0);
+    assert_eq!(bench.messages(), []);
+    let page = page(&bench);
+    assert_eq!((page.is_running, page.can_run), (false, false));
+    assert_eq!(time(&bench), "00:00:00");
+}
+
+#[test]
 fn one_that_counts_up_never_runs_out() {
     let mut bench = timing();
     work(&mut bench, UtilityTouch::Run);

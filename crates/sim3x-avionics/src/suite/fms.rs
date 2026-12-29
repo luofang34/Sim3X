@@ -54,7 +54,7 @@ pub use flying::Aboard;
 pub use guidance::{CdiScale, FlightPhase, GpsGuidance, HeadingToFly, Transition};
 pub use holds::CrewHold;
 pub use leg::{LegFigures, PlanLeg, PointOrigin};
-pub use lines::{LegLine, OnLine};
+pub use lines::{LegLine, OnLine, PlanLines};
 pub use listed::{ListedLeg, leg_end, leg_name, leg_role};
 pub use memory::{KeptPlan, PlanMemory};
 pub use navigation::Navigation;
@@ -78,7 +78,7 @@ use serde::{Deserialize, Serialize};
 use crate::aircraft::Navigators;
 use crate::earth::LatLon;
 use crate::navdata::NavPoint;
-use crate::sensed::Sensed;
+use crate::sensed::{GpsFix, Sensed};
 use crate::suite::beside::Beside;
 
 use guidance::Habits;
@@ -219,6 +219,13 @@ impl Fms {
         let phase = self.own.guidance.map(|guidance| guidance.phase);
         if phase.is_some_and(|phase| self.scale == CdiScale::Fixed(phase)) {
             self.scale = CdiScale::Auto;
+        }
+    }
+
+    /// Has the plan of each navigator keep its lines for whoever asks for them.
+    pub(super) fn keep_lines(&mut self, fix: Option<&GpsFix>, aboard: Aboard<'_>) {
+        for flown in [&mut self.own, &mut self.navigator.flown] {
+            flown.keep_lines(fix, aboard);
         }
     }
 

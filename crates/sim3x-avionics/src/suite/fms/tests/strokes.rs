@@ -1,6 +1,6 @@
 //! What the legs of a plan are drawn with.
 
-use super::drawn::{at, before, is_near};
+use super::drawn::{at, before, drawn, is_near};
 use super::legs::published;
 use super::steering::at_navigator;
 use crate::demo::{Flier, World};
@@ -20,7 +20,7 @@ fn marks(line: &LegLine) -> Vec<(Mark, Phase)> {
 
 /// The line of the plan's leg `index`.
 fn line(flier: &Flier, index: usize) -> LegLine {
-    let mut lines = flier.suite.plan_lines().into_iter();
+    let mut lines = drawn(flier).into_iter();
     lines.find(|line| line.index == Some(index)).unwrap()
 }
 
@@ -252,7 +252,7 @@ fn a_missed_approach_is_one_thin_line_until_it_is_begun() {
     // Above the altitude its first leg climbs to the next one is flown at once.
     let active = flier.suite.fms.active_index().unwrap();
     assert!(active >= first && active < legs.len() - 1);
-    for line in flier.suite.plan_lines() {
+    for line in drawn(&flier) {
         let wanted = match line.index.unwrap() {
             index if index < active => Phase::Flown,
             index if index == active => Phase::Active,
@@ -348,7 +348,7 @@ fn a_heading_is_arrows_with_gaps_and_says_what_comes_behind_it() {
             assert_eq!(marks(&line), [(Mark::Heading, phase)]);
             assert_eq!(line.plate, plate);
         }
-        let others = flier.suite.plan_lines().into_iter();
+        let others = drawn(&flier).into_iter();
         let others = others.filter(|line| line.index != Some(1));
         assert!(others.into_iter().all(|line| line.plate.is_none()));
     }
