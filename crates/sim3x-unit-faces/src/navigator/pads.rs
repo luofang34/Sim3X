@@ -1,7 +1,9 @@
 //! The pages with a keypad (sec. 1.6.3, 2.2 and 16.4) and the keyboard for a name (sec. 2.4.4).
 
 use sim_glass::{Canvas, PageCaps, Point, Rect, Theme, pt};
-use sim3x_navigator::{Amount, AmountView, DialView, FuelField, NameView, NumberView, Touch};
+use sim3x_navigator::{
+    Amount, AmountView, DialView, FuelField, KeySet, NameView, NumberView, Touch,
+};
 
 use super::keys::{Key, Look, Way};
 use super::writing::{Writing, fuel};
@@ -173,9 +175,23 @@ fn field(canvas: &mut Canvas<'_>, place: Rect, value: &str, is_changed: bool) {
     canvas.text_fitted(within.centre(), style, within.w - 8.0, value);
 }
 
-/// The letters, row by row as the keyboards of the figures have them.
 pub(super) fn of_name(page: &NameView) -> Vec<Key> {
-    let signs = page.keys.keys;
+    let mut keys = vec![Key::words(ERASE, "BKSP", Touch::Erase)];
+    keys.extend(letters(&page.keys));
+    let [_, _, blank, _] = foot(true);
+    keys.push(Key::words(blank, "Space", Touch::Sign(' ')));
+    keys.extend(sweeps());
+    keys
+}
+
+/// The keyboard without the blank, which an identifier has not.
+pub(super) fn of_identifier(keys: &KeySet) -> Vec<Key> {
+    letters(keys).into_iter().chain(sweeps()).collect()
+}
+
+/// The letters, row by row as the keyboards of the figures have them.
+fn letters(set: &KeySet) -> Vec<Key> {
+    let signs = set.keys;
     let rows: &[usize] = match signs.len() {
         26 => &[10, 9, 7],
         13 => &[7, 6],
@@ -183,7 +199,7 @@ pub(super) fn of_name(page: &NameView) -> Vec<Key> {
         _ => &[5],
     };
     let mut signs = signs.chars();
-    let mut keys = vec![Key::words(ERASE, "BKSP", Touch::Erase)];
+    let mut keys = Vec::new();
     for (row, count) in rows.iter().enumerate() {
         let room = LETTERS.cell([1, rows.len()], [0, row], 3.0);
         let wide = (LETTERS.w / *count as f32).min(LETTER);
@@ -194,17 +210,19 @@ pub(super) fn of_name(page: &NameView) -> Vec<Key> {
             keys.push(Key::words(place, sign, Touch::Sign(sign)).sized(PageCaps::VALUE));
         }
     }
-    let [back, _, blank, on] = foot();
-    let sweep = |place, way, by| Key::new(place, Look::Arrow(way, ""), Touch::Sweep(by));
-    keys.push(sweep(back, Way::Left, -1));
-    keys.push(Key::words(blank, "Space", Touch::Sign(' ')));
-    keys.push(sweep(on, Way::Right, 1));
     keys
 }
 
-/// What stands in the row under the letters: a sweep back, the name of the set, the blank and a
-/// sweep on. The figures sweep with a finger over the letters; the two arrows are ours.
-fn foot() -> [Rect; 4] {
+fn sweeps() -> [Key; 2] {
+    let [back, .., on] = foot(true);
+    let sweep = |place, way, by| Key::new(place, Look::Arrow(way, ""), Touch::Sweep(by));
+    [sweep(back, Way::Left, -1), sweep(on, Way::Right, 1)]
+}
+
+/// What stands in the row under the letters: a sweep back, the name of the set, the blank if it
+/// `has_blank`, and a sweep on. The figures sweep with a finger over the letters; the two arrows
+/// are ours.
+fn foot(has_blank: bool) -> [Rect; 4] {
     const ARROW: f32 = 50.0;
     const BLANK: f32 = 64.0;
     const GAP: f32 = 4.0;
@@ -213,7 +231,8 @@ fn foot() -> [Rect; 4] {
     let blank = Rect::new(on.x - GAP - BLANK, y, BLANK, h);
     let back = Rect::new(FOOT.x, y, ARROW, h);
     let from = back.right() + GAP;
-    [back, Rect::new(from, y, blank.x - GAP - from, h), blank, on]
+    let to = if has_blank { blank.x } else { on.x } - GAP;
+    [back, Rect::new(from, y, to - from, h), blank, on]
 }
 
 pub(super) fn name(canvas: &mut Canvas<'_>, page: &NameView) {
@@ -221,21 +240,26 @@ pub(super) fn name(canvas: &mut Canvas<'_>, page: &NameView) {
     field(canvas, NAME, entry.text().as_str(), entry.is_changed());
     let label = bold(PageCaps::LABEL, Theme::WHITE).left();
     canvas.text(NAME_LABEL, label, "User Frequency Name");
-    let [_, set, ..] = foot();
+    slider(canvas, &page.keys, true);
+}
+
+/// The name of the set of keys between the two arrows.
+pub(super) fn slider(canvas: &mut Canvas<'_>, keys: &KeySet, has_blank: bool) {
+    let [_, set, ..] = foot(has_blank);
     canvas.rounded(set, 5.0, Some(Theme::BLACK), Some((1.5, Theme::EDGE)));
-    let Some(first) = page.keys.name.find(page.keys.keys) else {
+    let Some(first) = keys.name.find(keys.keys) else {
         let style = bold(PageCaps::ROW, Theme::WHITE);
-        return canvas.text(set.centre(), style, page.keys.name);
+        return canvas.text(set.centre(), style, keys.name);
     };
     // The slider shows all of its signs, and which of them are in view.
-    let count = page.keys.name.chars().count() as f32;
+    let count = keys.name.chars().count() as f32;
     let cell = (set.w - 10.0) / count;
     let from = set.x + 5.0 + cell * first as f32;
-    let in_view = cell * page.keys.keys.chars().count() as f32;
+    let in_view = cell * keys.keys.chars().count() as f32;
     canvas.fill(
         Rect::new(from, set.y + 3.0, in_view, set.h - 6.0),
         Theme::LIT_BOTTOM,
     );
     let style = bold(PageCaps::FINE, Theme::WHITE).in_cells(cell);
-    canvas.text(set.centre(), style, page.keys.name);
+    canvas.text(set.centre(), style, keys.name);
 }

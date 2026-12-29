@@ -1,0 +1,229 @@
+//! The flight plan, as far as the unit shows it, and what it asks to be done to it.
+//!
+//! The plan is not in here: it is with whoever flies by it, who tells the unit with every step
+//! the part that it looks at ([`Navigator::plan_from`]) and does what it asks
+//! ([`Navigator::take_request`]). So every screen that shows the plan shows the same one.
+
+mod places;
+mod work;
+
+use sim3x_lines::{Direction, Latitude, Longitude, Miles};
+
+use crate::choices::choices;
+use crate::navigator::Navigator;
+use crate::pages::Page;
+use crate::scroll::Scroll;
+use crate::text::Text;
+use crate::view::Notice;
+
+pub use places::{Around, FOUND, Place, Places, Search};
+pub(crate) use work::{IdentPage, PlanPage};
+pub use work::{PlanKey, PlanQuestion, PlanTouch, WaypointKey};
+
+/// Places of an identifier on the keypad (sec. 4.1).
+pub const IDENT_PLACES: usize = 6;
+
+/// Rows of the plan that the unit is told at once.
+pub const PLAN_ROWS: usize = 16;
+
+/// Points of the plan in view at once (sec. 4.2).
+pub(crate) const PLAN_IN_VIEW: usize = 3;
+
+/// The part of the plan that the unit is told.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Plan {
+    /// The points at which it begins and ends. A plan of one point only ends.
+    pub ends: [Text<8>; 2],
+    /// How many legs it has.
+    pub count: usize,
+    /// The place in the plan of the first of the rows.
+    pub from: usize,
+    /// The rows.
+    pub rows: [Option<PlanRow>; PLAN_ROWS],
+    /// The leg that is flown.
+    pub active: Option<ActiveRow>,
+    /// The point outside the plan to which the aircraft flies instead.
+    pub direct: Option<Text<8>>,
+}
+
+/// The leg of the plan that is flown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ActiveRow {
+    /// Its place in the plan.
+    pub place: usize,
+    /// It is flown to by itself and not from the point before.
+    pub is_direct: bool,
+}
+
+/// A leg of the plan. What is not known, or was flown already, is none.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PlanRow {
+    /// The point at its end, or what is flown until it ends at none.
+    pub ident: Text<8>,
+    /// The name of that point.
+    pub name: Text<24>,
+    /// What is flown there.
+    pub kind: RowKind,
+    /// Its true course.
+    pub track: Option<Direction>,
+    /// Its length, or how far it is still to its end.
+    pub distance: Option<Miles>,
+    /// How far it is to its end over all legs before it.
+    pub total: Option<Miles>,
+    /// It is flown beside the plan (sec. 4.3.5).
+    pub is_beside: bool,
+}
+
+/// What a row of the plan stands for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum RowKind {
+    /// The way to a waypoint.
+    Waypoint(WaypointKind),
+    /// A holding pattern at the point before.
+    Hold,
+    /// A leg that ends at no point.
+    Leg,
+}
+
+/// A row of the plan, by its place and by what stands there. The plan can change at another
+/// screen: nothing is to be done to a row that has moved.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PlanPoint {
+    /// Its place in the plan.
+    pub place: usize,
+    /// The name of the row.
+    pub ident: Text<8>,
+}
+
+/// A waypoint as the databases have it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Waypoint {
+    /// Its identifier.
+    pub ident: Text<8>,
+    /// What it is.
+    pub kind: WaypointKind,
+    /// Its latitude.
+    pub latitude: Latitude,
+    /// Its longitude.
+    pub longitude: Longitude,
+}
+
+/// What a waypoint is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum WaypointKind {
+    /// An airport.
+    Airport,
+    /// An intersection.
+    Intersection,
+    /// An omnidirectional range.
+    Vor,
+    /// A non-directional beacon.
+    Ndb,
+    /// A visual reporting point.
+    Visual,
+    /// One of the crew's own.
+    User,
+}
+
+impl WaypointKind {
+    /// Its letters.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Airport => "APT",
+            Self::Intersection => "INT",
+            Self::Vor => "VOR",
+            Self::Ndb => "NDB",
+            Self::Visual => "VRP",
+            Self::User => "USR",
+        }
+    }
+}
+
+/// What the unit asks of whoever flies by the plan.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum PlanRequest {
+    /// Puts a point at the end of the plan (sec. 4.1).
+    Append(Waypoint),
+    /// Puts a point before another (sec. 4.2.1.2).
+    InsertBefore(PlanPoint, Waypoint),
+    /// Puts a point behind another (sec. 4.2.1.3).
+    InsertAfter(PlanPoint, Waypoint),
+    /// Takes a row out (sec. 4.2.1.5).
+    Remove(PlanPoint),
+    /// Flies the leg to a row (sec. 4.2.1.1).
+    Activate(PlanPoint),
+    /// Turns the plan round (sec. 4.3.2).
+    Invert,
+    /// Takes the plan away (sec. 4.3.8).
+    Delete,
+}
+
+choices!(
+    /// What a column of figures beside the points shows (sec. 4.3.6).
+    PlanField {
+        /// The desired track.
+        DesiredTrack => "DTK",
+        /// The length of the leg.
+        Distance => "DIS",
+        /// The distance over all legs up to there.
+        Total => "CUM",
+    }
+);
+
+impl PlanField {
+    /// Those that a new unit has (sec. 4.2).
+    pub const USUAL: [Self; 2] = [Self::DesiredTrack, Self::Distance];
+}
+
+impl Plan {
+    /// The row at `place` of the plan, if the unit was told it.
+    pub(crate) fn row(&self, place: usize) -> Option<PlanRow> {
+        let nth = place.checked_sub(self.from)?;
+        self.rows.get(nth).copied().flatten()
+    }
+}
+
+impl Navigator {
+    /// The plan, once the start pages are over.
+    pub(crate) fn plan(&self) -> Option<&Plan> {
+        self.inputs.plan.as_ref().filter(|_| self.is_started())
+    }
+
+    /// How many legs it has.
+    pub(crate) fn plan_count(&self) -> usize {
+        self.plan().map_or(0, |plan| plan.count)
+    }
+
+    /// The first row of the plan that the unit wants to be told. A list that is moved finds
+    /// rows on either side of those in view.
+    pub fn plan_from(&self) -> usize {
+        const BEFORE: usize = (PLAN_ROWS - PLAN_IN_VIEW) / 2;
+        let first = match self.session.pages.shown {
+            Page::Plan(PlanPage::List(scroll)) => scroll.first(self.plan_rows(), PLAN_IN_VIEW),
+            _ => self.plan_top().first(self.plan_rows(), PLAN_IN_VIEW),
+        };
+        first.saturating_sub(BEFORE)
+    }
+
+    /// The rows of the list: the legs, and the key for one more (sec. 4.1).
+    pub(crate) fn plan_rows(&self) -> usize {
+        self.plan_count().saturating_add(1)
+    }
+
+    /// Where the list stands when it is opened: with the leg that is flown in view, and the
+    /// point where it begins. That is assumed.
+    pub(crate) fn plan_top(&self) -> Scroll {
+        let active = self.plan().and_then(|plan| plan.active);
+        Scroll::at(active.map_or(0, |row| row.place.saturating_sub(1)))
+    }
+
+    /// What the crew has asked to be done to the plan since this was last called.
+    pub const fn take_request(&mut self) -> Option<PlanRequest> {
+        self.session.request.take()
+    }
+
+    /// What was asked last could not be done.
+    pub const fn refuse_request(&mut self) {
+        self.session.notice = Some(Notice::NotPossible);
+    }
+}

@@ -35,9 +35,9 @@ const TEST_TRACK: f64 = 150.0;
 impl Navigator {
     /// What the course indicator gets. A needle that is missing has its flag in view.
     ///
-    /// Until the unit has a plan there is something only while the page of the self-test is
-    /// shown: its fixed test values (NPW-017, NPW-020). That they pause while a keypad stands
-    /// over that page is assumed.
+    /// The guidance along the plan comes from whoever flies by it, so there is something only while
+    /// the page of the self-test is shown: its fixed test values (NPW-017, NPW-020). That they pause
+    /// while a keypad stands over that page is assumed.
     pub fn course_output(&self) -> Option<CourseOutput> {
         let is_test = self.is_on() && self.session.pages.shown == Page::SelfTest;
         is_test.then(|| CourseOutput {

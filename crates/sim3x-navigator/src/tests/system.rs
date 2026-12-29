@@ -342,6 +342,11 @@ fn the_field_can_hold_a_function_or_the_way_to_a_page() {
     own.press(Key::Home).unwrap();
     own.touch(Touch::Field).unwrap();
     assert!(matches!(own.page(), PageView::Owns(_)));
+    let mut plan = put(FieldTab::Page, "Flight Plan");
+    plan.press(Key::Home).unwrap();
+    plan.touch(Touch::Field).unwrap();
+    let list = |page| matches!(page, PageView::Planning(PlanPageView::List(_)));
+    assert!(list(plan.page()));
     let mut map = put(FieldTab::Page, "Map");
     map.press(Key::Home).unwrap();
     assert_eq!(map.touch(Touch::Field), Err(Refused::KeyInhibited));

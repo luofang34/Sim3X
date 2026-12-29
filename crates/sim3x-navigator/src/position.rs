@@ -54,7 +54,8 @@ pub enum Loss {
     Receiver,
 }
 
-/// How navigation by satellite stands. Dead reckoning needs a plan and is not here yet.
+/// How navigation by satellite stands. Dead reckoning belongs to the
+/// guidance along the plan, of which the unit is not told.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum Navigation {
     /// There was no position yet since power came.

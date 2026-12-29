@@ -2,6 +2,8 @@
 //! key is one.
 
 mod bench;
+mod planning;
+mod route;
 mod walk;
 
 use sim_glass::{Theme, TouchPhase, UnitFrame, pt};
@@ -19,6 +21,7 @@ use walk::{pages, touches};
 /// The pictures of the album: every page, and what else the columns can show.
 pub(super) fn shots(faces: &mut UnitFaces) -> Vec<(String, UnitFrame)> {
     let mut shown = pages();
+    shown.extend(planning::shots());
     let mut talking = Bench::new();
     talking.inputs.talks = true;
     talking.inputs.faults.fan = true;
@@ -60,7 +63,7 @@ fn ink(bench: &Bench) -> Ink {
 #[test]
 fn each_key_of_each_page_does_something() {
     let pages = pages();
-    assert!(pages.len() > 60, "only {} pages were reached", pages.len());
+    assert!(pages.len() > 75, "only {} pages were reached", pages.len());
     for (name, bench) in pages {
         for (touch, _) in touches(&bench) {
             let mut after = bench;

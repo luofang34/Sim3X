@@ -1,6 +1,7 @@
 //! The navigator and the display. Its receivers are the first of both kinds.
 //!
-//! Its plan, and the guidance along it, stay with the display: the unit has none yet.
+//! Its plan, and the guidance along it, stay with the display: the unit is told what it shows of
+//! them.
 
 mod failed;
 mod sky;
@@ -105,6 +106,9 @@ pub(crate) fn step(
         nav_received: signal.as_ref().and_then(heard::signal),
         answer: given.answer,
         found: given.found,
+        plan: given.plan,
+        places: given.places,
+        variation_deg: given.variation_deg,
         cockpit_light: light(sensed),
         faults: failed.faults,
         ..Inputs::only(is_fed)

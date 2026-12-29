@@ -1,15 +1,18 @@
 //! What the databases tell the navigator of the stations around it.
 
 mod kinds;
+mod places;
 
 use sim3x_avionics::earth::{LatLon, wrap_180, wrap_360};
 use sim3x_avionics::navdata::{Airport, AirportFrequency, NavDb, PointKind};
 use sim3x_lines::{ComChannel, Direction, Miles, NavChannel, StationIdent};
 use sim3x_navigator::{
-    Answer, ENTRIES, Entry, Filter, Found, Frequency, Navigator, Offer, Query, Side,
+    Answer, ENTRIES, Entry, Filter, Found, Frequency, Navigator, Offer, Places, Query, Side,
 };
 
-use kinds::{cut, kind, notes};
+use kinds::{kind, notes};
+
+pub(crate) use kinds::{cut, waypoint_kind};
 
 /// How many of the nearest airports are looked at for a list. Not every one has a frequency.
 const AIRPORTS: usize = 2 * ENTRIES;
@@ -59,6 +62,8 @@ impl Here {
 pub struct Stations {
     list: Option<(Here, Answer)>,
     names: Option<(LatLon, [Frequency; 4], [Option<Found>; 4])>,
+    /// The waypoints that were looked for, round which place, without the way to them.
+    places: Option<(LatLon, Places)>,
 }
 
 impl Stations {
@@ -69,7 +74,7 @@ impl Stations {
         db: &dyn NavDb,
     ) -> (Option<Answer>, [Option<Found>; 4]) {
         let Some(here) = Here::of(unit) else {
-            *self = Self::default();
+            (self.list, self.names) = (None, None);
             return (None, [None; 4]);
         };
         (

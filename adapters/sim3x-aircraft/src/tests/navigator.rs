@@ -6,9 +6,11 @@ use sim3x_avionics::command::{RadioCommand, TunerId};
 use sim3x_avionics::navdata::NavDb;
 use sim3x_avionics::sensed::failures::{Failure, NavigatorFailure};
 use sim3x_avionics::sensed::units::ComFault;
+use sim3x_avionics::suite::fms::{NavigatorCommand, PlanCommand, PlanEdit};
 use sim3x_lines::ComChannel;
 use sim3x_navigator::{
-    Action, FindKey, Key, Navigator, PageView, RadioSign, Screen, Setup, Touch, View,
+    Action, FindKey, HomeKey, Key, Navigator, PageView, PlanLine, PlanPageView, PlanTouch,
+    PlanValue, PointLine, RadioSign, Screen, Setup, Touch, View,
 };
 use sim3x_stack::aircraft::n642sp;
 use sim3x_stack::{Fitting, Kept};
@@ -61,6 +63,25 @@ impl Flown {
             .unwrap();
         self.fly(0.5);
         khz
+    }
+
+    fn touch(&mut self, touch: Touch) {
+        self.steer(Action::Touch(touch));
+        self.fly(0.1);
+    }
+
+    /// The points of the plan that are in view on the page of the navigator.
+    fn planned(&self) -> Vec<PointLine> {
+        let PageView::Planning(PlanPageView::List(list)) = self.picture().page else {
+            panic!("the plan is open");
+        };
+        let lines = list.lines.into_iter().flatten();
+        lines
+            .filter_map(|line| match line {
+                PlanLine::Point(line) => Some(line),
+                PlanLine::Add => None,
+            })
+            .collect()
     }
 }
 
@@ -130,4 +151,44 @@ fn a_flight_that_is_taken_back_takes_the_navigator_back() {
     flown.deck = before.clone();
     assert_eq!(flown.deck, before);
     assert!(matches!(flown.picture().page, PageView::Home(_)));
+}
+
+/// Both screens have the one plan of the navigator, whichever of them the crew works.
+#[test]
+fn a_plan_that_is_made_at_the_navigator_goes_on_at_the_display() {
+    let mut flown = fitted();
+    flown.touch(Touch::Home(HomeKey::FlightPlan));
+    for ident in ["KTST", "ALPHA"] {
+        flown.touch(Touch::Plan(PlanTouch::Add));
+        for sign in ident.chars() {
+            flown.touch(Touch::Sign(sign));
+        }
+        flown.touch(Touch::Enter);
+    }
+    let on_display = |flown: &Flown| {
+        let legs = flown.deck.suite.fms.navigator.flown.plan.legs.iter();
+        let idents = legs.map(|leg| leg.point().unwrap().ident.to_string());
+        idents.collect::<Vec<_>>()
+    };
+    let on_unit = |flown: &Flown| {
+        let lines = flown.planned().into_iter();
+        let idents = lines.map(|line| line.ident.as_str().to_owned());
+        idents.collect::<Vec<_>>()
+    };
+    assert_eq!(on_display(&flown), ["KTST", "ALPHA"]);
+    assert_eq!(on_unit(&flown), ["KTST", "ALPHA"]);
+    let bravo = flown.world.named("BRAVO", FIELD).remove(0);
+    let insert = PlanCommand::Edit(PlanEdit::Insert(1, bravo.into()));
+    let command = Command::Navigator(NavigatorCommand::Plan(insert));
+    flown.deck.command(command, &flown.world).unwrap();
+    // The list stood at its end.
+    flown.touch(Touch::Drag(-2));
+    assert_eq!(on_unit(&flown), ["KTST", "BRAVO", "ALPHA"]);
+    // From BRAVO it goes on to the west, which is written from magnetic north.
+    let [track, _] = flown.planned()[2].values;
+    let PlanValue::Angle(Some(track)) = track else {
+        panic!("{track:?}");
+    };
+    let west_deg = 270.0 - VARIATION_DEG;
+    assert!(wrap_180(track.direction.get() - west_deg).abs() < 1.0);
 }

@@ -18,6 +18,11 @@ pub struct ScrollKeys {
 }
 
 impl Scroll {
+    /// A list whose row `top` is the first in view, as far as the list is long enough.
+    pub(crate) const fn at(top: usize) -> Self {
+        Self { top }
+    }
+
     /// The first row in view, of `rows` through a window for `in_view` of them. The list may
     /// have become shorter since it was moved.
     pub(crate) fn first(self, rows: usize, in_view: usize) -> usize {

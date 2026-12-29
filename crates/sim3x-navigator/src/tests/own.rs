@@ -76,7 +76,7 @@ fn a_pair_that_is_not_complete_is_not_stored() {
 
 #[test]
 fn a_name_has_capitals_and_figures_and_eight_places() {
-    let mut entry = NameEntry::new(Text::new("OLD").unwrap());
+    let mut entry: NameEntry = NameEntry::new(Text::new("OLD").unwrap());
     for sign in ['a', '\u{c4}', '-', '\n'] {
         assert_eq!(entry.sign(sign), Err(Refused::ValueOutOfRange));
     }

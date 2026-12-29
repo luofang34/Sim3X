@@ -1,0 +1,107 @@
+//! The flight plan of the bench, and what its databases know of waypoints.
+
+use sim3x_lines::{Direction, Latitude, Longitude, Miles};
+use sim3x_navigator::{
+    ActiveRow, FOUND, PLAN_ROWS, Place, Places, Plan, PlanRow, RowKind, Search, Text, Waypoint,
+    WaypointKind,
+};
+
+fn text<const N: usize>(words: &str) -> Text<N> {
+    Text::new(words).unwrap()
+}
+
+/// A plan with every kind of row, whose leg to the third is flown.
+pub(super) fn plan() -> Plan {
+    let point = RowKind::Waypoint;
+    let rows = [
+        ("KSLE", "Salem", point(WaypointKind::Airport)),
+        ("UBG", "Newberg", point(WaypointKind::Vor)),
+        ("KTTD", "Portland Troutdale", point(WaypointKind::Airport)),
+        ("KTTD", "Holding pattern", RowKind::Hold),
+        ("NOONS", "", point(WaypointKind::Intersection)),
+        ("LSO", "Kelso", point(WaypointKind::Ndb)),
+        ("VPBRG", "Bridge", point(WaypointKind::Visual)),
+        ("CAMP", "", point(WaypointKind::User)),
+        ("3000FT", "", RowKind::Leg),
+        ("KDLS", "Columbia Gorge", point(WaypointKind::Airport)),
+    ];
+    let lines = rows
+        .into_iter()
+        .enumerate()
+        .map(|(nth, (ident, name, kind))| {
+            let is_ahead = nth > 1;
+            let of = |miles: f64| Miles::new(miles).ok().filter(|_| is_ahead);
+            PlanRow {
+                ident: text(ident),
+                name: text(name),
+                kind,
+                track: Direction::new(20.0 * nth as f64 + 34.0)
+                    .ok()
+                    .filter(|_| is_ahead),
+                distance: of(6.5 * nth as f64),
+                total: of(20.0 * nth as f64),
+                is_beside: false,
+            }
+        });
+    let mut lines = lines.fuse();
+    Plan {
+        ends: [text("KSLE"), text("KDLS")],
+        count: rows.len(),
+        from: 0,
+        rows: std::array::from_fn::<_, PLAN_ROWS, _>(|_| lines.next()),
+        active: Some(ActiveRow {
+            place: 2,
+            is_direct: false,
+        }),
+        direct: None,
+    }
+}
+
+/// What is called so: one letter alone stands for two of them, a figure for none.
+pub(super) fn places(search: Search) -> Places {
+    let entered = search.ident.as_str();
+    let place = |rest: &str, name: &str, nth: u32| Place {
+        waypoint: Waypoint {
+            ident: text(&format!("{entered}{rest}")),
+            kind: WaypointKind::Airport,
+            latitude: Latitude::new(45.0).unwrap(),
+            longitude: Longitude::new(-122.0).unwrap(),
+        },
+        name: text(name),
+        region: text("Oregon"),
+        distance: Miles::new(12.5 + 80.0 * f64::from(nth)).ok(),
+        bearing: Direction::new(40.0).ok(),
+        ahead: Direction::new(310.0).ok(),
+    };
+    let mut found = [None; FOUND];
+    let is_known = !entered.starts_with(|sign: char| sign.is_ascii_digit());
+    match entered.len() {
+        1 if is_known => {
+            for (nth, name) in ["Baker City", "La Grande", "Joseph", "Eastern"]
+                .iter()
+                .enumerate()
+            {
+                found[nth] = Some(place("", name, nth as u32));
+            }
+        }
+        2.. if is_known => {
+            found[0] = Some(place(
+                if entered.len() < 4 { "AE" } else { "" },
+                "Snohomish Co",
+                1,
+            ))
+        }
+        _ => {}
+    }
+    Places {
+        search,
+        found,
+        predicted: is_known.then(|| {
+            place(
+                if entered.len() < 4 { "DX" } else { "" },
+                "Portland Intl",
+                0,
+            )
+        }),
+    }
+}
