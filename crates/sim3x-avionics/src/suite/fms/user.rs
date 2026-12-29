@@ -11,13 +11,15 @@ use super::{ActiveLeg, FlightPlan, Fms, Here, Navigation, PlanLeg, PlanRequest};
 
 /// Waypoints the memory holds.
 pub const MAX_USER: usize = 3_000;
+/// Two places closer than this are one, nautical miles.
+pub(super) const SAME_NM: f64 = 0.01;
 /// Letters in a waypoint's name.
 pub(super) const LONGEST_IDENT: usize = 10;
 
 impl Navigation {
-    /// The waypoint `ident` of the pilot has become `point`: a leg that ends there leads there.
-    fn move_end(&mut self, ident: &str, point: &NavPoint) {
-        let ends_there = |leg: &ActiveLeg| is_to_user(&leg.to, ident);
+    /// The waypoint `before` of the pilot has become `point`: a leg that ends there leads there.
+    fn move_end(&mut self, before: &NavPoint, point: &NavPoint) {
+        let ends_there = |leg: &ActiveLeg| is_to(&leg.to, before);
         if let Some(mut leg) = self.leg.clone().filter(ends_there) {
             leg.to.lead_to(point.clone());
             self.go_on_along(leg);
@@ -25,18 +27,18 @@ impl Navigation {
     }
 
     /// The same, and in its plan too.
-    pub(super) fn move_point(&mut self, ident: &str, point: &NavPoint) {
-        self.move_end(ident, point);
-        self.plan.move_point(ident, point);
+    pub(super) fn move_point(&mut self, before: &NavPoint, point: &NavPoint) {
+        self.move_end(before, point);
+        self.plan.move_point(before, point);
     }
 }
 
 impl FlightPlan {
-    /// The waypoint `ident` of the pilot has become `point`.
-    pub(super) fn move_point(&mut self, ident: &str, point: &NavPoint) {
+    /// The waypoint `before` of the pilot has become `point`.
+    pub(super) fn move_point(&mut self, before: &NavPoint, point: &NavPoint) {
         self.legs
             .iter_mut()
-            .filter(|leg| is_to_user(leg, ident))
+            .filter(|leg| is_to(leg, before))
             .for_each(|leg| leg.lead_to(point.clone()));
     }
 }
@@ -86,19 +88,19 @@ impl Fms {
         if point.ident != ident && self.user(&point.ident).is_ok() {
             return Err(PlanRefusal::WaypointExists.into());
         }
-        let request = PlanRequest::MovePoint(ident, &point);
+        let kept = self.user_points.get_mut(place);
+        let kept = kept.ok_or(Refusal::NoSuchWaypoint)?;
+        let before = core::mem::replace(kept, point.clone());
+        let request = PlanRequest::MovePoint(&before, &point);
         self.navigator.ask(request, here, beside).ok();
-        self.own.move_point(ident, &point);
+        self.own.move_point(&before, &point);
         for plan in &mut self.stored {
-            plan.move_point(ident, &point);
+            plan.move_point(&before, &point);
         }
         self.recent
             .iter_mut()
-            .filter(|recent| is_user(recent, ident))
+            .filter(|recent| is_it(recent, &before))
             .for_each(|recent| *recent = point.clone());
-        if let Some(kept) = self.user_points.get_mut(place) {
-            *kept = point;
-        }
         Ok(())
     }
 
@@ -117,12 +119,16 @@ impl Fms {
     }
 }
 
-fn is_to_user(leg: &PlanLeg, ident: &str) -> bool {
-    leg.point().is_some_and(|point| is_user(point, ident))
+fn is_to(leg: &PlanLeg, own: &NavPoint) -> bool {
+    leg.point().is_some_and(|point| is_it(point, own))
 }
 
-fn is_user(point: &NavPoint, ident: &str) -> bool {
-    point.kind == PointKind::User && point.ident == ident
+/// Whether `point` is the waypoint `own` of the pilot. A plan keeps the place of one that is
+/// deleted, and another can have its name then.
+fn is_it(point: &NavPoint, own: &NavPoint) -> bool {
+    point.kind == PointKind::User
+        && point.ident == own.ident
+        && point.at.distance_nm(own.at) < SAME_NM
 }
 
 /// `point` as a stored waypoint, if it has a name.

@@ -209,8 +209,8 @@ impl Beside for Stack {
         here: Here,
     ) -> Result<(), Refusal> {
         BuiltIn.ask(heard, request, here)?;
-        if let (Some(own), PlanRequest::MovePoint(ident, point)) = (&mut self.navigator, request) {
-            own.stored.plans_mut().move_point(ident, point);
+        if let (Some(own), PlanRequest::MovePoint(before, point)) = (&mut self.navigator, request) {
+            own.stored.plans_mut().move_point(before, point);
         }
         Ok(())
     }

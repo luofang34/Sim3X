@@ -94,8 +94,8 @@ pub enum PlanRequest<'a> {
     FlyReceived(&'a dyn NavDb),
     /// Throws the plan away that waits.
     DropReceived,
-    /// The waypoint of this name that the pilot stored has become the point.
-    MovePoint(&'a str, &'a NavPoint),
+    /// The first is a waypoint that the pilot stored. It has become the second.
+    MovePoint(&'a NavPoint, &'a NavPoint),
     /// Leaves its plan and flies direct to the point from where it is, with the full scale of
     /// the needle held at so many nautical miles.
     LeadTo(&'a NavPoint, f64),
@@ -190,7 +190,7 @@ impl NavigatorView<'_> {
                 self.flown.fly_plan(*plan, here, db);
             }
             PlanRequest::DropReceived => *self.received = None,
-            PlanRequest::MovePoint(ident, point) => self.flown.move_point(ident, point),
+            PlanRequest::MovePoint(before, point) => self.flown.move_point(before, point),
             PlanRequest::LeadTo(point, nm) => {
                 let mut led = self.flown.emptied();
                 led.direct_to(point.clone(), None, here)?;

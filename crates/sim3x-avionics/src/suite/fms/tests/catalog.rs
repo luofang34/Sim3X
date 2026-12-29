@@ -189,13 +189,14 @@ fn the_procedures_of_its_plans_are_those_of_the_database_in_force() {
 fn a_waypoint_of_the_crew_that_moves_does_so_in_its_plans() {
     let mut flier = eastbound();
     let own = point("USR001", PointKind::User, 90.0, 10.0);
-    edit(&mut flier, PlanEdit::Insert(usize::MAX, Box::new(own)));
+    let insert = PlanEdit::Insert(usize::MAX, Box::new(own.clone()));
+    edit(&mut flier, insert);
     let mut catalog = Catalog::default();
     catalog.store(&flier.suite.fms.plan).unwrap();
     let number = catalog.plans()[0].number();
     catalog.copy(number).unwrap();
     let dock = point("DOCK", PointKind::User, 90.0, 12.0);
-    catalog.move_point("USR001", &dock);
+    catalog.move_point(&own, &dock);
     assert_eq!(names(&catalog), ["ALPHA / DOCK", "ALPHA / DOCK 2"]);
     let end = catalog.plans()[1].plan().points().next_back().cloned();
     assert_eq!(end, Some(dock));

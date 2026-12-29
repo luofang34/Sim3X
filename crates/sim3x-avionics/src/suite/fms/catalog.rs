@@ -269,9 +269,9 @@ impl Catalog {
         lost
     }
 
-    /// The waypoint `ident` of the crew has become `point`.
-    pub fn move_point(&mut self, ident: &str, point: &NavPoint) {
-        self.change_all(|plan| plan.move_point(ident, point));
+    /// The waypoint `before` of the crew has become `point`.
+    pub fn move_point(&mut self, before: &NavPoint, point: &NavPoint) {
+        self.change_all(|plan| plan.move_point(before, point));
     }
 
     /// Without what no unit has written: the memory is a file that anything may have happened

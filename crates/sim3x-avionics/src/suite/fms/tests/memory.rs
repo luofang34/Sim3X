@@ -186,3 +186,29 @@ fn a_changed_waypoint_is_changed_wherever_it_is_used() {
     flier.send(user(UserCommand::Delete("BARN".to_owned())));
     assert_eq!(flier.suite.fms.user_points.len(), 1);
 }
+
+/// The first free name is that of the last one which was deleted.
+#[test]
+fn a_waypoint_with_the_name_of_a_deleted_one_is_another() {
+    let mut flier = eastbound();
+    let place = |nm| Box::new(point("USR001", PointKind::User, 270.0, nm));
+    let insert = PlanEdit::Insert(usize::MAX, place(12.0));
+    flier.send(user(UserCommand::Store(place(12.0))));
+    flier.send(Command::Plan(PlanCommand::Edit(insert)));
+    flier.send(stored(StoredCommand::Save(None)));
+    flier.send(Command::Plan(PlanCommand::DirectTo(place(12.0), None)));
+    flier.send(user(UserCommand::Delete("USR001".to_owned())));
+    assert_eq!(flier.suite.fms.free_name(), "USR001");
+    flier.send(user(UserCommand::Store(place(20.0))));
+    let barn = Box::new(point("BARN", PointKind::User, 0.0, 30.0));
+    let change = UserCommand::Change("USR001".to_owned(), barn.clone());
+    flier.send(user(change));
+
+    let fms = &flier.suite.fms;
+    assert_eq!(fms.user_points, [*barn]);
+    let leg = fms.leg.as_ref().unwrap();
+    assert_eq!(leg.to.point(), Some(&*place(12.0)));
+    for plan in [&fms.plan, &fms.stored[0]] {
+        assert_eq!(plan.points().next_back(), Some(&*place(12.0)));
+    }
+}
