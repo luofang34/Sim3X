@@ -7,7 +7,7 @@ use crate::output::ToFrom;
 use crate::plan::{CourseSource, GuidancePage, LegBegin, PointName, Sequence};
 
 use super::Ink;
-use super::plan::Angle;
+use super::angle::Angle;
 use super::system::FieldView;
 
 /// The page with the guidance, or one that belongs to it.

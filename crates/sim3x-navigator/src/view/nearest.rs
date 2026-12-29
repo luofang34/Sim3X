@@ -6,8 +6,8 @@ use crate::nearest::{NearestKey, NearestList, NearestPage};
 use crate::plan::{Place, WaypointKind};
 use crate::stations::Filter;
 use crate::view::LINES_IN_VIEW;
+use crate::view::angle::Angle;
 use crate::view::find::EntryLine;
-use crate::view::plan::Angle;
 
 /// A page with what is nearest.
 #[derive(Debug, Clone, Copy, PartialEq)]

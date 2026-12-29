@@ -13,8 +13,8 @@ use crate::radios::OwnFrequency;
 use crate::stations::{Entry, Filter, Offer};
 use crate::text::Text;
 use crate::view::LINES_IN_VIEW;
+use crate::view::angle::Angle;
 use crate::view::page::PageView;
-use crate::view::plan::Angle;
 
 /// The keypad page of a radio (NTN-015, NTN-016).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
