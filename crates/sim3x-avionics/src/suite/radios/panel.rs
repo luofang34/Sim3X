@@ -35,6 +35,9 @@ pub struct AudioPanel {
     pub nav_heard: [bool; 2],
     /// The cabin speaker is on.
     pub speaker: bool,
+    /// The talk keys lead to the passengers and not to a radio.
+    #[serde(default)]
+    pub passenger_address: bool,
     /// The marker beacon is heard.
     pub marker_heard: bool,
     /// The marker beacon receiver is on high sensitivity.
@@ -95,6 +98,7 @@ impl Default for AudioPanel {
             com_heard: [true, false],
             nav_heard: [false; 2],
             speaker: false,
+            passenger_address: false,
             marker_heard: false,
             marker_high: false,
             monitor_mute: false,
@@ -137,12 +141,24 @@ impl AudioPanel {
         }
     }
 
-    /// It as its power comes on again. No key is held in then.
-    pub(in crate::suite) fn restarted(self) -> Self {
-        Self {
-            held: HeldKeys::default(),
-            ..self
-        }
+    /// Forgets what does not outlast the power: the keys that were held in, and that the crew
+    /// spoke to the passengers. The guide has most of what is set come back and does not list it
+    /// ("Power-Up"); that nobody finds the radios cut off is assumed.
+    pub(super) fn lose_power(&mut self) {
+        self.held = HeldKeys::default();
+        self.passenger_address = false;
+    }
+
+    /// It as its power comes on again.
+    pub(in crate::suite) fn restarted(mut self) -> Self {
+        self.lose_power();
+        self
+    }
+
+    /// Whether the talk key of `seat`, which leads to a radio otherwise, leads to the passengers. In
+    /// a split that of the copilot does alone (190-01134-12, "Split-PA Mode").
+    pub(super) const fn addresses(&self, seat: Seat) -> bool {
+        self.passenger_address && (!self.split || matches!(seat, Seat::Copilot))
     }
 
     /// Whether `id` is among the radios that are chosen to be heard.

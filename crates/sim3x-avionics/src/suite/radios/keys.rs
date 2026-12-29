@@ -38,22 +38,24 @@ impl AudioKey {
     /// Whether it does something else when it is held.
     const fn has_second_use(self) -> bool {
         match self {
-            Self::Radio(TunerId::Com(_)) | Self::Intercom(_) | Self::Telephone | Self::Music(_) => {
-                true
-            }
+            Self::Radio(TunerId::Com(_))
+            | Self::Speaker
+            | Self::Intercom(_)
+            | Self::Telephone
+            | Self::Music(_) => true,
             Self::Microphone(_)
             | Self::Radio(TunerId::Nav(_))
             | Self::Auxiliary
             | Self::Marker
-            | Self::Speaker
             | Self::Play
             | Self::Squelch => false,
         }
     }
 }
 
-/// How long a key is held in before it does its second thing, seconds. For the telephone and the
-/// music the guide says so ("Telephone and Entertainment Muting"), and for the others it is assumed.
+/// How long a key is held in before it does its second thing, seconds. For the speaker, the
+/// telephone and the music the guide says so ("Passenger Address Mode", "Telephone and Entertainment
+/// Muting"), and for the others it is assumed.
 const HOLD_S: f64 = 2.0;
 
 /// The keys that are held in.
@@ -144,6 +146,9 @@ impl AudioPanel {
         match key {
             // "Enabling/Disabling Monitored COM Muting": either of the two, for both.
             AudioKey::Radio(TunerId::Com(_)) => turn(&mut self.monitor_mute),
+            // It ends as it begins, which is assumed: only of the spoken command does the guide say
+            // that it does both ("Voice Recognition").
+            AudioKey::Speaker => turn(&mut self.passenger_address),
             // "Enabling 3D Audio": for radios and voices together.
             AudioKey::Intercom(Seat::Pilot) => {
                 let on = !(self.radio_3d && self.intercom_3d);

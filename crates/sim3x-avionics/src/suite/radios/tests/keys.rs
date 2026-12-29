@@ -4,7 +4,7 @@ use super::super::{AudioPanel, HeldKeys, Seat};
 use super::*;
 use crate::sensed::failures::Failure;
 
-use AudioKey::{Intercom, Marker, Music, Play, Radio, Telephone};
+use AudioKey::{Intercom, Marker, Music, Play, Radio, Speaker, Telephone};
 
 /// What is set on the panel, whatever is held in.
 fn set(flier: &Flier) -> AudioPanel {
@@ -17,7 +17,7 @@ fn set(flier: &Flier) -> AudioPanel {
 /// A key, what a short press does to the panel, and what holding it does.
 type Uses = (AudioKey, fn(&mut AudioPanel), fn(&mut AudioPanel));
 
-const TWO_USES: [Uses; 8] = [
+const TWO_USES: [Uses; 9] = [
     (
         Radio(TunerId::Com(0)),
         // It is the radio that is talked on.
@@ -28,6 +28,11 @@ const TWO_USES: [Uses; 8] = [
         Radio(TunerId::Com(1)),
         |panel| panel.com_heard = [true; 2],
         |panel| panel.monitor_mute ^= true,
+    ),
+    (
+        Speaker,
+        |panel| panel.speaker = true,
+        |panel| panel.passenger_address ^= true,
     ),
     (
         Intercom(Seat::Pilot),

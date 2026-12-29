@@ -113,7 +113,7 @@ impl Radios {
         if sensed.audio_panel_works() {
             self.audio.hold_keys(dt_s);
         } else {
-            self.audio.held = HeldKeys::default();
+            self.audio.lose_power();
         }
         beside.listen(&mut self.view(), sensed, dt_s);
         self.wireless.step(&sensed.devices, sensed.uptime_s);

@@ -6,7 +6,7 @@ use super::mix::Seat;
 use crate::command::TunerId;
 use crate::sensed::Sensed;
 use crate::suite::Suite;
-use crate::suite::lamps::{Lamps, dimmed_by, flashes};
+use crate::suite::lamps::{Lamps, dimmed_by, flashes, flashes_fast};
 
 /// How long all lamps are lit as the power comes on, seconds: 190-01134-12, "Power-Up".
 const SELF_TEST_S: f64 = 2.0;
@@ -20,7 +20,7 @@ pub enum AudioLamp {
     Radio(TunerId),
     /// The auxiliary receiver, which the avionics have not.
     Auxiliary,
-    /// The cabin speaker.
+    /// The cabin speaker. It flashes fast while the talk keys lead to the passengers.
     Speaker,
     /// Somebody who is on the intercom.
     Intercom(Seat),
@@ -77,6 +77,7 @@ impl Radios {
             }
             AudioLamp::Radio(TunerId::Com(n)) => is_on(audio.com_selected(), n),
             AudioLamp::Radio(TunerId::Nav(n)) => is_on(audio.nav_heard, n),
+            AudioLamp::Speaker if audio.passenger_address => flashes_fast(sensed.uptime_s),
             AudioLamp::Speaker => audio.speaker,
             // The key of a copilot who goes by that of the passengers has no use, and its lamp is
             // taken to say so: the guide does not tell.

@@ -90,6 +90,9 @@ pub struct Headset {
     pub seat: Seat,
     /// What is in it.
     pub hears: Vec<Heard>,
+    /// The communication radio that is its own, also while whoever wears it speaks to the
+    /// passengers.
+    pub radio: Option<u8>,
     /// The communication radio its microphone keys.
     pub talks_on: Option<u8>,
 }
@@ -161,6 +164,7 @@ impl Radios {
             };
             (common, copilots)
         };
+        let address = self.address(sensed, [pilots.1, copilots.1]);
         let alert = Heard {
             source: AudioSource::Alerts,
             volume: alerts,
@@ -173,6 +177,9 @@ impl Radios {
                 self.add_stations(&mut hears, sensed);
             }
             self.add_voices(&mut hears, sensed, (seat, talks_on), intercom);
+            if intercom.place(seat) == Seat::Passengers {
+                self.add_address(&mut hears, address, seat);
+            }
             // The pilots alone hear the alerts (190-01134-12, "Intercom Modes"). One who is kept off
             // everything else is taken to keep them: no guide says so.
             if seat != Seat::Passengers {
@@ -181,10 +188,11 @@ impl Radios {
             Headset {
                 seat,
                 hears,
-                talks_on,
+                radio: talks_on,
+                talks_on: talks_on.filter(|_| !audio.addresses(seat)),
             }
         };
-        let mut speaker = self.speaker(sensed, kind);
+        let mut speaker = self.speaker(sensed, kind, address);
         speaker.push(alert);
         AudioMix {
             headsets: [
@@ -196,22 +204,75 @@ impl Radios {
         }
     }
 
-    /// What is selected, over the speaker if that is on. A panel with keys of its own holds it back
-    /// while somebody talks (190-01134-12, "Speaker").
-    fn speaker(&self, sensed: &Sensed, kind: AudioPanelKind) -> Vec<Heard> {
+    /// What is selected, over the speaker if that is on, and whoever speaks to the passengers in
+    /// any case. A panel with keys of its own holds what is selected back while somebody talks
+    /// (190-01134-12, "Speaker").
+    fn speaker(&self, sensed: &Sensed, kind: AudioPanelKind, address: Address) -> Vec<Heard> {
         let audio = &self.audio;
-        if !audio.speaker {
-            return Vec::new();
+        let mut hears = Vec::new();
+        if audio.speaker {
+            hears = self.received(sensed, audio.com_selected(), Some(audio.mic));
+            self.add_stations(&mut hears, sensed);
         }
-        let mut hears = self.received(sensed, audio.com_selected(), Some(audio.mic));
-        self.add_stations(&mut hears, sensed);
-        let talks = [0, 1].into_iter().any(|n| sensed.is_talk_key_held(n));
+        let on_radio = [0, 1].into_iter().any(|n| sensed.is_talk_key_held(n));
+        let talks = on_radio || address != [None; 2];
         let held = talks && kind == AudioPanelKind::OwnKeys;
         for heard in &mut hears {
             heard.from_deg = None;
             heard.muted = heard.muted.or(held.then_some(MutedBy::TalkKey));
         }
+        hears.extend(address.into_iter().flatten().map(|speaking| Heard {
+            source: AudioSource::Voice(speaking),
+            volume: ADDRESS_VOLUME,
+            muted: None,
+            from_deg: None,
+        }));
         hears
+    }
+
+    /// Who speaks to the passengers now, of the pilots who otherwise `talk_on` these radios.
+    fn address(&self, sensed: &Sensed, talk_on: [Option<u8>; 2]) -> Address {
+        let [pilot, copilot] = sensed.units.talk_keys;
+        let [by_pilot, by_copilot] = talk_on.map(|radio| radio.is_some());
+        let speaks = |seat, is_held| (is_held && self.audio.addresses(seat)).then_some(seat);
+        [
+            speaks(Seat::Pilot, pilot && by_pilot),
+            speaks(Seat::Copilot, copilot && by_copilot),
+        ]
+    }
+
+    /// Those in front who speak to the passengers, for the passenger `listener`, who may have them
+    /// on the intercom already. The guide has it go to the speaker, to these headsets or to both,
+    /// as the panel is installed ("Passenger Address Mode"): both is assumed.
+    fn add_address(&self, hears: &mut Vec<Heard>, address: Address, listener: Seat) {
+        for speaking in address.into_iter().flatten() {
+            let source = AudioSource::Voice(speaking);
+            if speaking == listener || hears.iter().any(|heard| heard.source == source) {
+                continue;
+            }
+            hears.push(Heard {
+                source,
+                volume: self.voice_volume(listener),
+                muted: None,
+                from_deg: self.voice_direction(listener, speaking),
+            });
+        }
+    }
+
+    /// How loud `listener` has the intercom.
+    const fn voice_volume(&self, listener: Seat) -> f32 {
+        let [pilot, copilot, passengers] = self.audio.intercom_volume;
+        match listener {
+            Seat::Pilot => pilot,
+            Seat::Copilot => copilot,
+            Seat::Passengers => passengers,
+        }
+    }
+
+    /// Where `listener` hears `speaking` from, if the voices have directions.
+    fn voice_direction(&self, listener: Seat, speaking: Seat) -> Option<f32> {
+        let has_directions = self.audio.intercom_3d;
+        has_directions.then(|| direction(listener, speaking))
     }
 
     /// What is left when the audio panel has failed: its relays fall back to the wires that
@@ -231,6 +292,7 @@ impl Radios {
         let nothing = |seat| Headset {
             seat,
             hears: Vec::new(),
+            radio: None,
             talks_on: None,
         };
         AudioMix {
@@ -238,6 +300,7 @@ impl Radios {
                 Headset {
                     seat: Seat::Pilot,
                     hears,
+                    radio: Some(0),
                     talks_on: Some(0),
                 },
                 nothing(Seat::Copilot),
@@ -314,12 +377,6 @@ impl Radios {
         intercom: Intercom,
     ) {
         let audio = &self.audio;
-        let [pilot, copilot, passengers] = audio.intercom_volume;
-        let volume = match listener {
-            Seat::Pilot => pilot,
-            Seat::Copilot => copilot,
-            Seat::Passengers => passengers,
-        };
         for speaking in [Seat::Pilot, Seat::Copilot, Seat::Passengers] {
             if !intercom.connects(listener, speaking) {
                 continue;
@@ -330,9 +387,9 @@ impl Radios {
                 && self.receives(sensed, talks_on.unwrap_or(audio.mic));
             hears.push(Heard {
                 source: AudioSource::Voice(speaking),
-                volume,
+                volume: self.voice_volume(listener),
                 muted: quiet.then_some(MutedBy::RadioInUse),
-                from_deg: audio.intercom_3d.then(|| direction(listener, speaking)),
+                from_deg: self.voice_direction(listener, speaking),
             });
         }
     }
@@ -342,6 +399,13 @@ impl Radios {
         self.speech(sensed, n).is_some_and(|speech| speech.receives)
     }
 }
+
+/// The pilot and the copilot, as far as they speak to the passengers.
+type Address = [Option<Seat>; 2];
+
+/// How loud whoever speaks to the passengers is over the speaker, which has no volume of its own on
+/// the panel.
+const ADDRESS_VOLUME: f32 = 1.0;
 
 /// The marker beacon has no volume of its own on the panel.
 const MARKER_VOLUME: f32 = 0.7;
