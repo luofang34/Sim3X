@@ -343,15 +343,15 @@ impl FlightPlan {
         self.procedures.push(loaded);
     }
 
-    /// The plan flown the other way, without its procedures and the holds of the crew.
+    /// The plan flown the other way, without its procedures, the holds of the crew and the
+    /// waypoints that it has put along the way (190-01004-03 Rev. P, sec. 4.3.2).
     #[must_use]
     pub fn inverted(&self) -> Self {
-        let mut legs: Vec<PlanLeg> = self
-            .legs
-            .iter()
-            .filter(|leg| !matches!(leg.origin, PointOrigin::Procedure(_)) && !leg.is_hold())
-            .cloned()
-            .collect();
+        let stays = |leg: &&PlanLeg| {
+            let is_loose = !matches!(leg.origin, PointOrigin::Procedure(_));
+            is_loose && !leg.is_hold() && !leg.is_along_track()
+        };
+        let mut legs: Vec<PlanLeg> = self.legs.iter().filter(stays).cloned().collect();
         legs.reverse();
         // The way to a point leads to the one before it now, and stays on its airway.
         let mut way = PointOrigin::Pilot;
