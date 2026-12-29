@@ -1,0 +1,90 @@
+//! What stands in a list of a plan, whichever screen shows it.
+
+use alloc::borrow::ToOwned;
+use alloc::format;
+use alloc::string::String;
+use alloc::vec::Vec;
+
+use crate::legs::{End, Leg, Path};
+use crate::suite::selections::compass;
+
+use super::{FlightPlan, Navigation};
+
+/// The figures of one leg in a list.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct ListedLeg {
+    /// Its true course, degrees.
+    pub course_deg: Option<f64>,
+    /// Its length, nautical miles.
+    pub nm: Option<f64>,
+    /// How far it is to its end from where the list counts, nautical miles.
+    pub total_nm: Option<f64>,
+}
+
+impl FlightPlan {
+    /// The figures of every leg of a plan that nobody flies.
+    #[must_use]
+    pub fn listed(&self) -> Vec<ListedLeg> {
+        self.listed_as(None, None, &[])
+    }
+
+    /// The figures of every leg: a flown one has none, the active one counts from the aircraft,
+    /// to which the course and the distance of `guided` belong, and without one all count from
+    /// the start of the plan. One that is `unflown` has none, and behind it nobody knows how far
+    /// it is.
+    fn listed_as(
+        &self,
+        active: Option<usize>,
+        guided: Option<(f64, Option<f64>)>,
+        unflown: &[usize],
+    ) -> Vec<ListedLeg> {
+        let mut total = Some(0.0);
+        let figures = self.figures().into_iter().enumerate();
+        figures
+            .map(|(index, lies)| {
+                let is_past = active.is_some_and(|active| index < active);
+                if is_past || unflown.contains(&index) {
+                    total = total.filter(|_| is_past);
+                    return ListedLeg::default();
+                }
+                let flown = guided.filter(|_| active == Some(index));
+                let nm = flown.map_or(lies.nm, |(_, nm)| nm);
+                total = total.map(|total| total + nm.unwrap_or(0.0));
+                ListedLeg {
+                    course_deg: flown.map(|(course, _)| course).or(lies.course_deg),
+                    nm,
+                    total_nm: nm.and(total),
+                }
+            })
+            .collect()
+    }
+}
+
+impl Navigation {
+    /// The figures of every leg of the plan as it is flown. Those at the places `unflown` have
+    /// none.
+    #[must_use]
+    pub fn listed(&self, unflown: &[usize]) -> Vec<ListedLeg> {
+        let guided = self.guidance.map(|g| (g.shown_deg, g.distance_nm));
+        self.plan.listed_as(self.active_index(), guided, unflown)
+    }
+}
+
+/// The name of a leg: that of its fix, or where it ends at none, what is flown until it ends.
+/// Magnetic north is `variation_deg` east of true north.
+#[must_use]
+pub fn leg_name(leg: &Leg, variation_deg: f64) -> String {
+    let magnetic = |true_deg: f64| format!("{:03.0}", compass(true_deg - variation_deg));
+    match (leg.path(), leg.end()) {
+        (Path::Heading { deg }, _) => format!("HDG {}°", magnetic(*deg)),
+        (Path::Hold { .. } | Path::Reversal { .. }, _) | (_, End::Fix) => {
+            leg.fix().map_or("", |fix| &fix.ident).to_owned()
+        }
+        (_, End::Altitude(ft)) => format!("{ft:.0}FT"),
+        (_, End::Distance { nm, .. }) => format!("D{nm:.1}"),
+        (_, End::Radial { deg, .. }) => format!("R-{}", magnetic(*deg)),
+        (_, End::Length(nm)) => format!("{nm:.1}NM"),
+        (Path::Course { deg, .. }, End::NextLeg) => format!("CRS {}°", magnetic(*deg)),
+        (_, End::Crew | End::NextLeg) => "MANSEQ".to_owned(),
+    }
+}

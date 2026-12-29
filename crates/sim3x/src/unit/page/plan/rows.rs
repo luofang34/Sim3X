@@ -5,7 +5,7 @@ use sim_glass::{Align, ButtonLook, PageCaps, Point, Rect, Rgba8, Theme, Ui, pt};
 
 use sim3x_avionics::Suite;
 use sim3x_avionics::navdata::ProcedureKind;
-use sim3x_avionics::suite::fms::{FlightPlan, Navigation, PlanLeg, PointOrigin};
+use sim3x_avionics::suite::fms::{FlightPlan, ListedLeg, Navigation, PlanLeg, PointOrigin};
 
 use super::super::super::View;
 use super::super::super::act::{Act, Entry, ListId, NumberFor, PlanWindow, PointFor, Popup, Tabs};
@@ -70,15 +70,6 @@ fn pick_column(chosen: [usize; 2], place: usize) -> Act {
     chooser("Data Field", options)
 }
 
-/// The figures of one leg.
-#[derive(Clone, Copy, Default)]
-struct Leg {
-    /// True, as all courses are until they are lettered.
-    course_deg: Option<f64>,
-    nm: Option<f64>,
-    total_nm: Option<f64>,
-}
-
 /// A flight plan and what its figures are worked out with.
 pub(crate) struct Listed<'a> {
     plan: &'a FlightPlan,
@@ -93,7 +84,7 @@ pub(crate) struct Listed<'a> {
     /// The plan may be changed here.
     open: bool,
     lies: &'static Lies,
-    legs: Vec<Leg>,
+    legs: Vec<ListedLeg>,
     /// Places of the legs that are neither drawn nor flown.
     unflown: Vec<usize>,
 }
@@ -123,7 +114,6 @@ impl<'a> Listed<'a> {
             let flow = suite.engine.flow_gph(&suite.sensed.engine);
             (speed, flow.or(plan.fuel_gph))
         };
-        let guided = flown.guidance.map(|g| (g.shown_deg, g.distance_nm));
         let unflown = suite.unflown_legs(flown);
         Self {
             plan,
@@ -134,7 +124,7 @@ impl<'a> Listed<'a> {
             planned: grounded,
             open,
             lies: &PAGE,
-            legs: legs(plan, flown.active_index(), guided, &unflown),
+            legs: flown.listed(&unflown),
             unflown,
         }
     }
@@ -150,7 +140,7 @@ impl<'a> Listed<'a> {
             planned: true,
             open: true,
             lies: &PAGE,
-            legs: legs(plan, None, None, &[]),
+            legs: plan.listed(),
             unflown: Vec::new(),
         }
     }
@@ -159,7 +149,7 @@ impl<'a> Listed<'a> {
         &self,
         suite: &Suite,
         column: Column,
-        leg: Leg,
+        leg: ListedLeg,
         planned: Option<&PlanLeg>,
     ) -> (String, &'static str) {
         let hours = |nm: Option<f64>| nm.zip(self.speed_kt).map(|(nm, speed)| nm / speed);
@@ -193,36 +183,6 @@ impl<'a> Listed<'a> {
             }
         }
     }
-}
-
-/// The figures of every leg: a flown one has none, the active one counts from the
-/// aircraft, and without one all count from the start of the plan. One that is `unflown` has
-/// none, and behind it nobody knows how far it is.
-fn legs(
-    plan: &FlightPlan,
-    active: Option<usize>,
-    guided: Option<(f64, Option<f64>)>,
-    unflown: &[usize],
-) -> Vec<Leg> {
-    let mut total = Some(0.0);
-    let figures = plan.figures().into_iter().enumerate();
-    figures
-        .map(|(index, lies)| {
-            let is_past = active.is_some_and(|active| index < active);
-            if is_past || unflown.contains(&index) {
-                total = total.filter(|_| is_past);
-                return Leg::default();
-            }
-            let flown = guided.filter(|_| active == Some(index));
-            let nm = flown.map_or(lies.nm, |(_, nm)| nm);
-            total = total.map(|total| total + nm.unwrap_or(0.0));
-            Leg {
-                course_deg: flown.map(|(course, _)| course).or(lies.course_deg),
-                nm,
-                total_nm: nm.and(total),
-            }
-        })
-        .collect()
 }
 
 /// Draws the plan. `buttons` are what stands at the left over the list.
@@ -472,7 +432,7 @@ fn totals(
     let is_known = listed.unflown.iter().all(|at| Some(*at) < listed.active);
     let mut totals = listed.legs.iter().rev();
     let nm = totals.find_map(|leg| leg.total_nm).filter(|_| is_known);
-    let whole = Leg {
+    let whole = ListedLeg {
         course_deg: None,
         nm,
         total_nm: nm,

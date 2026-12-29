@@ -1,27 +1,13 @@
 //! What the legs of a plan and of a procedure are called.
 
 use sim3x_avionics::Suite;
-use sim3x_avionics::legs::{End, Leg, Path};
+use sim3x_avionics::legs::{Leg, Path};
 use sim3x_avionics::navdata::FixRole;
+use sim3x_avionics::suite::fms;
 
-use super::fields::to_magnetic;
-use super::style::compass;
-
-/// The name of a leg: that of its fix, or where it ends at none, what is flown until it ends.
+/// The name of a leg, with its courses magnetic where the aircraft is.
 pub(crate) fn leg_name(suite: &Suite, leg: &Leg) -> String {
-    let magnetic = |deg: f64| compass(to_magnetic(suite, deg));
-    match (leg.path(), leg.end()) {
-        (Path::Heading { deg }, _) => format!("HDG {}°", magnetic(*deg)),
-        (Path::Hold { .. } | Path::Reversal { .. }, _) | (_, End::Fix) => {
-            leg.fix().map_or("", |fix| &fix.ident).to_owned()
-        }
-        (_, End::Altitude(ft)) => format!("{ft:.0}FT"),
-        (_, End::Distance { nm, .. }) => format!("D{nm:.1}"),
-        (_, End::Radial { deg, .. }) => format!("R-{}", magnetic(*deg)),
-        (_, End::Length(nm)) => format!("{nm:.1}NM"),
-        (Path::Course { deg, .. }, End::NextLeg) => format!("CRS {}°", magnetic(*deg)),
-        (_, End::Crew | End::NextLeg) => "MANSEQ".to_owned(),
-    }
+    fms::leg_name(leg, suite.flight.variation_deg)
 }
 
 /// What the fix of `leg` is for in its approach, and what is flown at it where that is more
