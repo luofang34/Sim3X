@@ -2,6 +2,7 @@
 
 use super::super::{AudioMix, AudioSource, Isolation, MutedBy, Seat};
 use super::*;
+use crate::aircraft::AudioPanelKind;
 use crate::command::AudioSwitch;
 use crate::command::RadioCommand::{
     self as Radio, Audio, Hear, Intercom, Isolate, Microphone, Monitor, Squelch, Volume,
@@ -9,6 +10,7 @@ use crate::command::RadioCommand::{
 use crate::sensed::failures::Failure;
 use crate::sensed::units::{ComFault, NavFault};
 use crate::sensed::{Morse, RadioAudio, Sensed, Speech};
+use crate::suite::Suite;
 use crate::suite::radios::AudioSource::{Alerts, Com, Marker, Monitored, Nav, Noise, Voice};
 use alloc::vec;
 
@@ -188,6 +190,8 @@ fn every_seat_hears_what_is_selected_for_it() {
     }
 }
 
+const IN_USE: Option<MutedBy> = Some(MutedBy::RadioInUse);
+
 /// What holds `source` back for each seat.
 fn held(mix: &AudioMix, source: AudioSource) -> [Option<MutedBy>; 3] {
     let muted = |seat: usize| {
@@ -200,7 +204,6 @@ fn held(mix: &AudioMix, source: AudioSource) -> [Option<MutedBy>; 3] {
 #[test]
 fn a_source_is_held_back_by_what_goes_before_it() {
     let both = Hear(TunerId::Com(1), true);
-    let in_use = Some(MutedBy::RadioInUse);
     let active = Some(MutedBy::ActiveFrequency);
     let mute = vec![both.clone(), Audio(AudioSwitch::MonitorMute)];
     let listen = vec![Monitor(TunerId::Com(0), true)];
@@ -209,7 +212,7 @@ fn a_source_is_held_back_by_what_goes_before_it() {
     split_behind.push(Audio(AudioSwitch::Split));
     let rows = [
         (&mute, [false, true], Com(1), [None; 3]),
-        (&mute, [true, false], Com(1), [in_use; 3]),
+        (&mute, [true, false], Com(1), [IN_USE; 3]),
         (&mute, [true, true], Com(0), [None; 3]),
         (&vec![both], [true, true], Com(1), [None; 3]),
         (&listen, [false, false], Monitored(0), [None; 3]),
@@ -219,7 +222,7 @@ fn a_source_is_held_back_by_what_goes_before_it() {
             &quiet_behind,
             [true, false],
             Voice(PASSENGERS),
-            [in_use, in_use, None],
+            [IN_USE, IN_USE, None],
         ),
         (&quiet_behind, [true, false], Voice(COPILOT), [None; 3]),
         // In a split each pilot has a radio of their own in use.
@@ -227,7 +230,7 @@ fn a_source_is_held_back_by_what_goes_before_it() {
             &split_behind,
             [false, true],
             Voice(PASSENGERS),
-            [None, in_use, None],
+            [None, IN_USE, None],
         ),
     ];
     for (commands, receiving, source, expected) in rows {
@@ -237,6 +240,31 @@ fn a_source_is_held_back_by_what_goes_before_it() {
             expected,
             "{source:?} after {commands:?}, receiving {receiving:?}"
         );
+    }
+}
+
+/// 190-01134-12, "Transceivers". A panel that is worked at the display does so once it is asked to.
+#[test]
+fn at_a_panel_with_keys_the_other_radio_gives_way_from_the_start() {
+    for (kind, expected) in [
+        (AudioPanelKind::OwnKeys, [IN_USE, None]),
+        (AudioPanelKind::Remote, [None, IN_USE]),
+    ] {
+        let mut flier = level();
+        let mut aircraft = flier.suite.aircraft.clone();
+        aircraft.fitted.audio_panel = kind;
+        flier.suite = Suite::new(aircraft.clone());
+        flier.fault = |sensed| sensed.com_receiving = [true, false];
+        ask(&mut flier, Hear(TunerId::Com(1), true)).unwrap();
+        flier.fly(0.1);
+        let [first, turned_over] = expected;
+        assert_eq!(held(&flier.suite.audio_mix(), Com(1))[0], first, "{kind:?}");
+        ask(&mut flier, Audio(AudioSwitch::MonitorMute)).unwrap();
+        assert_eq!(held(&flier.suite.audio_mix(), Com(1))[0], turned_over);
+        // What the crew has chosen outlasts the power.
+        flier.suite = Suite::remembering(aircraft, flier.suite.memory());
+        flier.fly(0.1);
+        assert_eq!(held(&flier.suite.audio_mix(), Com(1))[0], turned_over);
     }
 }
 

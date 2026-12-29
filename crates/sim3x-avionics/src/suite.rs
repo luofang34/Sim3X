@@ -155,7 +155,7 @@ impl Suite {
             sensed: Sensed::default(),
             flight: FlightData::default(),
             selections: Selections::default(),
-            radios: Radios::new(&aircraft.registration),
+            radios: Radios::new(&aircraft),
             nav: Nav::default(),
             fms: Fms::fitted(aircraft.navigators),
             vnav: Vnav::default(),

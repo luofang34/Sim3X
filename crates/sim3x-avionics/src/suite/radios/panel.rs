@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use super::intercom::is_on;
 use super::mix::Seat;
+use crate::aircraft::AudioPanelKind;
 use crate::command::{AudioSwitch, TunerId};
 use crate::refusal::Refusal;
 
@@ -99,6 +100,16 @@ impl Default for AudioPanel {
 }
 
 impl AudioPanel {
+    /// A panel of this `kind` on which nobody has selected anything yet. With keys of its own it
+    /// has the radio that is only listened to give way (190-01134-12, "Transceivers").
+    #[must_use]
+    pub fn first_of(kind: AudioPanelKind) -> Self {
+        Self {
+            monitor_mute: kind == AudioPanelKind::OwnKeys,
+            ..Self::default()
+        }
+    }
+
     /// The communication radios that are heard: in a split both, each by one pilot.
     #[must_use]
     pub const fn com_selected(&self) -> [bool; 2] {

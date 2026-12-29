@@ -1,6 +1,7 @@
 //! The audio panel beside the display: its keys in the cockpit select what the display shows.
 
 use sim_core::ControlWork;
+use sim3x_avionics::aircraft::AudioPanelKind;
 use sim3x_avionics::sensed::failures::Failure;
 use sim3x_avionics::suite::radios::AudioPanel;
 
@@ -29,7 +30,7 @@ type Step = (&'static str, fn(&mut AudioPanel));
 fn its_keys_select_what_the_display_has_selected() {
     let mut bench = n642sp(Options::default());
     fly(&mut bench, 0.2);
-    let mut expected = AudioPanel::default();
+    let mut expected = AudioPanel::first_of(AudioPanelKind::OwnKeys);
     assert_eq!(*audio(&bench), expected);
     let steps: [Step; 21] = [
         ("hear_com2", |panel| panel.com_heard = [true; 2]),
@@ -167,7 +168,10 @@ fn the_keys_of_a_failed_panel_do_nothing() {
     failures.fail(Failure::AudioPanelPower);
     fly(&mut bench, 0.2);
     press(&mut bench, "mic_com2");
-    assert_eq!(*audio(&bench), AudioPanel::default());
+    assert_eq!(
+        *audio(&bench),
+        AudioPanel::first_of(AudioPanelKind::OwnKeys)
+    );
 }
 
 /// A key that is held while the flight goes back is not pressed anew by that.
