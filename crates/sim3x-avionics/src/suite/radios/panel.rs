@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::intercom::is_on;
 use super::mix::Seat;
 use crate::command::{AudioSwitch, TunerId};
 use crate::refusal::Refusal;
@@ -117,12 +118,7 @@ impl AudioPanel {
     /// Whether `seat` is on the intercom by its key.
     #[must_use]
     pub const fn is_on_intercom(&self, seat: Seat) -> bool {
-        let [pilot, copilot, passengers] = self.on_intercom;
-        match seat {
-            Seat::Pilot => pilot,
-            Seat::Copilot => copilot,
-            Seat::Passengers => passengers,
-        }
+        is_on(self.on_intercom, seat)
     }
 
     /// Talks on radio `n`. It is always heard; the one before it only when both were.

@@ -8,7 +8,9 @@ use alloc::vec::Vec;
 use serde::{Deserialize, Serialize};
 
 use super::Radios;
-use super::panel::{AudioPanel, Isolation};
+use super::intercom::Intercom;
+use super::panel::AudioPanel;
+use crate::aircraft::AudioPanelKind;
 use crate::sensed::Sensed;
 use crate::suite::Suite;
 
@@ -125,7 +127,9 @@ impl Suite {
     #[must_use]
     pub fn audio_mix(&self) -> AudioMix {
         let messages = self.settings.sound.messages;
-        self.radios.mix(&self.sensed, messages.clamp(0.0, 1.0))
+        let kind = self.aircraft.fitted.audio_panel;
+        self.radios
+            .mix(&self.sensed, kind, messages.clamp(0.0, 1.0))
     }
 }
 
@@ -133,24 +137,24 @@ impl Suite {
 const BOTH_DEG: [f32; 2] = [-30.0, 30.0];
 
 impl Radios {
-    /// What everybody hears, with alerts and messages at the volume `alerts`.
-    pub(super) fn mix(&self, sensed: &Sensed, alerts: f32) -> AudioMix {
+    /// What everybody hears by a panel of this `kind`, with alerts and messages at the volume
+    /// `alerts`.
+    fn mix(&self, sensed: &Sensed, kind: AudioPanelKind, alerts: f32) -> AudioMix {
         if !sensed.audio_panel_works() {
             return self.without_panel(sensed, alerts);
         }
         let audio = &self.audio;
-        let isolated = audio.isolation;
+        let intercom = Intercom::of(audio, kind);
         let [first, second] = audio.com_heard;
         // Radios each pilot hears, and the one they talk on.
         let (pilots, copilots) = if audio.split {
             (([true, false], Some(0)), ([false, true], Some(1)))
         } else {
             let common = ([first, second], Some(audio.mic));
-            let alone = isolated == Isolation::Pilot;
-            (common, if alone { ([false; 2], None) } else { common })
+            let is_with = intercom.has_radios(Seat::Copilot);
+            (common, if is_with { common } else { ([false; 2], None) })
         };
-        let shared = isolated == Isolation::None && !audio.split;
-        let behind = if shared { [first, second] } else { [false; 2] };
+        let behind = intercom.radios_behind(audio);
         let alert = Heard {
             source: AudioSource::Alerts,
             volume: alerts,
@@ -159,16 +163,11 @@ impl Radios {
         };
         let headset = |seat, (radios, talks_on): ([bool; 2], Option<u8>)| {
             let mut hears = self.received(sensed, radios, talks_on);
-            let common = match seat {
-                Seat::Pilot => true,
-                Seat::Copilot => isolated != Isolation::Pilot,
-                Seat::Passengers => isolated == Isolation::None,
-            };
-            if common {
+            if intercom.has_radios(seat) {
                 self.add_stations(&mut hears, sensed);
             }
-            self.add_voices(&mut hears, sensed, seat, talks_on);
-            if seat != Seat::Passengers {
+            self.add_voices(&mut hears, sensed, (seat, talks_on), intercom);
+            if intercom.has_alerts(seat) {
                 hears.push(alert);
             }
             Headset {
@@ -292,8 +291,8 @@ impl Radios {
         &self,
         hears: &mut Vec<Heard>,
         sensed: &Sensed,
-        listener: Seat,
-        talks_on: Option<u8>,
+        (listener, talks_on): (Seat, Option<u8>),
+        intercom: Intercom,
     ) {
         let audio = &self.audio;
         let [pilot, copilot, passengers] = audio.intercom_volume;
@@ -303,7 +302,7 @@ impl Radios {
             Seat::Passengers => passengers,
         };
         for speaking in [Seat::Pilot, Seat::Copilot, Seat::Passengers] {
-            if !connected(audio.isolation, listener, speaking) {
+            if !intercom.connects(listener, speaking) {
                 continue;
             }
             let quiet = audio.radio_mutes_intercom
@@ -327,18 +326,6 @@ impl Radios {
 
 /// The marker beacon has no volume of its own on the panel.
 const MARKER_VOLUME: f32 = 0.7;
-
-/// Whether `listener` hears `speaking` on the intercom.
-const fn connected(isolation: Isolation, listener: Seat, speaking: Seat) -> bool {
-    use Seat::{Copilot, Passengers, Pilot};
-    match (listener, speaking) {
-        (Pilot, Pilot) | (Copilot, Copilot) => false,
-        (Passengers, Passengers) => true,
-        (Pilot, Copilot) | (Copilot, Pilot) => !matches!(isolation, Isolation::Pilot),
-        (Copilot, Passengers) | (Passengers, Copilot) => !matches!(isolation, Isolation::Crew),
-        (Pilot, Passengers) | (Passengers, Pilot) => matches!(isolation, Isolation::None),
-    }
-}
 
 /// Where `speaking` sits, degrees right of straight ahead of `listener`.
 const fn direction(listener: Seat, speaking: Seat) -> f32 {

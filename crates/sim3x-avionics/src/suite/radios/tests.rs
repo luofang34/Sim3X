@@ -1,5 +1,6 @@
 //! The radios as a crew works them, in the flying avionics.
 
+mod intercom;
 mod lamps;
 mod mix;
 mod transponder;

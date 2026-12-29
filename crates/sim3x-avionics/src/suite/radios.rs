@@ -1,6 +1,7 @@
 //! The communication and navigation radios, the audio panel and the transponder.
 
 mod command;
+mod intercom;
 mod lamps;
 mod mix;
 mod panel;
