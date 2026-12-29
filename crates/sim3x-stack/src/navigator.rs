@@ -17,7 +17,9 @@ use sim3x_avionics::suite::radios::{RadioView, Radios};
 use sim3x_lines::{
     ComChannel, Direction, NavChannel, PressureAltitude, Radio, RadioRequest, Refused, Volume,
 };
-use sim3x_navigator::{Action, Heard, Inputs, Light, Memory, Navigator, Pair, Setup, Variation};
+use sim3x_navigator::{
+    Action, Heard, Inputs, Light, Memory, Navigator, Pair, Reception, Setup, Variation,
+};
 
 use crate::Told;
 use crate::broken::silence;
@@ -105,11 +107,13 @@ pub(crate) fn step(
         selected_course: given.selected_course_deg.and_then(direction),
         // It does not find out by itself that nothing leaves its antenna.
         talks: talk.contains(&true) && !failed.transmitter,
-        com_heard: [
-            unit.com_tuned().filter(|_| is_heard),
-            unit.com_monitored().filter(|_| !words.standby.is_empty()),
-        ],
-        nav_received: signal.as_ref().and_then(heard::signal),
+        received: Reception {
+            com: [
+                unit.com_tuned().filter(|_| is_heard),
+                unit.com_monitored().filter(|_| !words.standby.is_empty()),
+            ],
+            nav: signal.as_ref().and_then(heard::signal),
+        },
         answer: given.answer,
         found: given.found,
         plan: given.plan,

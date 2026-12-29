@@ -32,10 +32,8 @@ pub struct Inputs {
     pub selected_course: Option<Direction>,
     /// The talk key is held.
     pub talks: bool,
-    /// The channels for speech on which somebody is received.
-    pub com_heard: [Option<ComChannel>; 2],
-    /// What the receiver for navigation gets.
-    pub nav_received: Option<NavSignal>,
+    /// What its receivers get.
+    pub received: Reception,
     /// What the databases answer to what the unit asks.
     pub answer: Option<Answer>,
     /// The nearest stations with the frequencies that it looks up.
@@ -93,8 +91,7 @@ impl Inputs {
             pressure_altitude: None,
             selected_course: None,
             talks: false,
-            com_heard: [None; 2],
-            nav_received: None,
+            received: Reception::NONE,
             answer: None,
             found: [None; 4],
             plan: None,
@@ -133,6 +130,23 @@ impl Variation {
     pub const NONE: Self = Self {
         deg: None,
         is_unsure: false,
+    };
+}
+
+/// What the receivers of the unit get.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Reception {
+    /// The channels for speech on which somebody is heard.
+    pub com: [Option<ComChannel>; 2],
+    /// What the receiver for navigation gets.
+    pub nav: Option<NavSignal>,
+}
+
+impl Reception {
+    /// Nothing is on the air.
+    pub const NONE: Self = Self {
+        com: [None; 2],
+        nav: None,
     };
 }
 

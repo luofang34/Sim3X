@@ -39,7 +39,7 @@ impl Navigator {
     /// the rest goes on (NFL-006).
     pub(crate) fn nav_signal(&self) -> Option<NavSignal> {
         let active = self.memory.radios.nav.channels.active;
-        let signal = self.inputs.nav_received?;
+        let signal = self.inputs.received.nav?;
         if self.has_failed(Side::Nav) || signal.channel != active {
             return None;
         }
