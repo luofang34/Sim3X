@@ -166,6 +166,14 @@ impl World {
         points
     }
 
+    /// Those that are wanted, the nearest first.
+    fn nearest_of(&self, near: LatLon, is_wanted: impl Fn(&NavPoint) -> bool) -> Vec<NavPoint> {
+        let mut found = self.points();
+        found.retain(is_wanted);
+        found.sort_by(|a, b| a.at.distance_nm(near).total_cmp(&b.at.distance_nm(near)));
+        found
+    }
+
     /// The same, with approaches whose legs are of many kinds.
     #[must_use]
     pub fn coded() -> Self {
@@ -222,30 +230,21 @@ impl NavDb for World {
             .find(|(name, _)| name == ident)
             .map(|(_, at)| *at)
     }
-    fn named(&self, ident: &str, _near: LatLon) -> Vec<NavPoint> {
-        let named = |p: &NavPoint| p.ident == ident;
-        self.points().into_iter().filter(named).collect()
+    fn named(&self, ident: &str, near: LatLon) -> Vec<NavPoint> {
+        self.nearest_of(near, |point| point.ident == ident)
     }
-    fn starting_with(&self, prefix: &str, _near: LatLon, limit: usize) -> Vec<NavPoint> {
-        let starts = |p: &NavPoint| p.ident.starts_with(prefix);
-        self.points()
-            .into_iter()
-            .filter(starts)
-            .take(limit)
-            .collect()
+    fn starting_with(&self, prefix: &str, near: LatLon, limit: usize) -> Vec<NavPoint> {
+        let mut found = self.nearest_of(near, |point| point.ident.starts_with(prefix));
+        found.truncate(limit);
+        found
     }
-    fn searching(&self, text: &str, _city: bool, _near: LatLon, limit: usize) -> Vec<NavPoint> {
-        let named = |p: &NavPoint| p.name.contains(text);
-        let points = self.points().into_iter().filter(named);
-        points.take(limit).collect()
+    fn searching(&self, text: &str, _city: bool, near: LatLon, limit: usize) -> Vec<NavPoint> {
+        let mut found = self.nearest_of(near, |point| point.name.contains(text));
+        found.truncate(limit);
+        found
     }
     fn nearest(&self, kind: PointKind, near: LatLon, limit: usize) -> Vec<NavPoint> {
-        let mut found: Vec<_> = self
-            .points()
-            .into_iter()
-            .filter(|p| p.kind == kind)
-            .collect();
-        found.sort_by(|a, b| a.at.distance_nm(near).total_cmp(&b.at.distance_nm(near)));
+        let mut found = self.nearest_of(near, |point| point.kind == kind);
         found.truncate(limit);
         found
     }
