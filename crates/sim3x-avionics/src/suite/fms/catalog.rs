@@ -11,6 +11,7 @@ use crate::navdata::{Ident, NavDb, NavPoint};
 use crate::refusal::{PlanRefusal, Refusal};
 
 use super::command::PlanEdit;
+use super::procedure::Chosen;
 use super::{FlightPlan, Navigation, PointOrigin};
 
 /// Plans it holds.
@@ -160,6 +161,70 @@ impl Catalog {
         Ok(())
     }
 
+    /// The number that the next new plan has.
+    #[must_use]
+    pub const fn next(&self) -> u32 {
+        self.last.wrapping_add(1)
+    }
+
+    /// Does `edit` to the plan with this `number` (sec. 4.3.7.4). Where there is none, one with
+    /// this number comes into being, and one without a leg is none.
+    ///
+    /// # Errors
+    ///
+    /// Why it cannot be done. The plan is as it was then.
+    pub fn change(&mut self, number: u32, edit: PlanEdit, db: &dyn NavDb) -> Result<(), Refusal> {
+        self.rewrite(number, |plan| match edit {
+            PlanEdit::AlongTrack(index, nm) => plan.add_along(index, nm).map(drop),
+            edit => plan.edit(edit, db),
+        })
+    }
+
+    /// Loads the procedure `chosen` into that plan, the way the navigator does it that has
+    /// `flown`.
+    ///
+    /// # Errors
+    ///
+    /// Why it cannot be done. The plan is as it was then.
+    pub fn load(
+        &mut self,
+        number: u32,
+        chosen: Chosen,
+        flown: &Navigation,
+        db: &dyn NavDb,
+    ) -> Result<(), Refusal> {
+        let how = flown.loading();
+        self.rewrite(number, |plan| plan.load_chosen(chosen, how, db).map(drop))
+    }
+
+    fn rewrite(
+        &mut self,
+        number: u32,
+        change: impl FnOnce(&mut FlightPlan) -> Result<(), Refusal>,
+    ) -> Result<(), Refusal> {
+        let mut plan = self.plan(number).cloned().unwrap_or_default();
+        change(&mut plan)?;
+        plan.checked()?;
+        if plan.points().count() > MAX_WAYPOINTS {
+            return Err(PlanRefusal::PlanFull.into());
+        }
+        let plan = plan.to_store();
+        let place = self.place(number).ok();
+        match (place, plan.legs.is_empty()) {
+            (Some(place), true) => {
+                self.plans.remove(place);
+            }
+            (Some(place), false) => self.change_at(place, |kept| *kept = plan),
+            (None, true) => {}
+            (None, false) => {
+                self.has_room()?;
+                self.put_in_as(number, plan);
+            }
+        }
+        self.sort();
+        Ok(())
+    }
+
     /// Takes the plan with this `number` out (sec. 4.3.7.6).
     ///
     /// # Errors
@@ -246,9 +311,13 @@ impl Catalog {
     }
 
     fn put_in(&mut self, plan: FlightPlan) {
-        self.last = self.last.wrapping_add(1);
+        self.put_in_as(self.next(), plan);
+    }
+
+    fn put_in_as(&mut self, number: u32, plan: FlightPlan) {
+        self.last = self.last.max(number);
         self.plans.push(CatalogPlan {
-            number: self.last,
+            number,
             numeral: 0,
             plan,
         });
@@ -256,19 +325,24 @@ impl Catalog {
         self.sort();
     }
 
-    /// Does `change` to every plan. One with other ends then has another name.
+    /// Does `change` to every plan.
     fn change_all(&mut self, mut change: impl FnMut(&mut FlightPlan)) {
         for place in 0..self.plans.len() {
-            let Some(kept) = self.plans.get_mut(place) else {
-                return;
-            };
-            let ends = kept.ends();
-            change(&mut kept.plan);
-            if kept.ends() != ends {
-                self.name(place);
-            }
+            self.change_at(place, &mut change);
         }
         self.sort();
+    }
+
+    /// Does `change` to the plan at `place`. With other ends then it has another name.
+    fn change_at(&mut self, place: usize, change: impl FnOnce(&mut FlightPlan)) {
+        let Some(kept) = self.plans.get_mut(place) else {
+            return;
+        };
+        let ends = kept.ends();
+        change(&mut kept.plan);
+        if kept.ends() != ends {
+            self.name(place);
+        }
     }
 
     /// Gives the plan at `place` the first numeral that no other between its ends has.

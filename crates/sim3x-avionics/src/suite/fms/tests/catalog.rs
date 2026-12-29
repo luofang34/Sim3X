@@ -1,5 +1,7 @@
 //! The plans in the navigator's own memory: 190-01004-03 Rev. P, sec. 4.3.1 and 4.3.7.
 
+mod changed;
+
 use super::steering::{at_navigator, silent};
 use super::{eastbound, idents, insert, insert_airport};
 use crate::command::Command;
@@ -224,8 +226,7 @@ fn what_no_unit_has_written_is_put_right() {
     let mut last = written(&[&first], u32::MAX);
     for number in [2, 3] {
         last.copy(1).unwrap();
-        let highest = last.plans().iter().map(|kept| kept.number()).max();
-        assert_eq!(highest, Some(number));
+        assert_eq!(last.next(), number + 1);
     }
     let many = [&first; 120];
     assert_eq!(written(&many, 0).plans().len(), 99);
