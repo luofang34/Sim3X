@@ -168,6 +168,10 @@ pub struct Settings {
     /// How the needle comes to the localizer of an approach.
     #[serde(default)]
     pub localizer: LocalizerCapture,
+    /// It flies the plans that the display shares. None until the crew has chosen: then it is as
+    /// the [setup](crate::Setup::takes_plans) has it.
+    #[serde(default)]
+    pub takes_plans: Option<bool>,
     /// How the time is written.
     pub time_format: TimeFormat,
     /// Local time is so many minutes ahead of UTC.
@@ -208,6 +212,7 @@ impl Default for Settings {
         Self {
             scale: CourseScale::default(),
             localizer: LocalizerCapture::default(),
+            takes_plans: None,
             time_format: TimeFormat::default(),
             offset_min: 0,
             nearest: NearestAirports {

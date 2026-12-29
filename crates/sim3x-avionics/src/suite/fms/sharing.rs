@@ -198,7 +198,8 @@ impl Fms {
     }
 
     /// The navigator hears the display.
-    pub(super) fn reaches_navigator(&self) -> bool {
+    #[must_use]
+    pub fn reaches_navigator(&self) -> bool {
         self.navigator.link == NavigatorLink::Working
     }
 
@@ -218,10 +219,17 @@ impl Fms {
         self.apart = Apart::Leg;
     }
 
-    /// Sends the navigator the plan it has not, when plans are shared.
-    pub(super) fn catch_up(&mut self, here: Here, beside: &mut dyn Beside) {
+    /// The display has a plan that it shares and the navigator has not. It comes to a navigator
+    /// that [takes it](NavigatorUnit::takes_plans).
+    #[must_use]
+    pub fn offers_plan(&self) -> bool {
         let shares = self.crossfill && self.own.plan.legs.len() > 1;
-        if self.apart != Apart::Plan || !shares || !self.reaches_navigator() {
+        self.apart == Apart::Plan && shares && self.reaches_navigator()
+    }
+
+    /// Sends the navigator the plan it has not, when both share them.
+    pub(super) fn catch_up(&mut self, here: Here, beside: &mut dyn Beside) {
+        if !self.offers_plan() || !self.navigator.takes_plans {
             return;
         }
         let request = PlanRequest::Take(&self.own);
@@ -237,6 +245,9 @@ impl Fms {
         }
         if !self.reaches_navigator() {
             return Err(PlanRefusal::NavigatorLost.into());
+        }
+        if !self.navigator.takes_plans {
+            return Err(PlanRefusal::NavigatorDeclines.into());
         }
         let request = PlanRequest::Take(&self.own);
         self.navigator.ask(request, here, beside)?;

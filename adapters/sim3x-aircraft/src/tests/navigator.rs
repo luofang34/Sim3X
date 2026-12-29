@@ -4,16 +4,16 @@
 use avionics_base::readings::Volts;
 use sim3x_avionics::command::{RadioCommand, TunerId};
 use sim3x_avionics::navdata::NavDb;
-use sim3x_avionics::sensed::failures::{Failure, NavigatorFailure};
+use sim3x_avionics::sensed::failures::{DisplayFailure, Failure, NavigatorFailure};
 use sim3x_avionics::sensed::units::ComFault;
-use sim3x_avionics::suite::fms::{NavigatorCommand, PlanCommand, PlanEdit};
+use sim3x_avionics::suite::fms::{NavigatorCommand, PlanCommand, PlanEdit, PlanSource};
 use sim3x_lines::{ComChannel, Latitude, Longitude, Seconds};
 use sim3x_navigator::{
-    Action, AirportKey, ColumnTouch, FindKey, HomeKey, InfoKey, InfoTouch, InfoView, Key,
-    Navigator, PageView, PlanColumn, PlanKey, PlanLine, PlanPageView, PlanTouch, PlanValue,
-    PointLine, PredictionResult, PredictionTouch, ProcedureKind, ProcedureTouch, ProceduresView,
-    RadioSign, Screen, SelectionKey, Setup, SkyAsked, Touch, UtilitiesView, UtilityKey,
-    UtilityTouch, View, WaypointKind, WhenTouch,
+    Action, AirportKey, ColumnTouch, FindKey, HomeKey, InfoKey, InfoTouch, InfoView, Key, Message,
+    MessageLine, Navigator, PageView, PlanColumn, PlanKey, PlanLine, PlanPageView, PlanTouch,
+    PlanValue, PointLine, PredictionResult, PredictionTouch, ProcedureKind, ProcedureTouch,
+    ProceduresView, RadioSign, Screen, SelectionKey, Setup, SkyAsked, Touch, UtilitiesView,
+    UtilityKey, UtilityTouch, View, WaypointKind, WhenTouch,
 };
 use sim3x_stack::aircraft::n642sp;
 use sim3x_stack::{Fitting, Kept};
@@ -195,6 +195,49 @@ fn a_plan_that_is_made_at_the_navigator_goes_on_at_the_display() {
     };
     let west_deg = 270.0 - VARIATION_DEG;
     assert!(wrap_180(track.direction.get() - west_deg).abs() < 1.0);
+}
+
+/// What the crew of the aeroplane plans at the display goes to the navigator, which says so when
+/// it hears that one no more.
+#[test]
+fn the_navigator_takes_the_plan_of_the_display_as_long_as_it_hears_that() {
+    let mut flown = Flown::at(FIELD, 70.0);
+    flown.electrics.avionics_bus = Some(Volts(28.0));
+    flown.deck.fit_units(&n642sp(), &Kept::default()).unwrap();
+    flown.fly(1.0);
+    let inserted = ["BRAVO", "ALPHA"].map(|ident| {
+        let point = flown.world.named(ident, FIELD).remove(0);
+        PlanCommand::Edit(PlanEdit::Insert(usize::MAX, point.into()))
+    });
+    let source = PlanCommand::Source(PlanSource::Internal);
+    for command in [source].into_iter().chain(inserted) {
+        let (deck, world) = (&mut flown.deck, &flown.world);
+        deck.command(Command::Plan(command), world).unwrap();
+    }
+    flown.fly(0.5);
+    let taken = flown.deck.suite.fms.navigator.flown.plan.legs.len();
+    assert_eq!(taken, 2);
+    let says_so = |flown: &Flown| {
+        let mut unit = *flown.navigator();
+        unit.act(Action::Touch(Touch::Messages)).unwrap();
+        let Some(Screen::Page(view)) = unit.screen() else {
+            panic!("it is on");
+        };
+        let lost = Some(MessageLine::Unit(Message::PlansLost));
+        matches!(view.page, PageView::Messages(list) if list.lines.contains(&lost))
+    };
+    assert!(!says_so(&flown));
+    for failure in [
+        Failure::Navigator(NavigatorFailure::PlanLine),
+        Failure::Display(DisplayFailure::Power),
+    ] {
+        flown.deck.failures.fail(failure);
+        flown.fly(6.0);
+        assert!(says_so(&flown), "{failure:?}");
+        flown.deck.failures.repair_all();
+        flown.fly(30.0);
+        assert!(!says_so(&flown), "{failure:?}");
+    }
 }
 
 /// What the databases of the installation have of an airport stands on its page.

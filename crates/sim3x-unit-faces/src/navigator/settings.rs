@@ -201,6 +201,7 @@ pub(super) fn of_page(page: &SettingsView, writing: &Writing) -> Vec<Key> {
             Line::Switch(switch, name, is_on) => {
                 let name = match switch {
                     Switch::Airspace(_) => two_names(name),
+                    Switch::TakesPlans => in_lines(name),
                     _ => (*name).to_owned(),
                 };
                 let look = Look::Switch(name, *is_on);

@@ -4,7 +4,7 @@ use super::Message;
 use crate::action::Key;
 use crate::database::Card;
 use crate::home::DescentPhase;
-use crate::inputs::InnerCardFault;
+use crate::inputs::{InnerCardFault, SharedPlans};
 use crate::navigator::Navigator;
 use crate::nearest::AirspaceStatus;
 use crate::plan::ParallelLimit;
@@ -65,6 +65,16 @@ impl Navigator {
             Message::AirspaceAheadAndNear => self.has_airspace(AirspaceStatus::AheadAndNear),
             Message::AirspaceAhead => self.has_airspace(AirspaceStatus::Ahead),
             Message::AirspaceNear => self.has_airspace(AirspaceStatus::Near),
+            Message::PlansOff => {
+                inputs.shared_plans == SharedPlans::Offered
+                    && self.setup.takes_plans.is_some()
+                    && !self.takes_plans()
+            }
+            // One that has not been there since power came may still be starting.
+            Message::PlansLost => {
+                let is_gone = inputs.shared_plans == SharedPlans::Silent;
+                is_gone && self.session.had_display && self.takes_plans()
+            }
             Message::HoldExpired => self.plan().is_some_and(|plan| plan.is_hold_expired),
             Message::TimerExpired => self.session.timer.has_expired(),
             Message::DescentNear => self.tells_descent(DescentPhase::Near),

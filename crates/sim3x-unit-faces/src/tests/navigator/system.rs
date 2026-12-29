@@ -94,6 +94,18 @@ fn the_providers_are_a_list_in_one_column() {
     stand_in_a_column(&ink(&bench), &["EGNOS", "MSAS", "GAGAN"]);
 }
 
+// After fig. 15-20, whose keys have room for a short word.
+#[test]
+fn a_long_name_on_a_key_of_the_setup_stands_in_two_lines() {
+    let page = ink(&on(SystemKey::Setup));
+    for [above, below] in [["Nearest", "Airport"], ["External FPL", "XFILL"]] {
+        let [above, below] = [above, below].map(|word| middle(&page, word));
+        assert!((above.x - below.x).abs() < 0.6 && above.y < below.y);
+    }
+    let [plain, long] = ["CDI", "XFILL"].map(|word| page.word(word).over.h);
+    assert!((plain - long).abs() < 0.1, "in letters as large");
+}
+
 // Fig. 15-9.
 #[test]
 fn each_connected_unit_has_a_row_with_its_state_behind_a_line() {

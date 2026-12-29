@@ -47,6 +47,8 @@ pub struct Inputs {
     pub leg: Option<Leg>,
     /// The answer to [`Navigator::asks_legs`](crate::Navigator::asks_legs).
     pub legs: [Option<LegMore>; LegsAsked::COUNT],
+    /// What comes from the display that shares its plans.
+    pub shared_plans: SharedPlans,
     /// What the course indicator shows of this unit. None while it shows another one.
     pub course_source: Option<CourseSource>,
     /// What the databases answer to the waypoint that it looks for.
@@ -98,6 +100,7 @@ impl Inputs {
             catalog: None,
             leg: None,
             legs: [None; LegsAsked::COUNT],
+            shared_plans: SharedPlans::Silent,
             course_source: None,
             places: None,
             airways: None,
@@ -131,6 +134,18 @@ impl Variation {
         deg: None,
         is_unsure: false,
     };
+}
+
+/// What comes from the display in the same panel that shares its plans.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SharedPlans {
+    /// Nothing: it has no power, or the line is broken.
+    #[default]
+    Silent,
+    /// It has no plan that the unit has not.
+    InStep,
+    /// It has one that the unit has not taken.
+    Offered,
 }
 
 /// What the receivers of the unit get.

@@ -9,6 +9,18 @@ fn on(key: SystemKey) -> Bench {
     bench
 }
 
+/// The page 'Setup' of a unit in an aircraft that has the plans of its display so.
+fn set_up(takes_plans: Option<bool>) -> Bench {
+    let setup = Setup {
+        takes_plans,
+        ..setup()
+    };
+    let mut bench = Bench::of(memory(), setup);
+    bench.touch(Touch::Home(HomeKey::System)).unwrap();
+    bench.touch(Touch::System(SystemKey::Setup)).unwrap();
+    bench
+}
+
 fn lines(bench: &Bench) -> Vec<Line> {
     match bench.page() {
         PageView::Settings(view) => view.lines.into_iter().flatten().collect(),
@@ -125,20 +137,67 @@ fn each_connected_unit_has_its_mark() {
 
 // NSY-008
 #[test]
-fn setup_has_its_five_keys_and_no_crossfill_with_one_navigator() {
-    let bench = on(SystemKey::Setup);
-    let names = lines(&bench).into_iter().map(|line| match line {
-        Line::Page(key) => key.as_str(),
-        Line::Next(_, name, _) => name,
-        other => panic!("{other:?}"),
-    });
-    assert!(names.eq([
+fn setup_has_a_key_for_the_plans_of_the_display_and_none_for_a_second_navigator() {
+    let every = [
         "CDI",
         "Date / Time",
         "Nearest Airport",
         "COM / NAV",
-        "Keyboard"
-    ]));
+        "External FPL XFILL",
+        "Keyboard",
+    ];
+    for has_display in [true, false] {
+        let mut bench = set_up(has_display.then_some(false));
+        let mut names = Vec::new();
+        loop {
+            for line in lines(&bench) {
+                let name = match line {
+                    Line::Page(key) => key.as_str(),
+                    Line::Next(_, name, _) | Line::Switch(_, name, _) => name,
+                    other => panic!("{other:?}"),
+                };
+                if !names.contains(&name) {
+                    names.push(name);
+                }
+            }
+            if bench.touch(Touch::Down).is_err() {
+                break;
+            }
+        }
+        let is_there = |name: &&str| has_display || *name != "External FPL XFILL";
+        assert!(names.into_iter().eq(every.into_iter().filter(is_there)));
+        let touched = bench.touch(Touch::Switch(Switch::TakesPlans));
+        assert_eq!(touched.is_ok(), has_display);
+    }
+}
+
+// Sec. 15.4.6.3
+#[test]
+fn the_plans_of_the_display_are_taken_as_the_aircraft_has_it_until_the_crew_chooses() {
+    let key = Touch::Switch(Switch::TakesPlans);
+    for new in [true, false] {
+        let mut bench = set_up(Some(new));
+        assert_eq!(bench.unit.takes_plans(), new);
+        bench.touch(key).unwrap();
+        assert_eq!(bench.unit.takes_plans(), !new);
+        bench.lose_supply();
+        assert_eq!(bench.unit.takes_plans(), !new, "it stays without power");
+        for touch in [Touch::Anywhere, Touch::Continue, Touch::Continue] {
+            bench.touch(touch).unwrap();
+        }
+        bench.touch(Touch::Home(HomeKey::System)).unwrap();
+        bench.touch(Touch::System(SystemKey::Setup)).unwrap();
+        bench.touch(key).unwrap();
+        assert_eq!(bench.unit.takes_plans(), new);
+        assert_eq!(bench.unit.memory().settings.takes_plans, Some(new));
+    }
+    let mut kept = memory();
+    kept.settings.takes_plans = Some(true);
+    let without = Setup {
+        takes_plans: None,
+        ..setup()
+    };
+    assert!(!Bench::of(kept, without).unit.takes_plans(), "from nobody");
 }
 
 fn status(bench: &Bench) -> GpsStatusView {

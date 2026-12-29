@@ -16,6 +16,7 @@ pub(crate) fn told(unit: &Navigator, heard: &mut NavigatorView<'_>) {
         CourseScale::Third => WidestScale::Approach,
     };
     *heard.captures_localizer = settings.localizer == LocalizerCapture::Auto;
+    *heard.takes_plans = unit.takes_plans();
 }
 
 /// The scale of the needle is chosen at the display.

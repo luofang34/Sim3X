@@ -120,8 +120,15 @@ impl Navigator {
         self.memory.settings.scale = scale;
     }
 
+    /// It flies the plans that the display in the same panel shares.
+    pub fn takes_plans(&self) -> bool {
+        let new = self.setup.takes_plans;
+        new.is_some_and(|new| self.memory.settings.takes_plans.unwrap_or(new))
+    }
+
     fn switch(&mut self, switch: Switch) -> Result<(), Refused> {
         self.stand_on(Page::system(switch.stands_on()))?;
+        let takes_plans = self.takes_plans();
         let settings = &mut self.memory.settings;
         let place = match switch {
             Switch::IncludeOwnAirports => Some(&mut settings.nearest.includes_own),
@@ -142,6 +149,11 @@ impl Navigator {
                     LocalizerCapture::Auto => LocalizerCapture::Manual,
                     LocalizerCapture::Manual => LocalizerCapture::Auto,
                 };
+                None
+            }
+            Switch::TakesPlans => {
+                self.setup.takes_plans.ok_or(Refused::KeyInhibited)?;
+                settings.takes_plans = Some(!takes_plans);
                 None
             }
             Switch::UsualField => {

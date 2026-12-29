@@ -1,7 +1,9 @@
 //! What the crew sets at the navigator and the flight goes by (190-01004-03 Rev. P, sec. 15.4).
 
-use sim3x_avionics::suite::fms::WidestScale;
-use sim3x_navigator::{CourseScale, Setting, SubKey, Switch, SystemKey};
+use sim3x_avionics::suite::fms::{PlanSource, WidestScale};
+use sim3x_navigator::{
+    CourseScale, Message, MessageLine, Setting, SharedPlans, SubKey, Switch, SystemKey,
+};
 
 use super::*;
 
@@ -71,4 +73,41 @@ fn whether_the_needle_changes_to_a_localizer_by_itself_is_set_at_the_navigator()
         );
         planning.touch(Touch::Switch(Switch::LocalizerCapture));
     }
+}
+
+/// Sec. 15.4.6.3.
+#[test]
+fn a_plan_of_the_display_waits_until_the_crew_of_the_navigator_takes_it() {
+    let mut planning = setup(None);
+    let own = |planning: &mut Planning, command: PlanCommand| {
+        let bench = &mut planning.bench;
+        let (suite, stack) = (&mut bench.suite, &mut bench.stack);
+        suite.command_with(Command::Plan(command), &planning.world, stack)
+    };
+    let shared = |planning: &Planning| planning.bench.stack.shared_plans(&planning.bench.suite);
+    own(&mut planning, PlanCommand::Source(PlanSource::Internal)).unwrap();
+    assert_eq!(shared(&planning), SharedPlans::InStep);
+    own(&mut planning, PlanCommand::Edit(PlanEdit::Remove(0))).unwrap();
+    planning.step();
+    planning.step();
+    assert_eq!(planning.flown().plan.legs.len(), 3);
+    assert_eq!(shared(&planning), SharedPlans::Offered);
+    let told = |planning: &Planning| {
+        let mut copy = *planning.bench.stack.navigator().unwrap();
+        copy.act(Work::Touch(Touch::Messages)).unwrap();
+        match copy.screen() {
+            Some(Screen::Page(view)) => match view.page {
+                PageView::Messages(list) => list.lines[0],
+                page => panic!("{page:?}"),
+            },
+            screen => panic!("{screen:?}"),
+        }
+    };
+    let off = Some(MessageLine::Unit(Message::PlansOff));
+    assert_eq!(told(&planning), off);
+    planning.touch(Touch::Switch(Switch::TakesPlans));
+    planning.step();
+    assert_eq!(planning.flown().plan.legs.len(), 2);
+    assert_eq!(shared(&planning), SharedPlans::InStep);
+    assert_ne!(told(&planning), off);
 }

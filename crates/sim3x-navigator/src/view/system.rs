@@ -220,13 +220,7 @@ impl Navigator {
                     units.filter_map(|(name, answers)| name.map(|name| Line::Unit(name, answers))),
                 )
             }
-            SystemKey::Setup => filled([
-                Line::Page(SubKey::Course),
-                Line::Page(SubKey::DateTime),
-                Line::Page(SubKey::NearestAirport),
-                Line::Page(SubKey::Radios),
-                Line::Next(Switch::Keyboard, "Keyboard", settings.keyboard.as_str()),
-            ]),
+            SystemKey::Setup => self.setup_lines(),
             SystemKey::Alerts => filled([
                 Line::Switch(Switch::Arrival, "Arrival", settings.alerts.arrival),
                 self.amount_line(Amount::Proximity, "Proximity"),
@@ -261,6 +255,22 @@ impl Navigator {
         let chosen = setting.chosen(&self.memory.settings);
         let words = chosen.and_then(|place| setting.words().get(place));
         Line::Choice(setting, name, words.copied().unwrap_or_default())
+    }
+
+    /// The figures have no unit with a display. That the key for its plans stands where fig. 15-20
+    /// has the one for a second navigator is assumed.
+    fn setup_lines(&self) -> [Option<Line>; LINES] {
+        let keyboard = self.memory.settings.keyboard.as_str();
+        let plans = Line::Switch(Switch::TakesPlans, "External FPL XFILL", self.takes_plans());
+        let lines = [
+            Some(Line::Page(SubKey::Course)),
+            Some(Line::Page(SubKey::DateTime)),
+            Some(Line::Page(SubKey::NearestAirport)),
+            Some(Line::Page(SubKey::Radios)),
+            self.setup.takes_plans.map(|_| plans),
+            Some(Line::Next(Switch::Keyboard, "Keyboard", keyboard)),
+        ];
+        filled(lines.into_iter().flatten())
     }
 
     /// In the order of fig. 15-41 and 15-44. That the pressure and the temperature follow is

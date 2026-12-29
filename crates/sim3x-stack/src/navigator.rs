@@ -119,6 +119,7 @@ pub(crate) fn step(
         plan: given.plan,
         catalog: given.catalog,
         leg: given.leg,
+        shared_plans: given.shared_plans,
         course_source: given.course_source,
         places: given.places,
         airways: given.airways,
