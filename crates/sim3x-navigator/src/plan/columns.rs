@@ -93,7 +93,8 @@ impl LegsAsked {
     }
 }
 
-/// What of a leg does not stand in its row. What is not known, or not shown, is none.
+/// What of a leg does not stand in its row. What is not known is none, and so is the altitude that
+/// clears everything while no column shows it.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct LegMore {
     /// Its place in the plan.
