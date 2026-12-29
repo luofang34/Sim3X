@@ -6,6 +6,7 @@
 
 mod airway;
 mod along;
+mod course;
 mod direct;
 mod guidance;
 mod hold;
@@ -31,6 +32,7 @@ pub use airway::{
     AirwayTouch, Airways,
 };
 pub use along::AlongTrack;
+pub use course::{CourseBy, LegCourse};
 pub(crate) use direct::DirectPage;
 pub use direct::{DirectTab, DirectTouch};
 pub(crate) use guidance::GuidancePage;
@@ -116,8 +118,8 @@ pub struct ActiveRow {
 pub struct PlanRow {
     /// Its place in the plan. That of an airway or a procedure is the place of its first leg.
     pub place: usize,
-    /// The point at its end, or what is flown until it ends at none. It is empty for a procedure,
-    /// which is [told](crate::Procedures) by itself.
+    /// The point at its end, or what else ends it. It is empty for a procedure, which is
+    /// [told](crate::Procedures) by itself.
     pub ident: PointName,
     /// The name of that point, or that of the airway.
     pub name: Text<24>,
@@ -125,6 +127,8 @@ pub struct PlanRow {
     pub kind: RowKind,
     /// What that point is for in the approach.
     pub fix: Option<ApproachFix>,
+    /// What is flown until it ends at no point.
+    pub course: Option<LegCourse>,
     /// The waypoint at its end, if the aircraft can fly direct to it (sec. 5.2). Of an airway it
     /// is the one where that is joined.
     pub waypoint: Option<Waypoint>,

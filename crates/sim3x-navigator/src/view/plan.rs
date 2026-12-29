@@ -16,6 +16,7 @@ use crate::text::Text;
 use crate::view::LINES_IN_VIEW;
 use crate::view::airway::{AirwayListView, AirwayOptionsView, AirwayView};
 use crate::view::angle::Angle;
+use crate::view::course::CourseView;
 use crate::view::direct::DirectView;
 use crate::view::hold::HoldView;
 use crate::view::parallel::ParallelView;
@@ -115,8 +116,11 @@ pub enum Head {
 /// A point of the plan in its line, which is a key.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PointLine {
-    /// Its identifier, or what is flown until a leg ends that ends at no point.
+    /// Its identifier, or what ends a leg that ends at no point. Empty where that is the turn
+    /// onto the next leg.
     pub ident: PointName,
+    /// The heading or the course of a leg that ends at no point (fig. 6-7).
+    pub course: Option<CourseView>,
     /// Its name, which a hold has not.
     pub name: Text<24>,
     /// What the line stands for.
@@ -362,7 +366,11 @@ impl Navigator {
                 }));
             }
             Some(PlanLine::Point(PointLine {
-                ident: row.ident,
+                ident: match row.course {
+                    Some(course) if course.is_all => Text::EMPTY,
+                    _ => row.ident,
+                },
+                course: row.course.map(|course| self.course_view(course)),
                 name: row.name,
                 kind: row.kind,
                 fix: row.fix,

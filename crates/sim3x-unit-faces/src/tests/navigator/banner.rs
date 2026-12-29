@@ -2,9 +2,10 @@
 //! 6-22).
 
 use sim_glass::Theme;
+use sim3x_lines::Direction;
 use sim3x_navigator::{
-    ApproachFix, HomeKey, LoadedProcedure, Plan, PlanRow, PlanTouch, ProcedureKind, Procedures,
-    RowKind, Text, Touch, WaypointKind,
+    ApproachFix, CourseBy, HomeKey, LegCourse, LoadedProcedure, Plan, PlanRow, PlanTouch,
+    ProcedureKind, Procedures, RowKind, Text, Touch, WaypointKind,
 };
 
 use super::bench::Bench;
@@ -33,6 +34,12 @@ fn plan(active: usize) -> Plan {
     );
     let mut rows: Vec<PlanRow> = plan.rows.into_iter().flatten().collect();
     [rows[5].fix, rows[6].fix] = [ApproachFix::Final, ApproachFix::MissedPoint].map(Some);
+    // The variation is 15 degrees to the east.
+    rows[1].course = Some(LegCourse {
+        by: CourseBy::Heading,
+        direction: Direction::new(271.0).unwrap(),
+        is_all: false,
+    });
     for (kind, place) in ProcedureKind::ALL.into_iter().zip(BEGINS).rev() {
         let row = PlanRow {
             place,
@@ -40,6 +47,7 @@ fn plan(active: usize) -> Plan {
             name: Text::EMPTY,
             kind: RowKind::Procedure(kind),
             fix: None,
+            course: None,
             waypoint: None,
             track: None,
             distance: None,
@@ -140,6 +148,20 @@ fn a_point_of_the_approach_tells_what_it_is_for() {
             assert!(apart.abs() < 3.0, "{apart}");
             assert!(ident.over.right() < fix.over.x);
         }
+    }
+}
+
+/// Fig. 6-7. It is white also where the aircraft flies there, as sec. 6.14 has it.
+#[test]
+fn what_is_flown_stands_over_what_ends_a_leg_without_a_waypoint() {
+    for (active, colour) in [(0, Theme::CYAN), (1, Theme::MAGENTA)] {
+        let bench = in_plan(active);
+        let page = ink(&bench);
+        let [heading, end] = ["HDG 256\u{b0}", "4551FT"].map(|word| page.word(word));
+        assert_eq!([heading.colour, end.colour], [Theme::WHITE, colour]);
+        assert!(heading.over.bottom() <= end.over.y + 1.0);
+        assert!((heading.over.x - end.over.x).abs() < 2.0);
+        assert!(heading.over.h < end.over.h);
     }
 }
 

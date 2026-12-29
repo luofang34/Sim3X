@@ -15,18 +15,18 @@ use alloc::vec::Vec;
 use sim3x_avionics::Suite;
 use sim3x_avionics::command::{Command, NavCommand};
 use sim3x_avionics::earth::wrap_360;
-use sim3x_avionics::legs::Path;
+use sim3x_avionics::legs::{End, Path};
 use sim3x_avionics::navdata::{NavDb, NavPoint};
 use sim3x_avionics::refusal::Refusal;
 use sim3x_avionics::suite::fms::{
-    self, LegKind, Navigation, NavigatorCommand, NavigatorMessage, PlanCommand, PlanEdit, PlanLeg,
-    leg_name,
+    self, FlightPlan, LegKind, Navigation, NavigatorCommand, NavigatorMessage, PlanCommand,
+    PlanEdit, PlanLeg,
 };
 use sim3x_avionics::suite::nav::{NAVIGATOR_RECEIVER, NavSource};
 use sim3x_lines::{Direction, Miles, Seconds};
 use sim3x_navigator::{
-    ActiveRow, AirwayAt, Apart, Beside, CourseSource, Navigator, ParallelEnd, ParallelLimit,
-    ParallelTrack, Plan, PlanPoint, PlanRequest, PointName, RowKind, Text, Waypoint,
+    ActiveRow, AirwayAt, Apart, Beside, CourseBy, CourseSource, LegCourse, Navigator, ParallelEnd,
+    ParallelLimit, ParallelTrack, Plan, PlanPoint, PlanRequest, PointName, RowKind, Text, Waypoint,
 };
 
 use self::holds::{crew_hold, side};
@@ -156,9 +156,15 @@ fn from_airport(flown: &Navigation, suite: &Suite) -> Option<Apart> {
     })
 }
 
-/// What the row of `leg` is called, by which a request finds it again.
-pub(crate) fn ident(leg: &PlanLeg, suite: &Suite) -> PointName {
-    let name = leg_name(leg.leg(), suite.flight.variation_deg);
+/// What the row of the leg at `place` of `plan` is called, by which a request finds it again.
+pub(crate) fn ident_at(plan: &FlightPlan, place: usize, suite: &Suite) -> Option<PointName> {
+    let next = place.checked_add(1).and_then(|next| plan.legs.get(next));
+    Some(ident(plan.legs.get(place)?, next, suite))
+}
+
+/// The same for `leg`, behind which `next` is flown.
+fn ident(leg: &PlanLeg, next: Option<&PlanLeg>, suite: &Suite) -> PointName {
+    let name = fms::leg_end(leg, next, suite.flight.variation_deg);
     // A radial at which a leg ends has such a sign as well.
     if leg.is_along_track() {
         point_name(&name)
@@ -177,6 +183,20 @@ fn name(leg: &PlanLeg) -> Text<24> {
         return cut(HOLD);
     }
     leg.ends_at().map_or(Text::EMPTY, |point| cut(&point.name))
+}
+
+/// What is flown on `leg` until it ends at no point.
+pub(crate) fn course(leg: &PlanLeg) -> Option<LegCourse> {
+    let (by, deg) = match leg.leg().path() {
+        Path::Heading { deg } => (CourseBy::Heading, *deg),
+        Path::Course { deg, .. } if leg.ends_at().is_none() => (CourseBy::Course, *deg),
+        _ => return None,
+    };
+    Some(LegCourse {
+        by,
+        direction: Direction::new(wrap_360(deg)).ok()?,
+        is_all: *leg.leg().end() == End::NextLeg,
+    })
 }
 
 pub(crate) fn row_kind(leg: &PlanLeg) -> RowKind {
@@ -285,8 +305,9 @@ fn follow(source: CourseSource, suite: &Suite) -> Result<Command, Refusal> {
 /// Where `point` stands in the plan, if it is still there: the display can have changed it
 /// meanwhile.
 fn place(point: PlanPoint, flown: &Navigation, suite: &Suite) -> Result<usize, Refusal> {
-    let leg = flown.plan.legs.get(point.place);
-    leg.filter(|leg| ident(leg, suite) == point.ident)
+    let ident = ident_at(&flown.plan, point.place, suite);
+    ident
+        .filter(|ident| *ident == point.ident)
         .map(|_| point.place)
         .ok_or(Refusal::NoSuchWaypoint)
 }

@@ -2,7 +2,7 @@
 
 use sim_glass::{Canvas, PageCaps, Point, Rect, Rgba8, Theme, pt};
 use sim3x_navigator::{
-    BeginView, Field, FieldView, GuidanceShown, GuidanceTouch, GuidanceView, LegBegin, LegPoint,
+    BeginView, EndView, Field, FieldView, GuidanceShown, GuidanceTouch, GuidanceView, LegBegin,
     LegView, NeedleView, ToFrom, Touch,
 };
 
@@ -11,7 +11,7 @@ use super::keys::{Key, Look};
 use super::pads;
 use super::settings::title;
 use super::signs::{FIX_DISC, direct, fix_disc, head};
-use super::writing::{Writing, angle, in_lines};
+use super::writing::{Writing, angle, course, in_lines};
 use crate::faces::bold;
 
 /// The six values, row by row, and how far under the top of its cell a name and a value stand.
@@ -139,6 +139,7 @@ fn points(canvas: &mut Canvas<'_>, leg: &LegView) {
             let words = format!("{} {}", BeginView::HELD, angle(*course));
             canvas.text_fitted(from, magenta, 102.0, &words);
         }
+        BeginView::Flown(flown) => canvas.text_fitted(from, magenta, 102.0, &course(flown)),
         BeginView::Leg(LegBegin::At(ident)) => {
             canvas.text_fitted(from, white, 110.0, ident.as_str());
         }
@@ -155,13 +156,16 @@ fn points(canvas: &mut Canvas<'_>, leg: &LegView) {
     }
 }
 
-/// A point in the middle of `room` round `centre`, with the disc that tells what it is for in the
-/// approach (fig. 8-48).
-fn point(canvas: &mut Canvas<'_>, centre: Point, shown: &LegPoint, (room, colour): (f32, Rgba8)) {
+/// What a leg leads to, in the middle of `room` round `centre`, with the disc that tells what a
+/// point is for in the approach (fig. 8-48).
+fn point(canvas: &mut Canvas<'_>, centre: Point, shown: &EndView, (room, colour): (f32, Rgba8)) {
     let style = bold(PageCaps::VALUE, colour);
-    let ident = shown.ident.as_str();
-    let Some(fix) = shown.fix else {
-        return canvas.text_fitted(centre, style, room, ident);
+    let (ident, fix) = match shown {
+        EndView::At(ident, Some(fix)) => (ident.as_str(), *fix),
+        EndView::At(ident, None) => {
+            return canvas.text_fitted(centre, style, room, ident.as_str());
+        }
+        EndView::Turn(flown) => return canvas.text_fitted(centre, style, room, &course(flown)),
     };
     let disc = 2.0 * FIX_DISC + 1.0;
     let room = room - disc;

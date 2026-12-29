@@ -14,7 +14,7 @@ use sim3x_navigator::{
 };
 
 use super::fixes::fix_in_row;
-use super::{goal, ident, name, row_kind};
+use super::{course, goal, ident_at, name, row_kind};
 use crate::procedures::kind_of;
 use crate::stations::cut;
 
@@ -108,10 +108,11 @@ fn leg(place: usize, figures: ListedLeg, suite: &Suite) -> Option<PlanRow> {
     let miles = |nm: Option<f64>| Miles::new(nm?).ok();
     Some(PlanRow {
         place,
-        ident: ident(leg, suite),
+        ident: ident_at(&flown.plan, place, suite)?,
         name: name(leg),
         kind: row_kind(leg),
         fix: fix_in_row(&flown.plan, place),
+        course: course(leg),
         waypoint: goal(leg),
         is_under_head: flown.plan.airway_at(place).is_some(),
         track: figures
@@ -135,6 +136,7 @@ fn airway(legs: &Range<usize>, suite: &Suite) -> Option<PlanRow> {
         name: cut(plan.airway_at(legs.start)?),
         kind: RowKind::Airway { legs: legs.len() },
         fix: None,
+        course: None,
         waypoint: entry.and_then(goal),
         is_under_head: false,
         track: None,
@@ -152,6 +154,7 @@ const fn procedure(kind: ProcedureKind, place: usize) -> PlanRow {
         name: Text::EMPTY,
         kind: RowKind::Procedure(kind),
         fix: None,
+        course: None,
         waypoint: None,
         is_under_head: false,
         track: None,
@@ -164,8 +167,8 @@ const fn procedure(kind: ProcedureKind, place: usize) -> PlanRow {
 /// The point where the airway over `legs` is left, by which a request finds it again. A hold
 /// there has the same name.
 fn exit(legs: &Range<usize>, suite: &Suite) -> Option<PointName> {
-    let all = suite.fms.navigator.flown.plan.legs.get(legs.clone())?;
-    Some(ident(all.last()?, suite))
+    let plan = &suite.fms.navigator.flown.plan;
+    ident_at(plan, legs.end.checked_sub(1)?, suite)
 }
 
 /// The place in the plan of the first leg of the airway with the row `point`, if it is still

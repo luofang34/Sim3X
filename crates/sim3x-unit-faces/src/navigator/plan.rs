@@ -1,6 +1,6 @@
 //! The pages with the flight plan (sec. 1.12, 4.1 to 4.3 and 5.6).
 
-use sim_glass::{Align, Canvas, PageCaps, Point, Rect, Text, Theme, pt};
+use sim_glass::{Align, Canvas, PageCaps, Point, Rect, Rgba8, Text, Theme, pt};
 use sim3x_navigator::{
     ApproachFix, Branch, Head, HeadLine, IdentView, LegMark, Place, PlanKey, PlanLine,
     PlanListView, PlanMenuView, PlanPageView, PlanTouch, PlanValue, PointLine, QuestionView,
@@ -14,7 +14,7 @@ use super::pads;
 use super::preview;
 use super::procedures;
 use super::signs::{bare, body, direct, head, symbol, waypoint};
-use super::writing::{Writing, angle, in_lines};
+use super::writing::{Writing, angle, course, in_lines};
 use crate::faces::bold;
 
 /// The end of the title, where the columns have their names.
@@ -211,14 +211,13 @@ fn of_plan(canvas: &mut Canvas<'_>, nth: usize, shown: &PointLine, writing: &Wri
         | RowKind::Airway { .. }
         | RowKind::Procedure(_) => None,
     };
-    let colours = [of(Theme::CYAN), Theme::WHITE];
-    waypoint(
-        canvas,
-        place,
-        [shown.ident.as_str(), shown.name.as_str()],
-        kind,
-        colours,
-    );
+    let ident = shown.ident.as_str();
+    if let Some(flown) = &shown.course {
+        leg_course(canvas, place, &course(flown), (ident, of(Theme::CYAN)));
+    } else {
+        let colours = [of(Theme::CYAN), Theme::WHITE];
+        waypoint(canvas, place, [ident, shown.name.as_str()], kind, colours);
+    }
     let fix = shown.fix.map(ApproachFix::as_str);
     let marks: Vec<&str> = fix
         .into_iter()
@@ -239,6 +238,16 @@ fn of_plan(canvas: &mut Canvas<'_>, nth: usize, shown: &PointLine, writing: &Wri
         };
         canvas.text_fitted(pt(x + wide, y), style, wide - 6.0, &written);
     }
+}
+
+/// A leg that leads to no waypoint: what is flown stands over what ends it (fig. 6-7).
+fn leg_course(canvas: &mut Canvas<'_>, place: Rect, flown: &str, (end, colour): (&str, Rgba8)) {
+    let left = place.x + 10.0;
+    let room = place.w - 18.0;
+    let small = bold(PageCaps::LABEL, Theme::WHITE).left();
+    canvas.text_fitted(pt(left, place.y + place.h * 0.26), small, room, flown);
+    let large = bold(PageCaps::VALUE, colour).left();
+    canvas.text_fitted(pt(left, place.y + place.h * 0.68), large, room, end);
 }
 
 /// The leg that is flown, from the point where it begins to the one where it ends. The list

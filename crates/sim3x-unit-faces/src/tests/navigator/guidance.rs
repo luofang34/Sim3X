@@ -3,8 +3,8 @@
 use sim_glass::{Rect, Rgba8, Theme};
 use sim3x_lines::Direction;
 use sim3x_navigator::{
-    ApproachFix, CourseSource, FieldTab, GuidanceTouch, GuidanceView, HomeKey, Leg, LegBegin,
-    LegPoint, Sequence, Stop, ToFrom, Touch,
+    ApproachFix, CourseBy, CourseSource, FieldTab, GuidanceTouch, GuidanceView, HomeKey, Leg,
+    LegBegin, LegCourse, LegPoint, Sequence, Stop, ToFrom, Touch,
 };
 
 use super::super::ink::{Ink, Shape};
@@ -27,12 +27,28 @@ fn on_approach() -> Leg {
     let point = |ident, fix| LegPoint {
         ident: text(ident),
         fix: Some(fix),
+        course: None,
     };
     Leg {
         to: point("KEYCY", ApproachFix::Final),
         next: Some(point("RW27", ApproachFix::MissedPoint)),
         ..leg()
     }
+}
+
+/// On a heading until the aircraft is so high.
+fn on_heading() -> Leg {
+    let course = LegCourse {
+        by: CourseBy::Heading,
+        direction: Direction::new(271.0).unwrap(),
+        is_all: false,
+    };
+    let to = LegPoint {
+        ident: text("4551FT"),
+        fix: None,
+        course: Some(course),
+    };
+    Leg { to, ..leg() }
 }
 
 fn with(sequence: Sequence) -> Leg {
@@ -54,6 +70,7 @@ pub(super) fn shots() -> Shots {
         ("held", guided(with(Sequence::Held(held)))),
         ("waits", guided(with(Sequence::Waits))),
         ("approach", guided(on_approach())),
+        ("heading", guided(on_heading())),
         (
             "direct",
             guided(Leg {
@@ -95,6 +112,15 @@ fn the_leg_and_its_figures_stand_over_the_course_indicator() {
     let middle = |word: &str| page.word(word).over.centre();
     assert!((middle("GPS").x - 273.0).abs() < 1.0);
     assert!(middle("KSLE").y > middle("118 KT").y);
+}
+
+#[test]
+fn what_is_flown_stands_before_what_ends_a_leg_without_a_waypoint() {
+    let page = ink(&guided(on_heading()));
+    let [heading, end] = ["HDG 256\u{b0}", "4551FT"].map(|word| page.word(word));
+    assert_eq!([heading.colour, end.colour], [Theme::MAGENTA; 2]);
+    assert!(heading.over.right() < end.over.x);
+    assert!(!page.says("KSLE"));
 }
 
 /// What a point of an approach is for stands on a disc of its colour behind it.

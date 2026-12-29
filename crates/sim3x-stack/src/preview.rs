@@ -11,11 +11,11 @@ use sim3x_avionics::navdata::NavDb;
 use sim3x_avionics::suite::fms::{LegLine, Navigation, Phase, PlanLeg};
 use sim3x_lines::Direction;
 use sim3x_navigator::{
-    MapRange, Navigator, Preview, PreviewAsked, PreviewCorner, PreviewMap, PreviewMark, PreviewOf,
-    PreviewRow,
+    MapRange, Navigator, PointName, Preview, PreviewAsked, PreviewCorner, PreviewMap, PreviewMark,
+    PreviewOf, PreviewRow,
 };
 
-use crate::plan::{ident, row_kind};
+use crate::plan::{course, ident_at, row_kind};
 use crate::stations::{Here, Stations};
 
 /// What stays free at both sides of the way and over and under it, for the words at its points,
@@ -71,8 +71,9 @@ fn rows<'a>(way: &'a Navigation, suite: &'a Suite) -> impl Iterator<Item = Previ
     let active = way.active_index();
     let legs = way.plan.legs.iter().enumerate();
     legs.map(move |(place, leg)| PreviewRow {
-        ident: ident(leg, suite),
+        ident: ident_at(&way.plan, place, suite).unwrap_or(PointName::EMPTY),
         kind: row_kind(leg),
+        course: course(leg),
         is_active: active == Some(place),
     })
 }

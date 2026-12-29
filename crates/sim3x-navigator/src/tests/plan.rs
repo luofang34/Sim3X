@@ -37,6 +37,7 @@ pub(super) fn plan(idents: &[&str], active: Option<usize>) -> Plan {
             name: text("Somewhere"),
             kind: RowKind::Waypoint(WaypointKind::Airport),
             fix: None,
+            course: None,
             waypoint: Some(place(ident, "").waypoint),
             is_under_head: false,
             track: Direction::new(90.0).ok().filter(|_| ahead),

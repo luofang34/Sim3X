@@ -9,7 +9,8 @@ use crate::legs::{End, Leg, Path};
 use crate::navdata::FixRole;
 use crate::suite::selections::compass;
 
-use super::{FlightPlan, Navigation};
+use super::strokes::plate;
+use super::{FlightPlan, Navigation, PlanLeg};
 
 /// The figures of one leg in a list.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -85,9 +86,31 @@ pub fn leg_role(leg: &Leg, next: Option<&Leg>) -> FixRole {
 /// Magnetic north is `variation_deg` east of true north.
 #[must_use]
 pub fn leg_name(leg: &Leg, variation_deg: f64) -> String {
-    let magnetic = |true_deg: f64| format!("{:03.0}", compass(true_deg - variation_deg));
+    match leg.path() {
+        Path::Heading { deg } => format!("HDG {}°", magnetic(*deg, variation_deg)),
+        _ => end(leg, variation_deg),
+    }
+}
+
+/// What ends the leg `planned`, where the list tells its heading or its course beside it: its fix,
+/// an altitude, a distance or a radial, and what the plate on the map says where only the crew
+/// ends it. One that ends with the turn onto the next leg is called by what is flown. `next` is
+/// the leg behind it.
+#[must_use]
+pub fn leg_end(planned: &PlanLeg, next: Option<&PlanLeg>, variation_deg: f64) -> String {
+    match plate(planned, next) {
+        Some(words) => words.to_owned(),
+        None => end(planned.leg(), variation_deg),
+    }
+}
+
+fn magnetic(true_deg: f64, variation_deg: f64) -> String {
+    format!("{:03.0}", compass(true_deg - variation_deg))
+}
+
+fn end(leg: &Leg, variation_deg: f64) -> String {
+    let magnetic = |true_deg: f64| magnetic(true_deg, variation_deg);
     match (leg.path(), leg.end()) {
-        (Path::Heading { deg }, _) => format!("HDG {}°", magnetic(*deg)),
         (Path::Hold { .. } | Path::Reversal { .. }, _) | (_, End::Fix) => {
             leg.fix().map_or("", |fix| &fix.ident).to_owned()
         }
@@ -95,6 +118,7 @@ pub fn leg_name(leg: &Leg, variation_deg: f64) -> String {
         (_, End::Distance { nm, .. }) => format!("D{nm:.1}"),
         (_, End::Radial { deg, .. }) => format!("R-{}", magnetic(*deg)),
         (_, End::Length(nm)) => format!("{nm:.1}NM"),
+        (Path::Heading { deg }, End::NextLeg) => format!("HDG {}°", magnetic(*deg)),
         (Path::Course { deg, .. }, End::NextLeg) => format!("CRS {}°", magnetic(*deg)),
         (_, End::Crew | End::NextLeg) => "MANSEQ".to_owned(),
     }

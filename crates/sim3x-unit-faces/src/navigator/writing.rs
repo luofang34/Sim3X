@@ -2,8 +2,9 @@
 
 use sim3x_lines::{ComSpacing, Direction, Miles, Seconds};
 use sim3x_navigator::{
-    AltitudeUnit, Amount, AmountView, Angle, DistanceUnit, Field, FieldData, FieldValue, FieldView,
-    Frequency, FuelField, FuelUnit, NavAngle, Received, Side, TemperatureUnit, Units, View,
+    AltitudeUnit, Amount, AmountView, Angle, CourseView, DistanceUnit, Field, FieldData,
+    FieldValue, FieldView, Frequency, FuelField, FuelUnit, NavAngle, Received, Side,
+    TemperatureUnit, Units, View,
 };
 
 const FOOT_M: f64 = 0.3048;
@@ -234,6 +235,11 @@ pub(super) fn angle(angle: Option<Angle>) -> String {
         Some(NavAngle::User) => "u",
     };
     format!("{}{from}", degrees(angle.map(|angle| angle.direction)))
+}
+
+/// What is flown on a leg that leads to no waypoint.
+pub(super) fn course(flown: &CourseView) -> String {
+    format!("{} {}", flown.by.as_str(), angle(flown.angle))
 }
 
 /// `words` in two lines if they are long, as the keys of the pages have them.

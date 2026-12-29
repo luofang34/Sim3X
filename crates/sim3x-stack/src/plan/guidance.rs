@@ -11,7 +11,7 @@ use sim3x_navigator::{
 };
 
 use super::fixes::fix_at;
-use super::{ident, point_name};
+use super::{course, ident, point_name};
 use crate::Stack;
 use crate::stations::cut;
 
@@ -23,9 +23,17 @@ impl Stack {
         self.navigator()?;
         let flown = &suite.fms.navigator.flown;
         let leg = flown.leg.as_ref()?;
-        let point = |leg: &PlanLeg, place: Option<usize>| LegPoint {
-            ident: ident(leg, suite),
-            fix: place.and_then(|place| fix_at(&flown.plan, place)),
+        let point = |leg: &PlanLeg, place: Option<usize>| {
+            let behind = place.and_then(|place| place.checked_add(1));
+            LegPoint {
+                ident: ident(
+                    leg,
+                    behind.and_then(|next| flown.plan.legs.get(next)),
+                    suite,
+                ),
+                fix: place.and_then(|place| fix_at(&flown.plan, place)),
+                course: course(leg),
+            }
         };
         let next = flown.next_leg();
         Some(Leg {

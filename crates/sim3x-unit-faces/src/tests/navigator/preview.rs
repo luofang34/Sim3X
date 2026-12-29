@@ -3,9 +3,9 @@
 use sim_glass::{Rect, Theme};
 use sim3x_lines::Direction;
 use sim3x_navigator::{
-    AirwayTouch, MapRange, PREVIEW_CORNERS, PREVIEW_MARKS, PlanKey, PlanTouch, Preview,
-    PreviewAsked, PreviewCorner, PreviewMap, PreviewMark, PreviewOf, PreviewRow, PreviewTouch,
-    RowKind, Touch, WaypointKind,
+    AirwayTouch, CourseBy, LegCourse, MapRange, PREVIEW_CORNERS, PREVIEW_MARKS, PlanKey, PlanTouch,
+    Preview, PreviewAsked, PreviewCorner, PreviewMap, PreviewMark, PreviewOf, PreviewRow,
+    PreviewTouch, RowKind, Touch, WaypointKind,
 };
 
 use super::super::ink::Ink;
@@ -36,6 +36,7 @@ pub(super) fn preview(asked: PreviewAsked) -> Preview {
         let row = PreviewRow {
             ident: text(ident),
             kind: RowKind::Waypoint(*kind),
+            course: None,
             is_active: is_plan && nth == 2,
         };
         (row, at.map(|to| to / miles))
@@ -109,17 +110,22 @@ fn on_map(page: &Ink, map: Rect) -> Vec<String> {
     words.map(|word| word.text.clone()).collect()
 }
 
+/// The words in the list of the plan.
+fn in_list(page: &Ink) -> Ink {
+    let words = page.words.iter();
+    let words = words.filter(|word| word.over.x < PLAN[1].x && word.over.x > PLAN[0].x);
+    Ink {
+        words: words.cloned().collect(),
+        ..Ink::default()
+    }
+}
+
 // Fig. 4-70.
 #[test]
 fn the_plan_stands_beside_its_map_with_the_leg_that_is_flown() {
     let mut bench = of_plan();
     let page = ink(&bench);
-    let listed = page.words.iter();
-    let listed = listed.filter(|word| word.over.x < PLAN[1].x && word.over.x > PLAN[0].x);
-    let listed = Ink {
-        words: listed.cloned().collect(),
-        ..Ink::default()
-    };
+    let listed = in_list(&page);
     for word in ["Flight Plan Preview", "KSLE", "UBG", "KOLM"] {
         assert_eq!(listed.word(word).colour, Theme::WHITE, "{word}");
     }
@@ -193,4 +199,27 @@ fn the_maps_are_as_wide_as_the_unit_counts_on() {
         let [wide, high] = of.window();
         assert!((map.w / wide - map.h / high).abs() < 0.01);
     }
+}
+
+/// Fig. 4-82.
+#[test]
+fn what_is_flown_stands_over_what_ends_a_leg_without_a_waypoint() {
+    let mut bench = of_plan();
+    let mut rows = bench.inputs.preview.iter_mut().flat_map(|it| &mut it.rows);
+    let row = rows.nth(1).unwrap().as_mut().unwrap();
+    row.kind = RowKind::Leg;
+    row.ident = text("540FT");
+    row.course = Some(LegCourse {
+        by: CourseBy::Heading,
+        direction: Direction::new(118.0).unwrap(),
+        is_all: false,
+    });
+    bench.unit.step(&bench.inputs, 0.25);
+    let page = in_list(&ink(&bench));
+    let [heading, end] = ["HDG 103\u{b0}", "540FT"].map(|word| page.word(word).over);
+    assert!(heading.bottom() <= end.y + 1.0, "{heading:?} {end:?}");
+    assert!((heading.x - end.x).abs() < 2.0);
+    // The point before it is not in the way.
+    let before = page.word("KSLE").over;
+    assert!(before.bottom() <= heading.y + 1.0, "{before:?} {heading:?}");
 }

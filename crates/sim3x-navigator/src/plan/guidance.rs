@@ -18,7 +18,7 @@ use crate::scroll::Scroll;
 use crate::system::Setting;
 use crate::text::Text;
 
-use super::{PlanRequest, PointName};
+use super::{LegCourse, PlanRequest, PointName};
 
 choices!(
     /// What the course indicator of the aircraft shows of this unit (sec. 8.4).
@@ -46,12 +46,14 @@ pub struct Leg {
 }
 
 /// What a leg leads to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct LegPoint {
     /// What it is called.
     pub ident: PointName,
     /// What it is for in the approach.
     pub fix: Option<ApproachFix>,
+    /// What is flown until the leg ends at no point.
+    pub course: Option<LegCourse>,
 }
 
 /// Where a leg begins.

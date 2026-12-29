@@ -15,6 +15,7 @@ fn with_procedures(active: usize) -> Bench {
             name: Text::EMPTY,
             kind: RowKind::Procedure(kind),
             fix: None,
+            course: None,
             waypoint: None,
             track: None,
             distance: None,
@@ -109,6 +110,40 @@ fn a_point_of_an_approach_tells_in_its_line_what_it_is_for() {
     });
     let coldi = Some(("COLDI".to_owned(), Some(ApproachFix::Final)));
     assert_eq!(fixes, [None, coldi, None]);
+}
+
+/// Fig. 6-7. A leg that ends with the turn onto the next one has nothing but its heading.
+#[test]
+fn what_is_flown_stands_in_the_line_of_a_leg_without_a_waypoint() {
+    let mut bench = with_procedures(1);
+    let told = bench.inputs.plan.as_mut().unwrap();
+    let mut rows = told.rows.iter_mut().flatten().skip(2);
+    let [climb, turn] = [rows.next().unwrap(), rows.nth(1).unwrap()];
+    for (row, is_all) in [(climb, false), (turn, true)] {
+        row.kind = RowKind::Leg;
+        row.course = Some(LegCourse {
+            by: CourseBy::Heading,
+            direction: Direction::new(118.0).unwrap(),
+            is_all,
+        });
+    }
+    bench.inputs.variation_deg = Some(-10.0);
+    bench.wait(STEP_S);
+    bench.touch(Touch::Down).unwrap();
+    let points = list(&bench).lines.into_iter().flatten();
+    let points = points.filter_map(|line| match line {
+        PlanLine::Point(point) => Some((point.ident, point.course)),
+        _ => None,
+    });
+    let heading = CourseView {
+        by: CourseBy::Heading,
+        angle: Some(Angle {
+            direction: Direction::new(128.0).unwrap(),
+            from: NavAngle::Magnetic,
+        }),
+    };
+    let expected = [(text("JACKS"), Some(heading)), (Text::EMPTY, Some(heading))];
+    assert_eq!(points.collect::<Vec<_>>(), expected);
 }
 
 /// The mark of the leg that is flown runs from point to point, past the row between them.

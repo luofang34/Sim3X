@@ -13,6 +13,7 @@ use super::*;
 
 mod banner;
 mod beside;
+mod courses;
 mod fixes;
 mod routes;
 

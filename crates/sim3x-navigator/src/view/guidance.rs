@@ -4,10 +4,12 @@ use crate::field::{Field, FieldPlace};
 use crate::navigator::Navigator;
 use crate::number::NumberEntry;
 use crate::output::ToFrom;
-use crate::plan::{CourseSource, GuidancePage, LegBegin, LegPoint, Sequence};
+use crate::plan::{CourseSource, GuidancePage, LegBegin, LegPoint, PointName, Sequence};
+use crate::procedures::ApproachFix;
 
 use super::Ink;
 use super::angle::Angle;
+use super::course::CourseView;
 use super::system::FieldView;
 
 /// The page with the guidance, or one that belongs to it.
@@ -57,10 +59,19 @@ pub struct GuidanceShown {
 pub struct LegView {
     /// What stands before the point that it leads to.
     pub begin: BeginView,
-    /// That point.
-    pub to: LegPoint,
-    /// The one behind it.
-    pub next: Option<LegPoint>,
+    /// What it leads to.
+    pub to: EndView,
+    /// What is flown after it.
+    pub next: Option<EndView>,
+}
+
+/// What a leg leads to.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum EndView {
+    /// A point, or what else ends it, and what the point is for in the approach (fig. 8-48).
+    At(PointName, Option<ApproachFix>),
+    /// The turn onto the next leg, until which this is flown.
+    Turn(CourseView),
 }
 
 /// What stands before the point to which the leg leads.
@@ -70,6 +81,9 @@ pub enum BeginView {
     Leg(LegBegin),
     /// The course that is held through the point (fig. 8-48). None stands for dashes.
     Held(Option<Angle>),
+    /// What is flown on a leg that leads to no waypoint. That it stands there as a course that is
+    /// held does is assumed: no figure has such a leg on this page.
+    Flown(CourseView),
 }
 
 impl BeginView {
@@ -127,10 +141,15 @@ impl Navigator {
             leg: leg.map(|leg| LegView {
                 begin: match leg.sequence {
                     Sequence::Held(course) => BeginView::Held(self.angle(course)),
-                    Sequence::Runs(_) | Sequence::Waits => BeginView::Leg(leg.begin),
+                    Sequence::Runs(_) | Sequence::Waits => match leg.to.course {
+                        Some(course) if !course.is_all => {
+                            BeginView::Flown(self.course_view(course))
+                        }
+                        _ => BeginView::Leg(leg.begin),
+                    },
                 },
-                to: leg.to,
-                next: leg.next,
+                to: self.leg_end(&leg.to),
+                next: leg.next.map(|next| self.leg_end(&next)),
             }),
             needle: self.guidance().map(|guidance| NeedleView {
                 right: guidance.needle,
@@ -141,6 +160,13 @@ impl Navigator {
                 .has_course_key
                 .then(|| self.course_source().is_some()),
             hold_key: self.hold_word(),
+        }
+    }
+
+    fn leg_end(&self, leg: &LegPoint) -> EndView {
+        match leg.course {
+            Some(course) if course.is_all => EndView::Turn(self.course_view(course)),
+            _ => EndView::At(leg.ident, leg.fix),
         }
     }
 

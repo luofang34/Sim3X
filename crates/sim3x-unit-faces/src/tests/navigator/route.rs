@@ -53,6 +53,7 @@ pub(super) fn plan_of(legs: &[(&str, &str, RowKind)], active: usize) -> Plan {
             name: text(name),
             kind: *kind,
             fix: None,
+            course: None,
             waypoint: match kind {
                 RowKind::Waypoint(kind) => Some(waypoint(ident, *kind)),
                 _ => None,
@@ -93,6 +94,7 @@ fn to(ident: &str) -> LegPoint {
     LegPoint {
         ident: text(ident),
         fix: None,
+        course: None,
     }
 }
 

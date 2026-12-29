@@ -2,12 +2,12 @@
 //! held (190-01004-03 Rev. P, sec. 1.11, 8.4 and 8.5).
 
 use sim3x_avionics::command::NavCommand;
-use sim3x_avionics::suite::fms::PlanSource;
+use sim3x_avionics::suite::fms::{PlanLeg, PlanSource};
 use sim3x_avionics::suite::nav::NavSource;
 use sim3x_lines::Miles;
 use sim3x_navigator::{
-    BeginView, CourseSource, FieldValue, GuidanceShown, GuidanceTouch, GuidanceView, LegBegin,
-    Text, ToFrom,
+    BeginView, CourseSource, EndView, FieldValue, GuidanceShown, GuidanceTouch, GuidanceView,
+    LegBegin, Text, ToFrom,
 };
 
 use super::*;
@@ -59,8 +59,8 @@ fn the_page_shows_the_leg_as_the_display_flies_it() {
     let (leg, next) = (flown.leg.clone().unwrap(), flown.next_leg().unwrap());
     let page = planning.guidance();
     let shown = page.leg.unwrap();
-    assert_eq!(shown.to.ident.as_str(), leg.to.ident());
-    assert_eq!(shown.next.unwrap().ident.as_str(), next.ident());
+    let at = |leg: &PlanLeg| EndView::At(Text::new(leg.ident()).unwrap(), None);
+    assert_eq!((shown.to, shown.next), (at(&leg.to), Some(at(&next))));
     let from = LegBegin::At(Text::new(&leg.from_ident).unwrap());
     assert_eq!(shown.begin, BeginView::Leg(from));
     let [distance, track, bearing, ..] = page.fields.map(|field| field.unwrap().value.unwrap());
@@ -101,7 +101,7 @@ fn a_leg_from_a_point_along_the_plan_tells_its_name_with_the_gap() {
     }
     planning.step();
     let shown = planning.guidance().leg.unwrap();
-    assert_eq!(shown.to.ident.as_str(), "ALPHA");
+    assert_eq!(shown.to, EndView::At(Text::new("ALPHA").unwrap(), None));
     let from = LegBegin::At(Text::new("BRAVO +3").unwrap());
     assert_eq!(shown.begin, BeginView::Leg(from));
 }
