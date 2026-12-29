@@ -5,9 +5,9 @@ use serde::{Deserialize, Serialize};
 use super::capture::within_a_dot;
 use super::laws::State;
 use super::modes::held_bank;
-use super::{Afcs, ArmedDescent, Disconnect, FLASH_S, Lateral, Situation, Vertical};
-use crate::refusal::{DirectorRefusal, Refusal};
-use crate::suite::nav::SourceKind;
+use super::{
+    Afcs, ArmedDescent, Disconnect, FLASH_S, Guide, Lateral, Refusal, Situation, Vertical,
+};
 
 /// Farthest the wheel moves altitude hold from where it began, feet.
 const ALTITUDE_TRIM_FT: f64 = 200.0;
@@ -77,7 +77,7 @@ impl AfcsKey {
             Self::YawDamper => fit.yaw_damper,
             Self::Level => fit.level_key,
             Self::Track => fit.track_mode,
-            Self::TakeoffGoAround => fit.takeoff_mode || !situation.sensed.on_ground,
+            Self::TakeoffGoAround => fit.takeoff_mode || !situation.on_ground,
             _ => true,
         }
     }
@@ -93,7 +93,7 @@ impl Afcs {
     ) -> Result<(), Refusal> {
         // The breaker takes the keys with the servos, and the alert of that is silenced on the
         // display alone (190-02472-00, "AFCS Aural Alert").
-        let heard = !situation.sensed.servos.unpowered;
+        let heard = !situation.servos.unpowered;
         match key {
             AfcsKey::Protection => self.protection.enabled = !self.protection.enabled,
             AfcsKey::Disconnect if !heard => {}
@@ -126,12 +126,12 @@ impl Afcs {
         key: AfcsKey,
         situation: &Situation<'_>,
     ) -> Result<(), Refusal> {
-        let state = situation.state().ok_or(Refusal::AttitudeOrAirDataInvalid)?;
+        let state = situation.state().ok_or(Refusal::NoAttitude)?;
         if state.air.is_none() && key.needs_air_data() {
-            return Err(Refusal::AttitudeOrAirDataInvalid);
+            return Err(Refusal::NoAirData);
         }
         if !key.installed(situation) {
-            return Err(Refusal::NotInstalled);
+            return Err(Refusal::NotFitted);
         }
         match key {
             AfcsKey::Autopilot if self.engaged => self.disengage(),
@@ -152,7 +152,7 @@ impl Afcs {
             AfcsKey::Airspeed => {
                 self.toggle_vertical(Vertical::Airspeed, &state);
                 // Before the takeoff the only speed worth holding is the one to climb at.
-                if self.vertical == Vertical::Airspeed && situation.sensed.stands() {
+                if self.vertical == Vertical::Airspeed && situation.stands {
                     self.reference.ias_kt = situation.limits.climb_kt;
                 }
             }
@@ -178,15 +178,15 @@ impl Afcs {
         situation: &Situation<'_>,
         state: &State,
     ) -> Result<(), Refusal> {
-        let servos = situation.sensed.servos;
+        let servos = situation.servos;
         if !servos.available || servos.disconnect_held {
-            return Err(Refusal::ServosUnavailable);
+            return Err(Refusal::ServosNotReady);
         }
         if self.testing {
-            return Err(Refusal::PreflightTest);
+            return Err(Refusal::TestRuns);
         }
         if !state.is_within(situation.limits) {
-            return Err(DirectorRefusal::TooSteep.into());
+            return Err(Refusal::TooSteep);
         }
         self.turn_on(state);
         self.engaged = true;
@@ -232,7 +232,7 @@ impl Afcs {
     fn toggle_director(&mut self, state: &State) -> Result<(), Refusal> {
         // The key is dead while the autopilot follows the director.
         if self.engaged {
-            return Err(DirectorRefusal::AutopilotEngaged.into());
+            return Err(Refusal::AutopilotEngaged);
         }
         if self.director {
             self.turn_off();
@@ -255,7 +255,7 @@ impl Afcs {
         };
         match chosen {
             Lateral::Heading if state.heading_deg.is_none() => {
-                return Err(Refusal::AttitudeOrAirDataInvalid);
+                return Err(Refusal::NoHeading);
             }
             Lateral::Track if state.track_deg.is_none() => return Err(Refusal::NoPosition),
             _ => {}
@@ -318,8 +318,7 @@ impl Afcs {
 
     /// Arms the course of the selected source, or flies it where it is near.
     fn arm_course(&mut self, situation: &Situation<'_>, state: &State) -> Result<(), Refusal> {
-        let cdi = &situation.nav.cdi;
-        if cdi.kind != SourceKind::Gps {
+        if situation.course.guide != Guide::Gps {
             situation.may_receive()?;
         }
         let mode = Self::lateral_for_source(situation, state).ok_or(Refusal::NoGuidance)?;
@@ -354,16 +353,16 @@ impl Afcs {
         let Some((lateral, path)) = Self::approach_path(situation) else {
             return self.approach_by_course(situation, state);
         };
-        if !situation.nav.cdi.is_guided() {
+        if !situation.course.is_guided() {
             return Err(Refusal::NoGuidance);
         }
         if lateral == Lateral::Localizer {
             situation.may_receive()?;
-        } else if situation.sensed.gps.is_none() {
+        } else if situation.ground_speed_kt.is_none() {
             return Err(Refusal::NoPosition);
         }
         if state.air.is_none() {
-            return Err(Refusal::AttitudeOrAirDataInvalid);
+            return Err(Refusal::NoAirData);
         }
         self.flashing.lost_lateral = None;
         self.flashing.lost_vertical = None;
@@ -397,7 +396,7 @@ impl Afcs {
             return Ok(());
         }
         if self.lateral.navigates() || self.lateral_armed.is_some() {
-            return Err(DirectorRefusal::NoPath.into());
+            return Err(Refusal::NoPath);
         }
         self.arm_course(situation, state)?;
         self.approach_course = self.lateral_armed.or(Some(self.lateral));
@@ -412,7 +411,7 @@ impl Afcs {
     fn takeoff_go_around(&mut self, situation: &Situation<'_>, state: &State) {
         self.turn_on(state);
         self.clear_modes();
-        let (lateral, vertical) = if situation.sensed.on_ground {
+        let (lateral, vertical) = if situation.on_ground {
             (Lateral::Takeoff, Vertical::Takeoff)
         } else {
             if !situation.limits.fit.flies_go_around {
@@ -426,7 +425,7 @@ impl Afcs {
 
     fn wheel(&mut self, clicks: i32, situation: &Situation<'_>) -> Result<(), Refusal> {
         if !self.director {
-            return Err(DirectorRefusal::Off.into());
+            return Err(Refusal::DirectorOff);
         }
         let clicks = f64::from(clicks);
         self.flashing.reference_s = FLASH_S;
@@ -452,7 +451,7 @@ impl Afcs {
                 let turned = situation.speed_unit.stepped_kt(reference.ias_kt, -clicks);
                 reference.ias_kt = turned.clamp(limits.speed_kt[0], limits.speed_kt[1]);
             }
-            _ => return Err(DirectorRefusal::NothingToAdjust.into()),
+            _ => return Err(Refusal::NothingToAdjust),
         }
         Ok(())
     }
@@ -461,11 +460,11 @@ impl Afcs {
     /// keep: the wings go level, and then there is none to change.
     fn turn_bank(&mut self, clicks: i32) -> Result<(), Refusal> {
         if !self.director {
-            return Err(DirectorRefusal::Off.into());
+            return Err(Refusal::DirectorOff);
         }
         let bank = &mut self.reference.roll_deg;
         if self.lateral != Lateral::Roll || *bank == 0.0 {
-            return Err(DirectorRefusal::NothingToAdjust.into());
+            return Err(Refusal::NothingToAdjust);
         }
         let kept = (bank.abs() - f64::from(clicks)).max(0.0);
         *bank = held_bank(kept * bank.signum());

@@ -12,7 +12,9 @@ mod keys;
 mod laws;
 mod modes;
 mod protection;
+mod refusal;
 mod reversion;
+mod situation;
 mod speeds;
 mod status;
 #[cfg(test)]
@@ -23,19 +25,17 @@ pub use keys::AfcsKey;
 pub(super) use laws::plan_turn_deg;
 pub use modes::{ArmedDescent, Lateral, Vertical};
 pub use protection::{EnvelopeProtection, EnvelopePush, Push};
+pub(super) use refusal::Refusal;
+pub(super) use situation::{
+    Air, Attitude, Course, Descent, DescentBar, DescentPath, GlideSlope, Glidepath, Guide, Plan,
+    ReceiverBar, Servos, Situation, Steering,
+};
 pub use status::{AutopilotStatus, YawDamperStatus};
 
 use serde::{Deserialize, Serialize};
 
-use crate::aircraft::{AutopilotLimits, SpeedUnit};
-use crate::refusal::Refusal;
-use crate::sensed::Sensed;
-
-use super::fms::Fms;
-use super::nav::Nav;
-use super::vnav::Vnav;
 pub(super) use heading::SelectedHeading;
-use laws::{AirState, Laws, State};
+use laws::Laws;
 pub(super) use laws::{BANKED_IN_S, Followed, plan_bank_deg};
 
 /// Seconds a mode change is flashed.
@@ -162,62 +162,6 @@ pub struct Afcs {
     began_at_ft: Option<f64>,
 }
 
-/// Everything the director reads.
-pub(super) struct Situation<'a> {
-    pub(super) sensed: &'a Sensed,
-    pub(super) altitude_ft: Option<f64>,
-    pub(super) tas_kt: Option<f64>,
-    pub(super) track_deg: Option<f64>,
-    pub(super) accel_kt_s: f64,
-    pub(super) above_ground_ft: Option<f64>,
-    pub(super) variation_deg: f64,
-    pub(super) selected_ft: f64,
-    pub(super) nav: &'a Nav,
-    pub(super) fms: &'a Fms,
-    pub(super) vnav: &'a Vnav,
-    /// The navigation database can be read, whatever its date.
-    pub(super) has_navdata: bool,
-    pub(super) limits: &'a AutopilotLimits,
-    /// A speed to hold is a whole number of this.
-    pub(super) speed_unit: SpeedUnit,
-}
-
-impl Situation<'_> {
-    /// What the laws read, while there is an attitude.
-    fn state(&self) -> Option<State> {
-        let attitude = self.sensed.attitude?;
-        Some(State {
-            pitch_deg: attitude.pitch_deg,
-            roll_deg: attitude.roll_deg,
-            heading_deg: attitude.heading_deg,
-            track_deg: self.track_deg,
-            ground_speed_kt: self.sensed.gps.map(|fix| fix.ground_speed_kt),
-            air: self.air(),
-        })
-    }
-
-    /// What a receiver gives is flown only by an aircraft that knows where it is, and only
-    /// with a navigation database aboard.
-    fn may_receive(&self) -> Result<(), Refusal> {
-        self.sensed.gps.ok_or(Refusal::NoPosition)?;
-        self.has_navdata.then_some(()).ok_or(Refusal::NoDatabase)
-    }
-
-    fn air(&self) -> Option<AirState> {
-        let air = self.sensed.air?;
-        Some(AirState {
-            ias_kt: air.ias_kt,
-            whole_ias_kt: self.speed_unit.stepped_kt(air.ias_kt, 0.0),
-            // An autopilot is sent the indicated airspeed and no temperature, so it flies on
-            // while the true airspeed is not known.
-            tas_kt: self.tas_kt.unwrap_or(air.ias_kt),
-            accel_kt_s: self.accel_kt_s,
-            vs_fpm: air.vs_fpm,
-            altitude_ft: self.altitude_ft?,
-        })
-    }
-}
-
 impl Afcs {
     /// Flies on for `dt_s` seconds. Returns the turn that is left to the `selected` heading,
     /// degrees; none while nothing follows it, and the turn stays as it is.
@@ -228,12 +172,12 @@ impl Afcs {
         dt_s: f64,
     ) -> Option<f64> {
         self.count_down(dt_s);
-        let servos = situation.sensed.servos;
-        self.testing = servos.available && situation.sensed.uptime_s < PREFLIGHT_TEST_S;
+        let servos = situation.servos;
+        self.testing = servos.available && situation.uptime_s < PREFLIGHT_TEST_S;
         self.servos_ready = servos.available;
         self.trim_ready = !servos.trim_failed;
-        self.on_ground = situation.sensed.on_ground;
-        self.attitude_valid = situation.sensed.attitude.is_some();
+        self.on_ground = situation.on_ground;
+        self.attitude_valid = situation.attitude.is_some();
         if self.yaw_damper && !servos.available {
             self.yaw_damper = false;
             self.yaw_disconnect = Some(Disconnect::Automatic);

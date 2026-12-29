@@ -11,6 +11,7 @@ mod hazards;
 mod logs;
 mod plan;
 mod sensors;
+mod situation;
 mod source;
 mod timers;
 mod vertical;

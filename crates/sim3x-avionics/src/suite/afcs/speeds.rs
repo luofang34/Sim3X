@@ -26,7 +26,7 @@ impl Afcs {
         air: Option<&AirState>,
     ) -> f64 {
         let held = self.limit.take();
-        let flies = self.engaged && !situation.sensed.on_ground;
+        let flies = self.engaged && !situation.on_ground;
         let Some(air) = air.filter(|_| flies) else {
             return pitch;
         };

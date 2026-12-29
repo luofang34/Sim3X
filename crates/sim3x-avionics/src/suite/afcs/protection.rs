@@ -176,7 +176,7 @@ impl Afcs {
     /// That it waits for the test of the servos is assumed, and not written in 190-02291-02:
     /// until the test is over they are not known to work.
     fn watches(&self, situation: &Situation<'_>, state: &State) -> bool {
-        let servos = situation.sensed.servos;
+        let servos = situation.servos;
         self.protection.enabled
             && self.protection.armed
             && servos.available
@@ -193,10 +193,10 @@ impl Afcs {
             self.protection.release();
             return;
         };
-        let servos = situation.sensed.servos;
+        let servos = situation.servos;
         let guard = &mut self.protection;
         guard.arm(situation.above_ground_ft);
-        guard.held_s = if servos.disconnect_held && !situation.sensed.on_ground {
+        guard.held_s = if servos.disconnect_held && !situation.on_ground {
             guard.held_s + dt_s
         } else {
             0.0

@@ -5,12 +5,8 @@
 //! pitch. An armed one is armed no longer. The annunciation of what was lost flashes until
 //! the pilot answers.
 
-use crate::navdata::ApproachGuidance;
-use crate::suite::fms::Fms;
-use crate::suite::nav::{LocalizerSwitch, NavSource, SourceKind, VerticalKind};
-
 use super::laws::State;
-use super::{Afcs, AfcsKey, ArmedDescent, FLASH_S, Lateral, Situation, Vertical, descent};
+use super::{Afcs, AfcsKey, ArmedDescent, FLASH_S, Guide, Lateral, Situation, Vertical, descent};
 
 impl Afcs {
     /// Ends every mode whose source has gone.
@@ -39,7 +35,7 @@ impl Afcs {
     /// satellite course is followed on until the localizer is captured. One only armed gives
     /// way to the localizer at once.
     fn arm_switched_localizer(&mut self, situation: &Situation<'_>) {
-        let switched = situation.nav.localizer_switch == LocalizerSwitch::Automatic;
+        let switched = situation.plan.has_changed_to_localizer;
         let answered = core::mem::replace(&mut self.switch_answered, switched);
         let now = switched && !answered;
         let flown = self.lateral == Lateral::Gps && self.lateral_armed.is_none();
@@ -49,18 +45,17 @@ impl Afcs {
     }
 
     fn lateral_holds(&self, situation: &Situation<'_>, state: &State) -> bool {
-        let nav = situation.nav;
+        let plan = &situation.plan;
         match self.lateral {
             Lateral::Heading => state.heading_deg.is_some(),
             Lateral::Track => state.track_deg.is_some(),
             Lateral::Gps => {
-                let past_final = situation.fms.past_final_fix();
                 // On the final approach only the localizer may lead to the runway.
-                let waits = nav.localizer_switch == LocalizerSwitch::Automatic && !past_final;
-                situation.fms.guidance.is_some() && (nav.cdi.kind == SourceKind::Gps || waits)
+                let waits = plan.has_changed_to_localizer && !plan.is_past_final_fix;
+                plan.steering.is_some() && (situation.course.guide == Guide::Gps || waits)
             }
-            Lateral::Vor => received(situation, SourceKind::Vor),
-            Lateral::Localizer | Lateral::BackCourse => received(situation, SourceKind::Localizer),
+            Lateral::Vor => received(situation, Guide::Vor),
+            Lateral::Localizer | Lateral::BackCourse => received(situation, Guide::Localizer),
             Lateral::Roll | Lateral::Level | Lateral::Takeoff | Lateral::GoAround => true,
         }
     }
@@ -69,14 +64,10 @@ impl Afcs {
         if state.air.is_none() && !self.vertical.flies_without_air_data() {
             return false;
         }
-        let signal = |kind| {
-            let vdi = situation.nav.vdi;
-            vdi.is_some_and(|vdi| vdi.kind == kind && !vdi.preview && vdi.up.is_some())
-        };
         match self.vertical {
-            Vertical::Glidepath => signal(VerticalKind::Glidepath),
+            Vertical::Glidepath => situation.plan.glidepath.is_some(),
             Vertical::Glideslope => {
-                situation.may_receive().is_ok() && signal(VerticalKind::Glideslope)
+                situation.may_receive().is_ok() && situation.course.glide_slope.is_some()
             }
             Vertical::Profile => state
                 .air
@@ -169,13 +160,14 @@ impl Afcs {
         self.descent_armed = self.descent_armed.filter(|_| along);
     }
 
-    /// The crew chose another source than `from`. What followed the old one ends, but an
-    /// approach armed on the satellite course goes on waiting for its localizer.
-    pub(in crate::suite) fn source_chosen(&mut self, from: NavSource, situation: &Situation<'_>) {
+    /// The crew chose another source than the one before, which was the plan if `from_plan`. What
+    /// followed the old one ends, but an approach armed on the satellite course goes on waiting
+    /// for its localizer.
+    pub(in crate::suite) fn source_chosen(&mut self, from_plan: bool, situation: &Situation<'_>) {
         let Some(state) = situation.state().filter(|_| self.director) else {
             return;
         };
-        let ahead = |mode: &Lateral| from == NavSource::Gps && mode.follows_localizer();
+        let ahead = |mode: &Lateral| from_plan && mode.follows_localizer();
         if let Some(lost) = self.lateral_armed.filter(|mode| !ahead(mode)) {
             self.lateral_armed = None;
             self.flashing.lost_lateral = Some((lost, FLASH_S));
@@ -200,43 +192,26 @@ impl Afcs {
     }
 }
 
-/// The selected receiver gives a signal of `kind` that may be flown.
-fn received(situation: &Situation<'_>, kind: SourceKind) -> bool {
-    let cdi = &situation.nav.cdi;
-    situation.may_receive().is_ok() && cdi.kind == kind && cdi.right.is_some()
+/// The selected receiver gives a signal of `guide` that may be flown.
+fn received(situation: &Situation<'_>, guide: Guide) -> bool {
+    let course = &situation.course;
+    situation.may_receive().is_ok() && course.guide == guide && course.needle.is_some()
 }
 
 /// `mode` may be armed: the source it is to follow is there, or comes by itself.
 fn may_wait(mode: Lateral, situation: &Situation<'_>) -> bool {
-    let kind = situation.nav.cdi.kind;
+    let guide = situation.course.guide;
     match mode {
-        Lateral::Gps => kind == SourceKind::Gps && situation.fms.guidance.is_some(),
+        Lateral::Gps => guide == Guide::Gps && situation.plan.steering.is_some(),
         // A station may be out of reach for a while.
-        Lateral::Vor => kind == SourceKind::Vor,
+        Lateral::Vor => guide == Guide::Vor,
         Lateral::Localizer => {
-            received(situation, SourceKind::Localizer)
-                || (situation.may_receive().is_ok() && localizer_ahead(situation))
+            received(situation, Guide::Localizer)
+                || (situation.may_receive().is_ok() && situation.plan.is_localizer_ahead)
         }
-        Lateral::BackCourse => received(situation, SourceKind::Localizer),
+        Lateral::BackCourse => received(situation, Guide::Localizer),
         _ => false,
     }
-}
-
-/// The source will change itself to the localizer of the approach in the plan.
-pub(super) fn localizer_ahead(situation: &Situation<'_>) -> bool {
-    let nav = situation.nav;
-    nav.source == NavSource::Gps
-        && nav.localizer_switch != LocalizerSwitch::ByHand
-        && matches!(
-            approach_ahead(situation.fms),
-            Some(ApproachGuidance::Ils | ApproachGuidance::Localizer)
-        )
-}
-
-/// The guidance of the approach in the plan, until its missed approach begins.
-pub(super) fn approach_ahead(fms: &Fms) -> Option<ApproachGuidance> {
-    let loaded = fms.approach().filter(|_| !fms.on_missed());
-    loaded.map(|loaded| loaded.guidance)
 }
 
 /// The lateral mode that `path` is flown with, where it needs one.

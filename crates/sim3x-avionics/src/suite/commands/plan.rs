@@ -84,7 +84,7 @@ impl Suite {
         if switched {
             self.navigate(beside);
             let mut afcs = self.afcs.clone();
-            afcs.source_chosen(NavSource::Gps, &self.situation());
+            afcs.source_chosen(true, &self.situation());
             self.afcs = afcs;
         }
     }

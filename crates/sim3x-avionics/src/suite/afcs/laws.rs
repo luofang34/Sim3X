@@ -7,10 +7,8 @@ use crate::aircraft::AutopilotLimits;
 use crate::earth::{FEET_PER_NM, wrap_180, wrap_360};
 use crate::legs::{Side, turn_bank_deg};
 use crate::suite::flight::blend;
-use crate::suite::fms::{GpsGuidance, PlanSource};
-use crate::suite::nav::VerticalKind;
 
-use super::{Afcs, Commands, Lateral, Situation, Vertical};
+use super::{Afcs, Commands, Lateral, Situation, Steering, Vertical};
 
 /// Bank per degree of heading or track error.
 pub(super) const BANK_PER_DEG: f64 = 1.2;
@@ -55,6 +53,8 @@ const FPM_PER_KT: f64 = FEET_PER_NM / 60.0;
 const ASSUMED_SPEED_KT: f64 = 100.0;
 /// Slower than this the laws no longer grow more sensitive, knots.
 pub(super) const SLOWEST_KT: f64 = 40.0;
+/// Full-scale deviation of a glide slope, degrees.
+const GLIDE_SLOPE_FULL_DEG: f64 = 0.7;
 /// Distance assumed to a glide slope's transmitter when none is known, nautical miles.
 const ASSUMED_SLOPE_NM: f64 = 4.0;
 /// Angle assumed of a glide slope when no approach in the plan has one, degrees. The law needs
@@ -116,8 +116,8 @@ fn standard_rate_deg(tas_kt: f64) -> f64 {
 /// Whose plan is followed, and how fast: what the bank along it depends on.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(in crate::suite) struct Followed {
-    /// The navigator that steers.
-    pub(in crate::suite) source: PlanSource,
+    /// Its navigator steers by bank itself.
+    pub(in crate::suite) steers_by_bank: bool,
     /// True airspeed, knots.
     pub(in crate::suite) tas_kt: f64,
 }
@@ -132,9 +132,10 @@ const NAVIGATOR_BANK_DEG: f64 = 25.0;
 pub(in crate::suite) fn plan_bank_deg(followed: Followed, limits: &AutopilotLimits) -> f64 {
     // A navigator steers by bank and is held to the director's own limit; about the plan of
     // the display every turn is a standard-rate one.
-    let most_deg = match followed.source {
-        PlanSource::Internal => standard_rate_deg(followed.tas_kt),
-        PlanSource::Navigator => NAVIGATOR_BANK_DEG,
+    let most_deg = if followed.steers_by_bank {
+        NAVIGATOR_BANK_DEG
+    } else {
+        standard_rate_deg(followed.tas_kt)
     };
     most_deg.min(limits.bank_deg)
 }
@@ -293,11 +294,11 @@ impl Afcs {
         dt_s: f64,
     ) -> f64 {
         let standard = state.standard_rate_deg();
-        let cdi = &situation.nav.cdi;
+        let course = &situation.course;
         let front = Line {
-            course_deg: cdi.course_deg,
-            across_nm: cdi.across_nm,
-            antenna_nm: cdi.station_nm,
+            course_deg: course.deg,
+            across_nm: course.beside_nm,
+            antenna_nm: course.station_nm,
         };
         // Forgotten unless a localizer is still followed.
         let known = self.laws.beam.take();
@@ -311,7 +312,7 @@ impl Afcs {
                 let gliding = self.vertical == Vertical::Glide;
                 follow_plan(situation, state, gliding).unwrap_or(0.0)
             }
-            Lateral::Vor => course_bank(state, cdi.course_deg, cdi.across_nm.unwrap_or(0.0))
+            Lateral::Vor => course_bank(state, course.deg, course.beside_nm.unwrap_or(0.0))
                 .clamp(-standard, standard),
             Lateral::Localizer => self.laws.along_beam(state, front, known, standard, dt_s),
             Lateral::BackCourse => {
@@ -349,15 +350,20 @@ impl Afcs {
             Vertical::Airspeed | Vertical::Glide => {
                 self.laws.pitch_for_speed(air, reference.ias_kt)
             }
-            Vertical::Profile => situation.vnav.path.map_or(reference.pitch_deg, |path| {
-                let above = path.above_ft.unwrap_or(0.0);
-                // The path is rejoined by descending more or less steeply, never by
-                // climbing.
-                climb(about_path(path.path_fpm, -above).min(0.0))
-            }),
-            Vertical::Glidepath => situation.fms.glidepath.map_or(reference.pitch_deg, |path| {
-                climb(about_path(path.path_fpm, path.up_ft))
-            }),
+            Vertical::Profile => situation
+                .descent_path()
+                .map_or(reference.pitch_deg, |path| {
+                    let above = path.above_ft.unwrap_or(0.0);
+                    // The path is rejoined by descending more or less steeply, never by
+                    // climbing.
+                    climb(about_path(path.path_fpm, -above).min(0.0))
+                }),
+            Vertical::Glidepath => situation
+                .plan
+                .glidepath
+                .map_or(reference.pitch_deg, |path| {
+                    climb(about_path(path.path_fpm, path.up_ft))
+                }),
             Vertical::Glideslope => {
                 slope_climb(situation, state).map_or(reference.pitch_deg, climb)
             }
@@ -370,17 +376,22 @@ impl Afcs {
 /// Bank that follows the plan while it gives guidance, as steep as the aircraft may when
 /// `hurried`.
 fn follow_plan(situation: &Situation<'_>, state: &State, hurried: bool) -> Option<f64> {
-    let guidance = situation.fms.guidance?;
-    if let Some(heading) = guidance.heading {
-        let to_deg = wrap_360(heading.deg - situation.variation_deg);
-        let turn = state
-            .heading_deg
-            .map(|now| turn_deg(now, to_deg, heading.turn));
-        let standard = state.standard_rate_deg();
-        return Some((turn.unwrap_or(0.0) * BANK_PER_DEG).clamp(-standard, standard));
-    }
+    let plan = &situation.plan;
+    let (course_deg, beside_nm, bend_nm) = match plan.steering? {
+        Steering::Line {
+            course_deg,
+            beside_nm,
+            bend_nm,
+        } => (course_deg, beside_nm, bend_nm),
+        Steering::Heading { deg, turn } => {
+            let to_deg = wrap_360(deg - situation.variation_deg);
+            let turn = state.heading_deg.map(|now| turn_deg(now, to_deg, turn));
+            let standard = state.standard_rate_deg();
+            return Some((turn.unwrap_or(0.0) * BANK_PER_DEG).clamp(-standard, standard));
+        }
+    };
     let followed = Followed {
-        source: situation.fms.source,
+        steers_by_bank: plan.steers_by_bank,
         tas_kt: state.air.map_or(state.speed_kt(), |air| air.tas_kt),
     };
     let limit = if hurried {
@@ -388,17 +399,11 @@ fn follow_plan(situation: &Situation<'_>, state: &State, hurried: bool) -> Optio
     } else {
         plan_bank_deg(followed, situation.limits)
     };
-    Some(plan_bank(situation, state, &guidance).clamp(-limit, limit))
-}
-
-/// Bank that follows the line of the plan: that of its bend, and what brings the aircraft
-/// back to it.
-fn plan_bank(situation: &Situation<'_>, state: &State, guidance: &GpsGuidance) -> f64 {
-    let round = guidance
-        .bend_nm
-        .map_or(0.0, |radius_nm| turn_bank_deg(state.speed_kt(), radius_nm));
-    let line = wrap_360(guidance.course_deg - situation.variation_deg);
-    round + course_bank(state, line, guidance.across_nm.unwrap_or(0.0))
+    // The bank of its bend, and what brings the aircraft back to it.
+    let round = bend_nm.map_or(0.0, |radius_nm| turn_bank_deg(state.speed_kt(), radius_nm));
+    let line = wrap_360(course_deg - situation.variation_deg);
+    let bank = round + course_bank(state, line, beside_nm);
+    Some(bank.clamp(-limit, limit))
 }
 
 /// How far to turn from the heading `now` to the heading `to_deg`, degrees, positive to the
@@ -446,19 +451,10 @@ fn about_path(path_fpm: f64, up_ft: f64) -> f64 {
 
 /// Vertical speed that follows the glide slope being received, feet per minute.
 fn slope_climb(situation: &Situation<'_>, state: &State) -> Option<f64> {
-    let vdi = situation.nav.vdi?;
-    let up_deg = vdi
-        .up
-        .filter(|_| vdi.kind == VerticalKind::Glideslope)
-        .map(|up| up * 0.7)?;
-    let here = situation.sensed.gps.map(|fix| fix.at);
-    let path = situation.fms.final_path;
-    let distance = path
-        .zip(here)
-        .map_or(ASSUMED_SLOPE_NM, |(path, at)| at.distance_nm(path.end))
-        .max(0.2);
-    let descent = path.and_then(|path| path.descent);
-    let angle = descent.map_or(ASSUMED_SLOPE_DEG, |descent| descent.angle_deg);
+    let slope = situation.course.glide_slope?;
+    let up_deg = slope.up * GLIDE_SLOPE_FULL_DEG;
+    let distance = slope.runway_nm.unwrap_or(ASSUMED_SLOPE_NM).max(0.2);
+    let angle = slope.angle_deg.unwrap_or(ASSUMED_SLOPE_DEG);
     let speed = state.speed_kt();
     let path_fpm = -speed * FPM_PER_KT * tan(angle.to_radians());
     let up_ft = tan(up_deg.to_radians()) * distance * FEET_PER_NM;

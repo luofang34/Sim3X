@@ -321,7 +321,7 @@ fn explore(worlds: &[World], look: &mut dyn FnMut(&dyn Fn() -> String, Sums)) ->
             search.sums.add("bug_turn_deg", turn_deg.to_bits());
             for key in KEYS {
                 let mut copy = after.clone();
-                let done = copy.press(key, &situation);
+                let done = copy.press(key, &situation).map_err(Refusal::from);
                 let wrong = wrong_key(key, &after, done.map(|()| &copy), world);
                 let way = || format!("{} {key:?}", way());
                 if let Err(why) = done {

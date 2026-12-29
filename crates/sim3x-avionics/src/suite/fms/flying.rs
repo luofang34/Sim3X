@@ -10,7 +10,7 @@ use crate::sensed::{Attitude, GpsFix};
 use crate::suite::afcs::{Followed, plan_bank_deg};
 use crate::suite::flight::FlightData;
 
-use super::{ActiveLeg, Navigation, PlanLeg, Sequence, Transition};
+use super::{ActiveLeg, Navigation, PlanLeg, PlanSource, Sequence, Transition};
 
 /// Slower than this turns are planned as for this, knots.
 const SLOWEST_KT: f64 = 40.0;
@@ -132,7 +132,7 @@ impl Navigation {
     /// wind.
     pub(super) fn pace_at(&self, airspeed_kt: f64, aboard: Aboard<'_>) -> Pace {
         let followed = Followed {
-            source: self.source,
+            steers_by_bank: self.source == PlanSource::Navigator,
             tas_kt: airspeed_kt,
         };
         Pace {
