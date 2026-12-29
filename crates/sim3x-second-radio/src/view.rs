@@ -2,6 +2,7 @@
 
 mod bar;
 mod course;
+mod editor;
 mod navigation;
 mod search;
 mod timer;
@@ -11,6 +12,7 @@ use sim3x_tuning::Pair;
 
 pub use bar::{Bar, Turn, Words};
 pub use course::{Beyond, CourseView, Pointer};
+pub use editor::EditorView;
 pub use navigation::{Bearing, IdentSign, Lower, NavView};
 pub use search::{Head, SearchView, Shown};
 pub use timer::TimerView;
@@ -18,7 +20,7 @@ pub use timer::TimerView;
 use crate::elapsed::Lasting;
 use crate::memory::{Function, VorInfo};
 use crate::messages::{MESSAGES, Message};
-use crate::place::{Focus, MenuItem, Page, Tab};
+use crate::place::{Band, Focus, MenuItem, Page, Tab};
 use crate::power::Power;
 use crate::radio::SecondRadio;
 use crate::settings::{ComItem, ComSettings, Percent};
@@ -86,6 +88,8 @@ pub enum SoftKey {
     Home,
     /// Leads to the page before.
     Back,
+    /// Changes a frequency of the crew.
+    Edit,
     /// Ends an entry as if it had not begun.
     Cancel,
     /// Selects the course straight to the station.
@@ -107,6 +111,7 @@ impl SoftKey {
             Self::NavVolume => "NAV VOL",
             Self::Home => "Home",
             Self::Back => "Back",
+            Self::Edit => "Edit",
             Self::Cancel => "Cancel",
             Self::DirectCourse => "Direct CRS",
             Self::Reset => "Reset",
@@ -186,6 +191,8 @@ pub enum PageView {
     Messages([Option<Message>; MESSAGES]),
     /// The search for a frequency.
     Search(SearchView),
+    /// The form for a frequency of the crew, or a question about it.
+    Editor(EditorView),
 }
 
 /// The menu.
@@ -243,14 +250,7 @@ impl SecondRadio {
     pub(crate) fn soft_keys(&self) -> [Option<SoftKey>; 2] {
         let page = self.session.pages.top();
         if page != Page::Home {
-            let is_typing =
-                matches!(page, Page::Search(band) if self.search(band).typing.is_some());
-            let lower = if is_typing {
-                SoftKey::Cancel
-            } else {
-                SoftKey::Back
-            };
-            return [Some(SoftKey::Home), Some(lower)];
+            return self.page_keys(page);
         }
         match (self.session.focus, self.memory.function) {
             (Focus::Com, _) => [Some(SoftKey::FindCom), Some(SoftKey::NavVolume)],
@@ -262,6 +262,24 @@ impl SecondRadio {
                 let direct = self.direct_course().map(|_| SoftKey::DirectCourse);
                 [direct, Some(SoftKey::Back)]
             }
+        }
+    }
+
+    /// Those of an open page. That the one which changes a frequency of the crew stands above
+    /// is assumed.
+    fn page_keys(&self, page: Page) -> [Option<SoftKey>; 2] {
+        let (is_entering, is_own) = match page {
+            Page::Search(band) => {
+                let search = self.search(band);
+                let is_entering = search.typing.is_some() || search.editor.is_some();
+                (is_entering, self.own_place(band).is_some())
+            }
+            _ => (false, false),
+        };
+        match (is_entering, is_own) {
+            (true, _) => [Some(SoftKey::Home), Some(SoftKey::Cancel)],
+            (false, true) => [Some(SoftKey::Edit), Some(SoftKey::Back)],
+            (false, false) => [Some(SoftKey::Home), Some(SoftKey::Back)],
         }
     }
 
@@ -331,7 +349,10 @@ impl SecondRadio {
                 settings: self.memory.com.settings,
             })),
             Page::Messages => Side::Page(PageView::Messages(self.scrolled_messages())),
-            Page::Search(band) => Side::Page(PageView::Search(self.search_view(band))),
+            Page::Search(band) => Side::Page(match self.editor_view() {
+                Some(editor) if band == Band::Com => PageView::Editor(editor),
+                _ => PageView::Search(self.search_view(band)),
+            }),
         }
     }
 }

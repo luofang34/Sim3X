@@ -7,6 +7,7 @@ mod knobs;
 mod memory;
 mod messages;
 mod navigation;
+mod owned;
 mod power;
 mod screen;
 mod search;

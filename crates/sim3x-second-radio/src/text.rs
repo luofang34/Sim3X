@@ -51,6 +51,11 @@ impl<const N: usize> Text<N> {
         Text::of(self.as_str().bytes())
     }
 
+    /// `signs` without the blanks at both ends. One that cannot be written is left out.
+    pub(crate) fn trimmed(signs: &[u8; N]) -> Self {
+        Self::of(signs.trim_ascii().iter().copied().filter(u8::is_ascii))
+    }
+
     /// As many of `signs` as there is room for.
     fn of(signs: impl Iterator<Item = u8>) -> Self {
         let mut text = Self::EMPTY;

@@ -122,6 +122,7 @@ fn the_outer_knob_goes_through_the_categories_of_the_radio() {
             Band::Com,
             &[
                 "Recent",
+                "User",
                 "Database",
                 "Nearest APT",
                 "Nearest ARTCC",
@@ -131,7 +132,7 @@ fn the_outer_knob_goes_through_the_categories_of_the_radio() {
         ),
         (
             Band::Nav,
-            &["Recent", "Database", "Nearest VOR", "Nearest LOC"][..],
+            &["Recent", "User", "Database", "Nearest VOR", "Nearest LOC"][..],
         ),
     ] {
         let mut bench = searching(band);

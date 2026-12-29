@@ -24,6 +24,7 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, page: Rect, open: &PageView) {
         PageView::ComSettings(settings) => com_settings(canvas, page, settings),
         PageView::Messages(messages) => self::messages(canvas, page, *messages),
         PageView::Search(search) => super::search::draw(canvas, page, search),
+        PageView::Editor(editor) => super::editor::draw(canvas, page, editor),
     }
 }
 

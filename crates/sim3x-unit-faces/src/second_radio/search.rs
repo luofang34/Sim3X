@@ -82,6 +82,12 @@ fn shown(canvas: &mut Canvas<'_>, window: Rect, shown: &Shown) {
     let room = window.w - 2.0 * EDGE;
     match shown {
         Shown::Nothing => {}
+        Shown::New => {
+            let style = bold(PageCaps::VALUE, Theme::WHITE);
+            canvas.text_fitted(pt(middle.x, middle.y - 11.0), style, room, "New frequency");
+            let style = bold(PageCaps::LABEL, Theme::LABEL);
+            canvas.text_fitted(pt(middle.x, middle.y + 14.0), style, room, "Push to add");
+        }
         Shown::Why(words) => {
             let style = bold(PageCaps::TITLE, Theme::WHITE);
             let lines = lines(canvas, style, REASON, words);

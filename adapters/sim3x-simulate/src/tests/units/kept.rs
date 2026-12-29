@@ -149,8 +149,9 @@ fn the_files_of_a_flight_long_ago_are_read_whole_and_written_alike() {
     read_and_written::<Memory>("memory", memory, &memory.replace(before, &joined));
     // Nor is all that the second radio keeps by now, which joins what was kept of it.
     let recent = format!(",\"recent\":[{}null]", "null,".repeat(19));
+    let own = format!("{recent}{}", recent.replace("recent", "own"));
     let joins = [
-        ("\"mutes_music\":false}", recent.as_str()),
+        ("\"mutes_music\":false}", own.as_str()),
         ("\"standby\":110300},\"volume\":0.7", recent.as_str()),
         (
             "\"vor_info\":\"To\",\"function\":\"Standby\"",

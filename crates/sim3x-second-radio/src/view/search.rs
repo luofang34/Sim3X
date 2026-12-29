@@ -44,6 +44,8 @@ pub enum Head {
 pub enum Shown {
     /// The databases have not answered yet.
     Nothing,
+    /// The place for a new frequency of the crew.
+    New,
     /// Why there is nothing to select.
     Why(&'static str),
     /// The name of a station that is to be looked up.
@@ -87,7 +89,8 @@ impl SecondRadio {
     pub(super) fn search_view(&self, band: Band) -> SearchView {
         let search = self.search(band);
         let found = self.found(band);
-        let is_by_frequency = search.station().is_some() || search.category == Category::Recent;
+        let is_by_frequency = search.station().is_some()
+            || matches!(search.category, Category::Recent | Category::Own);
         SearchView {
             band,
             title: if is_by_frequency {
@@ -118,8 +121,10 @@ impl SecondRadio {
     /// are assumed; those for what is missing are in "Frequency Search Errors" of 190-02766-02.
     fn why_nothing(&self, band: Band, search: &Search) -> Shown {
         let is_station = search.station().is_some();
-        if search.category == Category::Recent && !is_station {
-            return Shown::Why("No recent frequencies");
+        match search.category {
+            Category::Recent if !is_station => return Shown::Why("No recent frequencies"),
+            Category::Own if !is_station => return Shown::Why("No user frequencies"),
+            _ => {}
         }
         if self.inputs.lacks_database {
             return Shown::Why("No database present");
@@ -146,6 +151,11 @@ fn shown(item: Item, is_of_station: bool) -> Shown {
             frequency,
             name: label.widened(),
         },
+        Item::Own(own) => Shown::Frequency {
+            frequency: Frequency::Com(own.channel),
+            name: own.name.widened(),
+        },
+        Item::New => Shown::New,
         Item::Entry(Entry {
             offer: Offer::One(frequency),
             name,

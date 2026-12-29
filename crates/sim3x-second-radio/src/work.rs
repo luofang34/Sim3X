@@ -148,6 +148,10 @@ impl SecondRadio {
             Some(SoftKey::FindNav) => session.pages.open_search(Band::Nav),
             Some(SoftKey::NavVolume) => session.focus = Focus::NavVolume,
             Some(SoftKey::Home) => session.go_home(),
+            Some(SoftKey::Edit) => {
+                let place = self.own_place(Band::Com);
+                self.edit(place);
+            }
             Some(SoftKey::Back) if session.pages.top() == Page::Home => session.go_home(),
             Some(SoftKey::Cancel) if session.timer.setting.is_some() => {
                 session.timer.setting = None;

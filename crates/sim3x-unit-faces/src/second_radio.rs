@@ -6,6 +6,7 @@
 
 mod bar;
 mod com;
+mod editor;
 mod navigation;
 mod needle;
 mod page;

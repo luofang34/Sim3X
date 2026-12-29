@@ -53,13 +53,13 @@ fn airports() -> Bench {
         entry("KWWWM", "SOMEWHERE MUNICIPAL ARPT", "CTAF", com(122_800)),
         entry("KDEF", "ELSEWHERE", "ATIS", Offer::Several),
     ];
-    answered(searching(false, 2), &found).act(&[Action::Inner(1)])
+    answered(searching(false, 3), &found).act(&[Action::Inner(1)])
 }
 
 /// The frequencies of an airport.
 fn frequencies() -> Bench {
     let first = [entry("KWWWM", "SOMEWHERE", "ATIS", Offer::Several)];
-    let bench = answered(searching(false, 2), &first).pressed(Key::DoubleKnob);
+    let bench = answered(searching(false, 3), &first).pressed(Key::DoubleKnob);
     let services = [
         entry("KWWWM", "Washington Center Radio1", "ARTCC", com(128_350)),
         entry("KWWWM", "Tower", "TWR", com(118_700)),
@@ -76,7 +76,7 @@ fn entering() -> Bench {
         Action::Inner(13),
         Action::Outer(1),
     ];
-    searching(false, 1).act(&turned)
+    searching(false, 2).act(&turned)
 }
 
 pub(super) fn shots() -> Vec<(&'static str, Bench)> {
@@ -93,19 +93,19 @@ pub(super) fn shots() -> Vec<(&'static str, Bench)> {
         ("second_radio_find_ident", entering()),
         (
             "second_radio_find_vor",
-            answered(searching(true, 2), &ranges),
+            answered(searching(true, 3), &ranges),
         ),
         (
             "second_radio_find_no_position",
-            searching(false, 3).told(lost),
+            searching(false, 4).told(lost),
         ),
         (
             "second_radio_find_no_database",
-            searching(false, 1).told(empty),
+            searching(false, 2).told(empty),
         ),
         (
             "second_radio_find_nothing_near",
-            answered(searching(false, 5), &[]),
+            answered(searching(false, 6), &[]),
         ),
     ]
 }

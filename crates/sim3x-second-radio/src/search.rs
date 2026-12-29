@@ -2,7 +2,9 @@
 
 use sim3x_lines::{Refused, StationIdent};
 
+use crate::editor::Editor;
 use crate::find::{Entry, Frequency, Nearest, Offer, Query};
+use crate::owned::{OWNED, Own};
 use crate::place::{Band, Focus, Page, moved};
 use crate::radio::SecondRadio;
 use crate::recent::Named;
@@ -22,6 +24,8 @@ pub(crate) enum Category {
     /// The channels the radio was on.
     #[default]
     Recent,
+    /// The frequencies of the crew.
+    Own,
     /// The frequencies of the station with a name that the crew enters.
     Database,
     /// What is around the aircraft.
@@ -36,6 +40,7 @@ impl Category {
         match (band, hears_position) {
             (Band::Com, true) => &[
                 Self::Recent,
+                Self::Own,
                 Self::Database,
                 Self::Nearest(Nearest::Airports),
                 Self::Nearest(Nearest::Centres),
@@ -44,11 +49,12 @@ impl Category {
             ],
             (Band::Nav, true) => &[
                 Self::Recent,
+                Self::Own,
                 Self::Database,
                 Self::Nearest(Nearest::Ranges),
                 Self::Nearest(Nearest::Localizers),
             ],
-            (_, false) => &[Self::Recent, Self::Database],
+            (_, false) => &[Self::Recent, Self::Own, Self::Database],
         }
     }
 
@@ -56,6 +62,7 @@ impl Category {
     pub(crate) const fn as_str(self) -> &'static str {
         match self {
             Self::Recent => "Recent",
+            Self::Own => "User",
             Self::Database => "Database",
             Self::Nearest(Nearest::Airports) => "Nearest APT",
             Self::Nearest(Nearest::Centres) => "Nearest ARTCC",
@@ -72,13 +79,15 @@ impl Category {
 pub(crate) struct Search {
     pub(crate) category: Category,
     /// The entry of its list, counted from zero.
-    place: usize,
+    pub(crate) place: usize,
     /// The name to look up.
     pub(crate) ident: Ident,
     /// The name is being entered.
     pub(crate) typing: Option<Typing>,
     /// The station whose frequencies are open, and the place among them.
     station: Option<(StationIdent, usize)>,
+    /// The form for a frequency of the crew is open.
+    pub(crate) editor: Option<Editor>,
 }
 
 impl Default for Search {
@@ -89,6 +98,7 @@ impl Default for Search {
             ident: [b' '; IDENT_SIGNS],
             typing: None,
             station: None,
+            editor: None,
         }
     }
 }
@@ -107,13 +117,19 @@ pub(crate) struct Typing {
 pub(crate) enum Item {
     /// A channel with what is known of it.
     Channel(Frequency, Text<LABEL>),
+    /// A frequency of the crew.
+    Own(Own),
+    /// The place for a new one.
+    New,
     /// A line of what the databases answered.
     Entry(Entry),
 }
 
 impl Search {
-    /// Gives the name back that stood there before, if one is being entered.
+    /// Gives the name back that stood there before, if one is being entered, and closes the
+    /// form.
     pub(crate) const fn cancel(&mut self) {
+        self.editor = None;
         if let Some(typing) = self.typing {
             self.ident = typing.before;
             self.typing = None;
@@ -122,6 +138,12 @@ impl Search {
 
     /// Goes back by one page within the search, if there is one.
     pub(crate) const fn back(&mut self) -> bool {
+        if let Some(editor) = &mut self.editor {
+            if !editor.back() {
+                self.editor = None;
+            }
+            return true;
+        }
         let is_within = self.typing.is_some() || self.station.is_some();
         if self.typing.is_some() {
             self.cancel();
@@ -162,7 +184,7 @@ fn named(ident: Ident) -> Option<StationIdent> {
 }
 
 /// `sign` after `clicks` of the knob.
-fn turned(sign: u8, clicks: i32) -> u8 {
+pub(crate) fn turned(sign: u8, clicks: i32) -> u8 {
     let at = SIGNS.iter().position(|one| *one == sign).unwrap_or(0);
     let count = i32::try_from(SIGNS.len()).unwrap_or(1);
     let steps = clicks.rem_euclid(count) as usize;
@@ -185,7 +207,7 @@ impl SecondRadio {
         }
         match search.category {
             Category::Nearest(what) => self.inputs.has_position.then_some(Query::Nearest(what)),
-            Category::Recent | Category::Database => None,
+            Category::Recent | Category::Own | Category::Database => None,
         }
     }
 
@@ -213,11 +235,16 @@ impl SecondRadio {
     /// The list that is open in the search, once it is known.
     pub(crate) fn list(&self, band: Band) -> Option<impl Iterator<Item = Item>> {
         let search = self.search(band);
-        let is_recent = search.station.is_none() && search.category == Category::Recent;
+        let is_own_list = |category| search.station.is_none() && search.category == category;
+        let is_recent = is_own_list(Category::Recent);
+        let is_own = is_own_list(Category::Own);
+        // The guide has the list for navigation too, but says nothing of a way to put anything
+        // into it (190-02766-02, "Create COM User Frequencies").
+        let is_for_speech = band == Band::Com;
         let query = self.query();
         let answer = self.inputs.answer.as_ref();
         let answer = answer.filter(|answer| Some(answer.query) == query);
-        if answer.is_none() && !is_recent {
+        if answer.is_none() && !is_recent && !is_own {
             return None;
         }
         let com = self.memory.com.recent.iter().map(|named| {
@@ -230,8 +257,16 @@ impl SecondRadio {
         });
         let com = com.filter(move |_| is_recent && band == Band::Com);
         let nav = nav.filter(move |_| is_recent && band == Band::Nav);
+        let list = &self.memory.com.own;
+        let own = list.iter().map(Item::Own);
+        let new = (list.count() < OWNED).then_some(Item::New);
+        let own = own.chain(new).filter(move |_| is_own && is_for_speech);
         let entries = answer.into_iter().flat_map(|answer| answer.entries);
-        Some(com.chain(nav).chain(entries.flatten().map(Item::Entry)))
+        Some(
+            com.chain(nav)
+                .chain(own)
+                .chain(entries.flatten().map(Item::Entry)),
+        )
     }
 
     /// What stands in the window, with its place in the list and how long that is. A list that
@@ -250,6 +285,9 @@ impl SecondRadio {
         clicks: i32,
         is_outer: bool,
     ) -> Result<(), Refused> {
+        if self.search(band).editor.is_some() {
+            return self.turn_editor(clicks, is_outer);
+        }
         let count = self.list(band).map_or(0, Iterator::count);
         let categories = Category::all(band, self.setup.hears_position);
         let lacks_database = self.inputs.lacks_database;
@@ -282,12 +320,20 @@ impl SecondRadio {
     /// The push of the double knob in the search.
     pub(crate) fn push_search(&mut self, band: Band) -> Result<(), Refused> {
         let search = self.search(band);
+        if search.editor.is_some() {
+            return self.push_editor();
+        }
         if search.station.is_none() && search.category == Category::Database {
             return self.push_ident(band);
         }
         let (item, _) = self.found(band).ok_or(Refused::KeyInhibited)?;
         match item {
             Item::Channel(frequency, label) => self.load(frequency, label),
+            Item::Own(own) => self.load(Frequency::Com(own.channel), own.name.widened()),
+            Item::New => {
+                self.edit(None);
+                Ok(())
+            }
             Item::Entry(entry) => match entry.offer {
                 Offer::One(frequency) => self.load(frequency, label(entry.station, entry.service)),
                 Offer::Several => {

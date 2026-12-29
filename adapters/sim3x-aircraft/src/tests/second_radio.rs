@@ -37,7 +37,7 @@ impl Flown {
         for action in [Action::Down(Key::UpperSoft), Action::Up(Key::UpperSoft)] {
             radio.act(action).unwrap();
         }
-        radio.act(Action::Outer(2)).unwrap();
+        radio.act(Action::Outer(3)).unwrap();
         self.fly(0.2);
     }
 

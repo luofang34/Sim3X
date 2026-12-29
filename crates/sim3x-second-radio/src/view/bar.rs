@@ -1,8 +1,9 @@
 //! The bar at the foot, which names what the knobs do.
 
 use crate::action::Key;
+use crate::editor::{Editor, Field};
 use crate::memory::Function;
-use crate::place::{Focus, Page};
+use crate::place::{Band, Focus, Page};
 use crate::radio::SecondRadio;
 use crate::settings::ComItem;
 
@@ -63,6 +64,24 @@ const fn each(outer: &'static str, inner: &'static str, push: Option<&'static st
     }
 }
 
+/// What the double knob does on the pages for a frequency of the crew. The guide has no words
+/// for that, so they are assumed.
+const fn editor_words(editor: &Editor) -> Words {
+    if editor.asks.is_some() {
+        return whole("Select", Some("Push ENT"));
+    }
+    if editor.typing.is_some() {
+        return whole("Name", Some("Push ENT"));
+    }
+    match editor.field {
+        Field::Megahertz => each("Field", "MHz", None),
+        Field::Kilohertz => each("Field", "kHz", None),
+        Field::Name => whole("Field", Some("Push Edit")),
+        Field::Save => whole("Field", Some("Push Save")),
+        Field::Delete => whole("Field", Some("Push Delete")),
+    }
+}
+
 impl SecondRadio {
     pub(crate) fn bar(&self) -> Bar {
         let keys = &self.session.keys;
@@ -90,7 +109,11 @@ impl SecondRadio {
     }
 
     fn double_words(&self) -> Words {
-        match self.session.pages.top() {
+        let page = self.session.pages.top();
+        if let (Page::Search(Band::Com), Some(editor)) = (page, self.editor()) {
+            return editor_words(editor);
+        }
+        match page {
             Page::Home => self.home_words(),
             Page::Menu { .. } => each("Tab", "Item", None),
             Page::ComSettings { place } => {

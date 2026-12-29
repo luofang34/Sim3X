@@ -5,6 +5,7 @@ use sim3x_lines::{ComChannel, NavChannel, Volume};
 use sim3x_tuning::Pair;
 
 use crate::course::Course;
+use crate::owned::Owned;
 use crate::recent::Recents;
 use crate::settings::ComSettings;
 use crate::timer::Countdown;
@@ -21,6 +22,9 @@ pub struct ComMemory {
     /// The channels it was on.
     #[serde(default)]
     pub recent: Recents<ComChannel>,
+    /// The frequencies of the crew (190-02766-02, "Create COM User Frequencies").
+    #[serde(default)]
+    pub own: Owned,
 }
 
 /// What is kept of the receiver for navigation. That it is kept is assumed (RME-008, RME-013).
@@ -97,6 +101,7 @@ impl Memory {
                 volume: com_volume,
                 settings: ComSettings::default(),
                 recent: Recents::default(),
+                own: Owned::default(),
             },
             nav: NavMemory {
                 channels: nav,
