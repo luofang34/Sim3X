@@ -6,7 +6,7 @@ use sim3x_avionics::command::Command;
 use sim3x_avionics::navdata::{NavDb, ProcedureKind};
 use sim3x_avionics::refusal::{PlanRefusal, Refusal};
 use sim3x_avionics::suite::fms::{
-    CatalogPlan, FlightPlan, Navigation, NavigatorCommand, PlanCommand,
+    Catalog as StoredPlans, CatalogPlan, FlightPlan, Navigation, NavigatorCommand, PlanCommand,
 };
 use sim3x_navigator::{
     CatalogRequest, CatalogRow, Navigator, Plan, PlanRequest, StoredPlan, StoredRoute,
@@ -15,18 +15,35 @@ use sim3x_navigator::{
 use super::rows::Lines;
 use super::{command, told};
 use crate::Stack;
+use crate::navigator::Stored;
 use crate::stations::{cut, waypoint};
 
 impl Stack {
-    /// What the navigator is to be told of the plans in its memory, while it wants to know. None
-    /// without the unit.
+    /// The navigator has these `plans` in its memory as it comes on: those that
+    /// [`Self::stored_plans`] gave when it had power last. Nothing happens without the unit.
+    pub fn remember_plans(&mut self, plans: StoredPlans) {
+        if let Some(own) = &mut self.navigator {
+            own.stored = Stored::new(plans);
+        }
+    }
+
+    /// The plans that the navigator keeps while it has no power. None without the unit.
     #[must_use]
-    pub fn catalog(&self, suite: &Suite) -> Option<sim3x_navigator::Catalog> {
-        let own = self.navigator.as_ref()?;
-        let (unit, catalog) = (&own.main.unit, &own.catalog);
-        if !unit.looks_at_catalog() {
+    pub fn stored_plans(&self) -> Option<&StoredPlans> {
+        self.navigator.as_ref().map(|own| own.stored.plans())
+    }
+
+    /// What the navigator is to be told of these plans, while it wants to know. None without the
+    /// unit.
+    #[must_use]
+    pub fn catalog(&mut self, suite: &Suite) -> Option<sim3x_navigator::Catalog> {
+        let own = self.navigator.as_mut()?;
+        if !own.main.unit.looks_at_catalog() {
             return None;
         }
+        let can_store = own.stored.takes(&suite.fms.navigator.flown.plan);
+        let own = self.navigator.as_ref()?;
+        let (unit, catalog) = (&own.main.unit, own.stored.plans());
         let from = unit.catalog_from();
         let mut plans = catalog.plans().iter().skip(from).map(row);
         Some(sim3x_navigator::Catalog {
@@ -34,7 +51,7 @@ impl Stack {
             from,
             rows: core::array::from_fn(|_| plans.next()),
             newest: catalog.newest(),
-            can_store: catalog.takes(&suite.fms.navigator.flown.plan).is_ok(),
+            can_store,
             next: catalog.next(),
             changed: unit.edits().map(|number| StoredRoute {
                 number,
@@ -53,7 +70,7 @@ impl Stack {
     }
 
     fn stored_plan(&self, number: u32) -> Option<&FlightPlan> {
-        self.navigator.as_ref()?.catalog.plan(number).ok()
+        self.stored_plans()?.plan(number).ok()
     }
 
     /// The plan on whose list the crew works at the navigator: the one that is `flown`, or the
@@ -80,7 +97,7 @@ impl Stack {
         let own = self.navigator.as_mut().ok_or(PlanRefusal::NavigatorOff)?;
         match command {
             Command::Navigator(NavigatorCommand::Plan(PlanCommand::Edit(edit))) => {
-                own.catalog.change(number, edit, db)
+                own.stored.plans_mut().change(number, edit, db)
             }
             Command::Navigator(NavigatorCommand::Plan(PlanCommand::Load {
                 airport,
@@ -90,7 +107,7 @@ impl Stack {
             })) => {
                 let chosen = (airport, key, transition);
                 let flown = &suite.fms.navigator.flown;
-                own.catalog.load(number, chosen, flown, db)
+                own.stored.plans_mut().load(number, chosen, flown, db)
             }
             _ => Err(Refusal::NoSuchPlan),
         }
@@ -104,7 +121,7 @@ impl Stack {
         db: &dyn NavDb,
     ) -> Result<(), Refusal> {
         let own = self.navigator.as_mut().ok_or(PlanRefusal::NavigatorOff)?;
-        let catalog = &mut own.catalog;
+        let catalog = own.stored.plans_mut();
         let (number, is_inverted) = match request {
             CatalogRequest::Store => return catalog.store(&suite.fms.navigator.flown.plan),
             CatalogRequest::Copy(number) => return catalog.copy(number),

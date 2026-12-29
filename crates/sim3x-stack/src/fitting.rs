@@ -2,7 +2,6 @@
 
 use serde::{Deserialize, Serialize};
 use sim3x_avionics::sensed::{NavSignal, Satellite, Standby};
-use sim3x_avionics::suite::fms::Catalog as StoredPlans;
 use sim3x_lines::SupplyInput;
 use sim3x_navigator::{
     Airways, Answer, Catalog, CourseSource, Facts, Found, Leg, LegMore, LegsAsked, Places, Plan,
@@ -26,13 +25,13 @@ pub struct Fitting {
 
 /// What the units keep while they have no power, as far as it is known. A unit of which nothing
 /// is known begins with what the display last heard of it.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+///
+/// The plans in the navigator's memory are not among it: they are many times as long as all the
+/// rest, and [`Stack::stored_plans`](crate::Stack::stored_plans) gives them.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
 pub struct Kept {
     /// The navigator.
     pub navigator: Option<sim3x_navigator::Memory>,
-    /// The plans that the navigator keeps.
-    #[serde(default)]
-    pub catalog: StoredPlans,
     /// The second radio.
     pub second_radio: Option<sim3x_second_radio::Memory>,
     /// The transponder.
@@ -47,11 +46,6 @@ impl Kept {
     #[must_use]
     pub fn or(self, earlier: Self) -> Self {
         Self {
-            // One that is there has thrown away what it has no longer.
-            catalog: match self.navigator {
-                Some(_) => self.catalog,
-                None => earlier.catalog,
-            },
             navigator: self.navigator.or(earlier.navigator),
             second_radio: self.second_radio.or(earlier.second_radio),
             transponder: self.transponder.or(earlier.transponder),

@@ -42,7 +42,7 @@ impl Stations {
         let way = match asked.of {
             PreviewOf::Plan => &suite.fms.navigator.flown,
             PreviewOf::Stored(number) => {
-                let plan = own.catalog.plan(number).ok()?;
+                let plan = own.stored.plans().plan(number).ok()?;
                 let is_it = |way: &Navigation| way.plan == *plan;
                 if !matches!(&self.way, Some((of, way)) if *of == asked.of && is_it(way)) {
                     let mut way = Navigation::default();

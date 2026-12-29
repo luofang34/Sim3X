@@ -68,13 +68,13 @@ fn an_aircraft_without_a_unit_leaves_its_memory_alone() {
     let kept = fitted.stack.kept();
     let without = Bench::fitted(&Fitting::default()).stack.kept();
     assert_eq!(without, Kept::default());
-    assert_eq!(without.or(kept.clone()), kept);
+    assert_eq!(without.or(kept), kept);
     let transponder = Fitting {
         second_radio: None,
         ..n642sp()
     };
     let other = Bench::fitted(&transponder).stack.kept();
-    let together = other.clone().or(kept.clone());
+    let together = other.or(kept);
     assert_eq!(together.transponder, other.transponder);
     assert_ne!(other.transponder, kept.transponder);
     assert_eq!(together.second_radio, kept.second_radio);

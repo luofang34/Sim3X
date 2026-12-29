@@ -60,9 +60,11 @@ impl Planning {
             navigator: Some(Setup::default()),
             ..Fitting::default()
         };
-        let kept = self.bench.stack.kept();
+        let stack = &self.bench.stack;
+        let (kept, plans) = (stack.kept(), stack.stored_plans().unwrap().clone());
         let radios = &self.bench.suite.radios;
         self.bench.stack = Stack::new(&fitting, &kept, radios).unwrap();
+        self.bench.stack.remember_plans(plans);
         self.step();
         self.touch(Touch::Home(HomeKey::FlightPlan));
     }
@@ -128,6 +130,28 @@ fn a_plan_is_stored_once() {
         .display(PlanCommand::Edit(PlanEdit::Remove(1)))
         .unwrap();
     assert!(can_store(&mut planning));
+    planning.plan(PlanTouch::Key(PlanKey::Store));
+    assert_eq!(planning.plans(), ["KTST", "KTST / BRAVO"]);
+    assert!(!can_store(&mut planning));
+    planning.plan(PlanTouch::Key(PlanKey::Catalog));
+    planning.route(0, RouteKey::Delete);
+    assert!(can_store(&mut planning), "it is there no longer");
+}
+
+/// To compare the plan with ninety-nine takes longer than all else that a step does.
+#[test]
+fn the_plans_are_asked_again_only_when_something_changed() {
+    let mut planning = Planning::with(&["KTST", "BRAVO"]);
+    planning.store();
+    let asked = |planning: &Planning| {
+        let own = planning.bench.stack.navigator.as_ref();
+        own.unwrap().stored.asked().unwrap()
+    };
+    let before = asked(&planning);
+    for _ in 0..3 {
+        planning.step();
+        assert_eq!(asked(&planning), before);
+    }
 }
 
 /// A plan of its list is refused as every other change is.
@@ -138,7 +162,7 @@ fn the_navigator_shows_that_a_plan_cannot_be_flown() {
     // Somebody else has taken it out meanwhile.
     planning.stored(CatalogTouch::Plan(0));
     planning.stored(CatalogTouch::Route(RouteKey::Activate));
-    planning.bench.stack.navigator.as_mut().unwrap().catalog = Catalog::default();
+    planning.bench.stack.remember_plans(Catalog::default());
     planning.stored(CatalogTouch::Accept);
     assert_eq!(planning.view().notice, Some(Notice::NotPossible));
     assert_eq!(planning.idents(), ["KTST", "BRAVO"]);

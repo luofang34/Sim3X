@@ -99,7 +99,7 @@ fn an_approach_is_loaded_into_it_and_not_into_the_active_one() {
     let unit = planning.bench.stack.navigator_mut().unwrap();
     assert!(unit.act(Work::Touch(dead)).is_err(), "nobody flies it");
     procedure(&mut planning, select(SelectionKey::Load));
-    let catalog = &planning.bench.stack.navigator.as_ref().unwrap().catalog;
+    let catalog = planning.bench.stack.stored_plans().unwrap();
     let kept = catalog.plans()[0].plan();
     let approach = kept.procedure(Kind::Approach).unwrap().clone();
     assert!(planning.flown().approach().is_none());

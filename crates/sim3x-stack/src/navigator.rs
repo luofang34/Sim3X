@@ -6,13 +6,13 @@
 mod failed;
 mod sensors;
 mod sky;
+mod stored;
 
 use sim3x_avionics::command::TunerId;
 use sim3x_avionics::earth::wrap_360;
 use sim3x_avionics::sensed::failures::{Failure, Failures, NavigatorFailure};
 use sim3x_avionics::sensed::units::{ComFault, NavFault};
 use sim3x_avionics::sensed::{Broadcasts, Morse, NavigatorLink, RadioAudio, Sensed, Speech};
-use sim3x_avionics::suite::fms::Catalog;
 use sim3x_avionics::suite::radios::{RadioView, Radios};
 use sim3x_lines::{
     ComChannel, Direction, NavChannel, PressureAltitude, Radio, RadioRequest, Refused, Volume,
@@ -27,6 +27,7 @@ use crate::stack::Fed;
 use crate::stuck::stuck;
 
 use failed::Failed;
+pub(crate) use stored::Stored;
 
 /// The number of its radios in the names of the failures.
 const FIRST: u8 = 1;
@@ -38,9 +39,8 @@ const NAV: TunerId = TunerId::Nav(0);
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Own {
     pub(crate) main: Fed<Navigator>,
-    /// The plans in its memory. The suite takes the plan that is flown from here, and the display
-    /// has others in its own memory.
-    pub(crate) catalog: Catalog,
+    /// The plans in its memory.
+    pub(crate) stored: Stored,
     /// The supply of its radio for speech.
     com: Fed<()>,
 }
@@ -48,12 +48,12 @@ pub(crate) struct Own {
 impl Own {
     /// The unit with its `memory` before anybody has told of its supplies. It is taken to work
     /// until then, as the display is, so that it does what it is asked before the first step.
-    pub(crate) fn new(memory: Memory, catalog: Catalog, setup: Setup) -> Self {
+    pub(crate) fn new(memory: Memory, setup: Setup) -> Self {
         let mut unit = Navigator::remembered(memory, setup);
         unit.step(&Inputs::only(true), 0.0);
         Self {
             main: Fed::new(unit),
-            catalog,
+            stored: Stored::default(),
             com: Fed::new(()),
         }
     }
