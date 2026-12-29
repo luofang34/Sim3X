@@ -6,7 +6,7 @@ use crate::info::InfoPage;
 use crate::navigator::Navigator;
 use crate::nearest::{NearestKey, NearestPage};
 use crate::pages::Page;
-use crate::plan::{DirectTab, GuidancePage, PLAN_IN_VIEW, Places, PlanPage};
+use crate::plan::{Beside, DirectTab, GuidancePage, PLAN_IN_VIEW, Places, PlanPage};
 use crate::scroll::ScrollKeys;
 use crate::system::{SystemKey, SystemPage};
 use crate::view::{CHOICES_IN_VIEW, LINES_IN_VIEW, MESSAGES_IN_VIEW};
@@ -122,6 +122,9 @@ pub enum Right {
     /// 'Activate' with the sign of a direct course, and whether there is a waypoint for it
     /// (sec. 5.1).
     ActivateDirect(bool),
+    /// 'Activate' with the sign of a course beside the plan, and whether that can be flown
+    /// (sec. 4.3.5).
+    ActivateParallel(bool),
     /// 'Map' (fig. 1-22).
     Map,
 }
@@ -191,6 +194,9 @@ impl Navigator {
                     Right::Scroll(page.scroll.keys(rows, LINES_IN_VIEW))
                 }
             },
+            Page::Plan(PlanPage::Parallel(_)) => {
+                Right::ActivateParallel(self.beside_the_plan() == Beside::Possible)
+            }
             Page::Plan(PlanPage::List(moved)) => {
                 let scroll = self.list_scroll(moved);
                 Right::Scroll(scroll.keys(self.plan_rows(), PLAN_IN_VIEW))
@@ -222,7 +228,7 @@ impl Navigator {
             | Page::Dial(_)
             | Page::Own(..)
             | Page::OwnName(..)
-            | Page::Plan(PlanPage::Ident(_) | PlanPage::Course(_))
+            | Page::Plan(PlanPage::Ident(_) | PlanPage::Number(..))
             | Page::Guidance(GuidancePage::Course(_)) => Right::Enter,
             Page::Recent(..)
             | Page::NearestFrequencies(..)

@@ -78,6 +78,8 @@ pub enum Message {
     NavFailed,
     /// The receiver for navigation asks for service (NMS-086).
     NavService,
+    /// The course beside the plan ends (190-01004-03 Rev. P, sec. 4.3.5).
+    ParallelEnds,
 }
 
 /// Words with a place for the short name of the unit.
@@ -102,7 +104,7 @@ impl fmt::Display for Named {
 impl Message {
     /// Every message. Those that come in the same moment stand in the list in this order; that
     /// is assumed.
-    pub const ALL: [Self; 34] = [
+    pub const ALL: [Self; 35] = [
         Self::TalkKeyStuck,
         Self::Flag,
         Self::ComWeak,
@@ -137,6 +139,7 @@ impl Message {
         Self::AngleTrue,
         Self::NavFailed,
         Self::NavService,
+        Self::ParallelEnds,
     ];
 
     /// Its title, for a unit that is called `name` (NMS-005).
@@ -165,6 +168,7 @@ impl Message {
             Self::LossOfIntegrity => "LOSS OF INTEGRITY (LOI)",
             Self::Variation => "MAGNETIC VARIATION",
             Self::NavFailed | Self::NavService => "VLOC RECEIVER",
+            Self::ParallelEnds => "PARALLEL TRACK",
         };
         Named { words, name }
     }
@@ -213,6 +217,7 @@ impl Message {
             Self::Variation => "The variation is unsure here. Check every course.",
             Self::NavFailed => "The navigation receiver does not work.",
             Self::NavService => "Have the navigation receiver serviced.",
+            Self::ParallelEnds => "Parallel offset terminating.",
         };
         Named { words, name }
     }

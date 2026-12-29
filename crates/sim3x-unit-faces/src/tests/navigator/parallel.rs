@@ -1,0 +1,53 @@
+//! The page for a course beside the plan (190-01004-03 Rev. P, sec. 4.3.5).
+
+use sim_glass::Theme;
+use sim3x_lines::Seconds;
+use sim3x_navigator::{Beside, ParallelTouch, PlanKey, PlanTouch, Touch};
+
+use super::bench::Bench;
+use super::ink;
+use super::planning::{planning, press, press_word};
+
+fn told(bench: &mut Bench, beside: Beside) {
+    let mut plan = bench.inputs.plan.unwrap();
+    plan.beside = beside;
+    bench.inputs.plan = Some(plan);
+    bench.wait(0.25);
+}
+
+// Fig. 4-51.
+#[test]
+fn a_course_beside_the_plan_is_set_and_flown() {
+    let mut bench = planning();
+    press(&mut bench, Touch::Plan(PlanTouch::Menu));
+    let key = PlanTouch::Key(PlanKey::ParallelTrack);
+    press(&mut bench, Touch::Plan(key));
+    let page = ink(&bench);
+    assert_eq!(page.word("Right").colour, Theme::CYAN);
+    assert_eq!(page.word("2 NM").colour, Theme::CYAN);
+    for word in ["Parallel Track", "Status", "Parallel track inactive"] {
+        assert!(page.says(word), "{word}");
+    }
+    let touch = PlanTouch::Parallel;
+    press_word(&mut bench, "Direction", touch(ParallelTouch::Side));
+    assert!(ink(&bench).says("Left"));
+    press_word(&mut bench, "Offset", touch(ParallelTouch::Miles));
+    press(&mut bench, Touch::Digit(7));
+    assert!(ink(&bench).says("7 NM"));
+    press(&mut bench, Touch::Enter);
+    told(&mut bench, Beside::Impossible);
+    let page = ink(&bench);
+    assert!(page.says("Parallel track not supported"));
+    assert_eq!(page.word("Activate").colour, Theme::DISABLED);
+    told(&mut bench, Beside::Possible);
+    press_word(&mut bench, "Activate", touch(ParallelTouch::Activate));
+}
+
+#[test]
+fn the_message_counts_the_seconds_that_are_left() {
+    let mut bench = planning();
+    told(&mut bench, Beside::Flown(Seconds::new(41.6).ok()));
+    press(&mut bench, Touch::Messages);
+    let page = ink(&bench);
+    assert!(page.says("Parallel offset terminating in 42 seconds."));
+}

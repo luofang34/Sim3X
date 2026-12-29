@@ -42,7 +42,7 @@ impl Navigator {
             Page::Dial(_) => [turning, "Psh Enter"],
             Page::Fuel(..)
             | Page::Amount(..)
-            | Page::Plan(PlanPage::Course(_))
+            | Page::Plan(PlanPage::Number(..))
             | Page::Guidance(GuidancePage::Course(_)) => ["Num Entry", "Psh Enter"],
             Page::OwnName(..) | Page::Plan(PlanPage::Ident(_)) => ["Text Entry", "Psh Enter"],
             Page::Plan(PlanPage::Direct(page)) if matches!(page.tab, DirectTab::Waypoint) => {

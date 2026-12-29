@@ -19,6 +19,7 @@ mod keys;
 mod nearest;
 mod pads;
 mod page;
+mod parallel;
 mod plan;
 mod settings;
 mod signs;

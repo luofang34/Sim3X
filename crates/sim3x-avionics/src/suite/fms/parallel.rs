@@ -126,12 +126,27 @@ impl Navigation {
         leg
     }
 
+    /// Whether the aircraft could fly along `track` from the active leg on.
+    #[must_use]
+    pub fn could_fly_beside(&self, track: ParallelTrack) -> bool {
+        let begins = |index| self.plan.beside(index, track).is_some();
+        self.flies_procedures && track.is_sound() && self.leg_of_the_plan().is_some_and(begins)
+    }
+
+    /// The leg of the plan along which the aircraft flies, and not on a direct course.
+    fn leg_of_the_plan(&self) -> Option<usize> {
+        match self.leg.as_ref()?.kind {
+            LegKind::Plan(index) => Some(index),
+            _ => None,
+        }
+    }
+
     /// Flies beside the plan from the active leg on, or along the plan again.
     pub(super) fn fly_beside(&mut self, track: Option<ParallelTrack>) -> Result<(), Refusal> {
         if !self.flies_procedures {
             return Err(PlanRefusal::NavigatorOnly.into());
         }
-        let Some(LegKind::Plan(index)) = self.leg.as_ref().map(|leg| leg.kind) else {
+        let Some(index) = self.leg_of_the_plan() else {
             return match track {
                 Some(_) => Err(PlanRefusal::NoParallel.into()),
                 None => Ok(()),

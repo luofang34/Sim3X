@@ -3,6 +3,7 @@
 use sim_glass::{ButtonLook, Canvas, PageCaps, Point, Rect, Theme, Ui, pt};
 use sim3x_navigator::Touch;
 
+use super::parallel;
 use super::signs::direct;
 use crate::faces::bold;
 
@@ -21,10 +22,19 @@ pub(super) enum Look {
     Switch(String, bool),
     /// An arrow over a word.
     Arrow(Way, &'static str),
-    /// The sign of a direct course over a word.
-    Direct(&'static str),
+    /// A sign over a word.
+    Signed(Sign, &'static str),
     /// A name at the left with more words under it.
     Titled(String, &'static str),
+}
+
+/// What stands on a key for a way to fly.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Sign {
+    /// A direct course.
+    Direct,
+    /// A course beside the plan.
+    Parallel,
 }
 
 /// The way an arrow points.
@@ -109,11 +119,14 @@ impl Key {
                 ui.canvas
                     .text_fitted(below.centre(), small, rect.w - 8.0, word);
             }
-            Look::Direct(word) => {
+            Look::Signed(sign, word) => {
                 ui.button_body(rect, look);
                 let (above, below) = rect.split_bottom(24.0);
                 let colour = if works { Theme::FOCUS } else { Theme::DISABLED };
-                direct(ui.canvas, above.centre(), colour);
+                match sign {
+                    Sign::Direct => direct(ui.canvas, above.centre(), colour),
+                    Sign::Parallel => parallel::sign(ui.canvas, above.centre()),
+                }
                 let style = text.coloured(ink);
                 ui.canvas
                     .text_fitted(below.centre(), style, rect.w - 8.0, word);

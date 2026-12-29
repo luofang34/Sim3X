@@ -5,6 +5,7 @@ mod facts;
 mod fields;
 mod guidance;
 mod nearest;
+mod parallel;
 
 use std::borrow::ToOwned;
 use std::vec::Vec;
