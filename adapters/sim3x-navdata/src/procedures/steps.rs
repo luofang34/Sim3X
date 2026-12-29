@@ -5,6 +5,8 @@ use flightdeck_map::flight_plan::WaypointKind;
 use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::navdata::{AltitudeLimit, FixRole, PointKind};
 
+use super::limits::both;
+
 /// Two legs end at one fix when they end no farther apart than this, nautical miles.
 const SAME_FIX_NM: f64 = 0.1;
 
@@ -37,7 +39,7 @@ impl Step {
 
     /// Takes in a later leg to the same fix: a hold there, or the start of the next part.
     fn absorb(&mut self, later: Self) {
-        self.limit = later.limit.or(self.limit);
+        self.limit = both(self.limit, later.limit);
         if rank(later.role) > rank(self.role) {
             self.role = later.role;
         }

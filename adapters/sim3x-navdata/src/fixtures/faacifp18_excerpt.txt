@@ -69,6 +69,23 @@ SUSAP KCHSK7FD21   D      030NASPEK7PC0EY M    CF CHS K7      0230000520300035D 
 SUSAP KCHSK7FD21   D      040         0  M     CA                     2030        + 01000                           0  S   491641704
 SUSAP KCHSK7FD21   D      050JACKEK7EA0EY      CF CHS K7      2364015723640157D   + 02000                           0  S   491651704
 SUSAP KCHSK7FD21   D      060JACKEK7EA0EE  R   HM                     0564T010    + 02000                           0  S   491661704
+SUSAP KCOUK3ACOU     0     074YHN38490385W092130405E000000889         1800018000C    MNAR    COLUMBIA RGNL                 549272112
+SUSAP KCOUK3CNAHWI K30    W     N39022048W092174536                       W0005     NAR           NAHWI                    549442504
+SUSAP KCOUK3CNAYLU K30    W     N38574612W092233923                       W0005     NAR           NAYLU                    549452605
+SUSAP KCOUK3CRIYVO K30    W     N38530843W092174801                       W0005     NAR           RIYVO                    549502504
+SUSAP KCOUK3CROPSE K30    W     N38512070W092153206                       W0005     NAR           ROPSE                    549512403
+SUSAP KCOUK3FR13   ANAHWI 010NAHWIK3PC0E  A    IF                                             18000                 A JS   550011711
+SUSAP KCOUK3FR13   ANAHWI 020NAYLUK3PC0EE B 010TF                                 + 03100                           A JS   550022102
+SUSAP KCOUK3FR13   ANAYLU 010NAYLUK3PC0EE AR   HF                     13530040    + 03100     18000                 A JS   550031711
+SUSAP KCOUK3FR13   R      010NAYLUK3PC0E  I    IF                                 + 02500     18000                 A JS   550062102
+SUSAP KCOUK3FR13   R      020RIYVOK3PC1E  F 010TF                                 + 02500                           A JS   550072102
+SUSAP KCOUK3FR13   R      020RIYVOK3PC2WALPV       ALNAV/VNAV ALNAV                                                   JS   550081711
+SUSAP KCOUK3FR13   R      021ROPSEK3PC0E S  031TF                                 V 0168001697        -300          A JS   550092102
+SUSAP KCOUK3FR13   R      030RW13 K3PG0GY M 031TF                                   00933             -300          A JS   550102102
+SUSAP KCOUK3FR13   R      040         0  M     CA                     1354        + 02000                           A JS   550111711
+SUSAP KCOUK3FR13   R      050NAYLUK3PC0EY  L010DF                                 + 03100                           A JS   550121711
+SUSAP KCOUK3FR13   R      060NAYLUK3PC0EE  R   HM                     13530040    + 03100                           A JS   550131711
+SUSAP KCOUK3GRW13    0055001350 N38493805W092132268         +0238200888000045100R                                          550702503
 SUSAP KDLHK3ADLH     0     105YHN46503145W092113565W001001428         1800018000C    MNAR    DULUTH INTL                   732791911
 SUSAP KDLHK3CCFBSJ K30    W     N46505460W092270808                       W0009     NAR           CFBSJ(CNF)               732822403
 SUSAP KDLHK3CCHERL K30    R     N47020158W092035743                       W0013     NAR           CHERL                    732832605

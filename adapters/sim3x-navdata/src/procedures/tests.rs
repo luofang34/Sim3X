@@ -46,7 +46,8 @@ fn a_transition_that_ends_at_the_final_fix_does_not_go_back_for_the_one_before()
         flown("I01", Some("BAINS"))[..3],
         fixes(&[
             ("BAINS", None, Initial),
-            ("HADIN", Some(AtOrAbove(1_900.0)), Final),
+            // The way in has a higher minimum there than the final segment.
+            ("HADIN", Some(AtOrAbove(2_000.0)), Final),
             ("CASTL", Some(AtOrAbove(580.0)), Enroute),
         ])
     );
