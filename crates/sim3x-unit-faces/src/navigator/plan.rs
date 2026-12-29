@@ -221,7 +221,7 @@ fn of_plan(canvas: &mut Canvas<'_>, nth: usize, shown: &PointLine, writing: &Wri
     );
     if shown.is_beside {
         let at = pt(place.right() - 28.0, place.y + 20.0);
-        let style = bold(PageCaps::LABEL, Theme::MAGENTA).right();
+        let style = bold(PageCaps::LABEL, of(Theme::WHITE)).right();
         canvas.text(at, style, "-P");
     }
     let [x, wide] = VALUES;
