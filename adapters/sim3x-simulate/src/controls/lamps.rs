@@ -1,6 +1,7 @@
 //! The lamps of the mode controller and of the audio panel, in an aircraft that has them built in.
 
-use cockpit_link::{Control, Key as Part, Way};
+use avionics_simulate::FittedLamp;
+use cockpit_link::Key;
 use sim_avionics_bay::{LampLight, PanelLamp};
 use sim3x_avionics::command::TunerId;
 use sim3x_avionics::suite::afcs::{AfcsKey, MODE_LAMPS, ModeLamps};
@@ -10,107 +11,72 @@ use sim3x_avionics::suite::radios::{AUDIO_LAMPS, AudioLamp, AudioLamps, Seat};
 use super::MODE_CONTROLLER;
 use super::audio::AUDIO_PANEL;
 
-/// What the cockpit calls a lamp.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Name {
-    /// The same as the key it is beside.
-    Key(Part),
-    /// It is beside no key.
-    Own(&'static str),
-}
-
-/// A lamp of the avionics, its name, and what a person calls it.
-type Line<L> = (L, Name, &'static str);
-
-const MODE_CONTROLLER_LAMPS: [Line<AfcsKey>; MODE_LAMPS.len()] = [
-    (AfcsKey::Approach, Name::Key(Part::ApproachMode), "APR lamp"),
-    (AfcsKey::Nav, Name::Key(Part::NavMode), "NAV lamp"),
-    (AfcsKey::Heading, Name::Key(Part::HeadingMode), "HDG lamp"),
-    (AfcsKey::Track, Name::Key(Part::TrackMode), "TRK lamp"),
-    (AfcsKey::Autopilot, Name::Key(Part::Autopilot), "AP lamp"),
-    (AfcsKey::Level, Name::Key(Part::Level), "LVL lamp"),
-    (AfcsKey::Director, Name::Key(Part::Director), "FD lamp"),
-    (AfcsKey::YawDamper, Name::Key(Part::YawDamper), "YD lamp"),
-    (AfcsKey::Airspeed, Name::Key(Part::AirspeedMode), "IAS lamp"),
-    (
-        AfcsKey::VerticalNav,
-        Name::Key(Part::VerticalNavMode),
-        "VNAV lamp",
-    ),
-    (
-        AfcsKey::VerticalSpeed,
-        Name::Key(Part::VerticalSpeedMode),
-        "VS lamp",
-    ),
-    (AfcsKey::Altitude, Name::Key(Part::AltitudeMode), "ALT lamp"),
+const MODE_CONTROLLER_LAMPS: [FittedLamp<AfcsKey>; MODE_LAMPS.len()] = [
+    FittedLamp::beside(AfcsKey::Approach, Key::ApproachMode, "APR lamp"),
+    FittedLamp::beside(AfcsKey::Nav, Key::NavMode, "NAV lamp"),
+    FittedLamp::beside(AfcsKey::Heading, Key::HeadingMode, "HDG lamp"),
+    FittedLamp::beside(AfcsKey::Track, Key::TrackMode, "TRK lamp"),
+    FittedLamp::beside(AfcsKey::Autopilot, Key::Autopilot, "AP lamp"),
+    FittedLamp::beside(AfcsKey::Level, Key::Level, "LVL lamp"),
+    FittedLamp::beside(AfcsKey::Director, Key::Director, "FD lamp"),
+    FittedLamp::beside(AfcsKey::YawDamper, Key::YawDamper, "YD lamp"),
+    FittedLamp::beside(AfcsKey::Airspeed, Key::AirspeedMode, "IAS lamp"),
+    FittedLamp::beside(AfcsKey::VerticalNav, Key::VerticalNavMode, "VNAV lamp"),
+    FittedLamp::beside(AfcsKey::VerticalSpeed, Key::VerticalSpeedMode, "VS lamp"),
+    FittedLamp::beside(AfcsKey::Altitude, Key::AltitudeMode, "ALT lamp"),
 ];
 
-const AUDIO_PANEL_LAMPS: [Line<AudioLamp>; AUDIO_LAMPS.len()] = {
+const AUDIO_PANEL_LAMPS: [FittedLamp<AudioLamp>; AUDIO_LAMPS.len()] = {
     use AudioLamp::{
         Auxiliary, Intercom, Marker, Microphone, Music, Radio, Recording, Speaker, Squelch,
         Telephone,
     };
-    use Name::{Key, Own};
     use TunerId::{Com, Nav};
     [
-        (Microphone(0), Key(Part::MicCom1), "COM 1 microphone lamp"),
-        (Microphone(1), Key(Part::MicCom2), "COM 2 microphone lamp"),
-        (Radio(Com(0)), Key(Part::HearCom1), "COM 1 lamp"),
-        (Radio(Com(1)), Key(Part::HearCom2), "COM 2 lamp"),
-        (Radio(Nav(0)), Key(Part::HearNav1), "NAV 1 lamp"),
-        (Radio(Nav(1)), Key(Part::HearNav2), "NAV 2 lamp"),
-        (Auxiliary, Key(Part::HearAuxiliary), "Auxiliary lamp"),
-        (Speaker, Key(Part::Speaker), "Speaker lamp"),
-        (
+        FittedLamp::beside(Microphone(0), Key::MicCom1, "COM 1 microphone lamp"),
+        FittedLamp::beside(Microphone(1), Key::MicCom2, "COM 2 microphone lamp"),
+        FittedLamp::beside(Radio(Com(0)), Key::HearCom1, "COM 1 lamp"),
+        FittedLamp::beside(Radio(Com(1)), Key::HearCom2, "COM 2 lamp"),
+        FittedLamp::beside(Radio(Nav(0)), Key::HearNav1, "NAV 1 lamp"),
+        FittedLamp::beside(Radio(Nav(1)), Key::HearNav2, "NAV 2 lamp"),
+        FittedLamp::beside(Auxiliary, Key::HearAuxiliary, "Auxiliary lamp"),
+        FittedLamp::beside(Speaker, Key::Speaker, "Speaker lamp"),
+        FittedLamp::beside(
             Intercom(Seat::Pilot),
-            Key(Part::IntercomPilot),
+            Key::IntercomPilot,
             "Pilot intercom lamp",
         ),
-        (
+        FittedLamp::beside(
             Intercom(Seat::Copilot),
-            Key(Part::IntercomCopilot),
+            Key::IntercomCopilot,
             "Copilot intercom lamp",
         ),
-        (
+        FittedLamp::beside(
             Intercom(Seat::Passengers),
-            Key(Part::IntercomPassengers),
+            Key::IntercomPassengers,
             "Passenger intercom lamp",
         ),
-        (Telephone, Key(Part::Telephone), "Telephone lamp"),
-        (Music(0), Key(Part::Music1), "Music 1 lamp"),
-        (Music(1), Key(Part::Music2), "Music 2 lamp"),
-        (Recording, Key(Part::Play), "Play lamp"),
-        (Squelch, Key(Part::Squelch), "Squelch lamp"),
-        (Marker(0), Own("marker_outer"), "Outer marker lamp"),
-        (Marker(1), Own("marker_middle"), "Middle marker lamp"),
-        (Marker(2), Own("marker_inner"), "Inner marker lamp"),
+        FittedLamp::beside(Telephone, Key::Telephone, "Telephone lamp"),
+        FittedLamp::beside(Music(0), Key::Music1, "Music 1 lamp"),
+        FittedLamp::beside(Music(1), Key::Music2, "Music 2 lamp"),
+        FittedLamp::beside(Recording, Key::Play, "Play lamp"),
+        FittedLamp::beside(Squelch, Key::Squelch, "Squelch lamp"),
+        FittedLamp::called(Marker(0), "marker_outer", "Outer marker lamp"),
+        FittedLamp::called(Marker(1), "marker_middle", "Middle marker lamp"),
+        FittedLamp::called(Marker(2), "marker_inner", "Inner marker lamp"),
     ]
 };
 
 /// How they are lit, in the order in which they are [`named`]. Dark before the first step.
 pub(crate) type Lit = [LampLight; MODE_LAMPS.len() + AUDIO_LAMPS.len()];
 
-/// The lamps of `lines` on `unit`.
-fn on<L: Copy>(unit: &str, lines: &[Line<L>]) -> Vec<PanelLamp> {
-    let lamp = |&(_, name, label): &Line<L>| {
-        let name = match name {
-            Name::Key(key) => cockpit_link::Part {
-                control: Control::Key(key),
-                way: Way::Press,
-            }
-            .to_string(),
-            Name::Own(name) => name.to_owned(),
-        };
-        PanelLamp::new(unit, &name, label)
-    };
-    lines.iter().map(lamp).collect()
-}
-
 /// All of them. The model of an aircraft knows which it has and where.
 pub(crate) fn named() -> Vec<PanelLamp> {
-    let mut lamps = on(MODE_CONTROLLER, &MODE_CONTROLLER_LAMPS);
-    lamps.extend(on(AUDIO_PANEL, &AUDIO_PANEL_LAMPS));
-    lamps
+    let of_controller = MODE_CONTROLLER_LAMPS
+        .iter()
+        .map(|it| it.on(MODE_CONTROLLER));
+    let of_panel = AUDIO_PANEL_LAMPS.iter().map(|it| it.on(AUDIO_PANEL));
+    of_controller.chain(of_panel).collect()
 }
 
 /// The same lamps with the light that the avionics give them. What colour is seen is that of the
@@ -126,12 +92,12 @@ pub(crate) fn lit(controller: &ModeLamps, panel: &AudioLamps) -> Lit {
     lit
 }
 
-/// The share of its full brightness that each lamp of `lines` has.
+/// The share of its full brightness that each lamp of `fitted` has.
 fn shares<L: Copy + PartialEq, const N: usize>(
-    lines: &[Line<L>; N],
+    fitted: &[FittedLamp<L>; N],
     lamps: &Lamps<L, N>,
 ) -> impl Iterator<Item = f32> {
-    lines.iter().map(|(lamp, ..)| lamps.brightness(*lamp))
+    fitted.iter().map(|it| lamps.brightness(it.lamp()))
 }
 
 #[cfg(test)]

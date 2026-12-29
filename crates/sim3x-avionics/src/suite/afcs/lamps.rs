@@ -2,7 +2,7 @@
 
 use super::{Afcs, AfcsKey, Flashing, Lateral, Vertical};
 use crate::suite::Suite;
-use crate::suite::lamps::{Lamps, flashes};
+use crate::suite::lamps::{Lamps, dimmed_by, flashes};
 
 /// The keys of the mode controller that have a lamp beside them.
 pub const MODE_LAMPS: [AfcsKey; 12] = [
@@ -102,6 +102,6 @@ impl Suite {
     #[must_use]
     pub fn mode_lamps(&self) -> ModeLamps {
         let lights = |key| self.afcs.lights(key);
-        Lamps::new(MODE_LAMPS, lights, self.sensed.cockpit_lux)
+        Lamps::new(MODE_LAMPS, lights, dimmed_by(self.sensed.cockpit_lux))
     }
 }
