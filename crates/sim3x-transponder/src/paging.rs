@@ -199,7 +199,7 @@ impl Transponder {
                 return Ok(());
             }
             PageKey::Broadcast => self.setup.pages.switches_broadcast,
-            PageKey::Messages => paging.messages.standing().next().is_some(),
+            PageKey::Messages => paging.messages.any(),
             PageKey::AltitudeMonitor
             | PageKey::Backlight
             | PageKey::Contrast

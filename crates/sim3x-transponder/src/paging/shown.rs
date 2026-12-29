@@ -37,7 +37,7 @@ impl Transponder {
     pub(crate) fn shows_message(&self) -> bool {
         let messages = &self.paging.messages;
         let flashes = self.setup.pages.message_flashes && messages.has_unread();
-        messages.standing().next().is_some() && (!flashes || self.is_lit())
+        messages.any() && (!flashes || self.is_lit())
     }
 
     /// Whether what flashes is there at the moment.

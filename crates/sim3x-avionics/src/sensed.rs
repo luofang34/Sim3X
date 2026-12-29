@@ -227,6 +227,17 @@ pub struct Standby {
     pub attitude: Option<Attitude>,
     /// The altimeter setting it works with, inches of mercury, where it tells it.
     pub baro_inhg: Option<f64>,
+    /// What is selected on it, where it has bugs and tells of them.
+    pub bugs: Option<StandbyBugs>,
+}
+
+/// What is selected on a standby instrument. Until somebody has selected it, it has none.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+pub struct StandbyBugs {
+    /// The heading, or the track, degrees magnetic from 1 to 360.
+    pub heading_deg: Option<f64>,
+    /// The altitude, feet.
+    pub altitude_ft: Option<f64>,
 }
 
 /// Everything the sensors gave at one moment.

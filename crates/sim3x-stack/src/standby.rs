@@ -1,8 +1,8 @@
 //! The standby display and the display. It measures for itself, so nothing of the display reaches it
-//! but the altimeter setting.
+//! but what is set on both: the altimeter setting, the selected heading and the selected altitude.
 
 use sim3x_avionics::earth::wrap_360;
-use sim3x_avionics::sensed::{GpsFix, Sensed, Standby};
+use sim3x_avionics::sensed::{GpsFix, NavigatorLink, Sensed, Standby, StandbyBugs};
 use sim3x_standby::{Air, Attitude, Ground, Heading, Inputs, StandbyDisplay, View};
 
 use crate::Told;
@@ -26,6 +26,7 @@ pub(crate) fn step(
         is_fed: own.follow(told.feeds.standby, dt_s),
         is_broken: broken.standby,
         power_is_down: given.power_is_down,
+        knob_is_down: given.knob_is_down,
         attitude: attitude.map(|it| Attitude {
             pitch_deg: it.pitch_deg,
             roll_deg: it.roll_deg,
@@ -43,6 +44,7 @@ pub(crate) fn step(
             pressure_alt_ft: it.pressure_alt_ft,
             vertical_fpm: it.vs_fpm,
         }),
+        hears_navigator: sensed.navigator.link != NavigatorLink::Silent,
         ground: sensed
             .navigator
             .fix
@@ -54,6 +56,10 @@ pub(crate) fn step(
         air: air.filter(|_| view.air.is_some()),
         attitude: attitude.filter(|_| view.horizon.attitude().is_some()),
         baro_inhg: Some(own.unit.setting_inhg()),
+        bugs: Some(StandbyBugs {
+            heading_deg: own.unit.selected_heading().map(f64::from),
+            altitude_ft: own.unit.selected_altitude().map(f64::from),
+        }),
     };
     sensed.standby = own.unit.view().map(says);
 }

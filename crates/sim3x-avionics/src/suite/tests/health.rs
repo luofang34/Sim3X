@@ -15,6 +15,7 @@ fn standby(sensed: &mut Sensed) {
         air: sensed.air,
         attitude: sensed.attitude,
         baro_inhg: None,
+        bugs: None,
     });
 }
 

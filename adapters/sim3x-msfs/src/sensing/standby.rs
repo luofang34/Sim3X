@@ -27,6 +27,7 @@ pub(super) fn standby(record: &Record) -> Option<Standby> {
         air,
         attitude,
         baro_inhg: None,
+        bugs: None,
     })
 }
 

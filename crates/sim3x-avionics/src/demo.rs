@@ -263,6 +263,7 @@ impl Flier {
             air: sensed.air,
             attitude: sensed.attitude,
             baro_inhg: None,
+            bugs: None,
         });
         if let Some(weather) = &self.weather {
             surroundings::tune(&mut sensed, &self.suite, weather, &self.world);

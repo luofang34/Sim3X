@@ -154,6 +154,10 @@ impl Sensed {
             standby.air = standby.air.and_then(AirData::believed);
             standby.attitude = standby.attitude.and_then(Attitude::believed);
             keep(&mut standby.baro_inhg, 27.0, 32.0);
+            if let Some(bugs) = &mut standby.bugs {
+                keep(&mut bugs.heading_deg, 1.0, 360.0);
+                keep(&mut bugs.altitude_ft, -1_000.0, 50_000.0);
+            }
         }
         self.gps = self.gps.filter(|_| fresh(ages.gps_s, GPS_S));
         self.gps = self.gps.and_then(GpsFix::believed);

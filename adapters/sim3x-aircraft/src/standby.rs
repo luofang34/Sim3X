@@ -81,6 +81,7 @@ impl StandbyInstrument {
             air: self.air(reading.timestamp, air.as_ref(), upward_m_s2),
             attitude,
             baro_inhg: Some(self.baro_inhg),
+            bugs: None,
         })
     }
 

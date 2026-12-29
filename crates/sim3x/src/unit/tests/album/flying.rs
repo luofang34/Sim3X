@@ -324,6 +324,7 @@ pub(super) const SHOTS: &[Shot] = &[
                 air: sensed.air.take(),
                 attitude: sensed.attitude.take(),
                 baro_inhg: None,
+                bugs: None,
             });
         };
         crew.pass(2.0);

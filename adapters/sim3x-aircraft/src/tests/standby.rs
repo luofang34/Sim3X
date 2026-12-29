@@ -106,12 +106,12 @@ fn the_two_altimeters_take_over_each_others_setting() {
     flown.send(Command::Select(Select::Baro(30.11)));
     flown.fly(0.5);
     assert_eq!(settings(&flown), [30.11, 30.11]);
-    assert!(!flown.deck.suite.baro_sync.follows());
+    assert!(!flown.deck.suite.cross_fill.baro.follows());
     // Turned on the standby itself.
     flown.deck.set_standby_baro(29.74);
     flown.fly(0.5);
     assert_eq!(settings(&flown), [29.74, 29.74]);
-    assert!(flown.deck.suite.baro_sync.follows());
+    assert!(flown.deck.suite.cross_fill.baro.follows());
     let mut pfd = flown.deck.suite.settings.pfd;
     pfd.baro_sync = false;
     flown.send(Command::Set(Setting::Pfd(pfd)));

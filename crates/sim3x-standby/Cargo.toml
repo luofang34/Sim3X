@@ -1,6 +1,6 @@
 [package]
 name = "sim3x-standby"
-description = "The standby display beside the display as a unit of its own: its battery, its key, its alignment and its altimeter setting, without a picture, a clock or an operating system"
+description = "The standby display beside the display as a unit of its own: its battery, its key and its knob, its menu, its alignment and what is set on it, without a picture, a clock or an operating system"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -12,4 +12,5 @@ workspace = true
 [dependencies]
 serde = { version = "1", default-features = false, features = ["derive"] }
 avionics-base = { workspace = true }
+avionics-systems = { workspace = true }
 sim3x-units = { workspace = true }

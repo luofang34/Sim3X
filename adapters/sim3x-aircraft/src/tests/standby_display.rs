@@ -34,6 +34,14 @@ fn turn(flown: &mut Flown, clicks: i32) {
     flown.deck.stack_mut().standby_mut().unwrap().turn(clicks);
 }
 
+/// The knob is pressed for a moment.
+fn push(flown: &mut Flown) {
+    for is_held in [true, false] {
+        flown.cockpit.standby_knob_is_held = is_held;
+        flown.fly(0.1);
+    }
+}
+
 /// Its battery carries it (190-01112-12 sec. 1): the crew flies by it when all else is dark.
 #[test]
 fn it_goes_on_when_the_bus_is_dead() {
@@ -92,6 +100,56 @@ fn its_knob_and_that_of_the_display_set_both_altimeters() {
     flown.deck.set_standby_baro(29.74);
     flown.fly(0.5);
     assert_eq!(settings(&flown), [29.74, 29.74]);
+}
+
+/// There is one selected heading and one selected altitude too (190-02472-02 Rev. 10, sec. 8.17).
+#[test]
+fn its_menu_and_the_knobs_of_the_display_select_for_both() {
+    let mut flown = fitted();
+    let selected = |flown: &Flown| {
+        let own = flown.deck.stack().standby().unwrap();
+        let ours = &flown.deck.suite.selections;
+        [
+            (Some(ours.heading_deg), ours.altitude_ft),
+            (
+                own.selected_heading().map(f64::from),
+                own.selected_altitude().map(f64::from),
+            ),
+        ]
+    };
+    assert_eq!(selected(&flown), [(Some(360.0), None); 2]);
+    flown.send(Command::Select(Select::Heading(123.0)));
+    flown.send(Command::Select(Select::Altitude(5_500.0)));
+    flown.fly(0.5);
+    assert_eq!(selected(&flown), [(Some(123.0), Some(5_500.0)); 2]);
+    // The menu, to the box of the heading and then to that of the altitude.
+    for (to_box, clicks) in [(1, -4), (2, 7)] {
+        push(&mut flown);
+        turn(&mut flown, to_box);
+        push(&mut flown);
+        turn(&mut flown, clicks);
+        push(&mut flown);
+    }
+    flown.fly(0.5);
+    assert_eq!(selected(&flown), [(Some(119.0), Some(6_200.0)); 2]);
+}
+
+/// The display that has been dark takes the altitude from the one that has not.
+#[test]
+fn what_is_selected_outlasts_the_dark_of_one_of_them() {
+    let mut flown = fitted();
+    flown.send(Command::Select(Select::Altitude(5_500.0)));
+    flown.fly(0.5);
+    flown.electrics.avionics_bus = DEAD;
+    flown.fly(5.0);
+    push(&mut flown);
+    turn(&mut flown, 3);
+    push(&mut flown);
+    turn(&mut flown, -10);
+    push(&mut flown);
+    flown.electrics.avionics_bus = LIVE;
+    flown.fly(2.0);
+    assert_eq!(flown.deck.suite.selections.altitude_ft, Some(4_500.0));
 }
 
 /// A unit that is out is one that the display does not hear, and its alert says so.

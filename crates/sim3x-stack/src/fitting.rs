@@ -113,6 +113,8 @@ pub struct ToStandby {
     pub variation_deg: f64,
     /// Its key is held.
     pub power_is_down: bool,
+    /// Its knob is held in.
+    pub knob_is_down: bool,
 }
 
 /// What a host knows of the units in one step and the display has no reading for.

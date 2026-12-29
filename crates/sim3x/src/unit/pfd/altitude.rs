@@ -345,7 +345,7 @@ fn setting(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, plate: Rect) {
 /// Colour of the altimeter setting on `plate`: cyan while a knob sets it, white while none
 /// does, and black on cyan while it follows that of the standby.
 fn setting_colour(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, plate: Rect) -> Rgba8 {
-    if scene.suite.baro_sync.follows() {
+    if scene.suite.cross_fill.baro.follows() {
         ui.canvas.fill(plate.inset(3.0), Theme::CYAN);
         Theme::BLACK
     } else if scene.baro_on_knob {

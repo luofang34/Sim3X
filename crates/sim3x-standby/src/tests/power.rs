@@ -97,17 +97,16 @@ fn it_shows_its_battery_while_it_lives_on_it() {
     assert!((left_s - (limits().lasts_s - 61.0)).abs() < 1.0, "{left_s}");
 }
 
-/// Sec. 2.1.7.
+/// Sec. 2.1.7: a press is enough, however short.
 #[test]
 fn its_key_shows_the_battery_on_the_bus() {
     let mut bench = Bench::on(true);
     bench.wait(1.0);
     assert_eq!(bench.view().battery, None);
-    bench.inputs.power_is_down = true;
+    bench.hold(STEP_S);
     bench.wait(0.5);
     assert!(bench.view().battery.is_some());
-    bench.inputs.power_is_down = false;
-    bench.wait(0.5);
+    bench.push();
     assert_eq!(bench.view().battery, None);
 }
 

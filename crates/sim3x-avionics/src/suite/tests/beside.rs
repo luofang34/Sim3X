@@ -189,6 +189,7 @@ fn it_is_asked_with_the_readings_the_display_goes_by() {
             air: None,
             attitude: Some(level),
             baro_inhg: None,
+            bugs: None,
         }),
         com_receiving: [true, true],
         ..Sensed::default()

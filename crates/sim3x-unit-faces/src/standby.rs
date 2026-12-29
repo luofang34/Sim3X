@@ -2,8 +2,8 @@
 //! 190-01112-12 Rev. M, sec. 1.4 and 2.1. The figures are half as large as the screen.
 //!
 //! It shows what the unit has. What the guide has beside that needs another unit or a page of its
-//! own and is not drawn: the true airspeed, the temperature, the line of the flight guidance, what is
-//! selected there, and the deviation from a course.
+//! own and is not drawn: the true airspeed, the temperature, the line of the flight guidance, and the
+//! deviation from a course.
 //!
 //! The figures are printed, which dulls their colours. The plain ones are those of the display here;
 //! the sky, the ground and the dark fields are as printed.
@@ -16,6 +16,7 @@ mod failed;
 mod heading;
 mod symbol;
 mod vertical;
+mod window;
 
 use avionics_scales::scales::{Mark, Marks};
 use sim_glass::{Canvas, Point, Rect, Rgba8, Text, Theme, pt};
@@ -60,7 +61,7 @@ pub(crate) fn draw(canvas: &mut Canvas<'_>, view: &View) {
     match &view.air {
         Some(air) => {
             airspeed::scale(canvas, view, air);
-            altitude::scale(canvas, air);
+            altitude::scale(canvas, air, view.altitude_bug.as_ref());
             vertical::draw(canvas, air);
             symbol::aircraft(canvas);
             airspeed::pointer(canvas, view, air);
@@ -80,10 +81,17 @@ pub(crate) fn draw(canvas: &mut Canvas<'_>, view: &View) {
     }
     heading::draw(canvas, view);
     airspeed::ground_speed(canvas, view.ground.as_ref());
-    altitude::setting(canvas, view.setting);
+    altitude::setting(canvas, view.setting, view.setting_is_followed);
+    if let Some(bug) = &view.altitude_bug {
+        altitude::selected(canvas, bug);
+    }
     if let Some(battery) = &view.battery {
         battery::draw(canvas, battery);
     }
+    if view.message_is_lit {
+        window::message_sign(canvas);
+    }
+    window::draw(canvas, view);
 }
 
 /// Marks of a scale at equal distances, from the lowest value that has one.

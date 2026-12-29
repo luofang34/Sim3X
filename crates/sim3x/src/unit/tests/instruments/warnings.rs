@@ -141,6 +141,7 @@ fn contradicted(sensed: &mut Sensed) {
         air: None,
         attitude: other,
         baro_inhg: None,
+        bugs: None,
     });
 }
 
