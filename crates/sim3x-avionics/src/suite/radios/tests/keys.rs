@@ -14,21 +14,10 @@ fn set(flier: &Flier) -> AudioPanel {
     }
 }
 
-fn move_key(flier: &mut Flier, key: AudioKey, is_in: bool) {
-    assert_eq!(ask(flier, RadioCommand::Key(key, is_in)), Ok(()), "{key:?}");
-}
-
-/// Holds `key` in for `seconds`.
-fn hold(flier: &mut Flier, key: AudioKey, seconds: f64) {
-    move_key(flier, key, true);
-    flier.fly(seconds);
-    move_key(flier, key, false);
-}
-
 /// A key, what a short press does to the panel, and what holding it does.
 type Uses = (AudioKey, fn(&mut AudioPanel), fn(&mut AudioPanel));
 
-const TWO_USES: [Uses; 7] = [
+const TWO_USES: [Uses; 8] = [
     (
         Radio(TunerId::Com(0)),
         // It is the radio that is talked on.
@@ -47,6 +36,12 @@ const TWO_USES: [Uses; 7] = [
             panel.radio_3d ^= true;
             panel.intercom_3d ^= true;
         },
+    ),
+    (
+        Intercom(Seat::Copilot),
+        // Held three times before, it leaves a passenger there, for whom the key has no use.
+        |_| {},
+        |panel| panel.copilot_is_passenger ^= true,
     ),
     (
         Intercom(Seat::Passengers),

@@ -148,15 +148,19 @@ impl Radios {
         let audio = &self.audio;
         let intercom = Intercom::of(audio, kind);
         let [first, second] = audio.com_heard;
+        let behind = intercom.radios_behind(audio);
         // Radios each pilot hears, and the one they talk on.
         let (pilots, copilots) = if audio.split {
             (([true, false], Some(0)), ([false, true], Some(1)))
         } else {
             let common = ([first, second], Some(audio.mic));
-            let is_with = intercom.has_radios(Seat::Copilot);
-            (common, if is_with { common } else { ([false; 2], None) })
+            let copilots = match intercom.place(Seat::Copilot) {
+                Seat::Passengers => (behind, None),
+                seat if intercom.has_radios(seat) => common,
+                _ => ([false; 2], None),
+            };
+            (common, copilots)
         };
-        let behind = intercom.radios_behind(audio);
         let alert = Heard {
             source: AudioSource::Alerts,
             volume: alerts,
@@ -321,8 +325,8 @@ impl Radios {
                 continue;
             }
             let quiet = audio.radio_mutes_intercom
-                && speaking == Seat::Passengers
-                && listener != Seat::Passengers
+                && intercom.place(speaking) == Seat::Passengers
+                && intercom.place(listener) != Seat::Passengers
                 && self.receives(sensed, talks_on.unwrap_or(audio.mic));
             hears.push(Heard {
                 source: AudioSource::Voice(speaking),

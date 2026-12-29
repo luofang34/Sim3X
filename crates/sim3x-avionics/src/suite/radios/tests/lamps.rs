@@ -133,6 +133,18 @@ fn a_lamp_of_the_intercom_is_lit_while_somebody_is_on_it() {
     key_by_key(&mut level(), &steps);
 }
 
+/// "Copilot Configured as Crew or Passenger": the key has no use while they are a passenger.
+#[test]
+fn the_lamp_of_a_copilot_is_dark_while_they_are_a_passenger() {
+    let mut flier = level();
+    let mut shows = |expected: &[AudioLamp]| {
+        hold(&mut flier, AudioKey::Intercom(Seat::Copilot), 2.2);
+        assert_eq!(lit(&flier), expected);
+    };
+    shows(&[Microphone(0), COM_1, PILOT]);
+    shows(&FIRST);
+}
+
 /// 190-01134-12, "Transmit Indications".
 #[test]
 fn the_lamp_of_the_microphone_flashes_while_its_radio_transmits() {

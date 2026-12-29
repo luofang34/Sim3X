@@ -38,16 +38,14 @@ impl AudioKey {
     /// Whether it does something else when it is held.
     const fn has_second_use(self) -> bool {
         match self {
-            Self::Radio(TunerId::Com(_))
-            | Self::Intercom(Seat::Pilot | Seat::Passengers)
-            | Self::Telephone
-            | Self::Music(_) => true,
+            Self::Radio(TunerId::Com(_)) | Self::Intercom(_) | Self::Telephone | Self::Music(_) => {
+                true
+            }
             Self::Microphone(_)
             | Self::Radio(TunerId::Nav(_))
             | Self::Auxiliary
             | Self::Marker
             | Self::Speaker
-            | Self::Intercom(Seat::Copilot)
             | Self::Play
             | Self::Squelch => false,
         }
@@ -151,6 +149,7 @@ impl AudioPanel {
                 let on = !(self.radio_3d && self.intercom_3d);
                 (self.radio_3d, self.intercom_3d) = (on, on);
             }
+            AudioKey::Intercom(Seat::Copilot) => turn(&mut self.copilot_is_passenger),
             AudioKey::Intercom(Seat::Passengers) => turn(&mut self.radio_mutes_intercom),
             AudioKey::Telephone => turn(&mut self.telephone_gives_way),
             AudioKey::Music(n) => {
@@ -170,6 +169,8 @@ impl AudioPanel {
             AudioKey::Radio(id) => self.hear(id, !self.hears(id))?,
             AudioKey::Marker => self.select_or_mute_marker(marker),
             AudioKey::Speaker => turn(&mut self.speaker),
+            // The key has no use then ("Copilot Configured as Crew or Passenger").
+            AudioKey::Intercom(Seat::Copilot) if self.copilot_is_passenger => {}
             AudioKey::Intercom(seat) => {
                 let [pilot, copilot, passengers] = &mut self.on_intercom;
                 turn(match seat {

@@ -55,6 +55,9 @@ pub struct AudioPanel {
     /// the panel. A panel that is worked at the display has the `isolation` instead.
     #[serde(default = "crew_on_intercom")]
     pub on_intercom: [bool; 3],
+    /// Whoever sits in the copilot's place is a passenger to the intercom, by a key of the panel.
+    #[serde(default)]
+    pub copilot_is_passenger: bool,
     /// The beacon that the crew has silenced: 0 outer, 1 middle, 2 inner. The next is heard.
     #[serde(default)]
     pub marker_muted: Option<u8>,
@@ -101,6 +104,7 @@ impl Default for AudioPanel {
             radio_3d: false,
             intercom_3d: false,
             on_intercom: crew_on_intercom(),
+            copilot_is_passenger: false,
             marker_muted: None,
             telephone_heard: false,
             music_heard: [false; 2],

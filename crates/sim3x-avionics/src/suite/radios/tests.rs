@@ -27,11 +27,20 @@ fn ask(flier: &mut Flier, command: RadioCommand) -> Result<(), Refusal> {
     flier.ask(Command::Radio(command))
 }
 
+fn move_key(flier: &mut Flier, key: AudioKey, is_in: bool) {
+    assert_eq!(ask(flier, RadioCommand::Key(key, is_in)), Ok(()), "{key:?}");
+}
+
 /// Presses `key` of a panel that has its own, and lets it go.
 fn press(flier: &mut Flier, key: AudioKey) {
-    for is_in in [true, false] {
-        assert_eq!(ask(flier, RadioCommand::Key(key, is_in)), Ok(()), "{key:?}");
-    }
+    hold(flier, key, 0.0);
+}
+
+/// Holds `key` in for `seconds`.
+fn hold(flier: &mut Flier, key: AudioKey, seconds: f64) {
+    move_key(flier, key, true);
+    flier.fly(seconds);
+    move_key(flier, key, false);
 }
 
 #[test]

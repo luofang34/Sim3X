@@ -78,6 +78,9 @@ impl Radios {
             AudioLamp::Radio(TunerId::Com(n)) => is_on(audio.com_selected(), n),
             AudioLamp::Radio(TunerId::Nav(n)) => is_on(audio.nav_heard, n),
             AudioLamp::Speaker => audio.speaker,
+            // The key of a copilot who goes by that of the passengers has no use, and its lamp is
+            // taken to say so: the guide does not tell.
+            AudioLamp::Intercom(Seat::Copilot) if audio.copilot_is_passenger => false,
             AudioLamp::Intercom(seat) => audio.is_on_intercom(seat),
             AudioLamp::MarkerAudio => audio.marker_heard,
             AudioLamp::Marker(beacon) => sensed.marker == Some(beacon),
