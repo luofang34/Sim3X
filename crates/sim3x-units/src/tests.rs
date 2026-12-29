@@ -141,3 +141,26 @@ fn a_copy_remembers_a_key_that_is_down_and_a_unit_that_was_switched_off() {
     copy.follow(now, STEP_S, &UNIT);
     assert_eq!(copy.state(), UnitState::OffByKey);
 }
+
+#[test]
+fn a_message_that_comes_again_has_to_be_read_again() {
+    let mut notices = Notices::of(['a', 'b', 'c']);
+    notices.follow(|_| false);
+    assert_eq!(
+        (notices.standing().count(), notices.has_unread()),
+        (0, false)
+    );
+    notices.follow(|message| message != 'a');
+    assert!(notices.standing().eq(['b', 'c']) && notices.has_unread());
+    notices.read(1);
+    assert!(notices.has_unread(), "the first of those that stand");
+    notices.read(0);
+    assert!(!notices.has_unread());
+    // It stands on and has been read.
+    notices.follow(|message| message == 'c');
+    assert!(notices.standing().eq(['c']) && !notices.has_unread());
+    notices.follow(|_| true);
+    assert!(notices.has_unread(), "the others are new");
+    notices.read_all();
+    assert!(!notices.has_unread() && notices.standing().count() == 3);
+}

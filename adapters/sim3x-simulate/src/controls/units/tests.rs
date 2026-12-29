@@ -7,7 +7,7 @@ use sim3x_avionics::sensed::failures::Failures;
 use sim3x_lines::SupplyInput;
 use sim3x_stack::aircraft::n642sp;
 use sim3x_stack::{Feeds, Kept, Told};
-use sim3x_transponder::Figures;
+use sim3x_transponder::{Figures, Page};
 
 use super::*;
 
@@ -162,10 +162,26 @@ fn the_keys_of_the_transponder_dial_a_code_and_choose_the_mode() {
     bench.press("transponder.altitude");
     assert!(bench.stack.transponder().unwrap().is_on());
     assert_eq!(memory(&bench).mode, TransponderMode::Altitude);
-    let before = bench.stack.transponder().copied();
+}
+
+/// 190-01499-00 Rev. H, table 2-4.
+#[test]
+fn the_function_keys_of_the_transponder_work_its_pages() {
+    let mut bench = Bench::new();
+    let page = |bench: &Bench| bench.stack.transponder().unwrap().screen().unwrap().page;
+    assert!(matches!(page(&bench), Page::FlightId(_)));
     bench.press("transponder.function");
+    assert_eq!(page(&bench), Page::UpCounter(0));
     bench.press("transponder.enter");
-    assert_eq!(bench.stack.transponder().copied(), before, "nothing");
+    bench.stand(&[], 2.5);
+    assert_eq!(page(&bench), Page::UpCounter(2), "it was started");
+    bench.press("transponder.digit_9");
+    assert!(matches!(page(&bench), Page::DownCounter { .. }));
+    bench.press("transponder.cursor");
+    assert_eq!(page(&bench), Page::DownCounterEntry([None; 6]));
+    bench.press("transponder.clear");
+    bench.press("transponder.digit_8");
+    assert!(matches!(page(&bench), Page::UpCounter(_)));
 }
 
 #[test]

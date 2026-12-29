@@ -51,11 +51,11 @@ fn each_figure_from_0_to_7_begins_an_entry_in_the_first_place() {
     }
 }
 
-// XCD-002
+// XCD-002. Without an entry, 8 and 9 turn the pages.
 #[test]
 fn figures_above_7_enter_nothing() {
-    for digits in [&[][..], &[1], &[1, 2, 3]] {
-        for digit in [8, 9, 10, u8::MAX] {
+    for (digits, above) in [(&[][..], 10), (&[1], 8), (&[1, 2, 3], 8)] {
+        for digit in (above..=10).chain([u8::MAX]) {
             let before = entering(digits);
             let mut unit = before;
             let refused = press(&mut unit, Key::Digit(digit));

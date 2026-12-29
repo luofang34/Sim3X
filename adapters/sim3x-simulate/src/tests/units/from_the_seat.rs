@@ -98,5 +98,9 @@ fn a_finger_from_the_seat_tunes_the_navigator_until_the_switch_takes_its_power()
     let again = units(&bench).kept();
     assert_eq!(again.navigator, kept.navigator);
     assert_eq!(again.second_radio, kept.second_radio);
-    assert_eq!(again.transponder, kept.transponder);
+    let [mut again, kept] = [again, kept].map(|kept| kept.transponder.unwrap());
+    // The aircraft is in the air, where its trip timer goes on (190-01499-00 Rev. H, sec. 3.2).
+    let trip_s = std::mem::replace(&mut again.pages.trip_s, kept.pages.trip_s);
+    assert!(trip_s > kept.pages.trip_s);
+    assert_eq!(again, kept);
 }

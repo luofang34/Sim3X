@@ -119,12 +119,13 @@ fn put_out_by_its_key_it_stays_off_when_the_supply_comes() {
     assert_eq!(mode(&interrupted(unit)), ON);
 }
 
-// XPW-007: the same for a unit that is made anew from its memory.
+// XPW-007: the same for a unit that is made anew from its memory. On the ground, since in the
+// air its trip timer goes on.
 #[test]
 fn a_unit_from_its_memory_is_on_or_off_as_it_was_left() {
-    let left_on = flying(ON);
+    let left_on = placed(ON, Place::Ground);
     let mut unit = Transponder::new(Setup::default(), left_on.memory());
-    unit.step(&at(Place::Air), STEP_S);
+    unit.step(&at(Place::Ground), STEP_S);
     assert_eq!(unit, left_on);
     let mut unit = Transponder::new(Setup::default(), switched_off(ON).memory());
     unit.step(&at(Place::Air), STEP_S);
@@ -175,7 +176,12 @@ fn the_entry_the_pulse_and_the_sign_do_not_outlast_the_supply() {
     unit.step(&answering, STEP_S);
     assert_eq!(press(&mut unit, Key::Ident), Ok(()));
     dial(&mut unit, &[4, 2]);
-    let mut fresh = unit_with(Setup::default());
+    let kept = unit.memory();
+    // Of what has happened it keeps only that the trip timer has gone on.
+    let mut expected = unit_with(Setup::default()).memory();
+    expected.pages.trip_s = STEP_S;
+    assert_eq!(kept, expected);
+    let mut fresh = Transponder::new(Setup::default(), kept);
     fresh.step(&at(Place::Air), STEP_S);
     assert_eq!(interrupted(unit), fresh);
 }

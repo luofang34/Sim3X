@@ -21,6 +21,9 @@ pub struct Inputs {
     pub has_answered: bool,
     /// The receivers hear a ground station.
     pub hears_station: bool,
+    /// The light that suits a screen in this cockpit, as a share of the full light. Without it
+    /// the screen has all its light.
+    pub cockpit_light: Option<f64>,
     /// The key that takes figures back is down.
     pub clear_is_down: bool,
 }
@@ -35,6 +38,7 @@ impl Inputs {
             flight: FlightSigns::NONE,
             has_answered: false,
             hears_station: false,
+            cockpit_light: None,
             clear_is_down: false,
         }
     }
