@@ -309,7 +309,7 @@ fn hears_marker(flier: &Flier) -> [bool; 2] {
     [flier.suite.radios.audio.marker_heard, level > 0.0]
 }
 
-/// 190-02177-03, section 4.3, "Marker Beacon Receiver": on, muted and deselected.
+/// 190-01134-12, "Marker Beacon Receiver": on, muted and deselected.
 #[test]
 fn the_key_of_the_markers_silences_the_one_that_is_received_and_the_next_is_heard() {
     let mut flier = level();

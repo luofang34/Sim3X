@@ -165,7 +165,7 @@ fn without_the_display_no_mode_is_lit() {
     assert_eq!(lamps(&flown), []);
 }
 
-/// 190-02177-03, section 4.5: the audio panel tests itself as its power comes on, and then is as
+/// 190-01134-12, "Power-Up": the audio panel tests itself as its power comes on, and then is as
 /// it was left.
 #[test]
 fn the_audio_panel_is_dark_on_a_dead_bus_and_tests_itself_when_it_is_back() {

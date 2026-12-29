@@ -82,8 +82,8 @@ pub(crate) fn named() -> Vec<PanelLamp> {
 }
 
 /// The same lamps with the light that the avionics give them. What colour is seen is that of the
-/// lens, which the model of the aircraft has: those of the keys are white, as no wireless device
-/// is connected (190-02177-03, section 4.5, "Intercom").
+/// lens, which the model of the aircraft has: those of the keys are white, as nothing is
+/// distributed, for which they turn blue (190-01134-12, "Blue-Select Mode").
 pub(crate) fn lit(controller: &ModeLamps, panel: &AudioLamps) -> Lit {
     let mut lit = Lit::default();
     let shares = shares(&MODE_CONTROLLER_LAMPS, controller);

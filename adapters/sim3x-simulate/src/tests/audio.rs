@@ -71,7 +71,7 @@ fn its_keys_select_what_the_display_has_selected() {
     }
 }
 
-/// 190-02177-02, section 4.5, "Split-COM Mode": both keys of the microphones begin it, and either
+/// 190-01134-12, "Split-COM Mode": both keys of the microphones begin it, and either
 /// of them alone ends it.
 #[test]
 fn both_keys_of_the_microphones_at_once_split_the_radios() {

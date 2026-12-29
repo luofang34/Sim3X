@@ -177,7 +177,7 @@ impl AudioPanel {
         let is_heard = self.marker_heard && self.marker_muted.is_none();
         self.marker_muted = match switch {
             // The first press silences a beacon that is heard, and the next deselects them all
-            // (190-02177-03, section 4.3, "Marker Beacon Receiver").
+            // (190-01134-12, "Marker Beacon Receiver").
             AudioSwitch::MarkerOrMute if is_heard && marker.is_some() => marker,
             AudioSwitch::MarkerOrMute | AudioSwitch::Marker => {
                 self.marker_heard = !self.marker_heard;

@@ -1,8 +1,5 @@
-//! The lamps of an audio panel that has keys of its own.
-//!
-//! No guide of the panel itself says when they are lit. The rules are those of 190-02177-03,
-//! sections 4.1 and 4.5, the guide of a sister unit with the same keys: the lamp of a key is lit
-//! while what it selects is selected.
+//! The lamps of an audio panel that has keys of its own. That of a key is lit while what the key
+//! selects is selected (190-01134-12, "Features and Operation").
 
 use super::Radios;
 use super::mix::Seat;
@@ -11,7 +8,7 @@ use crate::sensed::Sensed;
 use crate::suite::Suite;
 use crate::suite::lamps::{Lamps, dimmed_by, flashes};
 
-/// How long all lamps are lit as the power comes on, seconds: 190-02177-03, section 4.5.
+/// How long all lamps are lit as the power comes on, seconds: 190-01134-12, "Power-Up".
 const SELF_TEST_S: f64 = 2.0;
 
 /// A lamp of the panel: that of a key, or that of a marker beacon.
@@ -93,8 +90,8 @@ impl Radios {
 
 impl Suite {
     /// How the lamps of the audio panel are lit while the avionics have power. All of them are
-    /// for a moment after its own came on. No guide says what dims them: it is taken to be the
-    /// light on the panel, as with the units around it.
+    /// for a moment after its own came on. A photocell dims them (190-01134-12, "Features and
+    /// Operation"), which has the light on the panel, as those of the units around it have.
     #[must_use]
     pub fn audio_lamps(&self) -> AudioLamps {
         let on_for_s = self.sensed.uptime_s - self.audio_panel_dark_s;

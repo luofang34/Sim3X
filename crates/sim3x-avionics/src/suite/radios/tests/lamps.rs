@@ -52,7 +52,7 @@ fn step_by_step(flier: &mut Flier, steps: &[(RadioCommand, &[AudioLamp])]) {
     }
 }
 
-/// 190-02177-03, section 4.1: the lamp of a key is lit while what it selects is selected.
+/// 190-01134-12, "Features and Operation".
 #[test]
 fn a_lamp_is_lit_while_what_its_key_selects_is_selected() {
     use RadioCommand::{Audio, Hear, Microphone as Talk};
@@ -85,7 +85,7 @@ fn a_lamp_is_lit_while_what_its_key_selects_is_selected() {
     step_by_step(&mut flier, &steps);
 }
 
-/// The same guide, section 4.1: the lamps of these keys are lit for what is plugged in.
+/// The same guide, "Entertainment Inputs": these keys are for what is plugged in.
 #[test]
 fn a_lamp_is_lit_while_the_telephone_or_the_music_is_selected() {
     use AudioLamp::{Music, Telephone};
@@ -109,7 +109,7 @@ fn a_lamp_is_lit_while_the_telephone_or_the_music_is_selected() {
     }
 }
 
-/// The same guide, section 4.5: each place on the intercom is taken or not by its own key.
+/// The same guide, "Intercom System": each place on it is taken or not by its own key.
 #[test]
 fn a_lamp_of_the_intercom_is_lit_while_somebody_is_on_it() {
     let turn = |seat| RadioCommand::Audio(AudioSwitch::OnIntercom(seat));
@@ -124,7 +124,7 @@ fn a_lamp_of_the_intercom_is_lit_while_somebody_is_on_it() {
     step_by_step(&mut level(), &steps);
 }
 
-/// 190-02177-03, section 4.1: it flashes while the pilot talks.
+/// 190-01134-12, "Transmit Indications".
 #[test]
 fn the_lamp_of_the_microphone_flashes_while_its_radio_transmits() {
     let mut flier = level();
@@ -141,8 +141,9 @@ fn the_lamp_of_the_microphone_flashes_while_its_radio_transmits() {
     assert!(!seen(&mut flier, Microphone(0), 2).contains(&false));
 }
 
-/// 190-02177-03, section 4.7, "Stuck Microphone": it tells of the key and not of the radio, which
-/// no longer sends. In a split it is the lamp of the radio that the key leads to.
+/// It tells of the key and not of the radio, which no longer sends. So says the guide of a sister
+/// unit (190-02177-03, section 4.7, "Stuck Microphone"); that of the panel is silent. In a split it
+/// is the lamp of the radio that the key leads to.
 #[test]
 fn the_lamp_of_the_microphone_flashes_for_as_long_as_a_talk_key_is_stuck() {
     let faults = [
@@ -227,7 +228,7 @@ fn the_lamp_above_the_key_of_the_markers_is_lit_until_they_are_deselected() {
     press(&[MarkerAudio, Marker(1)], true);
 }
 
-/// 190-02177-03, section 4.5: the panel tests itself for two seconds as its power comes on.
+/// 190-01134-12, "Power-Up".
 #[test]
 fn every_lamp_is_lit_for_two_seconds_after_the_power_came_on() {
     let mut flier = switched_on();

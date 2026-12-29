@@ -193,7 +193,7 @@ impl Radios {
     }
 
     /// What is selected, over the speaker if that is on. A panel with keys of its own holds it back
-    /// while somebody talks (190-02177-03, section 4.5, "Speaker").
+    /// while somebody talks (190-01134-12, "Speaker").
     fn speaker(&self, sensed: &Sensed, kind: AudioPanelKind) -> Vec<Heard> {
         let audio = &self.audio;
         if !audio.speaker {

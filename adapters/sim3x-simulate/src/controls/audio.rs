@@ -2,9 +2,7 @@
 //! hand does there is done whatever window is open.
 //!
 //! What they select is what the display has selected too, since there is but one panel for both.
-//! How each key works follows the window of the display that has the same button, and
-//! 190-02177-03, sections 4.1, 4.3 and 4.5, the guide of a sister unit with the same keys: none of a
-//! panel of this kind was found.
+//! How each key works follows the guide of the panel, 190-01134-12, "Controls".
 
 use avionics_simulate::{Fitted, Hands};
 use cockpit_link::Way::{Press, Turn};
@@ -22,7 +20,7 @@ pub(crate) enum AudioKey {
     /// Talks on a communication radio.
     Talk(u8),
     /// The pilot talks on the first radio and the copilot on the second: the keys of both
-    /// microphones are held in (190-02177-02, section 4.5, "Split-COM Mode").
+    /// microphones are held in (190-01134-12, "Split-COM Mode").
     TalkOnBoth,
     /// Listens to a radio, or no longer.
     Hear(TunerId),

@@ -7,7 +7,7 @@ use crate::aircraft::AudioPanelKind;
 use crate::command::RadioCommand::{Audio, Hear};
 use crate::sensed::Sensed;
 
-/// 190-02177-03, section 4.5, "Speaker": it would come back over the microphone. The guide of a
+/// 190-01134-12, "Speaker": it would come back over the microphone. The guide of a
 /// panel that is worked at the display does not say so of that.
 #[test]
 fn the_speaker_gives_the_alerts_alone_while_a_talk_key_is_held() {
