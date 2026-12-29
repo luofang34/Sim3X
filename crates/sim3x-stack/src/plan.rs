@@ -29,6 +29,7 @@ use sim3x_navigator::{
 
 use self::holds::{crew_hold, side};
 use crate::Stack;
+use crate::procedures;
 use crate::stations::{cut, find, waypoint, waypoint_kind};
 
 /// What stands under the fix of a hold. The words are assumed.
@@ -240,6 +241,7 @@ fn command(request: PlanRequest, suite: &Suite, db: &dyn NavDb) -> Result<Comman
         PlanRequest::Resume => PlanCommand::Resume,
         PlanRequest::Parallel(track) => PlanCommand::Parallel(track.map(course_of)),
         PlanRequest::Follow(source) => return follow(source, suite),
+        PlanRequest::Procedure(request) => return Ok(procedures::command(request)),
     };
     Ok(Command::Navigator(NavigatorCommand::Plan(asked)))
 }

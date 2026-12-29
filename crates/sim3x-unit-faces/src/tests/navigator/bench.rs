@@ -13,6 +13,7 @@ use sim3x_navigator::{
 };
 
 use super::info::facts;
+use super::procedures::{self, procedures};
 use super::route::{leg, places, plan};
 use crate::UnitFaces;
 
@@ -177,6 +178,7 @@ fn inputs() -> Inputs {
         ],
         answers: std::array::from_fn(|place| place == 0),
         plan: Some(plan()),
+        procedures: Some(procedures()),
         leg: Some(leg()),
         course_source: Some(CourseSource::Gps),
         variation_deg: Some(15.0),
@@ -269,6 +271,8 @@ impl Bench {
             self.inputs.places = self.unit.search().map(places);
             let asked = self.unit.asks_about().filter(|_| self.knows_places);
             self.inputs.facts = asked.map(facts);
+            let asked = self.unit.asks_procedures();
+            self.inputs.procedure_answer = asked.map(procedures::answer);
             self.unit.take_request();
             self.unit.step(&self.inputs, 0.0);
         }

@@ -1,11 +1,13 @@
 //! The page between the columns: each kind of page has its keys and what stands beneath them.
 
 use sim_glass::{Canvas, Rect, Theme};
-use sim3x_navigator::{GuidanceView, HomeView, InfoView, NearestView, PageView, Right, View};
+use sim3x_navigator::{
+    GuidanceView, HomeView, InfoView, NearestView, PageView, ProceduresView, Right, View,
+};
 
 use super::keys::Key;
 use super::writing::Writing;
-use super::{entries, guidance, info, nearest, pads, plan, settings, sky, start};
+use super::{entries, guidance, info, nearest, pads, plan, procedures, settings, sky, start};
 
 /// The page.
 const PAGE: Rect = Rect::new(68.0, 0.0, 412.0, 252.0);
@@ -36,6 +38,7 @@ pub(super) fn keys(view: &View) -> Vec<Key> {
         PageView::Guidance(page) => guidance::keys(page, writing),
         PageView::Info(page) => info::keys(page, writing),
         PageView::Nearest(page) => nearest::keys(page, writing),
+        PageView::Procedures(page) => procedures::keys(page),
         PageView::Databases(_) | PageView::Messages(_) | PageView::GpsStatus(_) => Vec::new(),
     }
 }
@@ -55,6 +58,7 @@ pub(super) fn pitch(view: &View) -> Option<f32> {
         PageView::Planning(_)
         | PageView::Info(_)
         | PageView::Nearest(_)
+        | PageView::Procedures(_)
         | PageView::Messages(_)
         | PageView::Recent(_)
         | PageView::NearestFrequencies(_)
@@ -108,6 +112,7 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, view: &View) {
         PageView::Guidance(page) => guidance::draw(canvas, page, writing),
         PageView::Info(page) => info::draw(canvas, page, writing),
         PageView::Nearest(page) => nearest::draw(canvas, page, writing),
+        PageView::Procedures(page) => procedures::draw(canvas, page),
     }
 }
 
@@ -116,6 +121,7 @@ pub(super) fn over(canvas: &mut Canvas<'_>, view: &View) {
     match &view.page {
         PageView::Updates(page) => start::updates(canvas, page),
         PageView::Info(page) => info::over(canvas, page),
+        PageView::Procedures(page) => procedures::over(canvas, page),
         _ => {}
     }
 }
@@ -124,7 +130,8 @@ pub(super) fn over(canvas: &mut Canvas<'_>, view: &View) {
 /// the radios and the keypads a black one.
 const fn ground(page: &PageView) -> sim_glass::Rgba8 {
     match page {
-        PageView::Guidance(GuidanceView::Course(_)) => Theme::BLACK,
+        PageView::Guidance(GuidanceView::Course(_))
+        | PageView::Procedures(ProceduresView::List(_)) => Theme::BLACK,
         PageView::Info(InfoView::Menu | InfoView::Point(_))
         | PageView::Nearest(NearestView::Menu(_))
         | PageView::Databases(_)
@@ -134,6 +141,7 @@ const fn ground(page: &PageView) -> sim_glass::Rgba8 {
         | PageView::System(_)
         | PageView::Settings(_)
         | PageView::Guidance(_)
+        | PageView::Procedures(_)
         | PageView::GpsStatus(_) => Theme::BENEATH,
         PageView::Number(_)
         | PageView::Capacities(_)

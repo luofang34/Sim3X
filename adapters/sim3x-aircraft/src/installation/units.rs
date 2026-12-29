@@ -114,6 +114,7 @@ impl Installation {
             plan: self.stack.plan(&self.suite),
             leg: self.stack.leg(&self.suite),
             course_source: self.stack.course_source(&self.suite),
+            procedures: self.stack.procedures(&self.suite),
             variation_deg: Some(self.suite.flight.variation_deg),
             air: self.stack.air(&self.suite),
             ..ToNavigator::default()
@@ -123,6 +124,7 @@ impl Installation {
             navigator.places = self.stations.places(unit, flown, db);
             navigator.safe = self.stations.safe_heights(unit, flown, db);
             navigator.facts = self.stations.facts(unit, flown, clock_utc_s, db);
+            navigator.procedure_answer = self.stations.procedures(unit, db);
         }
         let second_radio = self.stack.second_radio();
         let second_radio = second_radio

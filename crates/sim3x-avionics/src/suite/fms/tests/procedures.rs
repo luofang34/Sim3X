@@ -199,6 +199,40 @@ fn loading_an_approach_ends_a_direct_to() {
     assert_eq!(leg.to.ident(), "INTER");
 }
 
+/// Navigator's guide, "Flying the Missed Approach": the keys of the page with the procedures. What
+/// is flown already is not offered again.
+#[test]
+fn an_approach_tells_which_of_its_parts_can_be_activated() {
+    let offers = |flier: &Flier| {
+        let fms = &flier.suite.fms;
+        [
+            fms.offers_approach(),
+            fms.offers_vectors(),
+            fms.offers_missed(),
+        ]
+    };
+    let plan = Command::Plan;
+    let mut flier = arriving();
+    assert_eq!(offers(&flier), [false; 3]);
+    flier.send(load("R09", Some("ALPHA"), false));
+    assert_eq!(offers(&flier), [true, true, false], "it is not flown yet");
+    flier.send(plan(PlanCommand::ActivateApproach));
+    assert_eq!(offers(&flier), [false, true, true]);
+    flier.send(plan(PlanCommand::VectorsToFinal));
+    assert_eq!(offers(&flier), [true, false, true]);
+    // Chosen before its point the missed approach is flown from there by itself.
+    flier.send(plan(PlanCommand::MissedApproach));
+    assert_eq!(offers(&flier), [true, false, false]);
+    assert_eq!(
+        flier.ask(plan(PlanCommand::MissedApproach)),
+        Err(Refusal::NoMissedApproach)
+    );
+    let missed = flier.suite.fms.plan.legs.len() - 1;
+    flier.send(plan(PlanCommand::ActivateLeg(missed)));
+    assert!(flier.suite.fms.on_missed());
+    assert_eq!(offers(&flier), [true, true, false], "it can be flown again");
+}
+
 #[test]
 fn an_approach_stays_whole() {
     let mut flier = arriving();

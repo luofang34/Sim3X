@@ -93,6 +93,8 @@ pub(crate) enum Purpose {
     Direct,
     /// What is known of one of that kind.
     Info(WaypointKind),
+    /// The procedures of an airport.
+    Procedures,
 }
 
 /// A question before something is done, which 'OK' answers and 'Cancel' leaves
@@ -164,7 +166,7 @@ impl Purpose {
             Self::Append => Around::Before(count),
             Self::Before(point) => Around::Before(point.place),
             Self::After(point) => Around::Before(point.place.saturating_add(1)),
-            Self::Direct | Self::Info(_) => Around::Aircraft,
+            Self::Direct | Self::Info(_) | Self::Procedures => Around::Aircraft,
         }
     }
 
@@ -173,6 +175,7 @@ impl Purpose {
     pub(super) const fn kind(self) -> Option<WaypointKind> {
         match self {
             Self::Info(kind) => Some(kind),
+            Self::Procedures => Some(WaypointKind::Airport),
             Self::Append | Self::Before(_) | Self::After(_) | Self::Direct => None,
         }
     }
@@ -335,7 +338,7 @@ impl Navigator {
     }
 
     /// Asks for `request`. One that nobody has taken yet is not lost to the next.
-    pub(super) const fn ask_for(&mut self, request: PlanRequest) -> Result<(), Refused> {
+    pub(crate) const fn ask_for(&mut self, request: PlanRequest) -> Result<(), Refused> {
         if self.session.request.is_some() {
             return Err(Refused::KeyInhibited);
         }
@@ -344,7 +347,7 @@ impl Navigator {
     }
 
     /// Goes back to the list of the plan, from whatever stands on it.
-    fn back_to_plan(&mut self) {
+    pub(crate) fn back_to_plan(&mut self) {
         while let Page::Plan(page) = self.session.pages.shown {
             if matches!(page, PlanPage::List(_)) || !self.session.pages.back() {
                 return;
@@ -401,6 +404,7 @@ impl Navigator {
             Purpose::After(point) => PlanRequest::InsertAfter(point, waypoint),
             Purpose::Direct => return self.choose_direct(waypoint),
             Purpose::Info(_) => return self.choose_info(waypoint),
+            Purpose::Procedures => return self.choose_airport(waypoint),
         };
         self.request(request)
     }

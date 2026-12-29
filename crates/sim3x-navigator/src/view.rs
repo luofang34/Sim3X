@@ -11,6 +11,7 @@ mod nearest;
 mod page;
 mod parallel;
 mod plan;
+mod procedures;
 mod radio;
 mod system;
 
@@ -37,10 +38,19 @@ pub use plan::{
     Angle, IdentView, LegMark, PlanLine, PlanListView, PlanMenuView, PlanPageView, PlanValue,
     PointLine, QuestionView, SeveralView, WaypointView,
 };
+pub use procedures::{
+    MissedView, OptionsView, OverviewView, ProcedureListView, ProceduresView, SelectionView,
+};
 pub use radio::{RadioSign, RadioWindow};
 pub use system::{
     AmountView, ChoiceView, FieldView, GpsStatusView, Line, SettingsView, SystemView,
 };
+
+// What is typed and moved is written by those who draw it.
+pub use crate::dial::FrequencyEntry;
+pub use crate::name::{NAME_PLACES, NameEntry};
+pub use crate::number::NumberEntry;
+pub use crate::scroll::ScrollKeys;
 
 pub(crate) use system::CHOICES_IN_VIEW;
 
@@ -93,6 +103,8 @@ pub struct View {
     pub left: Left,
     /// The page.
     pub page: PageView,
+    /// What is asked over the page, before anything else can be done there.
+    pub window: Option<MissedView>,
     /// The windows of the radio that is selected, at the top of the right side (NTN-001).
     pub radio: RadioWindow,
     /// What the knobs do now.
@@ -187,6 +199,7 @@ impl Navigator {
             Some(page) => Screen::Page(View {
                 left: self.left(),
                 page,
+                window: self.window(),
                 radio: self.radio_window(),
                 knobs: self.knob_words(),
                 field: self.field_view(),

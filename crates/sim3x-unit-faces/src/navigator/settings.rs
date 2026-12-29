@@ -11,7 +11,7 @@ use super::writing::{Writing, in_lines};
 use crate::faces::bold;
 
 /// The title of a page.
-const TITLE: Point = pt(274.0, 14.0);
+pub(super) const TITLE: Point = pt(274.0, 14.0);
 /// The keys of the Home page and of the System page.
 const TILES: Rect = Rect::new(79.0, 29.0, 385.0, 214.0);
 const TILE_GAP: f32 = 15.0;

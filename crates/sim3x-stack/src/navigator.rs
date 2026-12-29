@@ -112,6 +112,8 @@ pub(crate) fn step(
         course_source: given.course_source,
         places: given.places,
         facts: given.facts,
+        procedures: given.procedures,
+        procedure_answer: given.procedure_answer,
         variation_deg: given.variation_deg,
         air: given.air,
         safe: given.safe,

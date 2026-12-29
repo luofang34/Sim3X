@@ -13,9 +13,9 @@ use sim3x_lines::{GroundSpeed, Miles};
 
 use super::*;
 
-const REFUSED: Result<(), Refused> = Err(Refused::KeyInhibited);
+pub(super) const REFUSED: Result<(), Refused> = Err(Refused::KeyInhibited);
 
-fn text<const N: usize>(words: &str) -> Text<N> {
+pub(super) fn text<const N: usize>(words: &str) -> Text<N> {
     Text::new(words).unwrap()
 }
 
@@ -24,7 +24,7 @@ fn miles(nm: f64) -> Option<Miles> {
 }
 
 /// Airports so called, with legs of ten miles to the east.
-fn plan(idents: &[&str], active: Option<usize>) -> Plan {
+pub(super) fn plan(idents: &[&str], active: Option<usize>) -> Plan {
     let mut rows = [None; PLAN_ROWS];
     for (nth, (row, ident)) in rows.iter_mut().zip(idents).enumerate() {
         let ahead = nth > 0 && active.is_none_or(|active| nth >= active);
@@ -56,7 +56,7 @@ fn plan(idents: &[&str], active: Option<usize>) -> Plan {
     }
 }
 
-fn place(ident: &str, name: &str) -> Place {
+pub(super) fn place(ident: &str, name: &str) -> Place {
     Place {
         waypoint: Waypoint {
             ident: text(ident),
@@ -144,7 +144,7 @@ impl Bench {
     }
 
     /// Enters `ident` and answers what the unit asks then.
-    fn look_up(&mut self, ident: &str, found: &[Place], predicted: Option<Place>) {
+    pub(super) fn look_up(&mut self, ident: &str, found: &[Place], predicted: Option<Place>) {
         for sign in ident.chars() {
             self.touch(Touch::Sign(sign)).unwrap();
         }

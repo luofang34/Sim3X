@@ -11,6 +11,7 @@ mod info;
 mod nearest;
 mod parallel;
 mod planning;
+mod procedures;
 mod route;
 mod walk;
 

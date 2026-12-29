@@ -7,6 +7,7 @@ use crate::home::HomeKey;
 use crate::info::InfoTouch;
 use crate::nearest::NearestTouch;
 use crate::plan::{GuidanceTouch, PlanTouch};
+use crate::procedures::{ProcedureTouch, WindowKey};
 use crate::stations::Filter;
 use crate::system::{Amount, Setting, SubKey, Switch, SystemKey};
 
@@ -163,6 +164,10 @@ pub enum Touch {
     Info(InfoTouch),
     /// Of a page with what is nearest to the aircraft.
     Nearest(NearestTouch),
+    /// Something on a page with procedures.
+    Procedures(ProcedureTouch),
+    /// A key of the window at the missed approach point.
+    Window(WindowKey),
 }
 
 /// A key of the page behind 'Find' (NTN-024).

@@ -20,6 +20,7 @@ use crate::view::guidance::GuidanceView;
 use crate::view::info::InfoView;
 use crate::view::nearest::NearestView;
 use crate::view::plan::PlanPageView;
+use crate::view::procedures::ProceduresView;
 use crate::view::system::{AmountView, ChoiceView, GpsStatusView, SettingsView, SystemView};
 use crate::view::{Ink, MESSAGES_IN_VIEW};
 
@@ -79,6 +80,8 @@ pub enum PageView {
     Info(InfoView),
     /// One with what is nearest to the aircraft.
     Nearest(NearestView),
+    /// One with procedures.
+    Procedures(ProceduresView),
 }
 
 /// The page with software and databases (NPW-007, NPW-009).
@@ -279,6 +282,7 @@ impl Navigator {
             Page::Guidance(page) => PageView::Guidance(self.guidance_view(page)),
             Page::Info(page) => PageView::Info(self.info_view(page)),
             Page::Nearest(page) => PageView::Nearest(self.nearest_view(page)),
+            Page::Procedures(page) => PageView::Procedures(self.procedures_view(page)),
             page => return self.radio_page(page).or_else(|| self.system_page(page)),
         })
     }

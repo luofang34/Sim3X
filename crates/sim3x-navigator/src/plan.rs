@@ -18,6 +18,7 @@ use sim3x_lines::{Direction, Latitude, Longitude, Miles};
 use crate::choices::choices;
 use crate::navigator::Navigator;
 use crate::pages::Page;
+use crate::procedures::ProcedureRequest;
 use crate::scroll::Scroll;
 use crate::text::Text;
 use crate::view::Notice;
@@ -218,6 +219,8 @@ pub enum PlanRequest {
     Parallel(Option<ParallelTrack>),
     /// Shows the other source on the course indicator (sec. 8.4).
     Follow(CourseSource),
+    /// Does something with a procedure (sec. 6).
+    Procedure(ProcedureRequest),
 }
 
 choices!(
