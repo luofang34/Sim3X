@@ -136,13 +136,18 @@ fn in_a_split_the_copilot_has_the_second_radio_in_every_mode() {
     }
 }
 
-/// Both pilots have the alerts, whoever is on it.
+/// The same section: the alerts are for the pilots alone. Of a copilot who is by themselves it says
+/// nothing; they are taken to keep them.
 #[test]
-fn the_keys_leave_the_pilots_their_alerts() {
+fn the_pilots_and_nobody_else_hear_the_alerts() {
     let mut flier = with_keys();
-    for Mode { on, .. } in MODES {
-        take_places(&mut flier, on);
-        assert_eq!(hear(&flier.suite.audio_mix(), Alerts), [true, true, on[2]]);
+    for split in [false, true] {
+        for Mode { on, .. } in MODES {
+            take_places(&mut flier, on);
+            let heard = hear(&flier.suite.audio_mix(), Alerts);
+            assert_eq!(heard, [true, true, false], "{on:?}, split: {split}");
+        }
+        ask(&mut flier, Audio(AudioSwitch::Split)).unwrap();
     }
 }
 

@@ -169,7 +169,9 @@ impl Radios {
                 self.add_stations(&mut hears, sensed);
             }
             self.add_voices(&mut hears, sensed, (seat, talks_on), intercom);
-            if intercom.has_alerts(seat) {
+            // The pilots alone hear the alerts (190-01134-12, "Intercom Modes"). One who is kept off
+            // everything else is taken to keep them: no guide says so.
+            if seat != Seat::Passengers {
                 hears.push(alert);
             }
             Headset {

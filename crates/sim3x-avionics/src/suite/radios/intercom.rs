@@ -44,15 +44,6 @@ impl Intercom {
         }
     }
 
-    /// Whether `seat` hears the alerts.
-    pub(super) const fn has_alerts(self, seat: Seat) -> bool {
-        match (self, seat) {
-            (Self::Keys([_, _, passengers]), Seat::Passengers) => passengers,
-            (Self::Isolates(_), Seat::Passengers) => false,
-            (_, Seat::Pilot | Seat::Copilot) => true,
-        }
-    }
-
     /// Whether `listener` hears `speaking`. Nobody in front hears themselves, and the passengers
     /// always hear each other.
     pub(super) const fn connects(self, listener: Seat, speaking: Seat) -> bool {
