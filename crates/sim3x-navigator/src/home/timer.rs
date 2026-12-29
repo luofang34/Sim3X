@@ -164,22 +164,18 @@ impl Timer {
     /// Leads it back to its beginning.
     pub(crate) fn begin_again(&mut self) {
         self.at_s = None;
-        self.rest();
+        if self.has_expired() {
+            self.state = State::Stopped;
+        }
     }
 
     /// It is about to count the other way than in `set`. The time that is shown stays as it is.
     pub(crate) fn turn_round(&mut self, set: TimerSettings) {
         let shown = self.time(set);
         self.at_s = self.at_s.map(|_| f64::from(shown.0));
-        // From nothing there is no way down, and none was counted.
-        if set.direction == TimerDirection::Up && shown.0 == 0 {
-            self.state = State::Stopped;
-        }
-        self.rest();
-    }
-
-    fn rest(&mut self) {
-        if self.has_expired() {
+        // From nothing there is no way down, and none was counted. One that counted down to it has
+        // run out, and rests.
+        if shown.0 == 0 {
             self.state = State::Stopped;
         }
     }

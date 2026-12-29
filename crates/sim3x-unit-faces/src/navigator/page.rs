@@ -59,7 +59,8 @@ pub(super) fn pitch(view: &View) -> Option<f32> {
         | PageView::Nearest(NearestView::Menu(_))
         | PageView::Utilities(_) => Some(settings::TILE_PITCH),
         PageView::Owns(_) => Some(entries::OWN_PITCH),
-        PageView::Choice(_) | PageView::Info(InfoView::Runways(_)) => Some(entries::VALUE_PITCH),
+        PageView::Choice(page) => Some(entries::choice_pitch(page)),
+        PageView::Info(InfoView::Runways(_)) => Some(entries::VALUE_PITCH),
         PageView::Planning(_)
         | PageView::Info(_)
         | PageView::Nearest(_)

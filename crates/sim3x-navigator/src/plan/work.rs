@@ -11,10 +11,10 @@ use crate::text::Text;
 use crate::view::{LINES_IN_VIEW, Notice};
 
 use super::{
-    AirwayChoice, AirwayPage, AirwayTouch, AlongTrack, Around, DirectPage, DirectTouch, HoldAt,
-    HoldNumber, HoldPage, HoldTouch, IDENT_PLACES, ParallelTouch, ParallelTrack, Place, PlanKey,
-    PlanPoint, PlanRequest, PreviewPage, PreviewTouch, RowKind, Waypoint, WaypointKey,
-    WaypointKind,
+    AirwayChoice, AirwayPage, AirwayTouch, AlongTrack, Around, ColumnTouch, DirectPage,
+    DirectTouch, HoldAt, HoldNumber, HoldPage, HoldTouch, IDENT_PLACES, ParallelTouch,
+    ParallelTrack, Place, PlanKey, PlanPoint, PlanRequest, PreviewPage, PreviewTouch, RowKind,
+    Waypoint, WaypointKey, WaypointKind,
 };
 
 /// A page that has to do with the plan.
@@ -43,6 +43,8 @@ pub(crate) enum PlanPage {
     Airway(AirwayPage),
     /// A list on that page to choose from.
     AirwayList(AirwayPage, AirwayChoice, Scroll),
+    /// What stands beside the points (fig. 4-54).
+    Columns,
     /// The picture of the plan or of an airway.
     Preview(PreviewPage),
     /// A course beside the plan, before it is flown.
@@ -154,6 +156,8 @@ pub enum PlanTouch {
     Hold(HoldTouch),
     /// Something on a page for an airway.
     Airway(AirwayTouch),
+    /// Something on the page for what stands beside the points.
+    Column(ColumnTouch),
     /// Something on the picture of the plan.
     Preview(PreviewTouch),
 }
@@ -240,6 +244,7 @@ impl Navigator {
                 self.touch_hold((at, page), touch)
             }
             (_, PlanTouch::Airway(touch)) => self.touch_airway(shown, touch),
+            (PlanPage::Columns, PlanTouch::Column(touch)) => self.touch_columns(touch),
             (PlanPage::Preview(page), PlanTouch::Preview(touch)) => self.touch_preview(page, touch),
             _ => Err(Refused::KeyInhibited),
         }
@@ -362,7 +367,11 @@ impl Navigator {
                 self.open_preview(None);
                 Ok(())
             }
-            PlanKey::Catalog | PlanKey::Store | PlanKey::DataFields => self.not_available(),
+            PlanKey::DataFields => {
+                self.open(PlanPage::Columns);
+                Ok(())
+            }
+            PlanKey::Catalog | PlanKey::Store => self.not_available(),
         }
     }
 

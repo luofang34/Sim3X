@@ -51,7 +51,7 @@ pub use command::{
 };
 pub use file::FileFault;
 pub use flying::Aboard;
-pub use guidance::{CdiScale, FlightPhase, GpsGuidance, HeadingToFly, Transition};
+pub use guidance::{CdiScale, FlightPhase, GpsGuidance, HeadingToFly, Transition, enroute_s};
 pub use holds::CrewHold;
 pub use leg::{LegFigures, PlanLeg, PointOrigin};
 pub use lines::{LegLine, OnLine, PlanLines};

@@ -4,7 +4,7 @@ use sim3x_lines::{ComChannel, Direction, Height, NavSignal, PressureAltitude};
 
 use crate::database::{Card, DATABASES, Databases};
 use crate::info::Facts;
-use crate::plan::{Airways, CourseSource, Leg, Places, Plan, Preview};
+use crate::plan::{Airways, CourseSource, Leg, LegMore, LegsAsked, Places, Plan, Preview};
 use crate::position::Satellites;
 use crate::procedures::{ProcedureAnswer, Procedures};
 use crate::setup::CONNECTED;
@@ -43,6 +43,8 @@ pub struct Inputs {
     pub plan: Option<Plan>,
     /// The leg of it that is flown.
     pub leg: Option<Leg>,
+    /// The answer to [`Navigator::asks_legs`](crate::Navigator::asks_legs).
+    pub legs: [Option<LegMore>; LegsAsked::COUNT],
     /// What the course indicator shows of this unit. None while it shows another one.
     pub course_source: Option<CourseSource>,
     /// What the databases answer to the waypoint that it looks for.
@@ -98,6 +100,7 @@ impl Inputs {
             found: [None; 4],
             plan: None,
             leg: None,
+            legs: [None; LegsAsked::COUNT],
             course_source: None,
             places: None,
             airways: None,

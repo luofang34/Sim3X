@@ -4,8 +4,8 @@ use serde::{Deserialize, Serialize};
 use sim3x_avionics::sensed::{NavSignal, Satellite, Standby};
 use sim3x_lines::SupplyInput;
 use sim3x_navigator::{
-    Air, Airways, Answer, CourseSource, Facts, Found, Leg, Places, Plan, Preview, ProcedureAnswer,
-    Procedures, SATELLITES, SafeHeights,
+    Air, Airways, Answer, CourseSource, Facts, Found, Leg, LegMore, LegsAsked, Places, Plan,
+    Preview, ProcedureAnswer, Procedures, SATELLITES, SafeHeights,
 };
 use sim3x_second_radio::KnownStation;
 
@@ -97,6 +97,8 @@ pub struct ToNavigator {
     pub plan: Option<Plan>,
     /// The leg of it that is flown, which [`Stack::leg`](crate::Stack::leg) gives.
     pub leg: Option<Leg>,
+    /// The answer to [`Navigator::asks_legs`](sim3x_navigator::Navigator::asks_legs).
+    pub legs: [Option<LegMore>; LegsAsked::COUNT],
     /// What the needle of the display follows of it, which
     /// [`Stack::course_source`](crate::Stack::course_source) gives.
     pub course_source: Option<CourseSource>,

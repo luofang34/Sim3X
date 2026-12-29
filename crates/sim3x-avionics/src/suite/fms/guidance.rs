@@ -16,6 +16,13 @@ use super::{Aboard, Navigation, PlanLeg, Sequence};
 /// Slowest ground speed a time is worked out at, knots.
 const MIN_GROUND_SPEED_KT: f64 = 15.0;
 
+/// How long a way of `nm` takes with this speed over the ground, seconds. None for an aircraft that
+/// is hardly under way.
+#[must_use]
+pub fn enroute_s(nm: f64, ground_speed_kt: f64) -> Option<f64> {
+    (ground_speed_kt > MIN_GROUND_SPEED_KT).then_some(nm / ground_speed_kt * 3_600.0)
+}
+
 /// The phase of flight, which sets the deviation scale.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum FlightPhase {
@@ -166,8 +173,6 @@ impl Navigation {
             }
         };
         let to_end = about.distance_nm.filter(|_| leg.ends_at().is_some());
-        let speed = fix.ground_speed_kt;
-        let ete_s = |nm: f64| (speed > MIN_GROUND_SPEED_KT).then_some(nm / speed * 3_600.0);
         Some(GpsGuidance {
             shown_deg: about.shown_deg,
             heading: about.heading,
@@ -177,7 +182,7 @@ impl Navigation {
             distance_nm: about.distance_nm,
             bearing_deg: leg.point().map(|point| fix.at.course_deg(point.at)),
             ahead_nm: to_end.or_else(|| self.next_place_nm(fix.at)),
-            ete_s: to_end.and_then(ete_s),
+            ete_s: to_end.and_then(|nm| enroute_s(nm, fix.ground_speed_kt)),
             to: about.to,
             phase,
             full_scale_nm: self.scale_nm.unwrap_or(full_scale_nm),
@@ -329,9 +334,7 @@ impl Navigation {
                     Some(_) => return None,
                     None => figures.nm?,
                 };
-                let time = (ground_speed_kt > MIN_GROUND_SPEED_KT)
-                    .then_some(sum / ground_speed_kt * 3_600.0);
-                Some((sum, time))
+                Some((sum, enroute_s(sum, ground_speed_kt)))
             })
             .collect()
     }

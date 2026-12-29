@@ -16,7 +16,7 @@ use crate::plan::{DirectTab, GuidancePage, PLAN_IN_VIEW, PREVIEW_IN_VIEW, Places
 use crate::procedures::ProcedurePage;
 use crate::scroll::Scroll;
 use crate::system::SystemKey;
-use crate::view::{CHOICES_IN_VIEW, LINES_IN_VIEW, MESSAGES_IN_VIEW, Notice};
+use crate::view::{LINES_IN_VIEW, MESSAGES_IN_VIEW, Notice};
 
 impl Navigator {
     /// Does `action`, whole or not at all.
@@ -252,7 +252,7 @@ impl Navigator {
             Page::Utilities(UtilityPage::Menu(scroll)) => {
                 how(scroll, UtilityPage::ROWS, ROWS_IN_VIEW)
             }
-            Page::Choice(setting, scroll) => how(scroll, setting.words().len(), CHOICES_IN_VIEW),
+            Page::Choice(setting, scroll) => how(scroll, setting.words().len(), setting.in_view()),
             Page::Messages(scroll) => how(scroll, messages, MESSAGES_IN_VIEW),
             Page::Recent(_, scroll)
             | Page::NearestFrequencies(_, scroll)

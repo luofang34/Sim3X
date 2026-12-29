@@ -1,21 +1,19 @@
 //! What stands on the pages with the flight plan (190-01004-03 Rev. P, sec. 4).
 
-use sim3x_lines::Miles;
-
 use crate::keyboard::KeySet;
 use crate::name::NameEntry;
 use crate::navigator::Navigator;
 use crate::number::NumberEntry;
 use crate::plan::{
-    Beside, IDENT_PLACES, PLAN_IN_VIEW, Place, PlanField, PlanKey, PlanNumber, PlanPage, PlanPoint,
-    PlanQuestion, PlanRow, PointName, RowKind, Waypoint, WaypointKey,
+    Beside, IDENT_PLACES, PLAN_IN_VIEW, Place, PlanColumn, PlanKey, PlanNumber, PlanPage,
+    PlanPoint, PlanQuestion, PlanRow, PointName, RowKind, Waypoint, WaypointKey,
 };
 use crate::procedures::{ApproachFix, LoadedProcedure, ProcedureKind};
 use crate::scroll::Scroll;
 use crate::text::Text;
 use crate::view::LINES_IN_VIEW;
 use crate::view::airway::{AirwayListView, AirwayOptionsView, AirwayView};
-use crate::view::angle::Angle;
+use crate::view::columns::PlanValue;
 use crate::view::course::CourseView;
 use crate::view::direct::DirectView;
 use crate::view::hold::HoldView;
@@ -53,6 +51,8 @@ pub enum PlanPageView {
     Airway(AirwayView),
     /// A list on it.
     AirwayList(AirwayListView),
+    /// What stands beside its points, by the keys that change it.
+    Columns([PlanColumn; 2]),
     /// The picture of the plan or of an airway.
     Preview(PreviewView),
     /// The keypad for a number.
@@ -68,7 +68,7 @@ pub struct PlanListView {
     /// (sec. 5.6).
     pub direct: Option<Waypoint>,
     /// What the two columns of figures show.
-    pub columns: [PlanField; 2],
+    pub columns: [PlanColumn; 2],
     /// Those in view.
     pub lines: [Option<PlanLine>; PLAN_IN_VIEW],
 }
@@ -156,15 +156,6 @@ pub enum LegMark {
     To,
     /// The aircraft flies to the point by itself.
     Direct,
-}
-
-/// A figure beside a point. None stands for dashes.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum PlanValue {
-    /// A course.
-    Angle(Option<Angle>),
-    /// A distance.
-    Distance(Option<Miles>),
 }
 
 /// The options of a waypoint (sec. 4.2.1).
@@ -299,6 +290,7 @@ impl Navigator {
             PlanPage::AirwayList(page, choice, scroll) => {
                 PlanPageView::AirwayList(self.airway_list_view(page, choice, scroll))
             }
+            PlanPage::Columns => PlanPageView::Columns(self.memory.settings.plan_columns),
             PlanPage::Preview(page) => PlanPageView::Preview(self.preview_view(page)),
             PlanPage::Number(number, entry) => PlanPageView::Number(number, entry),
             PlanPage::Options(point, kind, _) => PlanPageView::Options(WaypointView {
@@ -350,7 +342,7 @@ impl Navigator {
     }
 
     fn plan_list(&self, scroll: Scroll) -> PlanListView {
-        let columns = PlanField::USUAL;
+        let columns = self.memory.settings.plan_columns;
         let plan = self.plan();
         let first = scroll.first(self.plan_rows(), PLAN_IN_VIEW);
         let line = |nth: usize| {
@@ -439,15 +431,5 @@ impl Navigator {
         }
         let begins = !active.is_direct && active.place.checked_sub(1) == Some(place);
         begins.then_some(LegMark::From)
-    }
-
-    fn plan_value(&self, column: PlanField, row: &PlanRow) -> PlanValue {
-        match column {
-            PlanField::DesiredTrack => {
-                PlanValue::Angle(row.track.and_then(|track| self.angle(track)))
-            }
-            PlanField::Distance => PlanValue::Distance(row.distance),
-            PlanField::Total => PlanValue::Distance(row.total),
-        }
     }
 }

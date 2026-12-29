@@ -7,12 +7,13 @@ use sim3x_lines::{
 };
 use sim3x_navigator::{
     Action, Answer, Card, CourseSource, Database, DatabaseKind, Databases, Day, ENTRIES, Entry,
-    Found, Frequency, Inputs, Memory, Navigator, Offer, OwnFrequency, PageView, Pair, Product,
-    Provider, Quality, Query, Radios, Satellite, Satellites, Screen, Setup, Side, Text, Touch,
-    Tracking,
+    Found, Frequency, Inputs, LegsAsked, Memory, Navigator, Offer, OwnFrequency, PageView, Pair,
+    Product, Provider, Quality, Query, Radios, Satellite, Satellites, Screen, Setup, Side, Text,
+    Touch, Tracking,
 };
 
 use super::airway::airways;
+use super::figures;
 use super::info::facts;
 use super::preview::preview;
 use super::procedures::{self, procedures};
@@ -275,6 +276,8 @@ impl Bench {
             self.inputs.preview = self.unit.preview().map(preview);
             let asked = self.unit.asks_about().filter(|_| self.knows_places);
             self.inputs.facts = asked.map(facts);
+            let asked = self.unit.asks_legs();
+            self.inputs.legs = asked.map_or([None; LegsAsked::COUNT], figures::told);
             let asked = self.unit.asks_procedures();
             self.inputs.procedure_answer = asked.map(procedures::answer);
             self.unit.take_request();

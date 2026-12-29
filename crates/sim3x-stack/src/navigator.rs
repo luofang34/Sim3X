@@ -119,6 +119,7 @@ pub(crate) fn step(
         variation_deg: given.variation_deg,
         air: given.air,
         safe: given.safe,
+        legs: given.legs,
         cockpit_light: light(sensed),
         faults: failed.faults,
         ..Inputs::only(is_fed)

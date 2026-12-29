@@ -6,6 +6,7 @@ use sim3x_lines::ComSpacing;
 use crate::choices::choices;
 use crate::clock::TimeFormat;
 use crate::field::{Field, FieldPlace, NAVIGATION_FIELDS};
+use crate::plan::PlanColumn;
 use crate::satellites::Provider;
 use crate::units::Units;
 
@@ -162,6 +163,9 @@ pub struct Settings {
     /// The values on the page with the guidance, row by row (sec. 1.11.1).
     #[serde(default = "navigation_fields")]
     pub navigation_fields: [Field; 6],
+    /// The figures beside the points of the plan (sec. 4.3.6).
+    #[serde(default = "plan_columns")]
+    pub plan_columns: [PlanColumn; 2],
     /// How loud the click of a key is, percent (NSY-043). What a new unit has is assumed.
     pub click: u8,
     /// How much lighter the picture is than the light in the cockpit asks for, percent
@@ -190,6 +194,7 @@ impl Default for Settings {
             units: Units::default(),
             field: Field::default(),
             navigation_fields: NAVIGATION_FIELDS,
+            plan_columns: PlanColumn::USUAL,
             click: 50,
             light_offset: 0,
             providers: [true; 4],
@@ -200,6 +205,11 @@ impl Default for Settings {
 /// Those of a unit that nobody has set, which a file has that knows of none.
 const fn navigation_fields() -> [Field; 6] {
     NAVIGATION_FIELDS
+}
+
+/// Likewise.
+const fn plan_columns() -> [PlanColumn; 2] {
+    PlanColumn::USUAL
 }
 
 impl Settings {

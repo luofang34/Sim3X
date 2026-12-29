@@ -11,6 +11,7 @@
 
 mod airway;
 mod column;
+mod columns;
 mod direct;
 mod entries;
 mod finger;
