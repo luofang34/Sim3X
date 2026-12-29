@@ -156,6 +156,12 @@ impl Navigator {
         Ok(())
     }
 
+    /// 'Gen Timer', a key that the crew has chosen for a field (table 1-2). That it starts the
+    /// timer and stops it is assumed.
+    pub(crate) fn run_timer(&mut self) -> Result<(), Refused> {
+        self.work_timer(UtilityTouch::Run)
+    }
+
     fn work_timer(&mut self, touch: UtilityTouch) -> Result<(), Refused> {
         let set = &mut self.memory.timer;
         let timer = &mut self.session.timer;

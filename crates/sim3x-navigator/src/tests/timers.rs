@@ -313,3 +313,24 @@ fn a_field_shows_the_timer_and_another_leads_to_the_utilities() {
     bench.touch(Touch::Back).unwrap();
     assert!(bench.is_home());
 }
+
+// Table 1-2
+#[test]
+fn a_key_that_is_chosen_for_a_field_starts_the_timer_and_stops_it() {
+    let mut memory = memory();
+    memory.settings.field = Field::Function(FieldFunction::Timer);
+    let mut bench = Bench::of(memory, setup());
+    let counted = |bench: &Bench| {
+        let mut copy = *bench;
+        open(&mut copy);
+        time(&copy)
+    };
+    bench.wait(5.0);
+    assert_eq!(counted(&bench), "00:00:00");
+    bench.touch(Touch::Field).unwrap();
+    assert!(bench.is_home(), "it leads nowhere");
+    bench.wait(17.0);
+    bench.touch(Touch::Field).unwrap();
+    bench.wait(5.0);
+    assert_eq!(counted(&bench), "00:00:17");
+}
