@@ -138,6 +138,10 @@ impl Navigator {
         match (page, touch) {
             (UtilityPage::Menu(_), UtilityTouch::Key(key)) => {
                 let page = match key {
+                    UtilityKey::CleanScreen => {
+                        self.session.pages.open(Page::Cleaning);
+                        return Ok(());
+                    }
                     UtilityKey::Timers => UtilityPage::Timers,
                     UtilityKey::AirData => UtilityPage::Air,
                     _ => return self.not_available(),

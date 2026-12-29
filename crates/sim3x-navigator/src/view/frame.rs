@@ -201,6 +201,7 @@ impl Navigator {
     pub(super) fn right(&self) -> Right {
         match self.shown() {
             Page::Copyright
+            | Page::Cleaning
             | Page::Capacities
             | Page::Find(_)
             | Page::Details(..)

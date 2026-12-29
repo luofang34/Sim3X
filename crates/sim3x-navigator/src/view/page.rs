@@ -235,7 +235,7 @@ impl Navigator {
     /// The page that is shown, unless it is the start picture.
     pub(super) fn page_view(&self) -> Option<PageView> {
         Some(match self.shown() {
-            Page::Copyright => return None,
+            Page::Copyright | Page::Cleaning => return None,
             Page::Databases => PageView::Databases(DatabasesView {
                 software: self.setup.product.software,
                 receiver_software: self.setup.product.receiver_software,

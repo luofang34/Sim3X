@@ -2,7 +2,7 @@
 
 use sim_glass::{Canvas, PageCaps, Rect, Theme, pt};
 use sim3x_navigator::{
-    CapacitiesView, DatabaseLine, DatabasesView, FuelField, FuelKey, Ink, SelfTestLine,
+    CapacitiesView, DatabaseLine, DatabasesView, FuelField, FuelKey, Ink, Screen, SelfTestLine,
     SelfTestView, StartPicture, Touch, UpdatesView,
 };
 
@@ -43,6 +43,16 @@ pub(super) fn picture(canvas: &mut Canvas<'_>, picture: &StartPicture) {
     canvas.text(pt(x, 206.0), prompt, StartPicture::PROMPT);
     if picture.is_testing {
         canvas.text(pt(x, 244.0), small.coloured(Theme::YELLOW), "TEST");
+    }
+}
+
+/// The screen while it is cleaned (fig. 14-48).
+pub(super) fn cleaning(canvas: &mut Canvas<'_>) {
+    let whole = Rect::new(0.0, 0.0, PLACE.w, PLACE.h);
+    canvas.fill(whole, Theme::BLACK);
+    let sizes = [PageCaps::VALUE, PageCaps::LABEL];
+    for ((words, size), y) in Screen::CLEANING.into_iter().zip(sizes).zip([88.0, 173.0]) {
+        canvas.text(pt(whole.centre().x, y), bold(size, Theme::WHITE), words);
     }
 }
 

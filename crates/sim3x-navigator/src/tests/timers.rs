@@ -80,7 +80,11 @@ fn a_utility_that_is_not_built_says_so() {
     bench.touch(Touch::Home(HomeKey::Utilities)).unwrap();
     let before = bench.page();
     let keys = UtilityKey::ROWS.into_iter().flatten().flatten();
-    let built = [UtilityKey::Timers, UtilityKey::AirData];
+    let built = [
+        UtilityKey::Timers,
+        UtilityKey::AirData,
+        UtilityKey::CleanScreen,
+    ];
     for key in keys.filter(|key| !built.contains(key)) {
         let refused = utility(&mut bench, UtilityTouch::Key(key));
         assert_eq!(refused, Err(Refused::KeyInhibited), "{key:?}");

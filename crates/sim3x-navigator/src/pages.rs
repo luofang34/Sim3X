@@ -26,6 +26,8 @@ const DEPTH: usize = 14;
 pub(crate) enum Page {
     /// The first start page.
     Copyright,
+    /// The screen that takes no touch while it is cleaned.
+    Cleaning,
     /// The start page with software and databases.
     Databases,
     /// The question which databases to take from the card.
@@ -100,6 +102,7 @@ impl Page {
             | Self::OwnName(side, _) => Some(side),
             Self::NearestFrequencies(filter, _) => Some(filter.side()),
             Self::Copyright
+            | Self::Cleaning
             | Self::Databases
             | Self::Updates { .. }
             | Self::SelfTest

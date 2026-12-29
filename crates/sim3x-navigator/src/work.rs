@@ -2,7 +2,7 @@
 
 use sim3x_lines::Refused;
 
-use crate::action::{Action, Key, Touch};
+use crate::action::{Action, Key, Knob, Touch};
 use crate::database::{DATABASES, Databases, install, updates};
 use crate::day::Day;
 use crate::fuel::FuelField;
@@ -38,6 +38,11 @@ impl Navigator {
                     return self.press(key);
                 }
             }
+            Action::Touch(_) | Action::Turn(Knob::Large | Knob::Small, _)
+                if is_on && self.is_cleaned() =>
+            {
+                return Err(Refused::KeyInhibited);
+            }
             Action::Touch(touch) if is_on => {
                 self.touch(touch)?;
                 self.leave_failed_radio();
@@ -54,6 +59,13 @@ impl Navigator {
         }
     }
 
+    /// The crew cleans the screen, and only the key 'HOME' ends that (190-01004-03 Rev. P,
+    /// sec. 14.7). The section speaks of touches; that the keys and knobs whose work nobody sees
+    /// wait too, and the volume does not, is assumed.
+    pub(crate) fn is_cleaned(&self) -> bool {
+        self.session.pages.shown == Page::Cleaning
+    }
+
     /// A key was pressed briefly.
     fn press(&mut self, key: Key) -> Result<(), Refused> {
         match key {
@@ -61,6 +73,7 @@ impl Navigator {
                 self.session.pages = Pages::first(Page::Home(Scroll::default()));
                 Ok(())
             }
+            Key::DirectTo | Key::SmallKnob if self.is_cleaned() => Err(Refused::KeyInhibited),
             // It needs the databases, as every way to a waypoint does.
             Key::DirectTo if self.session.is_started => {
                 self.open_direct();
