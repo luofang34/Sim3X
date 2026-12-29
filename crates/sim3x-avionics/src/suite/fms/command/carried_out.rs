@@ -3,7 +3,9 @@
 use crate::navdata::NavDb;
 use crate::refusal::{PlanRefusal, Refusal};
 use crate::suite::beside::Beside;
-use crate::suite::fms::{ActiveLeg, Fms, LegKind, Navigation, PlanChange, PlanRequest, PlanSource};
+use crate::suite::fms::{
+    ActiveLeg, FlightPlan, Fms, LegKind, Navigation, PlanChange, PlanRequest, PlanSource,
+};
 
 use super::{Here, NavigatorCommand, PlanCommand, PlanEdit};
 
@@ -105,6 +107,21 @@ impl Fms {
             NavigatorCommand::RemainSuspended => PlanRequest::RemainSuspended,
         };
         self.navigator.ask(request, here, beside)
+    }
+
+    /// Has the external navigator fly `plan` instead of its own.
+    pub(in crate::suite) fn fly_at_navigator(
+        &mut self,
+        plan: FlightPlan,
+        variation_deg: f64,
+        db: &dyn NavDb,
+        beside: &mut dyn Beside,
+    ) -> Result<(), Refusal> {
+        if !self.navigator.is_on() {
+            return Err(PlanRefusal::NavigatorOff.into());
+        }
+        let here = self.navigator.here(variation_deg);
+        self.activate(PlanSource::Navigator, plan, here, db, beside)
     }
 
     fn command_unit(

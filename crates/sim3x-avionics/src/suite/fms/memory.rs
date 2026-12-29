@@ -4,7 +4,6 @@ use alloc::vec::Vec;
 
 use serde::{Deserialize, Serialize};
 
-use super::plan::Loading;
 use super::sharing::Apart;
 use super::{
     ActiveLeg, CdiScale, FlightPlan, Fms, Here, MAX_STORED, MAX_USER, Navigation, NavigatorUnit,
@@ -66,7 +65,7 @@ pub(in crate::suite) struct There {
 
 impl FlightPlan {
     /// The figures in it can be navigated by.
-    fn is_sound(&self) -> bool {
+    pub(super) fn is_sound(&self) -> bool {
         let known = |value: Option<f64>| value.is_none_or(f64::is_finite);
         self.checked().is_ok()
             && self.legs.iter().all(PlanLeg::is_sound)
@@ -241,12 +240,7 @@ impl Fms {
         let mut lost = self.own.look_up_again(db);
         lost |= beside.look_up(&mut self.navigator.view(), db);
         for plan in &mut self.stored {
-            // As the plan was stored, whichever navigator that was for.
-            let how = Loading {
-                over_destination: plan.is_over_destination(),
-                ..self.own.loading()
-            };
-            lost |= plan.look_up_again(how, db);
+            lost |= plan.look_up_stored(self.own.loading(), db);
         }
         lost
     }

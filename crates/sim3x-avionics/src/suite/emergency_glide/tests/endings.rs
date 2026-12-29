@@ -14,8 +14,9 @@ use crate::refusal::{PlanRefusal, Refusal};
 use crate::sensed::{NavigatorLink, Sensed};
 use crate::suite::afcs::{AfcsKey, Lateral, Vertical};
 use crate::suite::alerts::Sound;
+use crate::suite::beside::BuiltIn;
 use crate::suite::fms::{
-    LegKind, NavigatorCommand, PlanCommand, PlanEdit, PlanSource, StoredCommand,
+    FlightPlan, LegKind, NavigatorCommand, PlanCommand, PlanEdit, PlanSource, StoredCommand,
 };
 use GlideCommand::{Activate, Cancel, Switch};
 
@@ -166,6 +167,10 @@ fn the_plan_cannot_be_changed_while_it_is_put_aside() {
         }
         assert_eq!(flier.suite.fms, before, "{change:?}");
     }
+    let before = flier.suite.fms.clone();
+    let Flier { suite, world, .. } = &mut flier;
+    let other = suite.fly_at_navigator_with(FlightPlan::default(), world, &mut BuiltIn);
+    assert_eq!((other, &suite.fms), (refused, &before));
     let told = &flier.suite.alerts.messages[0].text;
     assert_eq!(told, "Flight plan not available in an emergency glide");
     let keep = PlanCommand::Stored(StoredCommand::New);

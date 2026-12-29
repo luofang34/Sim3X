@@ -7,7 +7,7 @@ use crate::refusal::{PlanRefusal, Refusal};
 use crate::suite::beside::Beside;
 
 use super::command::UserCommand;
-use super::{ActiveLeg, Fms, Here, Navigation, PlanLeg, PlanRequest};
+use super::{ActiveLeg, FlightPlan, Fms, Here, Navigation, PlanLeg, PlanRequest};
 
 /// Waypoints the memory holds.
 pub const MAX_USER: usize = 3_000;
@@ -27,7 +27,17 @@ impl Navigation {
     /// The same, and in its plan too.
     pub(super) fn move_point(&mut self, ident: &str, point: &NavPoint) {
         self.move_end(ident, point);
-        lead_to(&mut self.plan.legs, ident, point);
+        self.plan.move_point(ident, point);
+    }
+}
+
+impl FlightPlan {
+    /// The waypoint `ident` of the pilot has become `point`.
+    pub(super) fn move_point(&mut self, ident: &str, point: &NavPoint) {
+        self.legs
+            .iter_mut()
+            .filter(|leg| is_to_user(leg, ident))
+            .for_each(|leg| leg.lead_to(point.clone()));
     }
 }
 
@@ -80,7 +90,7 @@ impl Fms {
         self.navigator.ask(request, here, beside).ok();
         self.own.move_point(ident, &point);
         for plan in &mut self.stored {
-            lead_to(&mut plan.legs, ident, &point);
+            plan.move_point(ident, &point);
         }
         self.recent
             .iter_mut()
@@ -105,13 +115,6 @@ impl Fms {
         // There is room for any number of waypoints the memory holds.
         Ident::written(format_args!("USR{next:03}")).unwrap_or_default()
     }
-}
-
-/// Leads those of `legs` to `point` that end at the waypoint `ident` of the pilot.
-fn lead_to(legs: &mut [PlanLeg], ident: &str, point: &NavPoint) {
-    legs.iter_mut()
-        .filter(|leg| is_to_user(leg, ident))
-        .for_each(|leg| leg.lead_to(point.clone()));
 }
 
 fn is_to_user(leg: &PlanLeg, ident: &str) -> bool {
