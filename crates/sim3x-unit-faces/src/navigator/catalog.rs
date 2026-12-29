@@ -58,8 +58,8 @@ pub(super) fn keys(page: &CatalogView) -> Vec<Key> {
 fn of_line((nth, shown): (usize, CatalogLine)) -> Key {
     match shown {
         CatalogLine::Plan(_) => bare(line(nth), PlanTouch::Catalog(CatalogTouch::Plan(nth))),
-        CatalogLine::Create => {
-            Key::words(line(nth), CatalogLine::CREATE, touch(CatalogTouch::Create))
+        CatalogLine::Create(works) => {
+            Key::words(line(nth), CatalogLine::CREATE, touch(CatalogTouch::Create)).working(works)
         }
     }
 }

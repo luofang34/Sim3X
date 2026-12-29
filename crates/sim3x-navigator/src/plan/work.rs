@@ -20,6 +20,8 @@ use super::{
 pub(crate) enum PlanPage {
     /// The list of its points, and where it was moved.
     List(Option<Scroll>),
+    /// The same of the plan in the catalogue that has this number, while the crew changes it.
+    Stored(u32, Option<Scroll>),
     /// What can be done with one of them, and the waypoint that it is.
     Options(PlanPoint, RowKind, Option<Waypoint>),
     /// What can be done with the whole.
@@ -171,8 +173,12 @@ impl Navigator {
             return Err(Refused::KeyInhibited);
         };
         match (shown, touch) {
-            (PlanPage::List(moved), PlanTouch::Point(line)) => self.open_point(moved, line),
-            (PlanPage::List(_), PlanTouch::Add) => self.open_ident(Purpose::Append),
+            (PlanPage::List(moved) | PlanPage::Stored(_, moved), PlanTouch::Point(line)) => {
+                self.open_point(moved, line)
+            }
+            (PlanPage::List(_) | PlanPage::Stored(..), PlanTouch::Add) => {
+                self.open_ident(Purpose::Append)
+            }
             (PlanPage::List(_), PlanTouch::Menu) => {
                 self.open(PlanPage::Menu);
                 Ok(())
@@ -227,7 +233,7 @@ impl Navigator {
         let scroll = self.list_scroll(moved);
         let first = scroll.first(self.plan_rows(), super::PLAN_IN_VIEW);
         let row = self
-            .plan()
+            .worked_plan()
             .and_then(|plan| plan.row(first.saturating_add(line)));
         let row = row.filter(|_| line < super::PLAN_IN_VIEW);
         let row = row.ok_or(Refused::KeyInhibited)?;
@@ -281,7 +287,8 @@ impl Navigator {
     }
 
     /// Whether `key` is there for a row of `kind`, and then whether it does something. Without an
-    /// airway that leads over the waypoint there is none to load.
+    /// airway that leads over the waypoint there is none to load, and only the plan that is flown
+    /// has a leg to fly.
     pub(crate) fn waypoint_key(
         &self,
         key: WaypointKey,
@@ -289,7 +296,12 @@ impl Navigator {
         kind: RowKind,
     ) -> Option<bool> {
         let works = key.at(point, kind)?;
-        Some(works && (key != WaypointKey::LoadAirway || self.airway_count() > 0))
+        let can_be = match key {
+            WaypointKey::LoadAirway => self.airway_count() > 0,
+            WaypointKey::Activate => self.edits().is_none(),
+            _ => true,
+        };
+        Some(works && can_be)
     }
 
     /// Whether `key` of the menu does something with the plan that is there (fig. 4-3).
@@ -344,32 +356,36 @@ impl Navigator {
         })
     }
 
-    /// Asks for `request` and shows the plan again.
+    /// Asks for `request` and shows the list again.
     pub(super) fn request(&mut self, request: PlanRequest) -> Result<(), Refused> {
         self.ask_for(request)?;
         self.back_to_plan();
         // The end of the plan stays in view while it grows.
-        if let (PlanRequest::Append(_), Page::Plan(PlanPage::List(scroll))) =
-            (request, &mut self.session.pages.shown)
+        if let (
+            PlanRequest::Append(_),
+            Page::Plan(PlanPage::List(moved) | PlanPage::Stored(_, moved)),
+        ) = (request, &mut self.session.pages.shown)
         {
-            *scroll = Some(Scroll::at(usize::MAX));
+            *moved = Some(Scroll::at(usize::MAX));
         }
         Ok(())
     }
 
     /// Asks for `request`. One that nobody has taken yet is not lost to the next.
-    pub(crate) const fn ask_for(&mut self, request: PlanRequest) -> Result<(), Refused> {
+    pub(crate) fn ask_for(&mut self, request: PlanRequest) -> Result<(), Refused> {
         if self.session.request.is_some() {
             return Err(Refused::KeyInhibited);
         }
         self.session.request = Some(request);
+        self.session.request_for = self.edits();
         Ok(())
     }
 
-    /// Goes back to the list of the plan, from whatever stands on it.
+    /// Goes back to the list of the plan that the crew works on, from whatever stands on it.
     pub(crate) fn back_to_plan(&mut self) {
         while let Page::Plan(page) = self.session.pages.shown {
-            if matches!(page, PlanPage::List(_)) || !self.session.pages.back() {
+            let is_list = matches!(page, PlanPage::List(_) | PlanPage::Stored(..));
+            if is_list || !self.session.pages.back() {
                 return;
             }
         }

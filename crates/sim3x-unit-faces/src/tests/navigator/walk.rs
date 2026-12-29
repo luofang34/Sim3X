@@ -335,7 +335,7 @@ fn kind_of_plan(page: &PlanPageView) -> String {
 /// The same for a page with the plans in memory.
 fn kind_of_catalog(page: &CatalogView) -> String {
     match page {
-        CatalogView::List(page) if page.lines[2] == Some(CatalogLine::Create) => {
+        CatalogView::List(page) if page.lines[2] == Some(CatalogLine::Create(true)) => {
             "catalog_down".to_owned()
         }
         CatalogView::List(_) => "catalog".to_owned(),

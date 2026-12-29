@@ -61,7 +61,7 @@ fn facts(asked: Waypoint, flown: &Navigation, utc_s: Option<f64>, db: &dyn NavDb
         nearest: nearest(asked.kind, at, db),
         airport: None,
     };
-    let Some(point) = find(asked, flown, db) else {
+    let Some(point) = find(asked, &flown.plan, flown, db) else {
         return nothing;
     };
     let airport = match point.kind {

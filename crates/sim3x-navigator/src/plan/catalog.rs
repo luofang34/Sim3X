@@ -10,7 +10,7 @@ use crate::pages::Page;
 use crate::scroll::Scroll;
 use crate::text::Text;
 
-use super::{PLAN_IN_VIEW, PlanPage, PlanRequest, PreviewWay, Waypoint};
+use super::{PLAN_IN_VIEW, PlanPage, PlanRequest, PreviewWay, StoredRoute, Waypoint};
 
 /// Plans that the catalogue has room for (sec. 4.3.7).
 pub const CATALOG_PLANS: usize = 99;
@@ -35,6 +35,11 @@ pub struct Catalog {
     pub newest: Option<usize>,
     /// The active plan can be stored: there is one, there is room, and it is not there yet.
     pub can_store: bool,
+    /// The number that the next new plan has.
+    pub next: u32,
+    /// The one that the crew [changes](Navigator::edits). One without a waypoint is not in the
+    /// list.
+    pub changed: Option<StoredRoute>,
 }
 
 /// A plan of the catalogue.
@@ -185,24 +190,27 @@ impl CatalogKey {
 
 impl Navigator {
     /// Whether the unit wants to be told of the catalogue now. It does so on the page of the plan,
-    /// so that the keys of the menu are right as soon as that is opened.
+    /// so that the keys of the menu are right as soon as that is opened, and on all that stands
+    /// on the list of the catalogue.
     pub fn looks_at_catalog(&self) -> bool {
-        let page = self.session.pages.shown;
-        self.is_started()
-            && matches!(
-                page,
-                Page::Plan(PlanPage::List(_) | PlanPage::Menu | PlanPage::Catalog(_))
-            )
+        let is_plan = matches!(
+            self.session.pages.shown,
+            Page::Plan(PlanPage::List(_) | PlanPage::Menu)
+        );
+        let is_catalog = |page| matches!(page, Page::Plan(PlanPage::Catalog(_)));
+        self.is_started() && (is_plan || self.session.pages.down().any(is_catalog))
     }
 
     /// The first row of the catalogue that the unit wants to be told. A list that is moved finds
     /// rows on either side of those in view.
     pub fn catalog_from(&self) -> usize {
         const BEFORE: usize = (CATALOG_ROWS - PLAN_IN_VIEW) / 2;
-        let moved = match self.session.pages.shown {
-            Page::Plan(PlanPage::Catalog(CatalogPage::List(moved))) => moved,
-            _ => Some(Scroll::default()),
+        let list = |page| match page {
+            Page::Plan(PlanPage::Catalog(CatalogPage::List(moved))) => Some(moved),
+            _ => None,
         };
+        let moved = self.session.pages.down().find_map(list);
+        let moved = moved.unwrap_or(Some(Scroll::default()));
         self.catalog_first(moved).saturating_sub(BEFORE)
     }
 
@@ -240,11 +248,16 @@ impl Navigator {
         self.catalog().map_or(0, |catalog| catalog.used)
     }
 
+    /// Whether there is room for one more plan.
+    pub(crate) fn catalog_has_room(&self) -> bool {
+        self.catalog_used() < CATALOG_PLANS
+    }
+
     /// Whether `key` does something with the plan in `row`.
     pub(crate) fn route_key_works(&self, key: RouteKey, row: &CatalogRow) -> bool {
         match key {
             RouteKey::Invert => row.can_invert,
-            RouteKey::Copy => self.catalog_used() < CATALOG_PLANS,
+            RouteKey::Copy => self.catalog_has_room(),
             RouteKey::Activate | RouteKey::Preview | RouteKey::Edit | RouteKey::Delete => true,
         }
     }
@@ -296,7 +309,12 @@ impl Navigator {
                 self.open_catalog_page(CatalogPage::Options(row.ok_or(Refused::KeyInhibited)?));
                 Ok(())
             }
-            (CatalogPage::List(_), CatalogTouch::Create) => self.not_available(),
+            (CatalogPage::List(_), CatalogTouch::Create) => {
+                let next = self.catalog().map(|catalog| catalog.next);
+                let next = next.filter(|_| self.catalog_has_room());
+                self.open(PlanPage::Stored(next.ok_or(Refused::KeyInhibited)?, None));
+                Ok(())
+            }
             (CatalogPage::Options(row), CatalogTouch::Route(key)) => self.work_route(&row, key),
             (CatalogPage::Menu, CatalogTouch::Key(key)) => self.work_catalog(key),
             (CatalogPage::Asks(question), CatalogTouch::Accept) => self.accept_for(question),
@@ -323,7 +341,12 @@ impl Navigator {
                 self.open_preview(PreviewWay::Stored(row.plan.number));
                 return Ok(());
             }
-            RouteKey::Edit => return self.not_available(),
+            // So it does from there (sec. 4.3.7.4).
+            RouteKey::Edit => {
+                self.back_to_catalog();
+                self.open(PlanPage::Stored(row.plan.number, None));
+                return Ok(());
+            }
         };
         self.open_catalog_page(CatalogPage::Asks(question));
         Ok(())

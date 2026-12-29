@@ -201,7 +201,9 @@ impl Navigator {
     /// Opens the page for a hold at `point` of the plan. The course is that of the leg which leads
     /// there; that is assumed.
     pub(super) fn open_hold(&mut self, point: PlanPoint) {
-        let track = self.plan().and_then(|plan| plan.leg(point.place)?.track);
+        let track = self
+            .worked_plan()
+            .and_then(|plan| plan.leg(point.place)?.track);
         let course = track.and_then(|track| self.angle(track));
         let page = HoldPage::first(course.map(|course| course.direction));
         self.open(PlanPage::Hold(HoldAt::Point(point), page));

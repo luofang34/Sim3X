@@ -285,7 +285,9 @@ impl Navigator {
             | Page::PlanFrequencies(_, scroll)
             | Page::OwnList(_, scroll)
             | Page::Nearest(NearestPage::Stations(_, scroll)) => how(scroll, list, LINES_IN_VIEW),
-            Page::Plan(PlanPage::List(moved)) => how(moved.get_or_insert(top), plan, PLAN_IN_VIEW),
+            Page::Plan(PlanPage::List(moved) | PlanPage::Stored(_, moved)) => {
+                how(moved.get_or_insert(top), plan, PLAN_IN_VIEW)
+            }
             Page::Plan(PlanPage::Direct(page)) if page.tab != DirectTab::Waypoint => {
                 how(&mut page.scroll, direct, LINES_IN_VIEW)
             }

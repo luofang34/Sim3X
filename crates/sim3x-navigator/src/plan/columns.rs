@@ -138,16 +138,19 @@ impl Navigator {
         Ok(())
     }
 
-    /// The legs of which the list of the plan shows more than their rows tell.
+    /// The legs of which the list of the plan on which the crew works shows more than their rows
+    /// tell.
     pub fn asks_legs(&self) -> Option<LegsAsked> {
-        let Page::Plan(PlanPage::List(moved)) = self.session.pages.shown else {
+        let Page::Plan(PlanPage::List(moved) | PlanPage::Stored(_, moved)) =
+            self.session.pages.shown
+        else {
             return None;
         };
         let columns = self.memory.settings.plan_columns;
         if !columns.into_iter().any(PlanColumn::is_asked_for) {
             return None;
         }
-        let plan = self.plan()?;
+        let plan = self.worked_plan()?;
         let first = self
             .list_scroll(moved)
             .first(self.plan_rows(), PLAN_IN_VIEW);

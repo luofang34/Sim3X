@@ -4,13 +4,12 @@ use sim3x_avionics::earth::{LatLon, wrap_360};
 use sim3x_avionics::navdata::{NavDb, NavPoint};
 use sim3x_avionics::suite::fms::{FlightPlan, Navigation, PlanLeg};
 use sim3x_lines::{Direction, Latitude, Longitude, Miles};
-use sim3x_navigator::{
-    Around, FOUND, Listed, Navigator, Place, Places, Search, Text, Waypoint, WaypointKind,
-};
+use sim3x_navigator::{Around, FOUND, Listed, Place, Places, Search, Text, Waypoint, WaypointKind};
 
 use super::kinds::{cut, named_kind, waypoint_kind};
 use super::nearest;
 use super::{Here, LIST_NM, NAMES_NM, Stations};
+use crate::Stack;
 
 /// Where waypoints are looked for while nobody knows where the aircraft is: one place is as good
 /// as another.
@@ -19,18 +18,19 @@ const ANYWHERE: LatLon = LatLon::new(0.0, 0.0);
 pub(super) const SAME_NM: f64 = 0.1;
 
 impl Stations {
-    /// The answer to what `unit` [looks for](Navigator::search), whose plan `flown` has.
-    pub fn places(
-        &mut self,
-        unit: &Navigator,
-        flown: &Navigation,
-        db: &dyn NavDb,
-    ) -> Option<Places> {
+    /// The answer to what the navigator in `stack`
+    /// [looks for](sim3x_navigator::Navigator::search), whose plan `flown` has.
+    pub fn places(&mut self, stack: &Stack, flown: &Navigation, db: &dyn NavDb) -> Option<Places> {
+        let unit = stack.navigator()?;
         let search = unit.search()?;
+        let plan = stack.worked_plan(flown);
         let here = Here::of(unit);
         let from_here = here.map(|here| here.at);
         let (near, holds_for_nm) = match search {
-            Search::Called { around, .. } => (middle(around, &flown.plan).or(from_here), NAMES_NM),
+            Search::Called { around, .. } => {
+                let around = plan.and_then(|plan| middle(around, plan));
+                (around.or(from_here), NAMES_NM)
+            }
             Search::NearestAirports(_) | Search::Nearest(_) | Search::NearestWeather => {
                 (from_here, LIST_NM)
             }
@@ -115,7 +115,7 @@ fn called(
 
 /// What is known of `waypoint`: at least that it was chosen.
 fn chosen(waypoint: Waypoint, flown: &Navigation, db: &dyn NavDb) -> Place {
-    let known = find(waypoint, flown, db);
+    let known = find(waypoint, &flown.plan, flown, db);
     let known = known.as_ref();
     Place {
         name: known.map_or(Text::EMPTY, |point| cut(&point.name)),
@@ -124,9 +124,15 @@ fn chosen(waypoint: Waypoint, flown: &Navigation, db: &dyn NavDb) -> Place {
     }
 }
 
-/// All that is known of `waypoint`. One to which the aircraft flies already is taken from there:
-/// the databases do not have the points of the crew and of an approach under their names.
-pub(crate) fn find(waypoint: Waypoint, flown: &Navigation, db: &dyn NavDb) -> Option<NavPoint> {
+/// All that is known of `waypoint`. One that is in `plan` or in the one that is `flown` already is
+/// taken from there: the databases do not have the points of the crew and of an approach under
+/// their names.
+pub(crate) fn find(
+    waypoint: Waypoint,
+    plan: &FlightPlan,
+    flown: &Navigation,
+    db: &dyn NavDb,
+) -> Option<NavPoint> {
     let at = LatLon::new(waypoint.latitude.get(), waypoint.longitude.get());
     let is_it = |point: &NavPoint| {
         cut(&point.ident) == waypoint.ident
@@ -134,7 +140,7 @@ pub(crate) fn find(waypoint: Waypoint, flown: &Navigation, db: &dyn NavDb) -> Op
             && point.at.distance_nm(at) < SAME_NM
     };
     let direct = flown.leg.as_ref().and_then(|leg| leg.to.point());
-    let mut aboard = flown.plan.points().chain(direct);
+    let mut aboard = plan.points().chain(flown.plan.points()).chain(direct);
     aboard.find(|point| is_it(point)).cloned().or_else(|| {
         let named = db.named(waypoint.ident.as_str(), at);
         named.into_iter().find(is_it)

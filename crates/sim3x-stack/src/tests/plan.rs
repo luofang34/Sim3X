@@ -88,11 +88,11 @@ impl Planning {
         let flown = &bench.suite.fms.navigator.flown;
         let unit = bench.stack.navigator().unwrap();
         (bench.told.navigator.answer, _) = self.stations.answer(unit, &flown.plan, world);
-        bench.told.navigator.places = self.stations.places(unit, flown, world);
+        bench.told.navigator.places = self.stations.places(&bench.stack, flown, world);
         bench.told.navigator.airways = self.stations.airways(unit, world);
         bench.told.navigator.preview = self.stations.preview(&bench.stack, &bench.suite, world);
         bench.told.navigator.safe = self.stations.safe_heights(unit, flown, world);
-        bench.told.navigator.legs = self.stations.legs(unit, &bench.suite, world);
+        bench.told.navigator.legs = self.stations.legs(&bench.stack, &bench.suite, world);
         let clock = bench.told.navigator.clock_utc_s;
         bench.told.navigator.facts = self.stations.facts(unit, flown, clock, world);
         bench.told.navigator.procedure_answer = self.stations.procedures(unit, world);

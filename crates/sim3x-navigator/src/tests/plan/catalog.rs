@@ -1,6 +1,11 @@
 //! The plans in memory (190-01004-03 Rev. P, sec. 4.3.1 and 4.3.7).
 
+mod changed;
+
 use super::*;
+
+/// The number that a new plan has.
+const NEXT: u32 = 300;
 
 /// Puts plans that lead from KA to those `ends` into the memory, as far as the unit asks to be
 /// told of them.
@@ -20,6 +25,8 @@ fn hold(bench: &mut Bench, ends: &[&str], newest: Option<usize>) {
         rows: std::array::from_fn(|_| rows.next()),
         newest,
         can_store: ends.len() < CATALOG_PLANS,
+        next: NEXT,
+        changed: None,
     });
     bench.wait(STEP_S);
 }
@@ -60,7 +67,7 @@ fn listed(bench: &Bench) -> CatalogListView {
 fn names(bench: &Bench) -> Vec<String> {
     let word = |line: CatalogLine| match line {
         CatalogLine::Plan(row) => row.plan.name.as_str().to_owned(),
-        CatalogLine::Create => CatalogLine::CREATE.to_owned(),
+        CatalogLine::Create(_) => CatalogLine::CREATE.to_owned(),
     };
     listed(bench)
         .lines
@@ -97,9 +104,6 @@ fn the_list_has_every_plan_and_a_key_for_one_more() {
     bench.touch(Touch::Down).unwrap();
     assert_eq!(names(&bench), ["KA / KC", "KA / KD", CatalogLine::CREATE]);
     assert_eq!(bench.touch(Touch::Down), REFUSED);
-    // A way to put one together without flying it is not built.
-    assert_eq!(bench.stored(CatalogTouch::Create), REFUSED);
-    assert_eq!(bench.view().notice, Some(Notice::NotAvailable));
     assert_eq!(bench.stored(CatalogTouch::Plan(2)), REFUSED, "no plan");
     assert_eq!(bench.stored(CatalogTouch::Plan(3)), REFUSED, "not in view");
     bench.touch(Touch::Back).unwrap();
@@ -239,9 +243,6 @@ fn a_key_that_can_do_nothing_with_a_plan_is_dead() {
     };
     bench.stored(CatalogTouch::Plan(0)).unwrap();
     assert_eq!(dead(&bench), []);
-    let edit = CatalogTouch::Route(RouteKey::Edit);
-    assert_eq!(bench.stored(edit), REFUSED);
-    assert_eq!(bench.view().notice, Some(Notice::NotAvailable));
     bench.touch(Touch::Back).unwrap();
     bench.stored(CatalogTouch::Plan(1)).unwrap();
     assert_eq!(dead(&bench), [RouteKey::Invert]);

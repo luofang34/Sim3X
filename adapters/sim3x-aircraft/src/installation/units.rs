@@ -122,14 +122,14 @@ impl Installation {
         };
         if let Some(unit) = self.stack.navigator() {
             (navigator.answer, navigator.found) = self.stations.answer(unit, &flown.plan, db);
-            navigator.places = self.stations.places(unit, flown, db);
+            navigator.places = self.stations.places(&self.stack, flown, db);
             navigator.airways = self.stations.airways(unit, db);
             navigator.preview = self.stations.preview(&self.stack, &self.suite, db);
             navigator.safe = self.stations.safe_heights(unit, flown, db);
             if let Some(plan) = &mut navigator.plan {
                 self.stations.clear_trip(unit, &self.suite, plan, db);
             }
-            navigator.legs = self.stations.legs(unit, &self.suite, db);
+            navigator.legs = self.stations.legs(&self.stack, &self.suite, db);
             navigator.facts = self.stations.facts(unit, flown, clock_utc_s, db);
             navigator.procedure_answer = self.stations.procedures(unit, db);
             if let Some(asked) = unit.asks_sky() {

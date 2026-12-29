@@ -45,6 +45,8 @@ pub(super) fn catalog(from: usize) -> sim3x_navigator::Catalog {
         rows: std::array::from_fn(|_| rows.next()),
         newest: Some(1),
         can_store: true,
+        next: 6,
+        changed: None,
     }
 }
 

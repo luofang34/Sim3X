@@ -299,7 +299,7 @@ impl Navigator {
                 CatalogPage::Options(_) | CatalogPage::Menu | CatalogPage::Asks(_),
             ) => Right::Empty,
             PlanPage::Ident(_) | PlanPage::Number(..) => Right::Enter,
-            PlanPage::List(moved) => {
+            PlanPage::List(moved) | PlanPage::Stored(_, moved) => {
                 let scroll = self.list_scroll(moved);
                 Right::Scroll(scroll.keys(self.plan_rows(), PLAN_IN_VIEW))
             }

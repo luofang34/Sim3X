@@ -1,5 +1,8 @@
 //! The plans in the navigator's own memory (190-01004-03 Rev. P, sec. 4.3.1 and 4.3.7).
 
+mod changed;
+
+use std::format;
 use std::string::String;
 
 use sim3x_avionics::navdata::EmptyNavDb;
@@ -45,7 +48,7 @@ impl Planning {
     fn plans(&self) -> Vec<String> {
         let name = |line: CatalogLine| match line {
             CatalogLine::Plan(row) => Some(row.plan.name.as_str().to_owned()),
-            CatalogLine::Create => None,
+            CatalogLine::Create(_) => None,
         };
         let lines = self.catalog().lines.into_iter().flatten();
         lines.filter_map(name).collect()

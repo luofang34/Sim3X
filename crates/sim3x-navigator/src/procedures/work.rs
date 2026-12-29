@@ -135,8 +135,9 @@ impl Navigator {
             SelectionKey::Procedure => selection.chosen.is_some() || self.procedure_rows() > 0,
             SelectionKey::Transition | SelectionKey::Runway => selection.chosen.is_some(),
             SelectionKey::Channel => selection.airport.is_some(),
-            SelectionKey::Preview | SelectionKey::Load | SelectionKey::LoadAndActivate => {
-                selection.request(false).is_some()
+            SelectionKey::Preview | SelectionKey::Load => selection.request(false).is_some(),
+            SelectionKey::LoadAndActivate => {
+                self.edits().is_none() && selection.request(false).is_some()
             }
         }
     }

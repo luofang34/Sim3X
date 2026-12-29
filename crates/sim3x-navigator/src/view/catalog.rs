@@ -52,8 +52,8 @@ impl CatalogListView {
 pub enum CatalogLine {
     /// A plan.
     Plan(CatalogRow),
-    /// The key for a new one.
-    Create,
+    /// The key for a new one, and whether there is room for it.
+    Create(bool),
 }
 
 impl CatalogLine {
@@ -116,7 +116,7 @@ impl Navigator {
         let line = |nth: usize| {
             let line = first.saturating_add(nth);
             if line == used {
-                return Some(CatalogLine::Create);
+                return Some(CatalogLine::Create(self.catalog_has_room()));
             }
             self.catalog_row(line).map(CatalogLine::Plan)
         };
