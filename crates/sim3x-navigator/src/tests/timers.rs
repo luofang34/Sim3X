@@ -80,7 +80,8 @@ fn a_utility_that_is_not_built_says_so() {
     bench.touch(Touch::Home(HomeKey::Utilities)).unwrap();
     let before = bench.page();
     let keys = UtilityKey::ROWS.into_iter().flatten().flatten();
-    for key in keys.filter(|key| *key != UtilityKey::Timers) {
+    let built = [UtilityKey::Timers, UtilityKey::AirData];
+    for key in keys.filter(|key| !built.contains(key)) {
         let refused = utility(&mut bench, UtilityTouch::Key(key));
         assert_eq!(refused, Err(Refused::KeyInhibited), "{key:?}");
         assert_eq!(bench.view().notice, Some(Notice::NotAvailable), "{key:?}");

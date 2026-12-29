@@ -71,7 +71,7 @@ pub(super) fn figures(
             PlanValue::Distance(value) => writing.distance_or_dashes(*value),
             PlanValue::Duration(value) => duration(*value),
             PlanValue::Time(value) => time_of_day(*value),
-            PlanValue::Height(value) => writing.height_or_dashes(*value),
+            PlanValue::Height(value) => writing.height_or_dashes(value.map(Height::get)),
             PlanValue::Altitude(Some(value)) => {
                 altitude(canvas, at, value, writing);
                 continue;

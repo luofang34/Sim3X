@@ -163,6 +163,10 @@ fn kind_of_utilities(page: &UtilitiesView) -> String {
         }
         UtilitiesView::Preset(_) => "timer_preset".to_owned(),
         UtilitiesView::Trip(_) => "timer_trip".to_owned(),
+        UtilitiesView::Air(page) if page.uses_sensors => "air_told".to_owned(),
+        UtilitiesView::Air(_) => "air_entered".to_owned(),
+        UtilitiesView::AirEntry(input, ..) => format!("air_{}", input.as_str().to_lowercase()),
+        UtilitiesView::AirResults(_) => "air_results".to_owned(),
     };
     let signs = name
         .chars()

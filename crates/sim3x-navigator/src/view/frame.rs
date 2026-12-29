@@ -140,6 +140,10 @@ pub enum Right {
     TripTimers,
     /// 'Generic Timer' (fig. 14-12).
     GenericTimer,
+    /// 'Compute Data' (fig. 14-37).
+    ComputeData,
+    /// 'Edit Input Data' (fig. 14-40).
+    EditData,
     /// 'In' and 'Out' (fig. 4-70).
     Zoom {
         /// 'In' leads to a shorter scale.
@@ -161,7 +165,9 @@ impl Navigator {
             Page::Plan(page) => page.is_cancelled(),
             Page::Guidance(page) => matches!(page, GuidancePage::Course(_)),
             Page::Procedures(page) => page.is_cancelled(),
-            Page::Utilities(UtilityPage::Preset(entry)) => entry.is_changed(),
+            Page::Utilities(UtilityPage::Preset(entry) | UtilityPage::AirEntry(_, entry, _)) => {
+                entry.is_changed()
+            }
             _ => false,
         };
         Left {
@@ -223,6 +229,8 @@ impl Navigator {
             }
             Page::Utilities(UtilityPage::Timers) => Right::TripTimers,
             Page::Utilities(UtilityPage::Trip) => Right::GenericTimer,
+            Page::Utilities(UtilityPage::Air) => Right::ComputeData,
+            Page::Utilities(UtilityPage::AirResults) => Right::EditData,
             Page::Choice(setting, scroll) => {
                 Right::Scroll(scroll.keys(setting.words().len(), setting.in_view()))
             }
@@ -239,7 +247,7 @@ impl Navigator {
             | Page::OwnName(..)
             | Page::Guidance(GuidancePage::Course(_))
             | Page::Procedures(ProcedurePage::Channel(..))
-            | Page::Utilities(UtilityPage::Preset(_)) => Right::Enter,
+            | Page::Utilities(UtilityPage::Preset(_) | UtilityPage::AirEntry(..)) => Right::Enter,
             Page::Recent(..)
             | Page::NearestFrequencies(..)
             | Page::Station(..)

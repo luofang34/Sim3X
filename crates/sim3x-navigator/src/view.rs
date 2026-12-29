@@ -1,5 +1,6 @@
 //! What stands on the screen, as fields and words.
 
+mod air;
 mod airway;
 mod angle;
 mod columns;
@@ -21,6 +22,7 @@ mod radio;
 mod system;
 mod utilities;
 
+pub use air::{AirResultsView, AirView};
 pub use airway::{AirwayListView, AirwayOptionsView, AirwayView};
 pub use angle::Angle;
 pub use columns::PlanValue;

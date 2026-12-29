@@ -2,7 +2,7 @@
 
 use sim3x_lines::Refused;
 
-use super::{ROWS_IN_VIEW, TimerDirection, TimerTime, TripTouch};
+use super::{AirInput, AirTouch, ROWS_IN_VIEW, TimerDirection, TimerTime, TripTouch};
 use crate::navigator::Navigator;
 use crate::number::NumberEntry;
 use crate::pages::Page;
@@ -94,6 +94,10 @@ pub enum UtilityTouch {
     OtherTimers,
     /// A key of the timer of the trip or of the departure.
     Trip(TripTouch),
+    /// A key of the page for density altitude, true airspeed and winds.
+    Air(AirTouch),
+    /// 'Compute Data' or 'Edit Input Data'.
+    Compute,
 }
 
 /// One of these pages.
@@ -107,6 +111,12 @@ pub(crate) enum UtilityPage {
     Preset(NumberEntry),
     /// The timer of the trip and the time of departure.
     Trip,
+    /// What density altitude, true airspeed and winds are worked out from.
+    Air,
+    /// The keypad for one of those values, and whether it is below zero.
+    AirEntry(AirInput, NumberEntry, bool),
+    /// What is worked out.
+    AirResults,
 }
 
 impl UtilityPage {
@@ -126,11 +136,15 @@ impl Navigator {
             return Err(Refused::KeyInhibited);
         };
         match (page, touch) {
-            (UtilityPage::Menu(_), UtilityTouch::Key(UtilityKey::Timers)) => {
-                self.open_utility(UtilityPage::Timers);
+            (UtilityPage::Menu(_), UtilityTouch::Key(key)) => {
+                let page = match key {
+                    UtilityKey::Timers => UtilityPage::Timers,
+                    UtilityKey::AirData => UtilityPage::Air,
+                    _ => return self.not_available(),
+                };
+                self.open_utility(page);
                 Ok(())
             }
-            (UtilityPage::Menu(_), UtilityTouch::Key(_)) => self.not_available(),
             (UtilityPage::Timers, UtilityTouch::OtherTimers) => {
                 self.turn_to_timers(UtilityPage::Trip)
             }
@@ -142,11 +156,17 @@ impl Navigator {
                 self.touch_trip(touch);
                 Ok(())
             }
+            (UtilityPage::Air, UtilityTouch::Air(touch)) => self.touch_air(touch),
+            (UtilityPage::Air, UtilityTouch::Compute) => {
+                self.open_utility(UtilityPage::AirResults);
+                Ok(())
+            }
+            (UtilityPage::AirResults, UtilityTouch::Compute) => self.go_back(),
             _ => Err(Refused::KeyInhibited),
         }
     }
 
-    fn open_utility(&mut self, page: UtilityPage) {
+    pub(super) fn open_utility(&mut self, page: UtilityPage) {
         self.session.pages.open(Page::Utilities(page));
     }
 
@@ -180,10 +200,7 @@ impl Navigator {
                 let entry = NumberEntry::of_time(set.preset.in_a_row());
                 self.open_utility(UtilityPage::Preset(entry));
             }
-            UtilityTouch::Run
-            | UtilityTouch::Key(_)
-            | UtilityTouch::OtherTimers
-            | UtilityTouch::Trip(_) => return Err(Refused::KeyInhibited),
+            _ => return Err(Refused::KeyInhibited),
         }
         Ok(())
     }

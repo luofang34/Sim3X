@@ -47,7 +47,7 @@ fn at(centre: Point) -> Rect {
     Rect::centred(centre, ROUND, ROUND)
 }
 
-fn round(centre: Point, word: &str, touch: Touch) -> Key {
+pub(super) fn round(centre: Point, word: &str, touch: Touch) -> Key {
     Key::new(at(centre), Look::Round(word.to_owned()), touch)
 }
 
@@ -63,7 +63,7 @@ pub(super) fn digits() -> Vec<Key> {
         .collect()
 }
 
-const fn upper(column: usize) -> Point {
+pub(super) const fn upper(column: usize) -> Point {
     let x = match column {
         0 => COLUMNS[0],
         _ => COLUMNS[1],
@@ -71,7 +71,7 @@ const fn upper(column: usize) -> Point {
     pt(x, UPPER)
 }
 
-fn point() -> Key {
+pub(super) fn point() -> Key {
     round(upper(0), ".", Touch::Point).sized(PageCaps::KEY)
 }
 

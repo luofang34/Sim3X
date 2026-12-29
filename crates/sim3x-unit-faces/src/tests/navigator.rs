@@ -1,6 +1,7 @@
 //! The screen of the navigator: every page that a finger reaches is drawn, and what is drawn as a
 //! key is one.
 
+mod air;
 mod airway;
 mod along;
 mod banner;
@@ -38,7 +39,7 @@ type Shots = Vec<(String, Bench)>;
 /// The pictures of the album: every page, and what else the columns can show. A bench is large: only
 /// those of one kind are there at once.
 pub(super) fn shots(faces: &mut UnitFaces) -> Vec<(String, UnitFrame)> {
-    let kinds: [fn() -> Shots; 12] = [
+    let kinds: [fn() -> Shots; 13] = [
         pages,
         planning::shots,
         guidance::shots,
@@ -50,6 +51,7 @@ pub(super) fn shots(faces: &mut UnitFaces) -> Vec<(String, UnitFrame)> {
         preview::shots,
         banner::shots,
         utilities::shots,
+        air::shots,
         columns,
     ];
     let shown = kinds.into_iter().flat_map(|shots| shots());

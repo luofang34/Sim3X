@@ -15,6 +15,8 @@ pub struct NumberEntry {
     typed: Option<Typed>,
     /// The least whole number with too many figures.
     too_large: u32,
+    /// How many figures can follow the point.
+    places: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,7 +31,8 @@ struct Typed {
 enum Part {
     None,
     Point,
-    Tenth(u8),
+    /// So many figures, and the number that they are in a row.
+    Figures(u32, u32),
 }
 
 impl NumberEntry {
@@ -38,7 +41,23 @@ impl NumberEntry {
             before,
             typed: None,
             too_large: TOO_LARGE,
+            places: 1,
         }
+    }
+
+    /// One with so many figures at most before the point and after it.
+    pub(crate) const fn limited(before: Option<f64>, [whole, places]: [u32; 2]) -> Self {
+        Self {
+            before,
+            typed: None,
+            too_large: 10_u32.pow(whole),
+            places,
+        }
+    }
+
+    /// Whether figures can follow a point.
+    pub const fn has_point(&self) -> bool {
+        self.places > 0
     }
 
     /// A time, with the figures of its hours, minutes and seconds in a row.
@@ -54,11 +73,11 @@ impl NumberEntry {
         let Some(Typed { whole, part }) = self.typed else {
             return self.before;
         };
-        let tenth = match part {
+        let after = match part {
             Part::None | Part::Point => 0.0,
-            Part::Tenth(tenth) => f64::from(tenth) / 10.0,
+            Part::Figures(count, row) => f64::from(row) / f64::from(10_u32.pow(count)),
         };
-        whole.map(|whole| f64::from(whole) + tenth)
+        whole.map(|whole| f64::from(whole) + after)
     }
 
     /// Whether something was entered or erased: before that the whole number is highlighted.
@@ -73,7 +92,7 @@ impl NumberEntry {
             whole: Some(tenths / 10),
             part: match tenths % 10 {
                 0 => Part::None,
-                tenth => Part::Tenth(tenth as u8),
+                tenth => Part::Figures(1, tenth),
             },
         });
     }
@@ -99,10 +118,14 @@ impl NumberEntry {
                 }
             }
             Part::Point => Typed {
-                part: Part::Tenth(digit),
+                part: Part::Figures(1, u32::from(digit)),
                 ..typed
             },
-            Part::Tenth(_) => return Err(Refused::ValueOutOfRange),
+            Part::Figures(count, row) if count < self.places => Typed {
+                part: Part::Figures(count.saturating_add(1), row * 10 + u32::from(digit)),
+                ..typed
+            },
+            Part::Figures(..) => return Err(Refused::ValueOutOfRange),
         };
         self.typed = Some(next);
         Ok(())
@@ -118,7 +141,7 @@ impl NumberEntry {
                 });
                 Ok(())
             }
-            Part::Point | Part::Tenth(_) => Err(Refused::KeyInhibited),
+            Part::Point | Part::Figures(..) => Err(Refused::KeyInhibited),
         }
     }
 
@@ -128,10 +151,13 @@ impl NumberEntry {
         let next = match self.typed {
             Some(Typed {
                 whole,
-                part: Part::Tenth(_),
+                part: Part::Figures(count, row),
             }) => Typed {
                 whole,
-                part: Part::Point,
+                part: match count {
+                    0 | 1 => Part::Point,
+                    _ => Part::Figures(count.saturating_sub(1), row / 10),
+                },
             },
             Some(Typed {
                 whole,

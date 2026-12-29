@@ -124,6 +124,9 @@ fn it_tells_the_temperatures_that_the_display_measures() {
         static_c: Some(7.5),
         total_c: Some(9.0),
         true_kt: None,
+        indicated_kt: None,
+        altitude_ft: None,
+        setting_inhg: None,
     };
     bench.wait(STEP_S);
     assert_eq!(

@@ -1,12 +1,11 @@
 //! The values that the fields show (table 1-1).
 
-use libm::{atan2, cos, hypot, sin};
 use sim3x_lines::{Direction, GroundSpeed, Guidance, Height, Miles, Seconds, StationIdent};
 
 use crate::clock::Clock;
 use crate::frequency::{Frequency, Side};
 use crate::fuel::FuelField;
-use crate::home::TimerTime;
+use crate::home::{TimerTime, wind};
 use crate::navigator::Navigator;
 use crate::plan::PointName;
 use crate::view::Angle;
@@ -128,14 +127,10 @@ impl Navigator {
     fn wind(&self) -> Option<FieldValue> {
         let report = self.position()?;
         let ground = (report.track?.get(), report.ground_speed?.get());
-        let nose_deg = self.inputs.heading?.get() + self.inputs.variation_deg?;
-        let through = (nose_deg, self.inputs.air.true_kt?);
-        let [north, east] = [cos, sin].map(|part: fn(f64) -> f64| {
-            let of = |(deg, knots): (f64, f64)| knots * part(deg.to_radians());
-            of(ground) - of(through)
-        });
-        let from = Direction::new(atan2(east, north).to_degrees() + 180.0).ok()?;
-        Some(FieldValue::Wind(self.angle(from)?, hypot(north, east)))
+        let through = (self.true_heading()?.get(), self.inputs.air.true_kt?);
+        let (from, knots) = wind(ground, through);
+        let from = Direction::new(from).ok()?;
+        Some(FieldValue::Wind(self.angle(from)?, knots))
     }
 
     /// The airport is the last one of the plan, and the way from it the straight one (table 1-1).

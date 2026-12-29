@@ -2,10 +2,13 @@
 
 use crate::clock::ToTheMinute;
 use crate::home::{
-    ROWS_IN_VIEW, TimerDirection, TimerStart, TimerTime, UtilityPage, UtilityRow, rows_in_view,
+    AirInput, ROWS_IN_VIEW, TimerDirection, TimerStart, TimerTime, UtilityPage, UtilityRow,
+    rows_in_view,
 };
 use crate::navigator::Navigator;
 use crate::number::NumberEntry;
+
+use super::air::{AirResultsView, AirView};
 
 /// One of the pages.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -19,6 +22,12 @@ pub enum UtilitiesView {
     Preset(NumberEntry),
     /// The timer of the trip and the time of departure.
     Trip(TripView),
+    /// What density altitude, true airspeed and winds are worked out from.
+    Air(AirView),
+    /// The keypad for one of those values, and whether it is below zero.
+    AirEntry(AirInput, NumberEntry, bool),
+    /// What is worked out.
+    AirResults(AirResultsView),
 }
 
 impl UtilitiesView {
@@ -99,6 +108,11 @@ impl Navigator {
                 })
             }
             UtilityPage::Preset(entry) => UtilitiesView::Preset(entry),
+            UtilityPage::Air => UtilitiesView::Air(self.air_view()),
+            UtilityPage::AirEntry(input, entry, is_minus) => {
+                UtilitiesView::AirEntry(input, entry, is_minus)
+            }
+            UtilityPage::AirResults => UtilitiesView::AirResults(self.air_results_view()),
             UtilityPage::Trip => {
                 let set = self.memory.trip;
                 UtilitiesView::Trip(TripView {

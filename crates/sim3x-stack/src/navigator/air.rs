@@ -20,6 +20,9 @@ impl Stack {
             static_c,
             total_c,
             true_kt: suite.flight.telling_tas_kt(),
+            indicated_kt: suite.sensed.air.map(|air| air.ias_kt),
+            altitude_ft: suite.flight.altitude_ft,
+            setting_inhg: Some(suite.selections.baro_inhg),
         }
     }
 }
