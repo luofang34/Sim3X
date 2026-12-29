@@ -311,18 +311,17 @@ fn explore(worlds: &[World], look: &mut dyn FnMut(&dyn Fn() -> String, Sums)) ->
         let (afcs, way) = search.found[&key].clone();
         for world in worlds {
             let situation = world.suite.situation();
-            let mut selections = world.suite.selections;
+            let selected = world.suite.selections.selected_heading();
             let mut after = afcs.clone();
-            after.step(&situation, &mut selections, STEP_S);
+            let turn_left_deg = after.step(&situation, selected, STEP_S);
             let way = || format!("{way} @{}", world.name);
             search.add(&after, way, wrong_step(&afcs, &after, world));
             search.sum_up(&after);
-            search
-                .sums
-                .add("bug_turn_deg", selections.heading_turn_deg.to_bits());
+            let turn_deg = turn_left_deg.unwrap_or(selected.turn_deg);
+            search.sums.add("bug_turn_deg", turn_deg.to_bits());
             for key in KEYS {
                 let mut copy = after.clone();
-                let done = copy.press(key, &situation);
+                let done = copy.press(key, &situation).map_err(Refusal::from);
                 let wrong = wrong_key(key, &after, done.map(|()| &copy), world);
                 let way = || format!("{} {key:?}", way());
                 if let Err(why) = done {

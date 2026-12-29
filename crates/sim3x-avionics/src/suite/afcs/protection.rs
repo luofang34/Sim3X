@@ -5,7 +5,6 @@ use alloc::collections::VecDeque;
 use serde::{Deserialize, Serialize};
 
 use crate::aircraft::AutopilotLimits;
-use crate::suite::Suite;
 
 use super::laws::{AirState, State};
 use super::{Afcs, Situation};
@@ -165,23 +164,19 @@ fn strength(value: f64, limit: f64, margin: f64, was: Option<f64>) -> Option<f64
     Some(((value - (limit - margin)) / (2.0 * margin)).clamp(0.0, 1.0))
 }
 
-impl Suite {
-    /// Envelope protection would push now, were the aircraft beyond a limit.
-    #[must_use]
-    pub fn protection_watches(&self) -> bool {
-        let situation = self.situation();
-        let state = situation.state();
-        state.is_some_and(|state| self.afcs.watches(&situation, &state))
-    }
-}
-
 impl Afcs {
+    /// Envelope protection would push now, were the aircraft beyond a limit.
+    pub(in crate::suite) fn protection_watches(&self, situation: &Situation<'_>) -> bool {
+        let state = situation.state();
+        state.is_some_and(|state| self.watches(situation, &state))
+    }
+
     /// Protection is on, has the servos to itself, and is in the attitudes they work in.
     ///
     /// That it waits for the test of the servos is assumed, and not written in 190-02291-02:
     /// until the test is over they are not known to work.
     fn watches(&self, situation: &Situation<'_>, state: &State) -> bool {
-        let servos = situation.sensed.servos;
+        let servos = situation.servos;
         self.protection.enabled
             && self.protection.armed
             && servos.available
@@ -198,10 +193,10 @@ impl Afcs {
             self.protection.release();
             return;
         };
-        let servos = situation.sensed.servos;
+        let servos = situation.servos;
         let guard = &mut self.protection;
         guard.arm(situation.above_ground_ft);
-        guard.held_s = if servos.disconnect_held && !situation.sensed.on_ground {
+        guard.held_s = if servos.disconnect_held && !situation.on_ground {
             guard.held_s + dt_s
         } else {
             0.0

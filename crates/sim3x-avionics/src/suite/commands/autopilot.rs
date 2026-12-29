@@ -1,10 +1,42 @@
 //! The keys of the mode controller.
 
 use crate::navdata::NavDb;
-use crate::refusal::Refusal;
+use crate::refusal::{DirectorRefusal, Refusal};
 use crate::suite::Suite;
-use crate::suite::afcs::AfcsKey;
+use crate::suite::afcs::{self, AfcsKey, DescentBar, ReceiverBar};
 use crate::suite::beside::Beside;
+
+/// The crew is told less than the autopilot knows: one word stands for whichever sensor is
+/// missing.
+impl From<afcs::Refusal> for Refusal {
+    fn from(why: afcs::Refusal) -> Self {
+        use afcs::Refusal as Why;
+        match why {
+            Why::NoAttitude | Why::NoAirData | Why::NoHeading => Self::AttitudeOrAirDataInvalid,
+            Why::NotFitted => Self::NotInstalled,
+            Why::ServosNotReady => Self::ServosUnavailable,
+            Why::TestRuns => Self::PreflightTest,
+            Why::NoGuidance => Self::NoGuidance,
+            Why::NoPosition | Why::Receiver(ReceiverBar::NoPosition) => Self::NoPosition,
+            Why::Receiver(ReceiverBar::NoDatabase) => Self::NoDatabase,
+            Why::NoDescent => Self::NoVerticalProfile,
+            Why::TooSteep => DirectorRefusal::TooSteep.into(),
+            Why::AutopilotEngaged => DirectorRefusal::AutopilotEngaged.into(),
+            Why::DirectorOff => DirectorRefusal::Off.into(),
+            Why::NothingToAdjust => DirectorRefusal::NothingToAdjust.into(),
+            Why::NoPath => DirectorRefusal::NoPath.into(),
+            Why::OnGround => DirectorRefusal::OnGround.into(),
+            Why::Descent(DescentBar::NoPath) => DirectorRefusal::NoVerticalPath.into(),
+            Why::Descent(DescentBar::DeadReckoning) => DirectorRefusal::DeadReckoning.into(),
+            Why::Descent(DescentBar::ParallelTrack) => DirectorRefusal::ParallelTrack.into(),
+            Why::DescentNotAlongPlan => DirectorRefusal::NotOnGps.into(),
+            Why::DescentWithReceiver => DirectorRefusal::SourceNotGps.into(),
+            Why::DescentWithHeldCourse => DirectorRefusal::CourseHeld.into(),
+            Why::DescentPastFinalFix => DirectorRefusal::PastFinalFix.into(),
+            Why::DescentOnApproachPath => DirectorRefusal::OnApproachPath.into(),
+        }
+    }
+}
 
 impl Suite {
     /// Whether the director would do something with `key` now.

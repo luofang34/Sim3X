@@ -4,8 +4,9 @@ use avionics_simulate::FittedLamp;
 use cockpit_link::Key;
 use sim_avionics_bay::{LampLight, PanelLamp};
 use sim3x_avionics::command::TunerId;
-use sim3x_avionics::suite::afcs::{AfcsKey, MODE_LAMPS, ModeLamps};
+use sim3x_avionics::suite::afcs::AfcsKey;
 use sim3x_avionics::suite::lamps::Lamps;
+use sim3x_avionics::suite::mode_lamps::{MODE_LAMPS, ModeLamps};
 use sim3x_avionics::suite::radios::{AUDIO_LAMPS, AudioLamp, AudioLamps, Seat};
 
 use super::MODE_CONTROLLER;

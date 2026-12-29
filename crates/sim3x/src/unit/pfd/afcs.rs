@@ -8,9 +8,8 @@ use sim_glass::{
 
 use sim3x_avionics::aircraft::SpeedUnit;
 use sim3x_avionics::command::Command;
-use sim3x_avionics::suite::afcs::{
-    Afcs, AfcsKey, AutopilotStatus, Lateral, Vertical, YawDamperStatus,
-};
+use sim3x_avionics::suite::afcs::{Afcs, AfcsKey, AutopilotStatus, Vertical, YawDamperStatus};
+use sim3x_avionics::suite::mode_words::{lateral_word, vertical_word};
 
 use super::super::act::{Act, Popup};
 use super::super::style::{flash, flight};
@@ -289,11 +288,11 @@ fn crossed(ui: &mut Ui<'_, '_, Act>, at: Point) {
 /// The lateral modes, the armed one at the left.
 fn lateral(afcs: &Afcs, now_s: f64) -> Vec<Piece<'_>> {
     let armed = afcs.lateral_armed;
-    let armed = armed.map(|mode| Word::plain(mode.label(), Theme::WHITE));
+    let armed = armed.map(|mode| Word::plain(lateral_word(mode), Theme::WHITE));
     let lost = afcs.flashing.lost_lateral;
-    let lost = lost.map(|(mode, _)| lost_word(mode.label(), now_s));
+    let lost = lost.map(|(mode, _)| lost_word(lateral_word(mode), now_s));
     let came_by_itself = afcs.flashing.lateral_s > 0.0;
-    let active = active(Lateral::label(afcs.lateral), came_by_itself, now_s);
+    let active = active(lateral_word(afcs.lateral), came_by_itself, now_s);
     let words = [armed, lost, Some(active)].into_iter().flatten();
     words.map(Piece::Word).collect()
 }
@@ -301,9 +300,9 @@ fn lateral(afcs: &Afcs, now_s: f64) -> Vec<Piece<'_>> {
 /// The vertical modes, the armed ones at the right.
 fn vertical(afcs: &Afcs, unit: SpeedUnit, now_s: f64) -> Vec<Piece<'_>> {
     let lost = afcs.flashing.lost_vertical;
-    let lost = lost.map(|(mode, _)| lost_word(mode.label(), now_s));
+    let lost = lost.map(|(mode, _)| lost_word(vertical_word(mode), now_s));
     let came_by_itself = afcs.flashing.vertical_s > 0.0;
-    let active = active(Vertical::label(afcs.vertical), came_by_itself, now_s);
+    let active = active(vertical_word(afcs.vertical), came_by_itself, now_s);
     let words = [lost, Some(active)].into_iter().flatten();
     let mut pieces: Vec<_> = words.map(Piece::Word).collect();
     let nothing_armed = afcs.vertical_armed().next().is_none();
@@ -320,7 +319,8 @@ fn vertical(afcs: &Afcs, unit: SpeedUnit, now_s: f64) -> Vec<Piece<'_>> {
     }
     if !shown || afcs.vertical == Vertical::Airspeed {
         let armed = afcs.vertical_armed();
-        pieces.extend(armed.map(|mode| Piece::Word(Word::plain(mode.label(), Theme::WHITE))));
+        pieces
+            .extend(armed.map(|mode| Piece::Word(Word::plain(vertical_word(mode), Theme::WHITE))));
     }
     pieces
 }

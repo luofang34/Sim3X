@@ -2,7 +2,7 @@
 
 use sim_glass::{CanvasBuffers, Faces};
 
-use sim3x_avionics::suite::afcs::ArmedDescent;
+use sim3x_avionics::suite::afcs::{ArmedDescent, Lateral};
 
 use super::*;
 
