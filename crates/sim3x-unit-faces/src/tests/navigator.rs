@@ -6,6 +6,7 @@ mod bench;
 mod direct;
 mod fields;
 mod guidance;
+mod hold;
 mod info;
 mod nearest;
 mod parallel;
@@ -32,6 +33,7 @@ pub(super) fn shots(faces: &mut UnitFaces) -> Vec<(String, UnitFrame)> {
     shown.extend(guidance::shots());
     shown.extend(fields::shots());
     shown.extend(info::shots());
+    shown.extend(hold::shots());
     let mut talking = Bench::new();
     talking.inputs.talks = true;
     talking.inputs.faults.fan = true;

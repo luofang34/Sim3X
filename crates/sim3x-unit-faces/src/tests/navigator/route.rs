@@ -73,6 +73,7 @@ pub(super) fn plan() -> Plan {
             distance: Miles::new(46.7).unwrap(),
         }),
         beside: Beside::Possible,
+        is_hold_expired: false,
     }
 }
 

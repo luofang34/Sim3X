@@ -42,6 +42,16 @@ fn a_waypoint_lies_along_the_plan_from_another() {
     assert!((west_nm(&flier, 1) - 26.0).abs() < 0.01);
 }
 
+/// One that only looks like it in its identifier is a waypoint as every other.
+#[test]
+fn a_waypoint_is_known_by_its_name_too() {
+    let mut flier = eastbound();
+    insert(&mut flier, "CHARL-3", 270.0, 17.0);
+    let last = flier.suite.fms.plan.legs.last().unwrap();
+    assert_eq!(last.ident(), "CHARL-3");
+    assert!(!last.is_along_track());
+}
+
 /// The aircraft is a mile behind ALPHA on the way to BRAVO.
 #[test]
 fn one_ahead_on_the_leg_that_is_flown_is_flown_to_first() {

@@ -285,6 +285,7 @@ impl Navigator {
         match &mut self.session.pages.shown {
             Page::Fuel(FuelField::Flow, entry) => entry.point(),
             Page::Amount(amount, entry, _) if amount.has_point() => entry.point(),
+            Page::Plan(PlanPage::Number(number, entry)) if number.has_point() => entry.point(),
             _ => Err(Refused::KeyInhibited),
         }
     }

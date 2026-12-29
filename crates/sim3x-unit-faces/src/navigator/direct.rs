@@ -64,7 +64,12 @@ pub(super) fn keys(page: &DirectView) -> Vec<Key> {
     let mut keys: Vec<Key> = tabs.collect();
     let choice = |nth| bare(line(nth), PlanTouch::Direct(DirectTouch::Line(nth)));
     match page {
-        DirectView::Waypoint { chosen, course, .. } => {
+        DirectView::Waypoint {
+            chosen,
+            course,
+            hold: loaded,
+            ..
+        } => {
             let [place, course_to, hold] = parts();
             keys.push(if chosen.is_some() {
                 bare(place, PlanTouch::Direct(DirectTouch::Waypoint))
@@ -78,7 +83,11 @@ pub(super) fn keys(page: &DirectView) -> Vec<Key> {
                 touch(DirectTouch::Course),
             );
             keys.push(to.working(chosen.is_some() && course.is_some()));
-            let hold = Key::new(hold, value("Hold", angle(None)), touch(DirectTouch::Hold));
+            let hold = Key::new(
+                hold,
+                value("Hold", angle(*loaded)),
+                touch(DirectTouch::Hold),
+            );
             keys.push(hold.working(chosen.is_some()));
         }
         DirectView::List(DirectList::Plan(lines)) => {

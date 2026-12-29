@@ -48,6 +48,7 @@ pub(super) fn keys(page: &PlanPageView) -> Vec<Key> {
         }
         PlanPageView::Direct(page) => super::direct::keys(page),
         PlanPageView::Parallel(page) => super::parallel::keys(page),
+        PlanPageView::Hold(page) => super::hold::keys(page),
         PlanPageView::Number(number, _) => pads::keys_of_plan(*number),
     }
 }
@@ -65,6 +66,7 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, page: &PlanPageView, writing: &Writi
         PlanPageView::Several(page) => several(canvas, page, writing),
         PlanPageView::Direct(page) => super::direct::draw(canvas, page, writing),
         PlanPageView::Parallel(page) => super::parallel::draw(canvas, page),
+        PlanPageView::Hold(page) => super::hold::draw(canvas, page),
         PlanPageView::Number(number, entry) => pads::of_plan(canvas, *number, entry),
     }
 }

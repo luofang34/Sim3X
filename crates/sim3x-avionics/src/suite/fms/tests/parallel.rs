@@ -227,6 +227,12 @@ fn what_cannot_be_flown_beside_is_refused() {
     assert!(!could_be(&flier, Side::Right, 5.0));
     assert_eq!(flier.ask(beside(Side::Right, 5.0)), none);
     flier.send(plan(PlanCommand::Source(PlanSource::Internal)));
+    // On a leg of the display's own plan too.
+    for (ident, to) in [("ALPHA", FIRST), ("BRAVO", CORNER)] {
+        insert(&mut flier, ident, at(to));
+    }
+    flier.send(plan(PlanCommand::ActivateLeg(1)));
+    assert_eq!(flier.suite.fms.active_index(), Some(1));
     let only = Err(PlanRefusal::NavigatorOnly.into());
     assert!(!could_be(&flier, Side::Right, 5.0));
     assert_eq!(flier.ask(beside(Side::Right, 5.0)), only);

@@ -4,6 +4,7 @@ mod along;
 mod direct;
 mod fields;
 mod guidance;
+mod hold;
 mod info;
 mod nearest;
 mod parallel;
@@ -51,6 +52,7 @@ fn plan(idents: &[&str], active: Option<usize>) -> Plan {
         direct: None,
         airport: None,
         beside: Beside::Impossible,
+        is_hold_expired: false,
     }
 }
 

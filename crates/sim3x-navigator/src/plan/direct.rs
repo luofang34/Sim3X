@@ -9,7 +9,7 @@ use crate::number::NumberEntry;
 use crate::pages::{Page, Pages};
 use crate::scroll::Scroll;
 
-use super::{PLAN_IN_VIEW, PlanNumber, PlanPage, PlanRequest, Purpose, Waypoint};
+use super::{HoldAt, HoldPage, PLAN_IN_VIEW, PlanNumber, PlanPage, PlanRequest, Purpose, Waypoint};
 
 choices!(
     /// A tab at the left edge of the page.
@@ -32,6 +32,8 @@ pub(crate) struct DirectPage {
     pub(crate) chosen: Option<Waypoint>,
     /// The course that was entered, counted as the crew wants it.
     pub(crate) course: Option<Direction>,
+    /// The hold at the waypoint that was loaded.
+    pub(crate) hold: Option<HoldPage>,
 }
 
 /// A touch of the page for a direct course.
@@ -64,6 +66,7 @@ impl Navigator {
             scroll: Scroll::default(),
             chosen: self.asks_about().or_else(|| self.flown_direct()),
             course: None,
+            hold: None,
         };
         self.open(PlanPage::Direct(page));
     }
@@ -72,7 +75,14 @@ impl Navigator {
     const fn stands_on_direct(&self) -> bool {
         matches!(
             self.session.pages.shown,
-            Page::Plan(PlanPage::Direct(_) | PlanPage::Number(PlanNumber::Course, _))
+            Page::Plan(
+                PlanPage::Direct(_)
+                    | PlanPage::Hold(HoldAt::Direct(_), _)
+                    | PlanPage::Number(
+                        PlanNumber::Course | PlanNumber::Hold(HoldAt::Direct(_), _),
+                        _
+                    )
+            )
         ) || matches!(self.ident_page(), Some(page) if matches!(page.purpose, Purpose::Direct))
     }
 
@@ -119,9 +129,7 @@ impl Navigator {
             (_, DirectTouch::Tab(tab)) => self.turn_to(tab),
             (DirectTab::Waypoint, DirectTouch::Waypoint) => self.open_ident(Purpose::Direct),
             (DirectTab::Waypoint, DirectTouch::Course) => self.open_course(page),
-            (DirectTab::Waypoint, DirectTouch::Hold) if page.chosen.is_some() => {
-                self.not_available()
-            }
+            (DirectTab::Waypoint, DirectTouch::Hold) => self.open_direct_hold(page),
             (DirectTab::Waypoint, DirectTouch::Activate) => self.activate_direct(page),
             (DirectTab::Plan | DirectTab::Nearest, DirectTouch::Line(line)) => {
                 let waypoint = self.direct_line(page, line);
@@ -169,6 +177,7 @@ impl Navigator {
                     scroll: Scroll::default(),
                     chosen: Some(waypoint),
                     course: None,
+                    hold: None,
                 };
                 return Ok(());
             }
@@ -222,7 +231,11 @@ impl Navigator {
             Some(shown) => Some(self.true_one(shown).ok_or(Refused::KeyInhibited)?),
             None => None,
         };
-        self.ask_for(PlanRequest::DirectTo(waypoint, course))?;
+        let hold = match page.hold {
+            Some(page) => Some(self.hold_of(&page).ok_or(Refused::KeyInhibited)?),
+            None => None,
+        };
+        self.ask_for(PlanRequest::DirectTo(waypoint, course, hold))?;
         self.show_course();
         Ok(())
     }

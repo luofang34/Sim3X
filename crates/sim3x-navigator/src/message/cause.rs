@@ -56,6 +56,7 @@ impl Navigator {
             Message::NavFailed => faults.nav.is_silent,
             Message::NavService => faults.nav.needs_service,
             Message::ParallelEnds => matches!(self.beside_the_plan(), Beside::Flown(Some(_))),
+            Message::HoldExpired => self.plan().is_some_and(|plan| plan.is_hold_expired),
         }
     }
 }
