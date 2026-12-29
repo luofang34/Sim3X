@@ -164,6 +164,23 @@ fn it_holds_as_much_as_its_panel_does_and_records_over_the_oldest() {
     }
 }
 
+/// 190-01134-12, "Clearance Recorder and Player": the oldest is recorded over when the time is full,
+/// and not for the number of those that called since.
+#[test]
+fn many_short_calls_leave_the_first_on_it_while_there_is_time() {
+    let mut flier = with(AudioPanelKind::OwnKeys);
+    for nth in 0..=20 {
+        hears(&mut flier, if nth == 0 { first } else { second }, 2.0);
+        hears(&mut flier, silence, 1.0);
+    }
+    for _ in 0..20 {
+        press(&mut flier, Play);
+        assert_eq!(figure(&flier), Some(2));
+    }
+    press(&mut flier, Play);
+    assert_eq!((figure(&flier), beeps(&flier)), (Some(1), 0));
+}
+
 /// Both guides: of the radio that is selected to talk on.
 #[test]
 fn only_the_radio_that_is_talked_on_is_recorded() {

@@ -12,8 +12,9 @@ use serde::{Deserialize, Serialize};
 use crate::aircraft::RecorderKind;
 use crate::sensed::Word;
 
-/// Receptions that are kept at most.
-const KEPT: usize = 8;
+/// Receptions that are kept at most. The time decides what is recorded over; this only guards the
+/// memory where one comes and goes at every step, as at the edge of its range.
+const KEPT: usize = 64;
 
 /// Something that was received without a break.
 #[derive(Debug, Clone, PartialEq)]
