@@ -2,7 +2,7 @@
 
 use sim_glass::{Canvas, PageCaps, Point, Rect, Theme, pt};
 use sim3x_navigator::{
-    Amount, AmountView, DialView, FuelField, KeySet, NameView, NumberView, Touch,
+    Amount, AmountView, CourseView, DialView, FuelField, KeySet, NameView, NumberView, Touch,
 };
 
 use super::keys::{Key, Look, Way};
@@ -45,7 +45,7 @@ fn round(centre: Point, word: &str, touch: Touch) -> Key {
     Key::new(at(centre), Look::Round(word.to_owned()), touch)
 }
 
-fn digits() -> Vec<Key> {
+pub(super) fn digits() -> Vec<Key> {
     let rows = DIGITS.into_iter().zip(ROWS);
     let keys = rows.flat_map(|(digits, y)| {
         let row = digits.into_iter().zip(COLUMNS);
@@ -153,6 +153,13 @@ pub(super) fn frequency(canvas: &mut Canvas<'_>, page: &DialView, writing: &Writ
         let at = pt(QUESTION.centre().x, QUESTION.y + 28.0);
         canvas.text_fitted(at, style, QUESTION.w - 20.0, DialView::QUESTION);
     }
+}
+
+/// The keypad for a direct course (fig. 5-2).
+pub(super) fn course(canvas: &mut Canvas<'_>, page: &CourseView) {
+    let value = page.entry.value();
+    let value = value.map_or_else(|| "___\u{b0}".to_owned(), |deg| format!("{deg:03.0}\u{b0}"));
+    entry(canvas, CourseView::TITLE, &value, page.entry.is_changed());
 }
 
 /// The title and the field under it. What nobody has changed yet is highlighted as a whole.

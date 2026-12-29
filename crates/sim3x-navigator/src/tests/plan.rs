@@ -1,5 +1,7 @@
 //! The pages with the flight plan.
 
+mod direct;
+
 use sim3x_lines::Miles;
 
 use super::*;
@@ -23,6 +25,7 @@ fn plan(idents: &[&str], active: Option<usize>) -> Plan {
             ident: text(ident),
             name: text("Somewhere"),
             kind: RowKind::Waypoint(WaypointKind::Airport),
+            waypoint: Some(place(ident, "").waypoint),
             track: Direction::new(90.0).ok().filter(|_| ahead),
             distance: miles(10.0).filter(|_| ahead),
             total: miles(10.0 * nth as f64).filter(|_| ahead),
@@ -134,6 +137,11 @@ impl Bench {
         for sign in ident.chars() {
             self.touch(Touch::Sign(sign)).unwrap();
         }
+        self.find(found, predicted);
+    }
+
+    /// Answers what the unit looks for now.
+    fn find(&mut self, found: &[Place], predicted: Option<Place>) {
         self.inputs.places = self.unit.search().map(|search| {
             let mut all = found.iter().copied();
             Places {
@@ -159,9 +167,11 @@ fn a_plan_begins_with_the_key_for_its_first_point() {
     assert_eq!(bench.unit.search(), None);
     assert_eq!(bench.touch(Touch::Enter), REFUSED);
     bench.look_up("KFRG", &[place("KFRG", "Republic")], None);
-    let search = bench.unit.search().unwrap();
-    assert_eq!(search.ident.as_str(), "KFRG");
-    assert_eq!(search.around, Around::Before(0));
+    let looks_for = Search::Called {
+        ident: text("KFRG"),
+        around: Around::Before(0),
+    };
+    assert_eq!(bench.unit.search(), Some(looks_for));
     let shown = keypad(&bench);
     assert_eq!(shown.found, Some(place("KFRG", "Republic")));
     assert!(!shown.has_several);
@@ -335,7 +345,8 @@ fn a_point_is_put_before_or_behind_another() {
         bench.of_point(key).unwrap();
         let new = place("KX", "New");
         bench.look_up("KX", &[new], None);
-        assert_eq!(bench.unit.search().unwrap().around, around);
+        let ident = text("KX");
+        assert_eq!(bench.unit.search(), Some(Search::Called { ident, around }));
         bench.touch(Touch::Enter).unwrap();
         let beside = point(1, "KB");
         let asked = bench.unit.take_request();

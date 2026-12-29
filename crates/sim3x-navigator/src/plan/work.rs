@@ -4,18 +4,22 @@ use sim3x_lines::Refused;
 
 use crate::name::NameEntry;
 use crate::navigator::Navigator;
+use crate::number::NumberEntry;
 use crate::pages::Page;
 use crate::scroll::Scroll;
 use crate::text::Text;
 use crate::view::{LINES_IN_VIEW, Notice};
 
-use super::{Around, IDENT_PLACES, Place, PlanPoint, PlanRequest, RowKind, WaypointKind};
+use super::{
+    Around, DirectPage, DirectTouch, IDENT_PLACES, Place, PlanPoint, PlanRequest, RowKind,
+    WaypointKind,
+};
 
 /// A page that has to do with the plan.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum PlanPage {
-    /// The list of its points.
-    List(Scroll),
+    /// The list of its points, and where it was moved.
+    List(Option<Scroll>),
     /// What can be done with one of them.
     Options(PlanPoint, RowKind),
     /// What can be done with the whole.
@@ -26,6 +30,10 @@ pub(crate) enum PlanPage {
     Ident(IdentPage),
     /// The waypoints that have it.
     Several(IdentPage, Scroll),
+    /// The page for a direct course.
+    Direct(DirectPage),
+    /// The keypad for that course.
+    Course(NumberEntry),
 }
 
 /// The keypad for an identifier.
@@ -44,6 +52,8 @@ pub(crate) enum Purpose {
     Before(PlanPoint),
     /// The place behind a point.
     After(PlanPoint),
+    /// A direct course.
+    Direct,
 }
 
 /// A question before something is done, which 'OK' answers and 'Cancel' leaves
@@ -124,12 +134,17 @@ pub enum PlanTouch {
     Found(usize),
     /// 'Find', which leads to other ways to look for a waypoint.
     Find,
+    /// Something on the page for a direct course.
+    Direct(DirectTouch),
 }
 
 impl PlanPage {
-    /// Whether its key at the bottom left throws something away (sec. 4.1, 4.2.1.1).
+    /// Whether its key at the bottom left throws something away (sec. 4.1, 4.2.1.1, 5.1).
     pub(crate) const fn is_cancelled(self) -> bool {
-        matches!(self, Self::Asks(_) | Self::Ident(_))
+        matches!(
+            self,
+            Self::Asks(_) | Self::Ident(_) | Self::Direct(_) | Self::Course(_)
+        )
     }
 }
 
@@ -139,6 +154,7 @@ impl Purpose {
             Self::Append => Around::Before(count),
             Self::Before(point) => Around::Before(point.place),
             Self::After(point) => Around::Before(point.place.saturating_add(1)),
+            Self::Direct => Around::Aircraft,
         }
     }
 }
@@ -220,8 +236,7 @@ impl PlanKey {
 impl Navigator {
     /// Opens the page of the plan.
     pub(crate) fn open_plan(&mut self) {
-        let list = PlanPage::List(self.plan_top());
-        self.session.pages.open(Page::Plan(list));
+        self.session.pages.open(Page::Plan(PlanPage::List(None)));
     }
 
     pub(crate) fn touch_plan(&mut self, touch: PlanTouch) -> Result<(), Refused> {
@@ -229,7 +244,7 @@ impl Navigator {
             return Err(Refused::KeyInhibited);
         };
         match (shown, touch) {
-            (PlanPage::List(scroll), PlanTouch::Point(line)) => self.open_point(scroll, line),
+            (PlanPage::List(moved), PlanTouch::Point(line)) => self.open_point(moved, line),
             (PlanPage::List(_), PlanTouch::Add) => self.open_ident(Purpose::Append),
             (PlanPage::List(_), PlanTouch::Menu) => {
                 self.open(PlanPage::Menu);
@@ -249,21 +264,23 @@ impl Navigator {
                 self.take_place(page.purpose, place.filter(|_| line < LINES_IN_VIEW))
             }
             (PlanPage::Ident(_), PlanTouch::Find) => self.not_available(),
+            (PlanPage::Direct(page), PlanTouch::Direct(touch)) => self.touch_direct(page, touch),
             _ => Err(Refused::KeyInhibited),
         }
     }
 
-    fn open(&mut self, page: PlanPage) {
+    pub(super) fn open(&mut self, page: PlanPage) {
         self.session.pages.open(Page::Plan(page));
     }
 
     /// What is not built yet says so (NHM-006).
-    fn not_available(&mut self) -> Result<(), Refused> {
+    pub(super) fn not_available(&mut self) -> Result<(), Refused> {
         self.session.notice = Some(Notice::NotAvailable);
         Err(Refused::KeyInhibited)
     }
 
-    fn open_point(&mut self, scroll: Scroll, line: usize) -> Result<(), Refused> {
+    fn open_point(&mut self, moved: Option<Scroll>, line: usize) -> Result<(), Refused> {
+        let scroll = self.list_scroll(moved);
         let first = scroll.first(self.plan_rows(), super::PLAN_IN_VIEW);
         let place = first.saturating_add(line);
         let row = self.plan().and_then(|plan| plan.row(place));
@@ -277,7 +294,7 @@ impl Navigator {
         Ok(())
     }
 
-    fn open_ident(&mut self, purpose: Purpose) -> Result<(), Refused> {
+    pub(super) fn open_ident(&mut self, purpose: Purpose) -> Result<(), Refused> {
         self.session.key_set = 0;
         let entry = NameEntry::new(Text::EMPTY);
         self.open(PlanPage::Ident(IdentPage { entry, purpose }));
@@ -348,20 +365,25 @@ impl Navigator {
         })
     }
 
-    /// Asks for `request` and shows the plan again. One that nobody has taken yet is not lost
-    /// to the next.
+    /// Asks for `request` and shows the plan again.
     fn request(&mut self, request: PlanRequest) -> Result<(), Refused> {
-        if self.session.request.is_some() {
-            return Err(Refused::KeyInhibited);
-        }
-        self.session.request = Some(request);
+        self.ask_for(request)?;
         self.back_to_plan();
         // The end of the plan stays in view while it grows.
         if let (PlanRequest::Append(_), Page::Plan(PlanPage::List(scroll))) =
             (request, &mut self.session.pages.shown)
         {
-            *scroll = Scroll::at(usize::MAX);
+            *scroll = Some(Scroll::at(usize::MAX));
         }
+        Ok(())
+    }
+
+    /// Asks for `request`. One that nobody has taken yet is not lost to the next.
+    pub(super) const fn ask_for(&mut self, request: PlanRequest) -> Result<(), Refused> {
+        if self.session.request.is_some() {
+            return Err(Refused::KeyInhibited);
+        }
+        self.session.request = Some(request);
         Ok(())
     }
 
@@ -398,11 +420,13 @@ impl Navigator {
 
     fn take_place(&mut self, purpose: Purpose, place: Option<Place>) -> Result<(), Refused> {
         let waypoint = place.ok_or(Refused::KeyInhibited)?.waypoint;
-        self.request(match purpose {
+        let request = match purpose {
             Purpose::Append => PlanRequest::Append(waypoint),
             Purpose::Before(point) => PlanRequest::InsertBefore(point, waypoint),
             Purpose::After(point) => PlanRequest::InsertAfter(point, waypoint),
-        })
+            Purpose::Direct => return self.choose_direct(waypoint),
+        };
+        self.request(request)
     }
 
     /// Those that are called alike, from the first in view on.

@@ -16,6 +16,7 @@ use sim3x_navigator::{
 use kinds::{kind, notes};
 
 pub(crate) use kinds::{cut, waypoint_kind};
+pub(crate) use places::{find, waypoint};
 
 /// How many of the nearest airports are looked at for a list. Not every one has a frequency.
 const AIRPORTS: usize = 2 * ENTRIES;

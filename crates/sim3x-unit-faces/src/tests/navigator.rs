@@ -2,6 +2,7 @@
 //! key is one.
 
 mod bench;
+mod direct;
 mod planning;
 mod route;
 mod walk;

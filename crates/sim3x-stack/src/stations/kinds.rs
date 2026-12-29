@@ -41,8 +41,14 @@ pub(super) fn kind(service: &str) -> Text<8> {
     )
 }
 
-/// What a point is to the navigator. None for a place that is no waypoint.
-pub(crate) const fn waypoint_kind(kind: PointKind) -> Option<WaypointKind> {
+/// What a point is to the navigator. A place that is no waypoint of its own, such as the threshold
+/// at which an approach ends, is an intersection to it.
+pub(crate) fn waypoint_kind(kind: PointKind) -> WaypointKind {
+    named_kind(kind).unwrap_or(WaypointKind::Intersection)
+}
+
+/// The same for a point that the crew can call by its identifier. None for one that it cannot.
+pub(super) const fn named_kind(kind: PointKind) -> Option<WaypointKind> {
     match kind {
         PointKind::Airport => Some(WaypointKind::Airport),
         PointKind::Vor => Some(WaypointKind::Vor),

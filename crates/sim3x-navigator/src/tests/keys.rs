@@ -115,10 +115,17 @@ fn a_second_message_that_a_key_is_down_does_not_begin_its_time_again() {
     assert_eq!(bench.messages(), [Message::DirectToStuck]);
 }
 
-// NUN-018: the page comes with the plan.
+// NUN-018
 #[test]
-fn the_key_for_a_direct_course_says_that_its_page_is_missing() {
+fn the_key_for_a_direct_course_opens_its_page_when_it_is_let_go() {
     let mut bench = Bench::new();
-    assert_eq!(bench.press(Key::DirectTo), Err(Refused::KeyInhibited));
-    assert_eq!(bench.view().notice, Some(Notice::NotAvailable));
+    bench.down(Key::DirectTo);
+    assert!(bench.is_home());
+    bench.up(Key::DirectTo).unwrap();
+    let PageView::Planning(PlanPageView::Direct(page)) = bench.page() else {
+        panic!("{:?}", bench.page());
+    };
+    assert_eq!(page.tab(), DirectTab::Waypoint);
+    bench.press(Key::Home).unwrap();
+    assert!(bench.is_home());
 }

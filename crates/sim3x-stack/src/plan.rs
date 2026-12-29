@@ -9,7 +9,8 @@ use alloc::vec::Vec;
 
 use sim3x_avionics::Suite;
 use sim3x_avionics::command::Command;
-use sim3x_avionics::earth::{LatLon, wrap_360};
+use sim3x_avionics::earth::wrap_360;
+use sim3x_avionics::legs::Path;
 use sim3x_avionics::navdata::{NavDb, NavPoint};
 use sim3x_avionics::refusal::Refusal;
 use sim3x_avionics::suite::fms::{
@@ -18,17 +19,13 @@ use sim3x_avionics::suite::fms::{
 use sim3x_lines::{Direction, Miles};
 use sim3x_navigator::{
     ActiveRow, PLAN_ROWS, Plan, PlanPoint, PlanRequest, PlanRow, RowKind, Text, Waypoint,
-    WaypointKind,
 };
 
 use crate::Stack;
-use crate::stations::{cut, waypoint_kind};
+use crate::stations::{cut, find, waypoint, waypoint_kind};
 
 /// What stands under the fix of a hold. The words are assumed.
 const HOLD: &str = "Holding pattern";
-/// How far the database may have a waypoint from where the unit was told that it is, nautical
-/// miles.
-const SAME_NM: f64 = 0.1;
 
 impl Stack {
     /// What the navigator is to be told of its plan, which `suite` has. None without the unit.
@@ -81,6 +78,7 @@ fn shown(suite: &Suite, from: usize) -> Plan {
             ident: ident(leg, suite),
             name: name(leg),
             kind: row_kind(leg),
+            waypoint: goal(leg),
             track: figures
                 .course_deg
                 .and_then(|deg| Direction::new(wrap_360(deg)).ok()),
@@ -102,7 +100,7 @@ fn shown(suite: &Suite, from: usize) -> Plan {
             place,
             is_direct: matches!(kind, Some(LegKind::DirectToPlan(_))),
         }),
-        direct: direct.map(name_of),
+        direct: direct.and_then(waypoint),
     }
 }
 
@@ -123,17 +121,24 @@ fn row_kind(leg: &PlanLeg) -> RowKind {
         return RowKind::Hold;
     }
     leg.ends_at().map_or(RowKind::Leg, |point| {
-        // The threshold at which an approach ends has no symbol of its own.
-        RowKind::Waypoint(waypoint_kind(point.kind).unwrap_or(WaypointKind::Intersection))
+        RowKind::Waypoint(waypoint_kind(point.kind))
     })
+}
+
+/// The waypoint at the end of `leg` to which the aircraft can fly direct. There is none for a
+/// hold and a course reversal (190-01004-03 Rev. P, sec. 5.2).
+fn goal(leg: &PlanLeg) -> Option<Waypoint> {
+    let goes_round = matches!(leg.leg().path(), Path::Hold { .. } | Path::Reversal { .. });
+    leg.ends_at().filter(|_| !goes_round).and_then(waypoint)
 }
 
 /// `request` in the terms of the display.
 fn command(request: PlanRequest, suite: &Suite, db: &dyn NavDb) -> Result<PlanCommand, Refusal> {
     let flown = &suite.fms.navigator.flown;
     let place = |point: PlanPoint| place(point, flown, suite);
+    let known = |waypoint| find(waypoint, flown, db).ok_or(Refusal::NoSuchWaypoint);
     let insert = |place: usize, waypoint: Waypoint| {
-        let point = known(waypoint, db)?;
+        let point = known(waypoint)?;
         Ok(PlanCommand::Edit(PlanEdit::Insert(place, point.into())))
     };
     Ok(match request {
@@ -146,6 +151,11 @@ fn command(request: PlanRequest, suite: &Suite, db: &dyn NavDb) -> Result<PlanCo
         PlanRequest::Activate(point) => PlanCommand::ActivateLeg(place(point)?),
         PlanRequest::Invert => PlanCommand::Edit(PlanEdit::Invert),
         PlanRequest::Delete => PlanCommand::Clear,
+        PlanRequest::DirectTo(waypoint, course) => {
+            let magnetic = |course: Direction| wrap_360(course.get() - suite.flight.variation_deg);
+            PlanCommand::DirectTo(known(waypoint)?.into(), course.map(magnetic))
+        }
+        PlanRequest::LeaveDirect => PlanCommand::CancelDirect,
     })
 }
 
@@ -156,14 +166,4 @@ fn place(point: PlanPoint, flown: &Navigation, suite: &Suite) -> Result<usize, R
     leg.filter(|leg| ident(leg, suite) == point.ident)
         .map(|_| point.place)
         .ok_or(Refusal::NoSuchWaypoint)
-}
-
-/// All that `db` has of `waypoint`.
-fn known(waypoint: Waypoint, db: &dyn NavDb) -> Result<NavPoint, Refusal> {
-    let at = LatLon::new(waypoint.latitude.get(), waypoint.longitude.get());
-    let is_it = |point: &NavPoint| {
-        waypoint_kind(point.kind) == Some(waypoint.kind) && point.at.distance_nm(at) < SAME_NM
-    };
-    let named = db.named(waypoint.ident.as_str(), at);
-    named.into_iter().find(is_it).ok_or(Refusal::NoSuchWaypoint)
 }

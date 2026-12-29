@@ -7,12 +7,13 @@ use crate::name::NameEntry;
 use crate::navigator::Navigator;
 use crate::plan::{
     IDENT_PLACES, PLAN_IN_VIEW, Place, PlanField, PlanKey, PlanPage, PlanPoint, PlanQuestion,
-    PlanRow, RowKind, WaypointKey,
+    PlanRow, RowKind, Waypoint, WaypointKey,
 };
 use crate::scroll::Scroll;
 use crate::text::Text;
 use crate::units::NavAngle;
 use crate::view::LINES_IN_VIEW;
+use crate::view::direct::{CourseView, DirectView};
 
 /// A page that has to do with the plan.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -29,6 +30,10 @@ pub enum PlanPageView {
     Ident(IdentView),
     /// The waypoints that have it.
     Several(SeveralView),
+    /// The page for a direct course.
+    Direct(DirectView),
+    /// The keypad for that course.
+    Course(CourseView),
 }
 
 /// The list of the points of the plan (sec. 4.2).
@@ -38,7 +43,7 @@ pub struct PlanListView {
     pub ends: [Text<8>; 2],
     /// The point outside the plan to which the aircraft flies, which stands there instead
     /// (sec. 5.6).
-    pub direct: Option<Text<8>>,
+    pub direct: Option<Waypoint>,
     /// What the two columns of figures show.
     pub columns: [PlanField; 2],
     /// Those in view.
@@ -211,7 +216,9 @@ impl SeveralView {
 impl Navigator {
     pub(super) fn plan_page(&self, page: PlanPage) -> PlanPageView {
         match page {
-            PlanPage::List(scroll) => PlanPageView::List(self.plan_list(scroll)),
+            PlanPage::List(moved) => PlanPageView::List(self.plan_list(self.list_scroll(moved))),
+            PlanPage::Direct(page) => PlanPageView::Direct(self.direct_view(page)),
+            PlanPage::Course(entry) => PlanPageView::Course(CourseView { entry }),
             PlanPage::Options(point, kind) => PlanPageView::Options(WaypointView {
                 point,
                 kind,
@@ -306,21 +313,35 @@ impl Navigator {
     /// The `true_one` as the crew wants its angles counted (NSY-039). None while the variation
     /// is not known.
     pub(crate) fn angle(&self, true_one: Direction) -> Option<Angle> {
-        let units = &self.memory.settings.units;
-        let variation_deg = match units.angle {
-            NavAngle::Magnetic => self.inputs.variation_deg?,
-            NavAngle::True => 0.0,
-            NavAngle::User => f64::from(units.variation),
-        };
-        let turned = true_one.get() - variation_deg;
-        let turned = match turned {
-            _ if turned < 0.0 => turned + 360.0,
-            _ if turned >= 360.0 => turned - 360.0,
-            _ => turned,
-        };
         Some(Angle {
-            direction: Direction::new(turned).ok()?,
-            from: units.angle,
+            direction: turned(true_one, -self.north_deg()?)?,
+            from: self.memory.settings.units.angle,
         })
     }
+
+    /// The true direction of one that the crew has counted as it wants its angles.
+    pub(crate) fn true_one(&self, shown: Direction) -> Option<Direction> {
+        turned(shown, self.north_deg()?)
+    }
+
+    /// How far to the east of the true north the one lies from which the crew counts, degrees.
+    pub(crate) fn north_deg(&self) -> Option<f64> {
+        let units = &self.memory.settings.units;
+        match units.angle {
+            NavAngle::Magnetic => self.inputs.variation_deg,
+            NavAngle::True => Some(0.0),
+            NavAngle::User => Some(f64::from(units.variation)),
+        }
+    }
+}
+
+/// `direction` turned by `by_deg` to the right.
+fn turned(direction: Direction, by_deg: f64) -> Option<Direction> {
+    let turned = direction.get() + by_deg;
+    let turned = match turned {
+        _ if turned < 0.0 => turned + 360.0,
+        _ if turned >= 360.0 => turned - 360.0,
+        _ => turned,
+    };
+    Direction::new(turned).ok()
 }

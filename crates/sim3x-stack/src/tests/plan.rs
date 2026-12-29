@@ -1,5 +1,7 @@
 //! The one flight plan of the navigator, on its own screen and on the display.
 
+mod direct;
+
 use std::borrow::ToOwned;
 use std::vec::Vec;
 
@@ -67,9 +69,9 @@ impl Planning {
     fn step(&mut self) {
         let (bench, world) = (&mut self.bench, &self.world);
         bench.stack.work_plan(&mut bench.suite, world);
-        let plan = &bench.suite.fms.navigator.flown.plan;
+        let flown = &bench.suite.fms.navigator.flown;
         let unit = bench.stack.navigator().unwrap();
-        bench.told.navigator.places = self.stations.places(unit, plan, world);
+        bench.told.navigator.places = self.stations.places(unit, flown, world);
         bench.told.navigator.plan = bench.stack.plan(&bench.suite);
         bench.told.navigator.variation_deg = Some(bench.suite.flight.variation_deg);
         bench.step();
@@ -207,10 +209,16 @@ fn a_leg_that_is_activated_or_taken_out_there_is_so_on_both() {
     planning.plan(PlanTouch::Waypoint(WaypointKey::Activate));
     planning.plan(PlanTouch::Accept);
     assert_eq!(planning.flown().active_index(), Some(other));
-    let marks: Vec<_> = planning.lines().iter().map(|line| line.leg).collect();
-    assert_eq!(marks[other], Some(LegMark::To));
-    assert_eq!(marks[other - 1], Some(LegMark::From));
-    planning.plan(PlanTouch::Point(1));
+    // The list goes along with the leg.
+    let mark = |place: usize| {
+        let ident = planning.idents()[place];
+        let lines = planning.lines();
+        let line = lines.iter().find(|line| line.ident.as_str() == ident);
+        line.unwrap().leg
+    };
+    assert_eq!(mark(other), Some(LegMark::To));
+    assert_eq!(mark(other - 1), Some(LegMark::From));
+    planning.show(1);
     planning.plan(PlanTouch::Waypoint(WaypointKey::Remove));
     planning.plan(PlanTouch::Accept);
     assert_eq!(planning.idents(), ["KTST", "ALPHA"]);
@@ -328,7 +336,8 @@ fn away_from_the_plan_its_points_have_no_figures() {
         planning.flown().leg.as_ref().unwrap().kind,
         LegKind::DirectTo
     );
-    assert_eq!(planning.list().direct.unwrap().as_str(), "OFFIX");
+    let title = planning.list().direct.unwrap();
+    assert_eq!(title.ident.as_str(), "OFFIX");
     for line in planning.lines() {
         assert_eq!(
             line.values,

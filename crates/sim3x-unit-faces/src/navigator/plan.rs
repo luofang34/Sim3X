@@ -1,15 +1,16 @@
 //! The pages with the flight plan (sec. 1.12, 4.1 to 4.3 and 5.6).
 
-use sim_glass::{Align, ButtonLook, Canvas, PageCaps, Point, Rect, Rgba8, Text, Theme, Ui, pt};
+use sim_glass::{Align, Canvas, PageCaps, Point, Rect, Text, Theme, pt};
 use sim3x_navigator::{
     IdentView, LegMark, Place, PlanKey, PlanLine, PlanListView, PlanMenuView, PlanPageView,
     PlanTouch, PlanValue, PointLine, QuestionView, RowKind, SeveralView, Touch, WaypointKey,
-    WaypointKind, WaypointView,
+    WaypointView,
 };
 
 use super::entries::{EDGE, ROWS, TITLE, frame, row, shown, title};
 use super::keys::Key;
 use super::pads;
+use super::signs::{bare, body, direct, head, symbol, waypoint};
 use super::writing::{Writing, angle, in_lines};
 use crate::faces::bold;
 
@@ -45,6 +46,8 @@ pub(super) fn keys(page: &PlanPageView) -> Vec<Key> {
             let key = |(nth, _)| bare(line(nth), PlanTouch::Found(nth));
             lines.map(key).collect()
         }
+        PlanPageView::Direct(page) => super::direct::keys(page),
+        PlanPageView::Course(_) => pads::digits(),
     }
 }
 
@@ -59,19 +62,9 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, page: &PlanPageView, writing: &Writi
         PlanPageView::Asks(page) => question(canvas, page),
         PlanPageView::Ident(page) => identifier(canvas, page),
         PlanPageView::Several(page) => several(canvas, page, writing),
+        PlanPageView::Direct(page) => super::direct::draw(canvas, page, writing),
+        PlanPageView::Course(page) => pads::course(canvas, page),
     }
-}
-
-/// A key that is drawn with what stands on it.
-fn bare(place: Rect, touch: PlanTouch) -> Key {
-    Key::new(place, super::keys::Look::Bare, Touch::Plan(touch))
-}
-
-/// The body of such a key.
-fn body(canvas: &mut Canvas<'_>, place: Rect) {
-    // A finger goes by the table of keys.
-    let mut hits = Vec::new();
-    Ui::<Touch>::new(canvas, &mut hits, None).button_body(place, ButtonLook::default());
 }
 
 fn heading(canvas: &mut Canvas<'_>, words: &str) {
@@ -105,10 +98,10 @@ fn of_list(page: &PlanListView) -> Vec<Key> {
 
 fn list(canvas: &mut Canvas<'_>, page: &PlanListView, writing: &Writing) {
     let style = bold(PageCaps::ROW, Theme::WHITE);
-    if let Some(ident) = page.direct {
-        direct(canvas, pt(TITLE.x + 8.0, TITLE.y));
+    if let Some(waypoint) = page.direct {
+        direct(canvas, pt(TITLE.x + 8.0, TITLE.y), Theme::MAGENTA);
         let at = pt(TITLE.x + 28.0, TITLE.y);
-        canvas.text_fitted(at, style.left(), 200.0, ident.as_str());
+        canvas.text_fitted(at, style.left(), 200.0, waypoint.ident.as_str());
     } else {
         let end = |ident: &str| if ident.is_empty() { "______" } else { ident }.to_owned();
         let [from, to] = page.ends.map(|ident| end(ident.as_str()));
@@ -160,91 +153,6 @@ fn of_plan(canvas: &mut Canvas<'_>, nth: usize, shown: &PointLine, writing: &Wri
     }
 }
 
-/// An identifier and a name in `place`, with the symbol of what it is.
-fn waypoint(
-    canvas: &mut Canvas<'_>,
-    place: Rect,
-    [ident, name]: [&str; 2],
-    kind: Option<WaypointKind>,
-    [upper, lower]: [Rgba8; 2],
-) {
-    let left = place.x + 10.0;
-    let large = bold(PageCaps::VALUE, upper).left();
-    let at = pt(left, place.y + place.h * 0.32);
-    canvas.text_fitted(at, large, place.w - 62.0, ident);
-    let small = bold(PageCaps::LABEL, lower).left();
-    let below = pt(left, place.y + place.h * 0.74);
-    canvas.text_fitted(below, small, place.w - 18.0, name);
-    if let Some(kind) = kind {
-        symbol(canvas, pt(place.right() - 15.0, at.y), kind);
-    }
-}
-
-/// The symbol of a waypoint, simpler than those of the figures: what kind of airport it is they
-/// tell as well, and here nobody does (table 8-19).
-fn symbol(canvas: &mut Canvas<'_>, at: Point, kind: WaypointKind) {
-    const HALF: f32 = 7.0;
-    let corners = |count: usize, from_deg: f32| -> Vec<Point> {
-        let step = 360.0 / count as f32;
-        let corner = |nth: usize| (from_deg + step * nth as f32).to_radians();
-        let corners = (0..count).map(|nth| sim_glass::polar(at, HALF, corner(nth)));
-        corners.collect()
-    };
-    match kind {
-        WaypointKind::Airport => {
-            canvas.disc(at, HALF - 1.0, Theme::FOCUS);
-            for way in [[0.0, 1.0], [1.0, 0.0]] {
-                let [x, y] = way.map(|share: f32| share * (HALF + 1.5));
-                canvas.line(
-                    pt(at.x - x, at.y - y),
-                    pt(at.x + x, at.y + y),
-                    2.0,
-                    Theme::FOCUS,
-                );
-            }
-            canvas.line(
-                pt(at.x, at.y - 4.0),
-                pt(at.x, at.y + 4.0),
-                2.0,
-                Theme::BLACK,
-            );
-        }
-        WaypointKind::Intersection => canvas.polygon(&corners(3, 0.0), Theme::FOCUS),
-        WaypointKind::Vor => {
-            canvas.outline(&corners(6, 90.0), 2.0, Theme::FOCUS);
-            canvas.disc(at, 1.5, Theme::FOCUS);
-        }
-        WaypointKind::Ndb => {
-            canvas.ring(at, HALF - 1.0, 2.5, Theme::MAGENTA);
-            canvas.disc(at, 1.5, Theme::MAGENTA);
-        }
-        WaypointKind::Visual => canvas.polygon(&corners(4, 0.0), Theme::MAGENTA),
-        WaypointKind::User => canvas.outline(&corners(4, 45.0), 2.0, Theme::FOCUS),
-    }
-}
-
-/// The sign of a direct course: a letter with an arrow through it.
-fn direct(canvas: &mut Canvas<'_>, at: Point) {
-    canvas.text(at, bold(PageCaps::TITLE, Theme::MAGENTA), "D");
-    canvas.line(
-        pt(at.x - 9.0, at.y),
-        pt(at.x + 11.0, at.y),
-        1.5,
-        Theme::MAGENTA,
-    );
-    head(canvas, pt(at.x + 15.0, at.y));
-}
-
-/// The head of an arrow to the right that ends at `tip`.
-fn head(canvas: &mut Canvas<'_>, tip: Point) {
-    let corners = [
-        tip,
-        pt(tip.x - 7.0, tip.y - 5.0),
-        pt(tip.x - 7.0, tip.y + 5.0),
-    ];
-    canvas.polygon(&corners, Theme::MAGENTA);
-}
-
 /// The leg that is flown, from the point where it begins to the one where it ends. The list
 /// may have been moved so that only one of them is in view.
 fn leg(canvas: &mut Canvas<'_>, page: &PlanListView) {
@@ -262,7 +170,7 @@ fn leg(canvas: &mut Canvas<'_>, page: &PlanListView) {
     let right = POINT[0];
     if let Some(y) = marked(LegMark::Direct) {
         canvas.line(pt(LEG - 4.0, y), pt(right - 6.0, y), WIDE, Theme::MAGENTA);
-        return head(canvas, pt(right, y));
+        return head(canvas, pt(right, y), Theme::MAGENTA);
     }
     let [from, to] = [marked(LegMark::From), marked(LegMark::To)];
     if from.is_none() && to.is_none() {
@@ -276,7 +184,7 @@ fn leg(canvas: &mut Canvas<'_>, page: &PlanListView) {
     }
     if to.is_some() {
         canvas.line(pt(LEG, foot), pt(right - 6.0, foot), WIDE, Theme::MAGENTA);
-        head(canvas, pt(right, foot));
+        head(canvas, pt(right, foot), Theme::MAGENTA);
     }
 }
 
@@ -362,7 +270,7 @@ fn question(canvas: &mut Canvas<'_>, page: &QuestionView) {
         2.0,
         Theme::MAGENTA,
     );
-    head(canvas, pt(at.x + 13.0, at.y));
+    head(canvas, pt(at.x + 13.0, at.y), Theme::MAGENTA);
     canvas.text(pt(at.x + 24.0, at.y), style.left(), point.ident.as_str());
 }
 
