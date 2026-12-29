@@ -6,7 +6,7 @@ use sim3x_tuning::TalkKey;
 use crate::action::Key;
 use crate::database::{Databases, in_use};
 use crate::elapsed::counted;
-use crate::home::Timer;
+use crate::home::{Timer, Trip};
 use crate::inputs::Inputs;
 use crate::keys::Keys;
 use crate::memory::Memory;
@@ -74,6 +74,8 @@ pub(crate) struct Session {
     pub(crate) collapses_airways: bool,
     /// That what it has counted goes with the power is assumed.
     pub(crate) timer: Timer,
+    /// And so is it of the trip and the departure.
+    pub(crate) trip: Trip,
 }
 
 impl Session {
@@ -102,6 +104,7 @@ impl Session {
             asks_hold: false,
             collapses_airways: false,
             timer: Timer::default(),
+            trip: Trip::default(),
         }
     }
 }
@@ -172,6 +175,7 @@ impl Navigator {
         fix.follow(&inputs.satellites, is_silent, step_s);
         self.session.keys.pass(step_s);
         self.session.timer.pass(step_s, self.memory.timer);
+        self.pass_trip(step_s);
         self.pass_radios(step_s);
         self.hold_keys();
         self.follow_messages();

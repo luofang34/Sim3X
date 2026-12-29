@@ -45,6 +45,11 @@ impl TimerTime {
         }
     }
 
+    /// The whole seconds that are over.
+    pub(super) fn over(seconds: f64) -> Self {
+        Self(floor(seconds) as u32)
+    }
+
     const fn parts(self) -> [u32; 3] {
         let minutes = self.0 / SIXTY;
         [minutes / SIXTY, minutes % SIXTY, self.0 % SIXTY]
@@ -133,10 +138,10 @@ impl Timer {
     /// A second counts when it is over, on the way up and on the way down.
     pub(crate) fn time(self, set: TimerSettings) -> TimerTime {
         let at_s = self.at_s(set);
-        TimerTime(match set.direction {
-            TimerDirection::Up => floor(at_s),
+        TimerTime::over(match set.direction {
+            TimerDirection::Up => at_s,
             TimerDirection::Down => ceil(at_s),
-        } as u32)
+        })
     }
 
     pub(crate) fn is_running(self) -> bool {

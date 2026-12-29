@@ -51,21 +51,34 @@ impl Clock {
             format,
         }
     }
+
+    fn write(&self, f: &mut fmt::Formatter<'_>, seconds: fmt::Arguments<'_>) -> fmt::Result {
+        let [hours, minutes] = [self.minutes / 60, self.minutes % 60];
+        match self.format {
+            TimeFormat::Utc => write!(f, "{hours:02}:{minutes:02}{seconds} UTC"),
+            TimeFormat::Local24 => write!(f, "{hours:02}:{minutes:02}{seconds} LCL"),
+            TimeFormat::Local12 => {
+                let half = if hours < 12 { "AM" } else { "PM" };
+                let hours = (hours + 11) % 12 + 1;
+                write!(f, "{hours}:{minutes:02}{seconds} {half}")
+            }
+        }
+    }
 }
 
 impl fmt::Display for Clock {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let [hours, minutes] = [self.minutes / 60, self.minutes % 60];
-        let seconds = self.seconds;
-        match self.format {
-            TimeFormat::Utc => write!(f, "{hours:02}:{minutes:02}:{seconds:02} UTC"),
-            TimeFormat::Local24 => write!(f, "{hours:02}:{minutes:02}:{seconds:02} LCL"),
-            TimeFormat::Local12 => {
-                let half = if hours < 12 { "AM" } else { "PM" };
-                let hours = (hours + 11) % 12 + 1;
-                write!(f, "{hours}:{minutes:02}:{seconds:02} {half}")
-            }
-        }
+        self.write(f, format_args!(":{:02}", self.seconds))
+    }
+}
+
+/// A moment without its seconds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ToTheMinute(pub Clock);
+
+impl fmt::Display for ToTheMinute {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.write(f, format_args!(""))
     }
 }
 
@@ -78,7 +91,12 @@ impl Navigator {
     /// The same when `later` has gone by.
     pub(crate) fn clock_in(&self, later: Seconds) -> Option<Clock> {
         let utc = Seconds::new(self.position()?.utc?.get() + later.get()).ok()?;
+        Some(self.written_as_time(utc))
+    }
+
+    /// `utc` as the crew wants it written.
+    pub(crate) fn written_as_time(&self, utc: Seconds) -> Clock {
         let settings = &self.memory.settings;
-        Some(Clock::of(utc, settings.time_format, settings.offset_min))
+        Clock::of(utc, settings.time_format, settings.offset_min)
     }
 }

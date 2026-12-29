@@ -86,12 +86,6 @@ fn a_utility_that_is_not_built_says_so() {
         assert_eq!(bench.view().notice, Some(Notice::NotAvailable), "{key:?}");
         assert_eq!(bench.page(), before, "{key:?}");
     }
-    // Nor are the timers of the trip and of the departure (fig. 14-12).
-    let mut bench = timing();
-    assert_eq!(bench.view().right, Right::OtherTimers);
-    let refused = utility(&mut bench, UtilityTouch::OtherTimers);
-    assert_eq!(refused, Err(Refused::KeyInhibited));
-    assert_eq!(bench.view().notice, Some(Notice::NotAvailable));
 }
 
 // Fig. 14-11
@@ -318,4 +312,25 @@ fn a_field_shows_the_timer_and_another_leads_to_the_utilities() {
     assert!(is_there(&bench));
     bench.touch(Touch::Back).unwrap();
     assert!(bench.is_home());
+}
+
+// Table 1-2
+#[test]
+fn a_key_that_is_chosen_for_a_field_starts_the_timer_and_stops_it() {
+    let mut memory = memory();
+    memory.settings.field = Field::Function(FieldFunction::Timer);
+    let mut bench = Bench::of(memory, setup());
+    let counted = |bench: &Bench| {
+        let mut copy = *bench;
+        open(&mut copy);
+        time(&copy)
+    };
+    bench.wait(5.0);
+    assert_eq!(counted(&bench), "00:00:00");
+    bench.touch(Touch::Field).unwrap();
+    assert!(bench.is_home(), "it leads nowhere");
+    bench.wait(17.0);
+    bench.touch(Touch::Field).unwrap();
+    bench.wait(5.0);
+    assert_eq!(counted(&bench), "00:00:17");
 }

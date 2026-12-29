@@ -317,7 +317,8 @@ impl Navigator {
         match field {
             Field::Function(FieldFunction::Course) => self.change_source(),
             Field::Function(FieldFunction::Suspend) => self.work_hold(),
-            Field::Function(FieldFunction::OnScene | FieldFunction::Timer) => self.not_available(),
+            Field::Function(FieldFunction::Timer) => self.run_timer(),
+            Field::Function(FieldFunction::OnScene) => self.not_available(),
             Field::Page(page) => self.open_field_page(page),
             Field::Data(_) | Field::Function(FieldFunction::Off) => Err(Refused::KeyInhibited),
         }

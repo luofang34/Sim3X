@@ -59,7 +59,7 @@ pub use radio::{RadioSign, RadioWindow};
 pub use system::{
     AmountView, ChoiceView, FieldView, GpsStatusView, Line, SettingsView, SystemView,
 };
-pub use utilities::{TimersView, UtilitiesView};
+pub use utilities::{TimersView, TripView, UtilitiesView};
 
 // What is typed and moved is written by those who draw it.
 pub use crate::dial::FrequencyEntry;

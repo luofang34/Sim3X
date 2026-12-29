@@ -261,11 +261,12 @@ pub(super) fn course(flown: &CourseView) -> String {
     format!("{} {}", flown.by.as_str(), angle(flown.angle))
 }
 
-/// `words` in two lines if they are long, as the keys of the pages have them.
+/// `words` in two lines if they are long, as the keys of the pages have them. Two names with a
+/// stroke between them stay together, three do not (fig. 14-1).
 pub(super) fn in_lines(words: &str) -> String {
     const SHORT: usize = 8;
     match words.rsplit_once(' ') {
-        Some((first, last)) if words.len() > SHORT && !words.contains('/') => {
+        Some((first, last)) if words.len() > SHORT && words.matches('/').count() != 1 => {
             format!("{first}\n{last}")
         }
         _ => words.to_owned(),

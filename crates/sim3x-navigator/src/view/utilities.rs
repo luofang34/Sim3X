@@ -1,6 +1,9 @@
 //! What stands on the pages of the utilities (sec. 14).
 
-use crate::home::{ROWS_IN_VIEW, TimerDirection, TimerTime, UtilityPage, UtilityRow, rows_in_view};
+use crate::clock::ToTheMinute;
+use crate::home::{
+    ROWS_IN_VIEW, TimerDirection, TimerStart, TimerTime, UtilityPage, UtilityRow, rows_in_view,
+};
 use crate::navigator::Navigator;
 use crate::number::NumberEntry;
 
@@ -14,6 +17,8 @@ pub enum UtilitiesView {
     /// The keypad for its preset, whose number has the figures of hours, minutes and seconds in a
     /// row.
     Preset(NumberEntry),
+    /// The timer of the trip and the time of departure.
+    Trip(TripView),
 }
 
 impl UtilitiesView {
@@ -54,6 +59,31 @@ impl TimersView {
     }
 }
 
+/// The page with the timer of the trip and the time of departure (fig. 14-12). Its title is that of
+/// the other timer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TripView {
+    /// What lets the timer run.
+    pub timer_start: TimerStart,
+    /// How long it has run.
+    pub time: TimerTime,
+    /// What makes a time that of the departure.
+    pub departure_start: TimerStart,
+    /// The time of departure. None stands for dashes.
+    pub departure: Option<ToTheMinute>,
+}
+
+impl TripView {
+    /// The name of either key for what starts it.
+    pub const START: &str = "Criteria";
+    /// The names of the timer and of the departure, and what stands on the key that leads each
+    /// back.
+    pub const NAMES: [[&str; 2]; 2] = [
+        ["Trip Timer", "Reset Timer"],
+        ["Departure Time", "Reset Time"],
+    ];
+}
+
 impl Navigator {
     pub(super) fn utilities_view(&self, page: UtilityPage) -> UtilitiesView {
         match page {
@@ -69,6 +99,15 @@ impl Navigator {
                 })
             }
             UtilityPage::Preset(entry) => UtilitiesView::Preset(entry),
+            UtilityPage::Trip => {
+                let set = self.memory.trip;
+                UtilitiesView::Trip(TripView {
+                    timer_start: set.timer,
+                    time: self.session.trip.time(),
+                    departure_start: set.departure,
+                    departure: self.departure().map(ToTheMinute),
+                })
+            }
         }
     }
 }

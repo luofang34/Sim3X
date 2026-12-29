@@ -143,6 +143,11 @@ fn can_enter(page: &PageView) -> bool {
     }
 }
 
+fn other_timers(name: &str) -> Vec<Key> {
+    let touch = Touch::Utility(UtilityTouch::OtherTimers);
+    vec![Key::words(RIGHT_KEY, name, touch)]
+}
+
 fn at_the_right(view: &View) -> Vec<Key> {
     match view.right {
         Right::Empty => Vec::new(),
@@ -175,10 +180,8 @@ fn at_the_right(view: &View) -> Vec<Key> {
             let touch = Touch::Plan(PlanTouch::Airway(AirwayTouch::Load));
             vec![Key::words(RIGHT_KEY, "Load", touch)]
         }
-        Right::OtherTimers => {
-            let touch = Touch::Utility(UtilityTouch::OtherTimers);
-            vec![Key::words(RIGHT_KEY, "Trip / DEP\nTimers", touch)]
-        }
+        Right::TripTimers => other_timers("Trip / DEP\nTimers"),
+        Right::GenericTimer => other_timers("Generic\nTimer"),
         Right::Zoom { closer, farther } => {
             let key = |column, words, touch| {
                 let place = RIGHT_KEY.cell([2, 1], [column, 0], 2.0);

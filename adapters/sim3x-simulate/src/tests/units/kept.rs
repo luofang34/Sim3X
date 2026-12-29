@@ -150,7 +150,7 @@ fn the_files_of_a_flight_long_ago_are_read_whole_and_written_alike() {
     assert_eq!(memory.matches(before).count(), 1);
     read_and_written::<Memory>("memory", memory, &memory.replace(before, &joined));
     // Neither are what is set on the pages of the transponder, the values on the navigator's page
-    // with the guidance and beside its plan, its timer, and what the second radio keeps besides
+    // with the guidance and beside its plan, its timers, and what the second radio keeps besides
     // what is there of it.
     let recent = format!(",\"recent\":[{}null]", "null,".repeat(19));
     let own = format!("{recent}{}", recent.replace("recent", "own"));
@@ -169,7 +169,10 @@ fn the_files_of_a_flight_long_ago_are_read_whole_and_written_alike() {
         ("\"field\":{\"Data\":\"Enroute\"}", guidance.as_str()),
         (
             "\"providers\":[true,true,true,true]}",
-            ",\"timer\":{\"direction\":\"Up\",\"preset\":1800}",
+            concat!(
+                ",\"timer\":{\"direction\":\"Up\",\"preset\":1800},",
+                "\"trip\":{\"timer\":\"InAir\",\"departure\":\"PowerOn\"}"
+            ),
         ),
         ("\"mutes_music\":false}", own.as_str()),
         ("\"standby\":110300},\"volume\":0.7", recent.as_str()),

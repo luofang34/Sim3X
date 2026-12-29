@@ -1,8 +1,9 @@
 //! The pages of the utilities (190-01004-03 Rev. P, sec. 14).
 
 use sim_glass::Theme;
+use sim3x_lines::{GroundSpeed, Seconds};
 use sim3x_navigator::{
-    FieldData, FieldTab, HomeKey, Message, SystemKey, Touch, UtilityKey, UtilityTouch,
+    FieldData, FieldTab, HomeKey, Message, SystemKey, Touch, TripTouch, UtilityKey, UtilityTouch,
 };
 
 use super::bench::Bench;
@@ -57,6 +58,43 @@ fn running() -> Bench {
     bench
 }
 
+fn work_trip(bench: &mut Bench, touch: TripTouch) {
+    work(bench, UtilityTouch::Trip(touch));
+}
+
+/// The page of the trip before the aircraft has flown, where that counts for the departure too.
+fn on_the_ground() -> Bench {
+    let mut bench = Bench::new();
+    let report = bench.inputs.satellites.report.as_mut().unwrap();
+    report.ground_speed = GroundSpeed::new(0.0).ok();
+    bench.start_again();
+    for touch in [
+        Touch::Anywhere,
+        Touch::Continue,
+        Touch::Continue,
+        Touch::Home(HomeKey::Utilities),
+        Touch::Utility(UtilityTouch::Key(UtilityKey::Timers)),
+        Touch::Utility(UtilityTouch::OtherTimers),
+        Touch::Utility(UtilityTouch::Trip(TripTouch::DepartureStart)),
+    ] {
+        press(&mut bench, touch);
+    }
+    bench
+}
+
+/// The same after 58 minutes in the air.
+fn flown() -> Bench {
+    let mut bench = timing();
+    work(&mut bench, UtilityTouch::OtherTimers);
+    let report = bench.inputs.satellites.report.as_mut().unwrap();
+    report.utc = Seconds::new(20_812.0 * 86_400.0 + 58_030.0).ok();
+    for touch in [TripTouch::ResetTimer, TripTouch::ResetTime] {
+        work_trip(&mut bench, touch);
+    }
+    bench.wait(3_480.0);
+    bench
+}
+
 pub(super) fn shots() -> Shots {
     let mut told = expired();
     press(&mut told, Touch::Messages);
@@ -66,6 +104,8 @@ pub(super) fn shots() -> Shots {
         press(&mut typing, Touch::Digit(digit));
     }
     [
+        ("trip", flown()),
+        ("trip_new", on_the_ground()),
         ("running", running()),
         ("expired", expired()),
         ("told", told),
@@ -73,6 +113,18 @@ pub(super) fn shots() -> Shots {
     ]
     .map(|(name, bench)| (format!("timer_{name}"), bench))
     .into()
+}
+
+// Fig. 14-1
+#[test]
+fn a_long_name_on_a_key_takes_two_lines() {
+    let mut bench = Bench::new();
+    press(&mut bench, Touch::Home(HomeKey::Utilities));
+    let page = ink(&bench);
+    for [first, last] in [["DALT / TAS /", "Winds"], ["RAIM", "Prediction"]] {
+        let [first, last] = [first, last].map(|word| page.word(word).over);
+        assert!(first.y < last.y);
+    }
 }
 
 // Fig. 14-11
@@ -100,6 +152,51 @@ fn the_time_stands_beside_its_four_keys() {
     ] {
         assert_eq!(touch_on(word), Some(Touch::Utility(does)), "{word}");
     }
+}
+
+// Fig. 14-12
+#[test]
+fn the_trip_and_the_departure_have_a_window_each() {
+    let bench = flown();
+    let page = ink(&bench);
+    for value in ["In Air", "Power On"] {
+        assert_eq!(page.word(value).colour, Theme::CYAN, "{value}");
+    }
+    let timer = page.word("00:58:00").over;
+    let departure = page
+        .words
+        .iter()
+        .find(|word| word.text.starts_with("16:07 "));
+    let departure = departure.unwrap().over;
+    assert!(page.word("Trip Timer").over.y < timer.y);
+    assert!(timer.y < page.word("Departure Time").over.y);
+    assert!(page.word("Departure Time").over.y < departure.y);
+    let screen = bench.unit.screen().unwrap();
+    for (word, does) in [
+        ("In Air", UtilityTouch::Trip(TripTouch::TimerStart)),
+        ("Power On", UtilityTouch::Trip(TripTouch::DepartureStart)),
+        ("Generic", UtilityTouch::OtherTimers),
+    ] {
+        let at = page.word(word).over.centre();
+        let does = Some(Touch::Utility(does));
+        assert_eq!(touched(&screen, [at.x, at.y]), does, "{word}");
+    }
+    // 'Reset' stands on both, in the window of the one that it leads back.
+    let resets = page.words.iter().filter(|word| word.text == "Reset");
+    let does: Vec<_> = resets
+        .map(|word| word.over.centre())
+        .map(|at| touched(&screen, [at.x, at.y]))
+        .collect();
+    let each = [TripTouch::ResetTimer, TripTouch::ResetTime];
+    let each = each.map(|touch| Some(Touch::Utility(UtilityTouch::Trip(touch))));
+    assert_eq!(does, each);
+}
+
+#[test]
+fn before_the_first_flight_nothing_is_timed_and_no_departure_known() {
+    let page = ink(&on_the_ground());
+    assert!(page.says("00:00:00"));
+    assert!(page.says("__:__"));
 }
 
 #[test]

@@ -21,6 +21,7 @@ mod speaking;
 mod start;
 mod system;
 mod timers;
+mod trip;
 mod tuning;
 
 use std::borrow::ToOwned;
