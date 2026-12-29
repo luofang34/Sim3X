@@ -282,6 +282,37 @@ fn a_map_that_is_no_longer_right_is_drawn_again_in_the_same_step() {
     }
 }
 
+/// The legs behind the one that is flown stay as they were.
+#[test]
+fn a_held_course_that_is_turned_is_turned_on_the_map() {
+    let mut planning = Planning::with(&["ALPHA", "KTST", "KFAR"]);
+    let hold = |course_deg| PlanCommand::Obs(Some(course_deg));
+    planning.display(hold(40.0)).unwrap();
+    planning.step();
+    planning.look();
+    let [begun, _] = shown_and_new(&mut planning);
+    planning.display(hold(80.0)).unwrap();
+    planning.step();
+    let [shown, new] = shown_and_new(&mut planning);
+    assert_eq!(shown, new);
+    assert_ne!(shown.map.corners, begun.map.corners);
+}
+
+/// The leg that is flown stays as it was, and so do all the points.
+#[test]
+fn the_turns_ahead_are_wider_on_the_map_of_a_faster_aircraft() {
+    let mut planning = Planning::with(&["ALPHA", "BRAVO", "KTST", "KFAR"]);
+    planning.look();
+    let [begun, _] = shown_and_new(&mut planning);
+    let air = planning.bench.readings.air.as_mut().unwrap();
+    air.ias_kt += 60.0;
+    planning.step();
+    let [shown, new] = shown_and_new(&mut planning);
+    assert_eq!(shown, new);
+    assert_eq!(shown.map.marks, begun.map.marks);
+    assert_ne!(shown.map.corners, begun.map.corners);
+}
+
 /// Nobody flies along the airway yet, so it is no part of the avionics.
 #[test]
 fn the_map_of_an_airway_stays_too_and_is_not_that_of_the_plan() {
