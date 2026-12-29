@@ -137,6 +137,16 @@ fn the_figures_of_a_time_stand_in_pairs() {
     shows(&bench, "00:01:30", "ddddtttl");
 }
 
+// Unlike that of another number: a time of nought is midnight, or no offset from it.
+#[test]
+fn nought_is_a_time_that_was_there_before() {
+    let offset = Touch::Amount(Amount::LocalOffset);
+    let mut bench = setup(&[Touch::Sub(SubKey::DateTime), offset]);
+    shows(&bench, "+00:00", "llllll");
+    typed(&mut bench, &[7]);
+    shows(&bench, "+00:07", "tddddl");
+}
+
 // Fig. 3-5 and 3-22.
 #[test]
 fn a_frequency_is_typed_from_its_left_end() {
