@@ -252,29 +252,23 @@ impl Navigator {
         };
         let procedures = self.procedure_rows();
         let airways = self.airway_count();
-        let utility = match self.session.pages.shown {
+        let [rows, in_view] = match self.session.pages.shown {
             Page::Utilities(page) => self.utility_rows(page),
+            Page::Info(page) => self.info_rows(page),
+            Page::Settings(page, _) => self.settings_rows(page),
             _ => [0; 2],
         };
         let preview = self.preview_count();
         let (stored, stored_top) = (self.catalog_rows(), self.catalog_top());
         let airspaces = self.airspaces().count();
-        let info = match self.session.pages.shown {
-            Page::Info(page) => self.info_rows(page),
-            _ => [0; 2],
-        };
         match &mut self.session.pages.shown {
             Page::Home(scroll) => how(scroll, HomeKey::ALL.len() / COLUMNS, ROWS_IN_VIEW),
             Page::System(scroll) => {
                 how(scroll, SystemKey::ALL.len().div_ceil(COLUMNS), ROWS_IN_VIEW)
             }
             Page::Utilities(page) => {
-                let [rows, in_view] = utility;
-                how(
-                    page.scroll_mut().ok_or(Refused::KeyInhibited)?,
-                    rows,
-                    in_view,
-                )
+                let scroll = page.scroll_mut().ok_or(Refused::KeyInhibited)?;
+                how(scroll, rows, in_view)
             }
             Page::Choice(setting, scroll) => how(scroll, setting.words().len(), setting.in_view()),
             Page::Messages(scroll) => how(scroll, messages, MESSAGES_IN_VIEW),
@@ -306,8 +300,10 @@ impl Navigator {
                 NearestKey::ALL.len().div_ceil(COLUMNS),
                 ROWS_IN_VIEW,
             ),
-            Page::Info(InfoPage::Runways(.., scroll) | InfoPage::Services(_, scroll)) => {
-                let [rows, in_view] = info;
+            Page::Info(InfoPage::Runways(.., scroll) | InfoPage::Services(_, scroll))
+            | Page::Settings(_, scroll)
+                if in_view > 0 =>
+            {
                 how(scroll, rows, in_view)
             }
             Page::Procedures(ProcedurePage::List(_, scroll)) => {

@@ -11,10 +11,12 @@ use sim3x_navigator::{
 
 use super::keys::{Key, Look};
 use super::measured::measured;
+use super::settings::title as title_in_the_middle;
 use super::writing::{Writing, angle, in_lines};
 use crate::faces::bold;
 
-/// Where the title of a list begins.
+/// Where the title of a list begins that is a page. One that opens over a page has its title in the
+/// middle (fig. 3-9 and 3-10).
 pub(super) const TITLE: Point = pt(84.0, 14.0);
 /// The three rows of a list.
 pub(super) const ROWS: Rect = Rect::new(80.0, 28.0, 388.0, 220.0);
@@ -138,7 +140,7 @@ pub(super) fn of_finding(page: &FindView) -> Vec<Key> {
 }
 
 pub(super) fn finding(canvas: &mut Canvas<'_>, page: &FindView) {
-    title(canvas, page.title());
+    title_in_the_middle(canvas, page.title());
 }
 
 pub(super) fn of_recent(page: &RecentView, writing: &Writing) -> Vec<Key> {
@@ -283,7 +285,7 @@ pub(super) fn detailed(frequency: Frequency, touch: Touch, writing: &Writing) ->
 }
 
 pub(super) fn station_page(canvas: &mut Canvas<'_>, page: &StationView) {
-    title(canvas, &format!("{} Frequencies", page.station.as_str()));
+    title_in_the_middle(canvas, &format!("{} Frequencies", page.station.as_str()));
     for (nth, entry) in shown(&page.lines) {
         let row = row(ROWS, page.lines.len(), nth);
         frame(canvas, row);
@@ -308,7 +310,7 @@ pub(super) fn details(canvas: &mut Canvas<'_>, page: &DetailsView) {
 
 /// All that is known of a frequency, under the name of what has it.
 pub(super) fn narrative(canvas: &mut Canvas<'_>, name: &str, details: Option<&str>) {
-    title(canvas, name);
+    title_in_the_middle(canvas, name);
     let label = bold(PageCaps::LABEL, Theme::LABEL).left();
     canvas.text(pt(90.0, 130.0), label, "Narrative");
     let words = details.unwrap_or("None");
@@ -380,9 +382,9 @@ pub(super) fn of_own(page: &OwnView, side: Side, writing: &Writing) -> Vec<Key> 
 
 pub(super) fn own(canvas: &mut Canvas<'_>, page: &OwnView) {
     if page.is_stored {
-        title(canvas, &format!("Edit User FREQ: {}", page.name.as_str()));
+        title_in_the_middle(canvas, &format!("Edit User FREQ: {}", page.name.as_str()));
     } else {
-        title(canvas, OwnsView::ADD);
+        title_in_the_middle(canvas, OwnsView::ADD);
     }
 }
 
@@ -421,5 +423,5 @@ pub(super) fn choice(canvas: &mut Canvas<'_>, page: &ChoiceView) {
         Setting::Field(..) => "User Field",
         Setting::PlanColumn(_) => "Field Type",
     };
-    title(canvas, &format!("Select {of}"));
+    title_in_the_middle(canvas, &format!("Select {of}"));
 }

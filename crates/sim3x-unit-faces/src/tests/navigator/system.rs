@@ -1,0 +1,260 @@
+//! The pages of the system against the figures of the guide, 190-01004-03 Rev. P.
+
+use sim_glass::{Point, Rect, Theme};
+use sim3x_navigator::{
+    Action, FieldData, HomeKey, PageView, Provider, Screen, Setting, SubKey, Switch, SystemKey,
+    Touch,
+};
+
+use super::bench::Bench;
+use super::planning::press;
+use super::walk::pages;
+use super::{Ink, PLACE, ink, touched};
+
+/// A unit on the page behind `key`.
+fn on(key: SystemKey) -> Bench {
+    let mut bench = Bench::new();
+    press(&mut bench, Touch::Home(HomeKey::System));
+    press(&mut bench, Touch::System(key));
+    bench
+}
+
+fn middle(page: &Ink, word: &str) -> Point {
+    page.word(word).over.centre()
+}
+
+/// `words` stand under each other, each as far below the one before.
+fn stand_in_a_column(page: &Ink, words: &[&str]) {
+    let at: Vec<Point> = words.iter().map(|word| middle(page, word)).collect();
+    let pitch = at[1].y - at[0].y;
+    assert!(pitch > 0.0, "{words:?}");
+    for (one, next) in at.iter().zip(&at[1..]) {
+        assert!((next.x - one.x).abs() < 0.6, "{words:?}: {at:?}");
+        assert!((next.y - one.y - pitch).abs() < 0.6, "{words:?}: {at:?}");
+    }
+}
+
+// Fig. 15-41 and 15-44.
+#[test]
+fn the_units_are_a_list_of_wide_keys_of_which_three_are_in_view() {
+    let mut bench = on(SystemKey::Units);
+    let names = [
+        "Altitude/Vertical Speed",
+        "Distance/Speed",
+        "Fuel",
+        "Magnetic Variation",
+        "NAV Angle",
+        "Position Format",
+        "Pressure",
+        "Temperature",
+    ];
+    for (first, in_view) in names.windows(3).enumerate() {
+        let page = ink(&bench);
+        assert!(page.says("System - Units"));
+        stand_in_a_column(&page, in_view);
+        for (nth, name) in names.iter().enumerate() {
+            let is_in_view = (first..first + 3).contains(&nth);
+            assert_eq!(page.says(name), is_in_view, "{name} from {first}");
+        }
+        if first < 5 {
+            press(&mut bench, Touch::Down);
+        }
+    }
+    let at = middle(&ink(&bench), "Temperature");
+    let screen = bench.unit.screen().unwrap();
+    let key = Touch::Setting(Setting::Temperature);
+    for x in [at.x - 120.0, at.x + 120.0] {
+        assert_eq!(touched(&screen, [x, at.y]), Some(key), "it is wide");
+    }
+}
+
+// Fig. 15-7.
+#[test]
+fn the_providers_are_a_list_in_one_column() {
+    let mut bench = on(SystemKey::GpsStatus);
+    press(&mut bench, Touch::Sub(SubKey::Providers));
+    let page = ink(&bench);
+    assert!(page.says("SBAS Providers"));
+    stand_in_a_column(&page, &["WAAS", "EGNOS", "MSAS"]);
+    assert!(!page.says("GAGAN"));
+    press(&mut bench, Touch::Down);
+    press(&mut bench, Touch::Switch(Switch::Provider(Provider::Gagan)));
+    stand_in_a_column(&ink(&bench), &["EGNOS", "MSAS", "GAGAN"]);
+}
+
+// Fig. 15-9.
+#[test]
+fn each_connected_unit_has_a_row_with_its_state_behind_a_line() {
+    let page = ink(&on(SystemKey::ExternalUnits));
+    assert!(!page.says("System - External LRUs"));
+    let (title, heading) = (middle(&page, "External LRUs"), middle(&page, "Status"));
+    assert!((title.y - heading.y).abs() < 0.6 && title.x < heading.x);
+    let rows = ["Display", "Second radio"].map(|name| page.word(name).over);
+    let marks = [Theme::GREEN, Theme::RED];
+    for (row, colour) in rows.into_iter().zip(marks) {
+        let beside = |over: &Rect| (over.centre().y - row.centre().y).abs() < 12.0;
+        let mut signs = page.strokes.iter().filter(|it| it.colour == colour);
+        let sign = signs.find(|it| beside(&it.over)).unwrap();
+        assert!((sign.over.centre().x - heading.x).abs() < 4.0);
+        let is_line = |over: &Rect| over.w < 3.0 && over.h > 40.0 && beside(over);
+        let mut lines = page.strokes.iter().filter(|it| is_line(&it.over));
+        assert!(lines.any(|it| (row.right()..sign.over.x).contains(&it.over.x)));
+    }
+}
+
+// Fig. 15-35.
+#[test]
+fn the_alert_for_the_arrival_has_a_part_of_its_page() {
+    let page = ink(&on(SystemKey::Alerts));
+    let [arrival, proximity] = ["Arrival", "Proximity"].map(|word| middle(&page, word));
+    let distance = middle(&page, "0.0 NM");
+    let (name, options) = (middle(&page, "Arrival Alert"), middle(&page, "Options"));
+    assert!(arrival.x < proximity.x && (proximity.x - distance.x).abs() < 0.6);
+    assert!(name.y < proximity.y && proximity.y < arrival.y && arrival.y < distance.y);
+    assert!(options.y > distance.y + 40.0);
+    let between = (arrival.x + proximity.x) / 2.0;
+    assert!((options.x - between).abs() < 0.6);
+}
+
+// Fig. 15-5.
+#[test]
+fn the_numbers_of_the_unit_stand_over_the_versions_of_its_software() {
+    let mut bench = on(SystemKey::SystemStatus);
+    press(&mut bench, Touch::Sub(SubKey::SystemInfo));
+    let page = ink(&bench);
+    let lines = [
+        ("Serial Number:", "12345"),
+        ("System ID:", "ABCDE"),
+        ("Main Software Version:", "6.73"),
+        ("GPS / WAAS Software Version:", "5.2"),
+        ("COM Software Version:", "2.1"),
+        ("NAV Software Version:", "6.0"),
+    ];
+    let at = lines.map(|(name, value)| {
+        let [name, value] = [name, value].map(|word| page.word(word).over);
+        assert!((name.centre().y - value.centre().y).abs() < 0.6 && name.right() < value.x);
+        name
+    });
+    let gaps: Vec<f32> = at.windows(2).map(|two| two[1].y - two[0].y).collect();
+    for (nth, gap) in gaps.iter().enumerate() {
+        let is_between_the_parts = nth == 1;
+        assert_eq!(*gap > 1.2 * gaps[0], is_between_the_parts, "{gaps:?}");
+        assert!((at[nth].x - at[nth + 1].x).abs() < 0.1);
+    }
+}
+
+// Fig. 15-52.
+#[test]
+fn the_volume_of_the_click_is_a_wedge_between_its_arrows() {
+    let mut bench = on(SystemKey::Audio);
+    let wide = |bench: &Bench, colour| {
+        let fills = ink(bench).fills;
+        let mut wedge = fills
+            .into_iter()
+            .filter(|it| it.colour == colour && it.over.w > 40.0);
+        let found = wedge.next().map_or(0.0, |it| it.over.w);
+        assert!(wedge.next().is_none());
+        found
+    };
+    for percent in [50, 60] {
+        let page = ink(&bench);
+        assert_eq!(page.word(&format!("{percent}%")).colour, Theme::CYAN);
+        assert!(middle(&page, "Click Volume").y < middle(&page, &format!("{percent}%")).y);
+        let [lit, dark] = [Theme::FOCUS, Theme::DISABLED_BUTTON].map(|ink| wide(&bench, ink));
+        let part = 100.0 * lit / (lit + dark);
+        assert!((part - percent as f32).abs() < 0.5, "{part}");
+        for _ in 0..2 {
+            press(&mut bench, Touch::Arrow { is_up: true });
+        }
+    }
+    for is_up in [true, false] {
+        let arrow = Action::Touch(Touch::Arrow { is_up });
+        while bench.unit.act(arrow).is_ok() {}
+        bench.wait(0.25);
+        assert!(ink(&bench).says(if is_up { "100%" } else { "0%" }));
+    }
+}
+
+// Fig. 15-54.
+#[test]
+fn the_offset_of_the_light_stands_between_its_arrows_under_the_level() {
+    let mut bench = on(SystemKey::Backlight);
+    let page = ink(&bench);
+    let [level, name, offset] = ["Level", "Manual Offset", "0.0%"].map(|it| middle(&page, it));
+    assert!(level.y < name.y && name.y < offset.y);
+    assert!((level.x - name.x).abs() < 0.6 && (name.x - offset.x).abs() < 0.6);
+    assert_eq!(page.word("0.0%").colour, Theme::CYAN);
+    let screen = bench.unit.screen().unwrap();
+    for (x, is_up) in [(name.x - 100.0, false), (name.x + 100.0, true)] {
+        let touch = touched(&screen, [x, (name.y + offset.y) / 2.0]);
+        assert_eq!(touch, Some(Touch::Arrow { is_up }));
+    }
+    press(&mut bench, Touch::Arrow { is_up: false });
+    assert_eq!(ink(&bench).word("-5.0%").colour, Theme::CYAN);
+}
+
+// Fig. 15-39.
+#[test]
+fn the_field_at_the_right_is_chosen_where_it_stands() {
+    let mut bench = on(SystemKey::UserFields);
+    let page = ink(&bench);
+    let lines = ["Touch the field at the right", "to choose what it shows"];
+    stand_in_a_column(&page, &[lines[0], lines[1]]);
+    assert!(middle(&page, lines[1]).y < middle(&page, "Restore").y);
+    let field = middle(&page, "ETE");
+    let screen = |bench: &Bench| bench.unit.screen().unwrap();
+    let touched_there = |bench: &Bench| touched(&screen(bench), [field.x, field.y + 10.0]);
+    assert_eq!(touched_there(&bench), Some(Touch::Field));
+    let nth = FieldData::ALL.iter().position(|it| *it == FieldData::Off);
+    press(&mut bench, Touch::Field);
+    press(&mut bench, Touch::Choice(nth.unwrap()));
+    assert!(ink(&bench).says("OFF"), "it tells where the empty field is");
+    assert_eq!(touched_there(&bench), Some(Touch::Field));
+    press(&mut bench, Touch::Switch(Switch::UsualField));
+    assert!(ink(&bench).says("ETE"));
+    for touch in [Touch::Field, Touch::Choice(nth.unwrap()), Touch::Back] {
+        press(&mut bench, touch);
+    }
+    assert!(!ink(&bench).says("OFF"), "on any other page it is empty");
+}
+
+/// Those that open over a page: fig. 3-7, 3-10, 3-13, 3-20, 3-24 and 15-42. The others: fig. 3-8,
+/// 3-9, 3-14 and 16-1.
+#[test]
+fn a_list_that_opens_over_a_page_has_its_title_in_the_middle() {
+    let mut seen = [0_u32; 2];
+    for (name, bench) in pages() {
+        let Some(Screen::Page(view)) = bench.unit.screen() else {
+            continue;
+        };
+        let is_over = match view.page {
+            PageView::Choice(_)
+            | PageView::Find(_)
+            | PageView::Station(_)
+            | PageView::Details(_)
+            | PageView::Own(_) => true,
+            PageView::Recent(_)
+            | PageView::NearestFrequencies(_)
+            | PageView::Plan(_)
+            | PageView::Messages(_) => false,
+            _ => continue,
+        };
+        let words = ink(&bench).words.into_iter().map(|word| word.over);
+        let title = words.filter(|over| {
+            let is_in_line = (over.centre().y - PLACE.y - 14.0).abs() < 4.0;
+            is_in_line && (78.0..470.0).contains(&(over.x - PLACE.x))
+        });
+        let ends = title.fold([f32::MAX, f32::MIN], |[left, right], over| {
+            [left.min(over.x), right.max(over.right())]
+        });
+        let [left, right] = ends.map(|end| end - PLACE.x);
+        let off = if is_over {
+            (left + right) / 2.0 - 274.0
+        } else {
+            left - 84.0
+        };
+        assert!(off.abs() < 2.0, "{name}: {left} to {right}");
+        seen[usize::from(is_over)] += 1;
+    }
+    assert!(seen[0] >= 4 && seen[1] > 15, "{seen:?}");
+}

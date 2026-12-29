@@ -3,7 +3,7 @@
 use sim3x_lines::{ComSpacing, Refused};
 
 use crate::action::Touch;
-use crate::field::{FieldPage, FieldPlace, FieldTab};
+use crate::field::{Field, FieldPage, FieldPlace, FieldTab};
 use crate::frequency::Side;
 use crate::home::{DescentPage, FuelPage, ReminderPage, TripPlanPage, UtilityPage};
 use crate::info::InfoPage;
@@ -36,7 +36,7 @@ impl Navigator {
                 _ => Err(Refused::KeyInhibited),
             },
             Touch::Sub(key) => {
-                self.stand_on(Page::Settings(SystemPage::Main(key.stands_on())))?;
+                self.stand_on(Page::system(SystemPage::Main(key.stands_on())))?;
                 self.open_page(SystemPage::Sub(key))
             }
             Touch::Setting(setting) => self.open_choice(setting),
@@ -63,13 +63,17 @@ impl Navigator {
     }
 
     fn open_page(&mut self, page: SystemPage) -> Result<(), Refused> {
-        self.session.pages.open(Page::Settings(page));
+        self.session.pages.open(Page::system(page));
         Ok(())
     }
 
-    /// Whether `page` is the one that is shown.
+    /// Whether `page` is the one that is shown, however far its list was moved.
     fn stand_on(&self, page: Page) -> Result<(), Refused> {
-        if self.session.pages.shown == page {
+        let is_shown = match (self.session.pages.shown, page) {
+            (Page::Settings(shown, _), Page::Settings(page, _)) => shown == page,
+            (shown, page) => shown == page,
+        };
+        if is_shown {
             Ok(())
         } else {
             Err(Refused::KeyInhibited)
@@ -113,7 +117,7 @@ impl Navigator {
     }
 
     fn switch(&mut self, switch: Switch) -> Result<(), Refused> {
-        self.stand_on(Page::Settings(switch.stands_on()))?;
+        self.stand_on(Page::system(switch.stands_on()))?;
         let settings = &mut self.memory.settings;
         let place = match switch {
             Switch::IncludeOwnAirports => Some(&mut settings.nearest.includes_own),
@@ -127,6 +131,10 @@ impl Navigator {
                     ComSpacing::Wide => ComSpacing::Narrow,
                     ComSpacing::Narrow => ComSpacing::Wide,
                 };
+                None
+            }
+            Switch::UsualField => {
+                settings.field = Field::default();
                 None
             }
             Switch::Keyboard => {
@@ -145,7 +153,7 @@ impl Navigator {
     }
 
     fn open_amount(&mut self, amount: Amount) -> Result<(), Refused> {
-        self.stand_on(Page::Settings(amount.stands_on()))?;
+        self.stand_on(Page::system(amount.stands_on()))?;
         let units = &self.memory.settings.units;
         // The variation can be edited only while it is the crew's own (NSY-039).
         if amount == Amount::Variation && units.angle != NavAngle::User {
@@ -221,11 +229,11 @@ impl Navigator {
         let has_dimmer = self.inputs.light.dimmer.is_some();
         let settings = &mut self.memory.settings;
         let (before, [least, most]) = match self.session.pages.shown {
-            Page::Settings(SystemPage::Main(SystemKey::Audio)) => {
+            Page::Settings(SystemPage::Main(SystemKey::Audio), _) => {
                 (i32::from(settings.click), [0, 100])
             }
             // With a dimmer on the panel the crew cannot change it (NSY-045).
-            Page::Settings(SystemPage::Main(SystemKey::Backlight)) if !has_dimmer => {
+            Page::Settings(SystemPage::Main(SystemKey::Backlight), _) if !has_dimmer => {
                 (i32::from(settings.light_offset), LIGHT_OFFSET)
             }
             _ => return Err(Refused::KeyInhibited),
@@ -234,7 +242,7 @@ impl Navigator {
         if after == before {
             return Err(Refused::KeyInhibited);
         }
-        if self.session.pages.shown == Page::Settings(SystemPage::Main(SystemKey::Audio)) {
+        if self.session.pages.shown == Page::system(SystemPage::Main(SystemKey::Audio)) {
             settings.click = u8::try_from(after).unwrap_or(settings.click);
         } else {
             settings.light_offset = i8::try_from(after).unwrap_or(settings.light_offset);
@@ -258,7 +266,7 @@ impl Navigator {
     /// Opens the page that a field leads to (NSY-036).
     pub(crate) fn open_field_page(&mut self, page: FieldPage) -> Result<(), Refused> {
         let opened = match page {
-            FieldPage::Backlight => Page::Settings(SystemPage::Main(SystemKey::Backlight)),
+            FieldPage::Backlight => Page::system(SystemPage::Main(SystemKey::Backlight)),
             FieldPage::OwnFrequencies => Page::OwnList(Side::Com, Scroll::default()),
             FieldPage::FlightPlan => Page::Plan(PlanPage::List(None)),
             FieldPage::DefaultNavigation => GUIDANCE,

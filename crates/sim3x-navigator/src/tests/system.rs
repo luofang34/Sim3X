@@ -49,6 +49,8 @@ fn system_info_shows_the_numbers_and_versions_of_the_setup() {
     let expected = [
         Line::Words("Serial Number", "12345"),
         Line::Words("System ID", "ABCDE"),
+        Line::Words("Main Software Version", "6.73"),
+        Line::Words("GPS / WAAS Software Version", "5.2"),
         Line::Words("COM", "2.1"),
         Line::Words("NAV", "6.0"),
     ];
@@ -156,16 +158,14 @@ fn the_page_with_the_satellites_tells_the_solution_and_whether_corrections_are_u
     assert_eq!(status(&bench).solution.as_str(), "3D Diff Nav");
     assert_eq!(bench.view().left.key.map(LeftKey::as_str), Some("SBAS"));
     bench.touch(Touch::Sub(SubKey::Providers)).unwrap();
-    let names = lines(&bench).into_iter().map(|line| match line {
-        Line::Switch(_, name, is_on) => (name, is_on),
-        other => panic!("{other:?}"),
-    });
-    assert!(names.eq([
-        ("WAAS", true),
-        ("EGNOS", true),
-        ("MSAS", true),
-        ("GAGAN", true)
-    ]));
+    for in_view in [["WAAS", "EGNOS", "MSAS"], ["EGNOS", "MSAS", "GAGAN"]] {
+        let names = lines(&bench).into_iter().map(|line| match line {
+            Line::Switch(_, name, is_on) => (name, is_on),
+            other => panic!("{other:?}"),
+        });
+        assert!(names.eq(in_view.map(|name| (name, true))));
+        bench.touch(Touch::Drag(1)).unwrap();
+    }
     let switch = |provider| Touch::Switch(Switch::Provider(provider));
     bench.touch(switch(Provider::Egnos)).unwrap();
     assert!(bench.unit.has_corrections());
@@ -316,6 +316,12 @@ fn the_field_at_the_right_shows_what_was_chosen_for_it_or_dashes() {
     bench.touch(Touch::Field).unwrap();
     bench.touch(Touch::Choice(place(FieldData::Off))).unwrap();
     assert_eq!(bench.view().field, None);
+    assert_eq!(lines(&bench), [Line::Restore]);
+    let restore = Touch::Switch(Switch::UsualField);
+    bench.touch(restore).unwrap();
+    assert_eq!(field(&bench).field, Field::default());
+    bench.touch(Touch::Back).unwrap();
+    assert_eq!(bench.touch(restore), Err(Refused::KeyInhibited));
 }
 
 // NSY-035, NSY-036

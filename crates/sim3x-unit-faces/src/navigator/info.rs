@@ -401,7 +401,7 @@ fn runway(canvas: &mut Canvas<'_>, page: &RunwayView, writing: &Writing) {
 }
 
 fn services(canvas: &mut Canvas<'_>, page: &ServicesView) {
-    entries::title(canvas, &format!("{} Frequencies", page.of.as_str()));
+    title(canvas, &format!("{} Frequencies", page.of.as_str()));
     for (nth, service) in shown(&page.lines) {
         let row = row(ROWS, page.lines.len(), nth);
         frame(canvas, row);
