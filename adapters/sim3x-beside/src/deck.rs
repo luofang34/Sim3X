@@ -9,6 +9,7 @@
 //! and soon after the avionics are off: dark, deaf to the crew, and started anew once the
 //! power is back. The readings of a simulator may stand still then and look sound.
 
+mod aboard;
 mod aged;
 mod alignment;
 mod course;
@@ -19,7 +20,6 @@ mod satellites;
 use std::time::{Duration, Instant};
 
 use sim3x_avionics::Suite;
-use sim3x_avionics::aircraft::n642sp;
 use sim3x_avionics::command::Command;
 use sim3x_avionics::navdata::NavDb;
 use sim3x_avionics::sensed::failures::{Failure, Failures, PlannedFailure};
@@ -114,7 +114,7 @@ impl<E: Equipment> Deck<E> {
         for planned in fails {
             failures.fail_at(planned.failure, planned.after_s);
         }
-        let aircraft = n642sp();
+        let aircraft = aboard::aircraft();
         let suite = match memory {
             Some(memory) => Suite::remembering(aircraft, memory),
             None => Suite::new(aircraft),
