@@ -5,8 +5,8 @@ use alloc::vec::Vec;
 use super::{
     Airport, AirportCriteria, AirportFrequency, AirportMark, Airspace, AirwayLeg, AirwayLevel,
     Database, DirectoryEntry, Edition, NEAREST_NM, NavPoint, NavaidMark, Obstacle, PathPoint,
-    PointKind, ProcedureHead, ProcedureKind, ProcedureLeg, StationFacts, Surface, SurfacePart,
-    TerminalChart,
+    PointKind, ProcedureHead, ProcedureKind, ProcedureLeg, SatelliteChannel, StationFacts, Surface,
+    SurfacePart, TerminalChart,
 };
 use crate::earth::LatLon;
 
@@ -112,6 +112,10 @@ pub trait NavDb {
     /// The path point of the approach `key` at `ident`, where the database has one that can be
     /// read.
     fn path_point(&self, _ident: &str, _key: &str) -> Option<PathPoint> {
+        None
+    }
+    /// The channel of the approach `key` at `ident`, where satellites guide along it.
+    fn satellite_channel(&self, _ident: &str, _key: &str) -> Option<SatelliteChannel> {
         None
     }
     /// Every point of the airway `route` that passes `through`, in order along it.

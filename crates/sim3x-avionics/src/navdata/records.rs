@@ -111,6 +111,15 @@ pub struct ProcedureHead {
     pub transitions: Vec<String>,
 }
 
+/// By what a receiver finds an approach that satellites guide along, as its chart has it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SatelliteChannel {
+    /// The channel, five figures.
+    pub number: u32,
+    /// The name of the path: `W26A`.
+    pub ident: String,
+}
+
 impl ProcedureHead {
     /// The radio aid whose signal leads along the final course of this approach to `airport`,
     /// by name and with its frequency in kilohertz: the localizer, or the station among the

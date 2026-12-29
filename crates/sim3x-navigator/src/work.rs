@@ -276,7 +276,8 @@ impl Navigator {
         match &mut self.session.pages.shown {
             Page::Fuel(_, entry) | Page::Amount(_, entry, _) => entry.digit(digit),
             Page::Plan(PlanPage::Number(_, entry))
-            | Page::Guidance(GuidancePage::Course(entry)) => entry.digit(digit),
+            | Page::Guidance(GuidancePage::Course(entry))
+            | Page::Procedures(ProcedurePage::Channel(_, entry)) => entry.digit(digit),
             Page::Dial(dial) if dial.asks.is_none() => dial.entry.digit(digit),
             _ => Err(Refused::KeyInhibited),
         }
@@ -284,7 +285,9 @@ impl Navigator {
 
     fn erase(&mut self) -> Result<(), Refused> {
         match &mut self.session.pages.shown {
-            Page::Fuel(_, entry) | Page::Amount(_, entry, _) => entry.erase(),
+            Page::Fuel(_, entry)
+            | Page::Amount(_, entry, _)
+            | Page::Procedures(ProcedurePage::Channel(_, entry)) => entry.erase(),
             Page::Dial(dial) if dial.asks.is_none() => dial.entry.erase(),
             Page::OwnName(_, entry) => entry.erase(),
             Page::Plan(PlanPage::Ident(page)) => page.entry.erase(),
@@ -316,6 +319,7 @@ impl Navigator {
                 | Page::Own(..)
                 | Page::Plan(PlanPage::Ident(_) | PlanPage::Number(..))
                 | Page::Guidance(GuidancePage::Course(_))
+                | Page::Procedures(ProcedurePage::Channel(..))
         )
     }
 
@@ -330,6 +334,7 @@ impl Navigator {
             Page::Plan(PlanPage::Ident(page)) => self.enter_ident(page),
             Page::Plan(PlanPage::Number(number, entry)) => self.enter_plan_number(number, &entry),
             Page::Guidance(GuidancePage::Course(entry)) => self.hold_entered(&entry),
+            Page::Procedures(ProcedurePage::Channel(..)) => self.enter_channel(),
             _ => Err(Refused::KeyInhibited),
         }
     }

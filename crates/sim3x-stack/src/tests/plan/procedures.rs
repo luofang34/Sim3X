@@ -229,3 +229,31 @@ fn an_approach_from_the_display_is_flown_at_the_navigator() {
     planning.procedure(ProcedureTouch::Fly(FlyKey::Vectors));
     assert!(planning.flown().on_vectors());
 }
+
+/// Sec. 6.4: the chart of an approach with satellites has a channel for it.
+#[test]
+fn an_approach_is_found_by_the_channel_of_its_chart() {
+    let mut planning = Planning::to_the_field();
+    planning.procedure(ProcedureTouch::Kind(ProcedureKind::Approach));
+    let typed = |planning: &mut Planning, digits: [u8; 5]| {
+        planning.select(SelectionKey::Channel);
+        for digit in digits {
+            planning.touch(Touch::Digit(digit));
+        }
+        match planning.page() {
+            PageView::Procedures(ProceduresView::Channel(view)) => (view.found, view.is_unknown),
+            page => panic!("{page:?}"),
+        }
+    };
+    assert_eq!(typed(&mut planning, [9, 0, 1, 1, 0]), (None, true));
+    planning.touch(Touch::Back);
+    assert!(typed(&mut planning, [9, 0, 1, 0, 9]).0.is_some());
+    planning.touch(Touch::Enter);
+    let PageView::Procedures(ProceduresView::Selection(view)) = planning.page() else {
+        panic!("{:?}", planning.page());
+    };
+    let chosen = view.chosen.unwrap();
+    assert_eq!(chosen.name.as_str(), "RNAV 09");
+    let channel = chosen.channel.unwrap();
+    assert_eq!((channel.number, channel.ident.as_str()), (90_109, "W09A"));
+}

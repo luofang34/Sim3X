@@ -2,13 +2,14 @@
 
 use sim_glass::{Align, Canvas, PageCaps, Point, Rect, Rgba8, Text, Theme, Ui, pt};
 use sim3x_navigator::{
-    FlyKey, LoadedProcedure, MissedView, OptionKey, OptionsView, OverviewView, Procedure,
-    ProcedureKind, ProcedureList, ProcedureListView, ProcedureRow, ProcedureTouch, ProceduresView,
-    SelectionKey, SelectionView, Touch, WindowKey,
+    ChannelView, FlyKey, LoadedProcedure, MissedView, OptionKey, OptionsView, OverviewView,
+    Procedure, ProcedureKind, ProcedureList, ProcedureListView, ProcedureRow, ProcedureTouch,
+    ProceduresView, SelectionKey, SelectionView, Touch, WindowKey,
 };
 
 use super::entries::{ROWS, row, shown};
 use super::keys::{Key, Look};
+use super::pads;
 use super::settings::{TITLE, title};
 use super::writing::in_lines;
 use crate::faces::bold;
@@ -42,6 +43,7 @@ pub(super) fn keys(page: &ProceduresView) -> Vec<Key> {
             let lines = shown(&page.lines);
             lines.map(|(nth, line)| of_line(nth, line)).collect()
         }
+        ProceduresView::Channel(_) => pads::digits(),
         ProceduresView::Options(page) => of_options(page),
         ProceduresView::Removes(..) => vec![Key::words(ACCEPT, "OK", did(ProcedureTouch::Accept))],
     }
@@ -55,6 +57,7 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, page: &ProceduresView) {
             title(canvas, &format!("PROC - {}", page.kind.as_str()));
         }
         ProceduresView::List(page) => list_title(canvas, page),
+        ProceduresView::Channel(page) => channel(canvas, page),
         ProceduresView::Options(page) => {
             title(canvas, &format!("{} Options", page.kind.as_str()));
         }
@@ -89,7 +92,7 @@ pub(super) fn over(canvas: &mut Canvas<'_>, page: &ProceduresView) {
                 }
             }
         }
-        ProceduresView::Options(_) | ProceduresView::Removes(..) => {}
+        ProceduresView::Channel(_) | ProceduresView::Options(_) | ProceduresView::Removes(..) => {}
     }
 }
 
@@ -209,6 +212,7 @@ fn place(key: SelectionKey) -> Rect {
         SelectionKey::Airport => half(0, 0),
         SelectionKey::Procedure => half(0, 1),
         SelectionKey::Transition => half(1, 0),
+        SelectionKey::Channel => half(1, 1),
         SelectionKey::Preview => foot(0),
         SelectionKey::Load => foot(1),
         SelectionKey::LoadAndActivate => foot(2),
@@ -227,6 +231,14 @@ fn of_selection(page: &SelectionView) -> Vec<Key> {
             SelectionKey::Procedure => value(page.kind.as_str(), page.chosen.map(|_| "")),
             SelectionKey::Transition => {
                 value("Transition", page.transition.as_ref().map(|it| it.as_str()))
+            }
+            SelectionKey::Channel => {
+                let channel = page.chosen.and_then(|chosen| chosen.channel);
+                let written = channel.map_or_else(
+                    || "_____   _____".to_owned(),
+                    |channel| format!("{:05}   {}", channel.number, channel.ident.as_str()),
+                );
+                value("Channel / ID", Some(&written))
             }
             SelectionKey::Preview => words("Preview"),
             SelectionKey::Load => words(&format!("Load\n{}", page.kind.as_str())),
@@ -248,10 +260,29 @@ fn of_line(nth: usize, (line, is_chosen): (ProcedureRow, bool)) -> Key {
     Key::new(row(ROWS, 3, nth), Look::Words(words, is_chosen), touch)
 }
 
+/// What has the channel stands under the field, which is assumed.
+fn channel(canvas: &mut Canvas<'_>, page: &ChannelView) {
+    let number = page.entry.value();
+    let value = number.map_or_else(|| "_____".to_owned(), |number| format!("{number:.0}"));
+    pads::entry(canvas, ChannelView::TITLE, &value, page.entry.is_changed());
+    let at = pads::BELOW;
+    match &page.found {
+        Some(found) => Named::of(found).draw(canvas, at, 300.0, Theme::WHITE),
+        None if page.is_unknown => {
+            let style = bold(PageCaps::LABEL, Theme::WHITE);
+            canvas.text(at, style, ChannelView::NONE);
+        }
+        None => {}
+    }
+}
+
 fn list_title(canvas: &mut Canvas<'_>, page: &ProcedureListView) {
     let words = match page.list {
         ProcedureList::Procedures { airport, kind } => {
             format!("Select {} - {}", kind.as_str(), airport.as_str())
+        }
+        ProcedureList::Channel { airport, number } => {
+            format!("Select Approach - {} {number:05}", airport.as_str())
         }
         ProcedureList::Transitions { airport, .. } => {
             format!("Select Transition - {}", airport.as_str())

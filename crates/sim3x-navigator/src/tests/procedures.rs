@@ -5,6 +5,8 @@ use super::*;
 
 /// The approaches of an airport, more than are told at once.
 const NUMBER: usize = 20;
+/// A channel that two of them have.
+const BOTH: u32 = 77_777;
 
 fn approach(nth: usize) -> Procedure {
     Procedure {
@@ -12,6 +14,10 @@ fn approach(nth: usize) -> Procedure {
         kind: ProcedureKind::Approach,
         name: text(&format!("RNAV {nth:02}")),
         level: Some(text("LPV")),
+        channel: Some(Channel {
+            number: 90_000 + nth as u32,
+            ident: text("W26A"),
+        }),
     }
 }
 
@@ -24,6 +30,14 @@ fn answer(query: ProcedureQuery) -> ProcedureAnswer {
             all.map(ProcedureRow::Procedure).collect()
         }
         ProcedureList::Procedures { .. } => Vec::new(),
+        ProcedureList::Channel { number: BOTH, .. } => {
+            [3, 4].map(approach).map(ProcedureRow::Procedure).to_vec()
+        }
+        ProcedureList::Channel { number, .. } => {
+            let all = (1..=NUMBER).map(approach);
+            let such = all.filter(|it| it.channel.unwrap().number == number);
+            such.map(ProcedureRow::Procedure).collect()
+        }
         ProcedureList::Transitions { .. } => [
             Transition::Vectors,
             Transition::Fix(text("DRYAD")),
@@ -162,7 +176,11 @@ fn an_approach_is_chosen_from_the_lists_of_the_destination() {
     let view = selection(&bench);
     assert_eq!(view.airport, Some(text("KTWF")));
     assert_eq!((view.chosen, view.transition), (None, None));
-    let first = [SelectionKey::Airport, SelectionKey::Procedure];
+    let first = [
+        SelectionKey::Airport,
+        SelectionKey::Procedure,
+        SelectionKey::Channel,
+    ];
     assert_eq!(keys(&bench), first);
     assert_eq!(bench.view().left.back, Some(BackKey::Cancel));
     assert_eq!(
@@ -245,7 +263,7 @@ fn another_airport_has_other_approaches() {
     assert_eq!(view.airport, Some(text("KGNG")));
     assert_eq!((view.chosen, view.transition), (None, None));
     // It has none.
-    assert_eq!(keys(&bench), [SelectionKey::Airport]);
+    assert_eq!(keys(&bench), [SelectionKey::Airport, SelectionKey::Channel]);
     let list = ProcedureTouch::Selection(SelectionKey::Procedure);
     assert_eq!(bench.of_procedures(list), REFUSED);
 }
@@ -391,4 +409,58 @@ fn no_knob_reaches_beneath_the_window() {
     bench.unit.act(Action::Down(Key::SmallKnob)).ok();
     bench.unit.act(Action::Up(Key::SmallKnob)).ok();
     assert_eq!(bench.view().page, page);
+}
+
+impl Bench {
+    /// On the keypad for a channel, with `number` in its field.
+    fn type_channel(&mut self, number: u32) -> ChannelView {
+        self.select(SelectionKey::Channel);
+        for digit in number.to_string().bytes() {
+            self.touch(Touch::Digit(digit - b'0')).unwrap();
+            self.look_up_procedures();
+        }
+        match shown(self) {
+            ProceduresView::Channel(view) => view,
+            page => panic!("{page:?}"),
+        }
+    }
+}
+
+// Sec. 6.4, step 6.
+#[test]
+fn an_approach_is_found_by_its_channel() {
+    let mut bench = selecting();
+    let typed = bench.type_channel(90_007);
+    assert_eq!((typed.found, typed.is_unknown), (Some(approach(7)), false));
+    assert_eq!(bench.view().left.back, Some(BackKey::Cancel));
+    assert_eq!(bench.view().right, Right::Enter);
+    bench.touch(Touch::Enter).unwrap();
+    let view = selection(&bench);
+    assert_eq!(view.chosen, Some(approach(7)));
+    assert_eq!(view.transition, Some(Transition::Vectors));
+    // The keypad begins with that of the approach on the page.
+    bench.select(SelectionKey::Channel);
+    let ProceduresView::Channel(view) = shown(&bench) else {
+        panic!("{:?}", shown(&bench));
+    };
+    assert_eq!(view.entry.value(), Some(90_007.0));
+    bench.touch(Touch::Back).unwrap();
+    assert_eq!(selection(&bench).chosen, Some(approach(7)));
+
+    let typed = bench.type_channel(12_345);
+    assert_eq!((typed.found, typed.is_unknown), (None, true));
+    assert_eq!(bench.touch(Touch::Enter), REFUSED);
+}
+
+#[test]
+fn of_several_approaches_on_a_channel_the_crew_chooses() {
+    let mut bench = selecting();
+    bench.type_channel(BOTH);
+    bench.touch(Touch::Enter).unwrap();
+    bench.look_up_procedures();
+    assert_eq!(rows(&bench).0, ["RNAV 03", "RNAV 04"]);
+    bench.do_it(ProcedureTouch::Choose(1));
+    assert_eq!(selection(&bench).chosen, Some(approach(4)));
+    bench.touch(Touch::Back).unwrap();
+    assert!(matches!(shown(&bench), ProceduresView::Overview(_)));
 }

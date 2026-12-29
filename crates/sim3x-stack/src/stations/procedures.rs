@@ -4,7 +4,7 @@ use alloc::vec::Vec;
 
 use sim3x_avionics::navdata::{NavDb, ProcedureHead, ProcedureKind as Kind};
 use sim3x_navigator::{
-    Navigator, Procedure, ProcedureAnswer, ProcedureKind, ProcedureList, ProcedureQuery,
+    Channel, Navigator, Procedure, ProcedureAnswer, ProcedureKind, ProcedureList, ProcedureQuery,
     ProcedureRow, Text, Transition,
 };
 
@@ -16,7 +16,8 @@ use crate::procedures::{kind_of, level, name};
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct Airport {
     ident: Text<8>,
-    heads: Vec<ProcedureHead>,
+    /// Each with the channel that it has.
+    heads: Vec<(ProcedureHead, Option<Channel>)>,
     answer: Option<ProcedureAnswer>,
 }
 
@@ -28,14 +29,15 @@ impl Stations {
             return None;
         };
         let (ProcedureList::Procedures { airport, .. }
-        | ProcedureList::Transitions { airport, .. }) = query.list;
+        | ProcedureList::Transitions { airport, .. }
+        | ProcedureList::Channel { airport, .. }) = query.list;
         let known = self
             .procedures
             .take()
             .filter(|known| known.ident == airport);
         let mut known = known.unwrap_or_else(|| Airport {
             ident: airport,
-            heads: db.procedures(airport.as_str()),
+            heads: heads(airport.as_str(), db),
             answer: None,
         });
         let still_holds = known.answer.filter(|answer| answer.query == query);
@@ -58,16 +60,20 @@ impl Airport {
     }
 
     fn rows(&self, list: ProcedureList) -> Vec<ProcedureRow> {
+        let such = |is_wanted: &dyn Fn(&ProcedureHead, Option<Channel>) -> bool| {
+            let heads = self.heads.iter();
+            let heads = heads.filter(|(head, channel)| is_wanted(head, *channel));
+            let rows = heads.filter_map(|(head, channel)| procedure(head, *channel));
+            rows.map(ProcedureRow::Procedure).collect()
+        };
         match list {
-            ProcedureList::Procedures { kind, .. } => {
-                let of_kind = self.heads.iter().filter(|head| head.kind == kind_of(kind));
-                of_kind
-                    .filter_map(procedure)
-                    .map(ProcedureRow::Procedure)
-                    .collect()
+            ProcedureList::Procedures { kind, .. } => such(&|head, _| head.kind == kind_of(kind)),
+            ProcedureList::Channel { number, .. } => {
+                such(&|_, channel| channel.is_some_and(|channel| channel.number == number))
             }
             ProcedureList::Transitions { key, .. } => {
-                let head = self.heads.iter().find(|head| head.key == key.as_str());
+                let mut heads = self.heads.iter().map(|(head, _)| head);
+                let head = heads.find(|head| head.key == key.as_str());
                 let transitions = head.map(transitions).unwrap_or_default();
                 transitions
                     .into_iter()
@@ -78,9 +84,27 @@ impl Airport {
     }
 }
 
+/// The procedures of the airport `ident`. What satellites guide along has a channel.
+fn heads(ident: &str, db: &dyn NavDb) -> Vec<(ProcedureHead, Option<Channel>)> {
+    let channel = |head: &ProcedureHead| {
+        let channel = db.satellite_channel(ident, &head.key)?;
+        Some(Channel {
+            number: channel.number,
+            ident: Text::new(&channel.ident).ok()?,
+        })
+    };
+    let heads = db.procedures(ident).into_iter();
+    heads
+        .map(|head| {
+            let channel = channel(&head).filter(|_| head.kind == Kind::Approach);
+            (head, channel)
+        })
+        .collect()
+}
+
 /// None for a procedure whose name in the databases the unit has no room for: it could not ask for
 /// it.
-fn procedure(head: &ProcedureHead) -> Option<Procedure> {
+fn procedure(head: &ProcedureHead, channel: Option<Channel>) -> Option<Procedure> {
     Some(Procedure {
         key: Text::new(&head.key).ok()?,
         kind: match head.kind {
@@ -90,6 +114,7 @@ fn procedure(head: &ProcedureHead) -> Option<Procedure> {
         },
         name: name(&head.title),
         level: level(head.guidance),
+        channel,
     })
 }
 

@@ -2,9 +2,9 @@
 
 use sim_glass::{Rect, Theme};
 use sim3x_navigator::{
-    FlyKey, HomeKey, LoadedProcedure, OptionKey, PROCEDURE_ROWS, Procedure, ProcedureAnswer,
-    ProcedureKind, ProcedureList, ProcedureQuery, ProcedureRow, ProcedureTouch, Procedures,
-    ProceduresView, SelectionKey, Text, Touch, Transition, WindowKey,
+    Channel, FlyKey, HomeKey, LoadedProcedure, OptionKey, PROCEDURE_ROWS, Procedure,
+    ProcedureAnswer, ProcedureKind, ProcedureList, ProcedureQuery, ProcedureRow, ProcedureTouch,
+    Procedures, ProceduresView, SelectionKey, Text, Touch, Transition, WindowKey,
 };
 
 use super::super::ink::{Ink, Word};
@@ -46,9 +46,17 @@ pub(super) fn answer(query: ProcedureQuery) -> ProcedureAnswer {
             kind: ProcedureKind::Approach,
             name: text(name),
             level: level.map(text),
+            channel: level.map(|_| Channel {
+                number: 56_311,
+                ident: text("W26A"),
+            }),
         })
     };
     let rows = match query.list {
+        ProcedureList::Channel { number: 56_311, .. } => {
+            vec![approach(("RNAV 26", Some("LPV")))]
+        }
+        ProcedureList::Channel { .. } => Vec::new(),
         ProcedureList::Procedures { .. } => [
             ("ILS 26", None),
             ("RNAV 08", Some("LPV")),
@@ -153,7 +161,7 @@ fn an_approach_is_chosen_and_loaded_with_the_finger() {
     let shown = ink(&bench);
     let [_, _, level] = written_together(&shown, ["RNAV 08", " GPS ", "LPV"]);
     assert_eq!(level.colour, Theme::CYAN);
-    for word in ["RNAV 08", "Vectors"] {
+    for word in ["RNAV 08", "Vectors", "56311   W26A"] {
         assert_eq!(shown.word(word).colour, Theme::CYAN, "{word}");
     }
     let transition = ProcedureTouch::Selection(SelectionKey::Transition);
@@ -249,4 +257,22 @@ fn a_key_with_three_lines_has_room_for_them() {
     has_room(&bench, Touch::Procedures(vectors), &["Vectors", "to Final"]);
     let lines = ["Activate GPS", "Missed", "Approach"];
     has_room(&missed(), Touch::Window(WindowKey::Missed), &lines);
+}
+
+#[test]
+fn what_has_the_channel_stands_under_its_field() {
+    let mut bench = opened(procedures());
+    let approach = ProcedureTouch::Kind(ProcedureKind::Approach);
+    work(&mut bench, "Approach", approach);
+    let channel = ProcedureTouch::Selection(SelectionKey::Channel);
+    work(&mut bench, "Channel / ID", channel);
+    for digit in [5, 6, 3, 1] {
+        press_word(&mut bench, &digit.to_string(), Touch::Digit(digit));
+    }
+    assert!(ink(&bench).says("Not found"));
+    press_word(&mut bench, "1", Touch::Digit(1));
+    let shown = ink(&bench);
+    assert!(shown.says("56311") && shown.says("RNAV 26") && shown.says("LPV"));
+    press_word(&mut bench, "Enter", Touch::Enter);
+    assert_eq!(ink(&bench).word("56311   W26A").colour, Theme::CYAN);
 }

@@ -15,8 +15,8 @@ use sim3x_avionics::earth::{FEET_PER_METRE, LatLon};
 use sim3x_avionics::navdata::{
     Airport, AirportCriteria, AirportFrequency, AirportMark, Airspace, AirwayLeg, AirwayLevel,
     Database, DirectoryEntry, Edition, Ident, NEAREST_NM, NavDb, NavPoint, NavaidMark, Obstacle,
-    PathPoint, PointKind, ProcedureHead, ProcedureLeg, StationFacts, Surface, SurfacePart,
-    TerminalChart,
+    PathPoint, PointKind, ProcedureHead, ProcedureLeg, SatelliteChannel, StationFacts, Surface,
+    SurfacePart, TerminalChart,
 };
 use world_core::{DecimalYear, GeodeticPosition};
 
@@ -417,6 +417,11 @@ impl NavDb for Sim3xNavDb {
     fn path_point(&self, ident: &str, key: &str) -> Option<PathPoint> {
         let procedures = self.procedures.as_ref()?;
         procedures.path_point(&self.airport_ident(ident), key)
+    }
+
+    fn satellite_channel(&self, ident: &str, key: &str) -> Option<SatelliteChannel> {
+        let procedures = self.procedures.as_ref()?;
+        procedures.satellite_channel(&self.airport_ident(ident), key)
     }
 
     fn airway_through(&self, route: &str, through: &str) -> Vec<NavPoint> {

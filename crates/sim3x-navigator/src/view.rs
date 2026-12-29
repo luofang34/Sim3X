@@ -39,7 +39,8 @@ pub use plan::{
     PointLine, QuestionView, SeveralView, WaypointView,
 };
 pub use procedures::{
-    MissedView, OptionsView, OverviewView, ProcedureListView, ProceduresView, SelectionView,
+    ChannelView, MissedView, OptionsView, OverviewView, ProcedureListView, ProceduresView,
+    SelectionView,
 };
 pub use radio::{RadioSign, RadioWindow};
 pub use system::{

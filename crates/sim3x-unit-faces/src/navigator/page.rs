@@ -131,7 +131,9 @@ pub(super) fn over(canvas: &mut Canvas<'_>, view: &View) {
 const fn ground(page: &PageView) -> sim_glass::Rgba8 {
     match page {
         PageView::Guidance(GuidanceView::Course(_))
-        | PageView::Procedures(ProceduresView::List(_)) => Theme::BLACK,
+        | PageView::Procedures(ProceduresView::List(_) | ProceduresView::Channel(_)) => {
+            Theme::BLACK
+        }
         PageView::Info(InfoView::Menu | InfoView::Point(_))
         | PageView::Nearest(NearestView::Menu(_))
         | PageView::Databases(_)

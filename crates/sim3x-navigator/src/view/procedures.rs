@@ -1,6 +1,7 @@
 //! What stands on the pages with procedures (190-01004-03 Rev. P, sec. 6).
 
 use crate::navigator::Navigator;
+use crate::number::NumberEntry;
 use crate::pages::Page;
 use crate::procedures::{
     FlyKey, LoadedProcedure, OptionKey, Procedure, ProcedureKind, ProcedureList, ProcedurePage,
@@ -11,6 +12,10 @@ use crate::text::Text;
 use crate::view::LINES_IN_VIEW;
 
 /// A page with procedures.
+#[expect(
+    clippy::large_enum_variant,
+    reason = "the unit is one value that is copied whole, without a heap"
+)]
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum ProceduresView {
     /// Those in the plan (fig. 6-2).
@@ -19,6 +24,8 @@ pub enum ProceduresView {
     Selection(SelectionView),
     /// A list for that (fig. 6-3, 6-4, 6-17 and 6-19).
     List(ProcedureListView),
+    /// The keypad for a channel.
+    Channel(ChannelView),
     /// What can be done with one in the plan (fig. 6-22).
     Options(OptionsView),
     /// The question before it is taken out.
@@ -52,6 +59,24 @@ pub struct SelectionView {
     pub transition: Option<Transition>,
     /// Its keys, as they stand on the page, and whether they do anything now.
     pub keys: [(SelectionKey, bool); SelectionKey::ALL.len()],
+}
+
+/// The keypad for a channel.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ChannelView {
+    /// What was entered.
+    pub entry: NumberEntry,
+    /// The approach that has it, or the first of several.
+    pub found: Option<Procedure>,
+    /// None at the airport has what was entered.
+    pub is_unknown: bool,
+}
+
+impl ChannelView {
+    /// Its title.
+    pub const TITLE: &str = "Channel";
+    /// What stands under the field when none has it. The words are ours.
+    pub const NONE: &str = "Not found";
 }
 
 /// The part of a list that is in view.
@@ -113,6 +138,18 @@ impl Navigator {
             }),
             ProcedurePage::List(list, scroll) => {
                 ProceduresView::List(self.procedure_list_view(list, scroll))
+            }
+            ProcedurePage::Channel(_, entry) => {
+                let answer = self.procedure_answer();
+                let first = self.procedure_row(Scroll::default(), 0);
+                ProceduresView::Channel(ChannelView {
+                    entry,
+                    found: match first {
+                        Some(ProcedureRow::Procedure(found)) => Some(found),
+                        _ => None,
+                    },
+                    is_unknown: answer.is_some_and(|answer| answer.count == 0),
+                })
             }
             ProcedurePage::Options(kind) => ProceduresView::Options(OptionsView {
                 kind,

@@ -3,6 +3,7 @@
 use sim3x_lines::Refused;
 
 use crate::navigator::Navigator;
+use crate::number::NumberEntry;
 use crate::pages::Page;
 use crate::plan::{PlanRequest, Purpose, Waypoint};
 use crate::scroll::Scroll;
@@ -22,6 +23,8 @@ pub(crate) enum ProcedurePage {
     Selection(Selection),
     /// A list for that. It stands on it.
     List(ProcedureList, Scroll),
+    /// The keypad for a channel of the airport.
+    Channel(Text<8>, NumberEntry),
     /// What can be done with the one of a kind that is in the plan.
     Options(ProcedureKind),
     /// The question before it is taken out.
@@ -40,7 +43,10 @@ pub(crate) struct Selection {
 impl ProcedurePage {
     /// Whether its key at the bottom left throws something away (fig. 6-5, 6-9 and 6-16).
     pub(crate) const fn is_cancelled(self) -> bool {
-        matches!(self, Self::Selection(_) | Self::Removes(_))
+        matches!(
+            self,
+            Self::Selection(_) | Self::Channel(..) | Self::Removes(_)
+        )
     }
 }
 
@@ -98,6 +104,7 @@ impl Navigator {
             SelectionKey::Airport => true,
             SelectionKey::Procedure => selection.chosen.is_some() || self.procedure_rows() > 0,
             SelectionKey::Transition => selection.chosen.is_some(),
+            SelectionKey::Channel => selection.airport.is_some(),
             SelectionKey::Preview | SelectionKey::Load | SelectionKey::LoadAndActivate => {
                 selection.request(false).is_some()
             }
@@ -175,6 +182,13 @@ impl Navigator {
                 self.open_of_procedures(ProcedurePage::List(list, Scroll::default()));
                 Ok(())
             }
+            SelectionKey::Channel => {
+                let airport = selection.airport.ok_or(Refused::KeyInhibited)?;
+                let channel = selection.chosen.and_then(|chosen| chosen.channel);
+                let entry = NumberEntry::new(channel.map(|channel| f64::from(channel.number)));
+                self.open_of_procedures(ProcedurePage::Channel(airport, entry));
+                Ok(())
+            }
             SelectionKey::Preview => self.not_available(),
             SelectionKey::Load => self.load_procedure(selection, false),
             SelectionKey::LoadAndActivate => self.load_procedure(selection, true),
@@ -214,8 +228,30 @@ impl Navigator {
     /// approach is flown from vectors until the crew chooses another way (fig. 6-18).
     fn choose_row(&mut self, scroll: Scroll, line: usize) -> Result<(), Refused> {
         let row = self.procedure_row(scroll, line);
-        let row = row.ok_or(Refused::KeyInhibited)?;
-        self.session.pages.back();
+        self.take_row(row.ok_or(Refused::KeyInhibited)?)
+    }
+
+    /// Takes the approach that has the channel in the field. Of several that have it the crew
+    /// chooses one from a list (sec. 6.4).
+    pub(crate) fn enter_channel(&mut self) -> Result<(), Refused> {
+        let first = self.procedure_row(Scroll::default(), 0);
+        let first = first.ok_or(Refused::KeyInhibited)?;
+        if self.procedure_rows() == 1 {
+            return self.take_row(first);
+        }
+        let (list, scroll) = self.procedure_list().ok_or(Refused::KeyInhibited)?;
+        self.open_of_procedures(ProcedurePage::List(list, scroll));
+        Ok(())
+    }
+
+    fn take_row(&mut self, row: ProcedureRow) -> Result<(), Refused> {
+        while let Page::Procedures(ProcedurePage::List(..) | ProcedurePage::Channel(..)) =
+            self.session.pages.shown
+        {
+            if !self.session.pages.back() {
+                break;
+            }
+        }
         let Page::Procedures(ProcedurePage::Selection(selection)) = &mut self.session.pages.shown
         else {
             return Err(Refused::KeyInhibited);

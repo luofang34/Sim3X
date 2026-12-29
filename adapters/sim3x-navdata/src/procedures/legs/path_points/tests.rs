@@ -56,3 +56,18 @@ fn what_a_path_point_does_not_have_is_not_made_up() {
         assert_eq!(wilmington(damaged), None, "{damaged:?}");
     }
 }
+
+#[test]
+fn an_approach_with_a_path_point_has_the_channel_of_its_chart() {
+    let channel = |lines: &str| {
+        let published = PublishedLegs::read(lines.as_bytes()).expect("the excerpt is readable");
+        published.satellite_channel("KILG", "R01")
+    };
+    let text = std::str::from_utf8(LEG_TEXT).expect("it is text");
+    let known = channel(text).expect("it has one");
+    assert_eq!((known.number, known.ident.as_str()), (65_815, "W01A"));
+    for none in ["00000", "     "] {
+        assert!(text.contains("65815"));
+        assert_eq!(channel(&text.replace("65815", none)), None, "{none:?}");
+    }
+}

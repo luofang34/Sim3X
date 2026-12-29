@@ -11,7 +11,9 @@ use flightdeck_map::cifp::{
     CifpDatabase, CifpLegSummary, CifpProcedureSummary, CifpTransitionSummary,
 };
 use sim3x_avionics::earth::LatLon;
-use sim3x_avionics::navdata::{ApproachGuidance, PathPoint, ProcedureHead, ProcedureKind};
+use sim3x_avionics::navdata::{
+    ApproachGuidance, PathPoint, ProcedureHead, ProcedureKind, SatelliteChannel,
+};
 
 use crate::error::NavDataError;
 
@@ -152,6 +154,11 @@ impl Procedures {
     /// The path point of the approach `key` of the airport `ident`, if the text file has one.
     pub(crate) fn path_point(&self, ident: &str, key: &str) -> Option<PathPoint> {
         self.published.as_ref()?.path_point(ident, key)
+    }
+
+    /// The channel of the approach `key` of the airport `ident`, if the text file has one.
+    pub(crate) fn satellite_channel(&self, ident: &str, key: &str) -> Option<SatelliteChannel> {
+        self.published.as_ref()?.satellite_channel(ident, key)
     }
 
     /// What the pack has for an airport. The published data has an approach with ways in but

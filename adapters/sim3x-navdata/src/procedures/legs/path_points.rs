@@ -1,7 +1,7 @@
 //! The path points of approaches that satellites guide as finely as a localizer.
 //!
 //! The record of one has two lines: where the path leads and how steeply, then the height of
-//! the threshold above mean sea level.
+//! the threshold above mean sea level, and the channel by which a crew finds the approach.
 
 #[cfg(test)]
 mod tests;
@@ -10,6 +10,7 @@ use std::collections::HashMap;
 
 use avionics_base::earth::{FEET_PER_METRE, LatLon};
 use avionics_base::navdata::PathPoint;
+use sim3x_avionics::navdata::SatelliteChannel;
 
 use super::places::position;
 use super::{ProcedureName, byte, number};
@@ -19,6 +20,9 @@ use super::{ProcedureName, byte, number};
 pub(super) struct PathPoints {
     paths: HashMap<ProcedureName, Path>,
     elevations_ft: HashMap<ProcedureName, f64>,
+    /// What the first line calls the path, and the channel in the second.
+    idents: HashMap<ProcedureName, String>,
+    channels: HashMap<ProcedureName, u32>,
 }
 
 /// What the first line has.
@@ -46,9 +50,21 @@ impl PathPoints {
             let elevation_ft = elevation.map(|metres| metres * FEET_PER_METRE);
             self.elevations_ft
                 .extend(elevation_ft.map(|ft| (approach, ft)));
+            self.channels
+                .extend(channel(line).map(|channel| (approach, channel)));
         } else {
             self.paths.extend(path(line).map(|path| (approach, path)));
+            self.idents
+                .extend(ident(line).map(|ident| (approach, ident)));
         }
+    }
+
+    /// The channel of `approach`, where both of its lines tell of it.
+    pub(super) fn channel(&self, approach: ProcedureName) -> Option<SatelliteChannel> {
+        Some(SatelliteChannel {
+            number: *self.channels.get(&approach)?,
+            ident: self.idents.get(&approach)?.clone(),
+        })
     }
 
     /// That of `approach`, where both of its lines could be read.
@@ -63,6 +79,18 @@ impl PathPoints {
             half_width_ft: path.half_width_ft,
         })
     }
+}
+
+/// Its channel has five figures; a file has nought where there is none.
+fn channel(line: &[u8]) -> Option<u32> {
+    let digits = std::str::from_utf8(line.get(56..61)?).ok()?;
+    let channel: u32 = digits.parse().ok()?;
+    (channel > 0).then_some(channel)
+}
+
+fn ident(line: &[u8]) -> Option<String> {
+    let ident = std::str::from_utf8(line.get(32..36)?).ok()?.trim();
+    (!ident.is_empty()).then(|| ident.to_owned())
 }
 
 fn path(line: &[u8]) -> Option<Path> {

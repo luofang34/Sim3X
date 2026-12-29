@@ -11,7 +11,7 @@ use crate::navigator::Navigator;
 use crate::text::Text;
 
 pub use lists::{
-    KEY_PLACES, PROCEDURE_ROWS, Procedure, ProcedureAnswer, ProcedureList, ProcedureQuery,
+    Channel, KEY_PLACES, PROCEDURE_ROWS, Procedure, ProcedureAnswer, ProcedureList, ProcedureQuery,
     ProcedureRow, Transition,
 };
 pub(crate) use work::{ProcedurePage, Selection};
@@ -105,6 +105,8 @@ pub enum SelectionKey {
     Procedure,
     /// Where it is joined or left.
     Transition,
+    /// The channel by which an approach with satellites is found.
+    Channel,
     /// It on a map.
     Preview,
     /// Puts it into the plan.
@@ -115,10 +117,11 @@ pub enum SelectionKey {
 
 impl SelectionKey {
     /// Every key, row by row.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Airport,
         Self::Procedure,
         Self::Transition,
+        Self::Channel,
         Self::Preview,
         Self::Load,
         Self::LoadAndActivate,
