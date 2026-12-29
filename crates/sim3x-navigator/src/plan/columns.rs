@@ -129,8 +129,7 @@ impl Navigator {
             ColumnTouch::Field(place) => {
                 let setting = Setting::PlanColumn(place);
                 let chosen = setting.chosen(settings).ok_or(Refused::KeyInhibited)?;
-                // Fig. 4-55 has the one that holds in the middle.
-                let scroll = Scroll::at(chosen.saturating_sub(1));
+                let scroll = Scroll::round(Some(chosen));
                 self.session.pages.open(Page::Choice(setting, scroll));
             }
             ColumnTouch::Restore => settings.plan_columns = PlanColumn::USUAL,

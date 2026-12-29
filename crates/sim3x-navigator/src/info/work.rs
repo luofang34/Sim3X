@@ -7,7 +7,7 @@ use crate::navigator::Navigator;
 use crate::pages::Page;
 use crate::plan::{Purpose, Waypoint, WaypointKind};
 use crate::scroll::Scroll;
-use crate::view::{CHOICES_IN_VIEW, LINES_IN_VIEW};
+use crate::view::LINES_IN_VIEW;
 
 use super::{AirportKey, InfoKey, InfoPage, InfoTouch, Lights, RunwayFacts, Service, Subject};
 
@@ -49,8 +49,7 @@ impl Navigator {
                 self.work_airport(airport, key)
             }
             (InfoPage::Runway(airport, nth), InfoTouch::Runway) => {
-                // The one that is shown is in view.
-                let page = InfoPage::Runways(airport, nth, Scroll::at(nth));
+                let page = InfoPage::Runways(airport, nth, Scroll::round(Some(nth)));
                 self.open_page_of(page);
                 Ok(())
             }
@@ -166,7 +165,7 @@ impl Navigator {
     /// The rows of the list that `page` has, and how many of them are in view.
     pub(crate) fn info_rows(&self, page: InfoPage) -> [usize; 2] {
         match page {
-            InfoPage::Runways(..) => [self.runway_count(), CHOICES_IN_VIEW],
+            InfoPage::Runways(..) => [self.runway_count(), LINES_IN_VIEW],
             InfoPage::Services(..) => [self.service_count(), LINES_IN_VIEW],
             _ => [0, 0],
         }

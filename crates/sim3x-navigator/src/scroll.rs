@@ -37,6 +37,12 @@ impl Scroll {
         Self { top }
     }
 
+    /// A list as it opens: the row that is `chosen` is in the middle of the three in view, as far as
+    /// the list goes (fig. 1-25, 4-55, 14-19 and 15-22).
+    pub(crate) fn round(chosen: Option<usize>) -> Self {
+        Self::at(chosen.map_or(0, |chosen| chosen.saturating_sub(1)))
+    }
+
     /// The first row in view, of `rows` through a window for `in_view` of them. The list may
     /// have become shorter since it was moved.
     pub(crate) fn first(self, rows: usize, in_view: usize) -> usize {

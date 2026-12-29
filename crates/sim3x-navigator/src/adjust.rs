@@ -82,21 +82,20 @@ impl Navigator {
 
     pub(crate) fn open_choice(&mut self, setting: Setting) -> Result<(), Refused> {
         self.stand_on(setting.stands_on())?;
-        let page = Page::Choice(setting, Scroll::default());
-        self.session.pages.open(page);
+        let scroll = Scroll::round(setting.chosen(&self.memory.settings));
+        self.session.pages.open(Page::Choice(setting, scroll));
         Ok(())
     }
 
     /// Another list for a field.
     fn turn_tab(&mut self, to: FieldTab) -> Result<(), Refused> {
-        match &mut self.session.pages.shown {
-            Page::Choice(Setting::Field(_, tab), scroll) => {
-                *tab = to;
-                *scroll = Scroll::default();
-                Ok(())
-            }
-            _ => Err(Refused::KeyInhibited),
-        }
+        let Page::Choice(Setting::Field(place, _), _) = self.session.pages.shown else {
+            return Err(Refused::KeyInhibited);
+        };
+        let setting = Setting::Field(place, to);
+        let scroll = Scroll::round(setting.chosen(&self.memory.settings));
+        self.session.pages.shown = Page::Choice(setting, scroll);
+        Ok(())
     }
 
     /// A value of the list that is shown, by its place in the whole list.

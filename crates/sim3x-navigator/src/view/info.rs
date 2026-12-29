@@ -8,10 +8,10 @@ use crate::navigator::Navigator;
 use crate::place::WrittenAngle;
 use crate::plan::{Place, PointName, Waypoint, WaypointKind};
 use crate::text::Text;
+use crate::view::LINES_IN_VIEW;
 use crate::view::airspace::AirspaceView;
 use crate::view::angle::Angle;
 use crate::view::direct::DirectView;
-use crate::view::{CHOICES_IN_VIEW, LINES_IN_VIEW};
 
 /// A page with what is known of a waypoint.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -138,7 +138,7 @@ pub struct RunwayView {
 pub struct RunwaysView {
     /// Those in view: the place in the whole list, the ends, and whether it is the one that was
     /// chosen.
-    pub lines: [Option<(usize, [Text<4>; 2], bool)>; CHOICES_IN_VIEW],
+    pub lines: [Option<(usize, [Text<4>; 2], bool)>; LINES_IN_VIEW],
 }
 
 impl RunwaysView {
@@ -178,7 +178,7 @@ impl Navigator {
                 })
             }),
             InfoPage::Runways(_, chosen, scroll) => {
-                let first = scroll.first(self.runway_count(), CHOICES_IN_VIEW);
+                let first = scroll.first(self.runway_count(), LINES_IN_VIEW);
                 Some(InfoView::Runways(RunwaysView {
                     lines: core::array::from_fn(|line| {
                         let nth = first.saturating_add(line);

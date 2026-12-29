@@ -12,15 +12,15 @@ use crate::units::Units;
 
 choices!(
     /// The scale of the course indicator (NSY-009).
-    CourseScale {
-        /// By the phase of flight.
-        Auto => "Auto",
+    CourseScale = Auto {
         /// 0.30 nautical miles.
         Third => "0.30 NM",
         /// One nautical mile.
         One => "1.00 NM",
         /// Two nautical miles.
         Two => "2.00 NM",
+        /// By the phase of flight.
+        Auto => "Auto",
     }
 );
 
@@ -45,7 +45,7 @@ choices!(
         /// Only hard ones.
         Hard => "Hard Only",
         /// Hard or soft ones.
-        HardOrSoft => "Hard/Soft",
+        HardOrSoft => "Hard / Soft",
         /// Water.
         Water => "Water",
     }
