@@ -5,6 +5,7 @@ mod facts;
 mod fields;
 mod guidance;
 mod nearest;
+mod procedures;
 
 use std::borrow::ToOwned;
 use std::vec::Vec;
@@ -80,6 +81,8 @@ impl Planning {
         bench.told.navigator.safe = self.stations.safe_heights(unit, flown, world);
         let clock = bench.told.navigator.clock_utc_s;
         bench.told.navigator.facts = self.stations.facts(unit, flown, clock, world);
+        bench.told.navigator.procedures = bench.stack.procedures(&bench.suite);
+        bench.told.navigator.procedure_answer = self.stations.procedures(unit, world);
         bench.told.navigator.plan = bench.stack.plan(&bench.suite);
         bench.told.navigator.leg = bench.stack.leg(&bench.suite);
         bench.told.navigator.course_source = bench.stack.course_source(&bench.suite);

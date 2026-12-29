@@ -8,6 +8,7 @@ mod guidance;
 mod info;
 mod nearest;
 mod planning;
+mod procedures;
 mod route;
 mod walk;
 

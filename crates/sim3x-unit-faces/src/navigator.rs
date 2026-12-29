@@ -20,6 +20,7 @@ mod nearest;
 mod pads;
 mod page;
 mod plan;
+mod procedures;
 mod settings;
 mod signs;
 mod sky;
@@ -50,7 +51,9 @@ pub(crate) fn touched(screen: &Screen, [x, y]: [f32; 2]) -> Option<Touch> {
         }
         Screen::Page(view) => {
             // A later key lies on top of an earlier one.
-            let mut keys = keys(view).into_iter().rev();
+            let window = view.window.iter().flat_map(procedures::of_window);
+            let keys: Vec<Key> = keys(view).into_iter().chain(window).collect();
+            let mut keys = keys.into_iter().rev();
             keys.find(|key| key.rect.contains(at))?.touch
         }
     }
@@ -67,13 +70,24 @@ pub(crate) fn draw(canvas: &mut Canvas<'_>, screen: &Screen) {
                 key.draw(canvas);
             }
             page::over(canvas, view);
+            if let Some(window) = &view.window {
+                procedures::window(canvas, window);
+            }
         }
     }
 }
 
-/// Every key on the screen.
+/// Every key on the screen but those of a window over the page, under which the others wait. That
+/// the radio goes on all the same is assumed.
 fn keys(view: &View) -> Vec<Key> {
     let mut keys = column::keys(view);
     keys.extend(page::keys(view));
-    keys
+    if view.window.is_none() {
+        return keys;
+    }
+    let waiting = keys.into_iter().map(|key| {
+        let is_radio = key.touch == Some(Touch::ActiveWindow);
+        key.working(is_radio)
+    });
+    waiting.collect()
 }

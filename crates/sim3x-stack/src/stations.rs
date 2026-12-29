@@ -5,6 +5,7 @@ mod heights;
 mod kinds;
 mod nearest;
 mod places;
+mod procedures;
 mod second;
 
 use alloc::vec::Vec;
@@ -86,6 +87,8 @@ pub struct Stations {
     facts: Option<Facts>,
     /// The safe heights.
     heights: Option<Heights>,
+    /// The procedures of the airport that was asked about last.
+    procedures: Option<procedures::Airport>,
 }
 
 impl Stations {

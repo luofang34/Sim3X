@@ -6,6 +6,7 @@ use crate::database::{Card, DATABASES, Databases};
 use crate::info::Facts;
 use crate::plan::{CourseSource, Leg, Places, Plan};
 use crate::position::Satellites;
+use crate::procedures::{ProcedureAnswer, Procedures};
 use crate::setup::CONNECTED;
 use crate::stations::{Answer, Found};
 
@@ -65,6 +66,10 @@ pub struct Inputs {
     pub dimmer: Option<f64>,
     /// The answer to [`Navigator::asks_about`](crate::Navigator::asks_about).
     pub facts: Option<Facts>,
+    /// What the flight plan has of procedures. None while nobody flies by one.
+    pub procedures: Option<Procedures>,
+    /// The answer to [`Navigator::asks_procedures`](crate::Navigator::asks_procedures).
+    pub procedure_answer: Option<ProcedureAnswer>,
     /// The tables say that the variation is not to be relied on here.
     pub is_variation_unsure: bool,
     /// What is wrong with the unit.
@@ -92,6 +97,8 @@ impl Inputs {
             course_source: None,
             places: None,
             facts: None,
+            procedures: None,
+            procedure_answer: None,
             variation_deg: None,
             air: Air::NONE,
             safe: SafeHeights::NONE,

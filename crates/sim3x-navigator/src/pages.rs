@@ -11,6 +11,7 @@ use crate::name::{NAME_PLACES, NameEntry};
 use crate::nearest::NearestPage;
 use crate::number::NumberEntry;
 use crate::plan::{GuidancePage, PlanPage};
+use crate::procedures::ProcedurePage;
 use crate::scroll::Scroll;
 use crate::stations::Filter;
 use crate::system::{Amount, Setting, SystemPage};
@@ -77,6 +78,8 @@ pub(crate) enum Page {
     Info(InfoPage),
     /// One with what is nearest to the aircraft.
     Nearest(NearestPage),
+    /// One with procedures.
+    Procedures(ProcedurePage),
 }
 
 impl Page {
@@ -108,7 +111,8 @@ impl Page {
             | Self::Plan(_)
             | Self::Guidance(_)
             | Self::Info(_)
-            | Self::Nearest(_) => None,
+            | Self::Nearest(_)
+            | Self::Procedures(_) => None,
         }
     }
 }
@@ -172,6 +176,12 @@ impl Pages {
         let [last, ..] = &mut self.before;
         *last = Some(self.shown);
         self.shown = page;
+    }
+
+    /// The page on which the one that is shown stands.
+    pub(crate) const fn beneath(&self) -> Option<Page> {
+        let [last, ..] = self.before;
+        last
     }
 
     pub(crate) const fn has_way_back(&self) -> bool {

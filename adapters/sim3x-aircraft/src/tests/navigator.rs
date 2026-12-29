@@ -10,8 +10,8 @@ use sim3x_avionics::suite::fms::{NavigatorCommand, PlanCommand, PlanEdit};
 use sim3x_lines::ComChannel;
 use sim3x_navigator::{
     Action, AirportKey, FindKey, HomeKey, InfoKey, InfoTouch, InfoView, Key, Navigator, PageView,
-    PlanLine, PlanPageView, PlanTouch, PlanValue, PointLine, RadioSign, Screen, Setup, Touch, View,
-    WaypointKind,
+    PlanLine, PlanPageView, PlanTouch, PlanValue, PointLine, ProcedureKind, ProcedureTouch,
+    ProceduresView, RadioSign, Screen, SelectionKey, Setup, Touch, View, WaypointKind,
 };
 use sim3x_stack::aircraft::n642sp;
 use sim3x_stack::{Fitting, Kept};
@@ -215,4 +215,32 @@ fn the_page_of_a_waypoint_is_filled_from_the_databases() {
     let shown: Vec<_> = shown.map(|line| line.name.as_str().to_owned()).collect();
     let known: Vec<_> = known.into_iter().take(3).map(|line| line.service).collect();
     assert_eq!(shown, known);
+}
+
+/// The procedures of an airport come from the databases of the installation, and what is loaded
+/// from the plan of the display.
+#[test]
+fn an_approach_goes_from_the_databases_into_the_plan_of_the_display() {
+    let mut flown = fitted();
+    let load = |flown: &mut Flown, touch| flown.touch(Touch::Procedures(touch));
+    let field = flown.world.named("KTST", FIELD).remove(0);
+    let insert = PlanCommand::Edit(PlanEdit::Insert(0, field.into()));
+    let command = Command::Navigator(NavigatorCommand::Plan(insert));
+    flown.deck.command(command, &flown.world).unwrap();
+    flown.fly(0.2);
+    flown.touch(Touch::Home(HomeKey::Procedures));
+    load(&mut flown, ProcedureTouch::Kind(ProcedureKind::Approach));
+    load(
+        &mut flown,
+        ProcedureTouch::Selection(SelectionKey::Procedure),
+    );
+    load(&mut flown, ProcedureTouch::Choose(1));
+    load(&mut flown, ProcedureTouch::Selection(SelectionKey::Load));
+    flown.touch(Touch::Back);
+    flown.touch(Touch::Home(HomeKey::Procedures));
+    let PageView::Procedures(ProceduresView::Overview(page)) = flown.picture().page else {
+        panic!("{:?}", flown.picture().page);
+    };
+    let [.., (_, approach)] = page.kinds;
+    assert_eq!(approach.unwrap().name.as_str(), "RNAV 09");
 }

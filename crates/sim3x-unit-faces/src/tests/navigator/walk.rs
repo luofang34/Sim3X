@@ -4,10 +4,12 @@ use std::collections::VecDeque;
 
 use sim3x_navigator::{
     Action, DirectList, DirectView, GuidanceView, InfoView, Key, NearestList, NearestView,
-    PageView, PlanLine, PlanPageView, Right, RowKind, Screen, Touch, WaypointKind,
+    PageView, PlanLine, PlanPageView, ProcedureList, ProceduresView, Right, RowKind, Screen, Touch,
+    WaypointKind,
 };
 
 use super::bench::Bench;
+use super::procedures;
 use crate::NAVIGATOR;
 use crate::navigator::touched;
 
@@ -38,8 +40,14 @@ fn kind(screen: &Screen) -> String {
     let Screen::Page(view) = screen else {
         return "start".to_owned();
     };
+    if view.window.is_some() {
+        return "procedures_missed".to_owned();
+    }
     if let PageView::Planning(page) = view.page {
         return kind_of_plan(&page);
+    }
+    if let PageView::Procedures(page) = view.page {
+        return kind_of_procedures(&page);
     }
     if let PageView::Guidance(page) = view.page {
         let name = match page {
@@ -130,6 +138,27 @@ fn kind_of_nearest(page: &NearestView) -> String {
     format!("nearest_{}", name.to_lowercase())
 }
 
+/// The same for a page with procedures.
+fn kind_of_procedures(page: &ProceduresView) -> String {
+    let name = match page {
+        ProceduresView::Overview(page) => {
+            let has_any = page.kinds.iter().any(|(_, loaded)| loaded.is_some());
+            if has_any { "loaded" } else { "empty" }.to_owned()
+        }
+        ProceduresView::Selection(page) => {
+            let state = if page.chosen.is_some() { "" } else { "_empty" };
+            format!("{}{state}", page.kind.as_str())
+        }
+        ProceduresView::List(page) => match page.list {
+            ProcedureList::Procedures { kind, .. } => format!("list_{}", kind.as_str()),
+            ProcedureList::Transitions { .. } => "transitions".to_owned(),
+        },
+        ProceduresView::Options(page) => format!("options_{}", page.kind.as_str()),
+        ProceduresView::Removes(kind, _) => format!("removes_{}", kind.as_str()),
+    };
+    format!("procedures_{}", name.to_lowercase())
+}
+
 /// The same for a page with the flight plan.
 fn kind_of_plan(page: &PlanPageView) -> String {
     let name = match page {
@@ -179,6 +208,8 @@ pub(super) fn pages() -> Vec<(String, Bench)> {
         nav_side(),
         Bench::asking(),
         direct_course(),
+        procedures::loaded(),
+        procedures::missed(),
     ]);
     while let Some(bench) = waiting.pop_front() {
         let kind = kind(&bench.unit.screen().unwrap());

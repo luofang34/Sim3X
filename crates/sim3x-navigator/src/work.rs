@@ -13,6 +13,7 @@ use crate::nearest::{NearestKey, NearestPage};
 use crate::number::NumberEntry;
 use crate::pages::{Page, Pages, Pending};
 use crate::plan::{DirectTab, GuidancePage, PLAN_IN_VIEW, Places, PlanPage};
+use crate::procedures::ProcedurePage;
 use crate::scroll::Scroll;
 use crate::system::SystemKey;
 use crate::view::{CHOICES_IN_VIEW, LINES_IN_VIEW, MESSAGES_IN_VIEW, Notice};
@@ -65,7 +66,8 @@ impl Navigator {
                 self.open_direct();
                 Ok(())
             }
-            // The same as 'Enter', where there is one (NUN-010).
+            // The same as 'Enter', where there is one (NUN-010), and nothing beneath a window.
+            Key::SmallKnob if self.asks_missed() => Err(Refused::KeyInhibited),
             Key::SmallKnob if self.has_enter() => self.enter(),
             Key::SmallKnob if let Some(page) = self.direct_waypoint() => self.activate_direct(page),
             Key::SmallKnob => {
@@ -78,8 +80,13 @@ impl Navigator {
         }
     }
 
+    /// What stands under a window waits until that is answered, but for the radio; the latter is
+    /// assumed.
     fn touch(&mut self, touch: Touch) -> Result<(), Refused> {
         match touch {
+            Touch::Window(key) => self.answer_window(key),
+            Touch::ActiveWindow => self.touch_system(touch),
+            _ if self.asks_missed() => Err(Refused::KeyInhibited),
             Touch::Anywhere => self.leave_copyright(),
             Touch::Continue => self.go_on(),
             Touch::Back => self.go_back(),
@@ -115,6 +122,7 @@ impl Navigator {
             Touch::Guidance(touch) => self.touch_guidance(touch),
             Touch::Info(touch) => self.touch_info(touch),
             Touch::Nearest(touch) => self.touch_nearest(touch),
+            Touch::Procedures(touch) => self.touch_procedures(touch),
             _ => self.touch_system(touch),
         }
     }
@@ -143,11 +151,14 @@ impl Navigator {
                 self.open_nearest();
                 true
             }
+            HomeKey::Procedures => {
+                self.open_procedures();
+                true
+            }
             HomeKey::Map
             | HomeKey::Traffic
             | HomeKey::Terrain
             | HomeKey::Weather
-            | HomeKey::Procedures
             | HomeKey::Services
             | HomeKey::Utilities => {
                 self.session.notice = Some(Notice::NotAvailable);
@@ -221,6 +232,7 @@ impl Navigator {
             Page::Plan(PlanPage::Direct(page)) => self.direct_rows(page.tab),
             _ => 0,
         };
+        let procedures = self.procedure_rows();
         let info = match self.session.pages.shown {
             Page::Info(page) => self.info_rows(page),
             _ => [0; 2],
@@ -252,6 +264,9 @@ impl Navigator {
             Page::Info(InfoPage::Runways(.., scroll) | InfoPage::Services(_, scroll)) => {
                 let [rows, in_view] = info;
                 how(scroll, rows, in_view)
+            }
+            Page::Procedures(ProcedurePage::List(_, scroll)) => {
+                how(scroll, procedures, LINES_IN_VIEW)
             }
             _ => Err(Refused::KeyInhibited),
         }

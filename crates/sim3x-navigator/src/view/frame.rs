@@ -7,6 +7,7 @@ use crate::navigator::Navigator;
 use crate::nearest::{NearestKey, NearestPage};
 use crate::pages::Page;
 use crate::plan::{DirectTab, GuidancePage, PLAN_IN_VIEW, Places, PlanPage};
+use crate::procedures::ProcedurePage;
 use crate::scroll::ScrollKeys;
 use crate::system::{SystemKey, SystemPage};
 use crate::view::{CHOICES_IN_VIEW, LINES_IN_VIEW, MESSAGES_IN_VIEW};
@@ -137,6 +138,7 @@ impl Navigator {
             Page::Own(_, draft) => draft.is_changed,
             Page::Plan(page) => page.is_cancelled(),
             Page::Guidance(page) => matches!(page, GuidancePage::Course(_)),
+            Page::Procedures(page) => page.is_cancelled(),
             _ => false,
         };
         Left {
@@ -234,6 +236,10 @@ impl Navigator {
                     Right::Scroll(scroll.keys(rows, LINES_IN_VIEW))
                 })
             }
+            Page::Procedures(ProcedurePage::List(_, scroll)) => {
+                Right::Scroll(scroll.keys(self.procedure_rows(), LINES_IN_VIEW))
+            }
+            Page::Procedures(_) => Right::Empty,
             Page::Home(scroll) => {
                 Right::Scroll(scroll.keys(HomeKey::ALL.len() / COLUMNS, ROWS_IN_VIEW))
             }

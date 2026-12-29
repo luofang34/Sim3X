@@ -14,6 +14,7 @@ mod own;
 mod plan;
 mod position;
 mod power;
+mod procedures;
 mod receiving;
 mod settings;
 mod speaking;

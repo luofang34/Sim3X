@@ -1,0 +1,272 @@
+//! What the keys of these pages do.
+
+use sim3x_lines::Refused;
+
+use crate::navigator::Navigator;
+use crate::pages::Page;
+use crate::plan::{PlanRequest, Purpose, Waypoint};
+use crate::scroll::Scroll;
+use crate::text::Text;
+
+use super::{
+    FlyKey, OptionKey, Procedure, ProcedureKind, ProcedureList, ProcedureRequest, ProcedureRow,
+    ProcedureTouch, SelectionKey, Transition, WindowKey,
+};
+
+/// A page with procedures.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum ProcedurePage {
+    /// Those in the plan.
+    Overview,
+    /// The page on which one is put together.
+    Selection(Selection),
+    /// A list for that. It stands on it.
+    List(ProcedureList, Scroll),
+    /// What can be done with the one of a kind that is in the plan.
+    Options(ProcedureKind),
+    /// The question before it is taken out.
+    Removes(ProcedureKind),
+}
+
+/// A procedure that is being put together.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Selection {
+    pub(crate) kind: ProcedureKind,
+    pub(crate) airport: Option<Text<8>>,
+    pub(crate) chosen: Option<Procedure>,
+    pub(crate) transition: Option<Transition>,
+}
+
+impl ProcedurePage {
+    /// Whether its key at the bottom left throws something away (fig. 6-5, 6-9 and 6-16).
+    pub(crate) const fn is_cancelled(self) -> bool {
+        matches!(self, Self::Selection(_) | Self::Removes(_))
+    }
+}
+
+impl Selection {
+    /// Nothing but where it is looked for.
+    const fn at(kind: ProcedureKind, airport: Option<Text<8>>) -> Self {
+        Self {
+            kind,
+            airport,
+            chosen: None,
+            transition: None,
+        }
+    }
+
+    /// The list behind `key`.
+    fn list(&self, key: SelectionKey) -> Option<ProcedureList> {
+        let (airport, kind) = (self.airport?, self.kind);
+        match key {
+            SelectionKey::Procedure => Some(ProcedureList::Procedures { airport, kind }),
+            SelectionKey::Transition => Some(ProcedureList::Transitions {
+                airport,
+                key: self.chosen?.key,
+            }),
+            _ => None,
+        }
+    }
+
+    /// The request that puts it into the plan, once nothing is missing.
+    fn request(&self, activates: bool) -> Option<ProcedureRequest> {
+        Some(ProcedureRequest::Load {
+            airport: self.airport?,
+            key: self.chosen?.key,
+            transition: match self.transition? {
+                Transition::Vectors => None,
+                Transition::Fix(ident) => Some(ident),
+            },
+            activates,
+        })
+    }
+}
+
+impl Navigator {
+    /// Opens the page with the procedures of the plan.
+    pub(crate) fn open_procedures(&mut self) {
+        self.open_of_procedures(ProcedurePage::Overview);
+    }
+
+    fn open_of_procedures(&mut self, page: ProcedurePage) {
+        self.session.pages.open(Page::Procedures(page));
+    }
+
+    /// Whether `key` leads anywhere from `selection`.
+    pub(crate) fn selection_key_works(&self, selection: &Selection, key: SelectionKey) -> bool {
+        match key {
+            SelectionKey::Airport => true,
+            SelectionKey::Procedure => selection.chosen.is_some() || self.procedure_rows() > 0,
+            SelectionKey::Transition => selection.chosen.is_some(),
+            SelectionKey::Preview | SelectionKey::Load | SelectionKey::LoadAndActivate => {
+                selection.request(false).is_some()
+            }
+        }
+    }
+
+    /// The same for the options of the one of `kind` that is in the plan.
+    pub(crate) fn option_key_works(&self, kind: ProcedureKind, key: OptionKey) -> bool {
+        match key {
+            OptionKey::Fly(key) => self.can_fly(key),
+            OptionKey::Select => true,
+            OptionKey::Remove => self.procedures().loaded(kind).is_some(),
+        }
+    }
+
+    pub(crate) fn touch_procedures(&mut self, touch: ProcedureTouch) -> Result<(), Refused> {
+        let Page::Procedures(page) = self.session.pages.shown else {
+            return Err(Refused::KeyInhibited);
+        };
+        match (touch, page) {
+            (ProcedureTouch::Kind(kind), ProcedurePage::Overview) => self.open_kind(kind),
+            (ProcedureTouch::Fly(key), ProcedurePage::Overview) => self.fly(key),
+            (ProcedureTouch::Selection(key), ProcedurePage::Selection(selection)) => {
+                self.work_selection(key, &selection)
+            }
+            (ProcedureTouch::Choose(line), ProcedurePage::List(_, scroll)) => {
+                self.choose_row(scroll, line)
+            }
+            (ProcedureTouch::Option(key), ProcedurePage::Options(kind)) => {
+                self.work_option(key, kind)
+            }
+            (ProcedureTouch::Accept, ProcedurePage::Removes(kind)) => {
+                self.ask_for(PlanRequest::Procedure(ProcedureRequest::Remove(kind)))?;
+                self.leave_options();
+                Ok(())
+            }
+            _ => Err(Refused::KeyInhibited),
+        }
+    }
+
+    /// The key of a kind leads to what can be done with the one in the plan, and without one to
+    /// the page on which one is put together (sec. 6.4 and 6.6).
+    fn open_kind(&mut self, kind: ProcedureKind) -> Result<(), Refused> {
+        let procedures = self.procedures();
+        if procedures.loaded(kind).is_some() {
+            self.open_of_procedures(ProcedurePage::Options(kind));
+            return Ok(());
+        }
+        self.select_at(kind, procedures.airport(kind))
+    }
+
+    fn select_at(&mut self, kind: ProcedureKind, airport: Option<Text<8>>) -> Result<(), Refused> {
+        if kind != ProcedureKind::Approach {
+            return self.not_available();
+        }
+        self.open_of_procedures(ProcedurePage::Selection(Selection::at(kind, airport)));
+        Ok(())
+    }
+
+    fn fly(&mut self, key: FlyKey) -> Result<(), Refused> {
+        if !self.can_fly(key) {
+            return Err(Refused::KeyInhibited);
+        }
+        self.ask_for(PlanRequest::Procedure(ProcedureRequest::Fly(key)))
+    }
+
+    fn work_selection(&mut self, key: SelectionKey, selection: &Selection) -> Result<(), Refused> {
+        if !self.selection_key_works(selection, key) {
+            return Err(Refused::KeyInhibited);
+        }
+        match key {
+            SelectionKey::Airport => self.open_ident(Purpose::Procedures),
+            SelectionKey::Procedure | SelectionKey::Transition => {
+                let list = selection.list(key).ok_or(Refused::KeyInhibited)?;
+                self.open_of_procedures(ProcedurePage::List(list, Scroll::default()));
+                Ok(())
+            }
+            SelectionKey::Preview => self.not_available(),
+            SelectionKey::Load => self.load_procedure(selection, false),
+            SelectionKey::LoadAndActivate => self.load_procedure(selection, true),
+        }
+    }
+
+    /// The plan is shown once a procedure is on its way into it (sec. 6.4).
+    fn load_procedure(&mut self, selection: &Selection, activates: bool) -> Result<(), Refused> {
+        let request = selection.request(activates).ok_or(Refused::KeyInhibited)?;
+        self.ask_for(PlanRequest::Procedure(request))?;
+        while matches!(self.session.pages.shown, Page::Procedures(_)) {
+            if !self.session.pages.back() {
+                break;
+            }
+        }
+        if !matches!(self.session.pages.shown, Page::Plan(_)) {
+            self.open_plan();
+        }
+        Ok(())
+    }
+
+    /// Takes the airport that was entered. What was chosen at another is none here.
+    pub(crate) fn choose_airport(&mut self, airport: Waypoint) -> Result<(), Refused> {
+        self.back_to_plan();
+        let Page::Procedures(ProcedurePage::Selection(selection)) = &mut self.session.pages.shown
+        else {
+            return Err(Refused::KeyInhibited);
+        };
+        if selection.airport != Some(airport.ident) {
+            *selection = Selection::at(selection.kind, Some(airport.ident));
+        }
+        Ok(())
+    }
+
+    /// Takes the row of a list that is touched, and goes back to the page of the procedure. An
+    /// approach is flown from vectors until the crew chooses another way (fig. 6-18).
+    fn choose_row(&mut self, scroll: Scroll, line: usize) -> Result<(), Refused> {
+        let row = self.procedure_row(scroll, line);
+        let row = row.ok_or(Refused::KeyInhibited)?;
+        self.session.pages.back();
+        let Page::Procedures(ProcedurePage::Selection(selection)) = &mut self.session.pages.shown
+        else {
+            return Err(Refused::KeyInhibited);
+        };
+        match row {
+            ProcedureRow::Procedure(chosen) => {
+                selection.chosen = Some(chosen);
+                selection.transition = Some(Transition::Vectors);
+            }
+            ProcedureRow::Transition(chosen) => selection.transition = Some(chosen),
+        }
+        Ok(())
+    }
+
+    /// Another one is looked for where the one in the plan is.
+    fn work_option(&mut self, key: OptionKey, kind: ProcedureKind) -> Result<(), Refused> {
+        if !self.option_key_works(kind, key) {
+            return Err(Refused::KeyInhibited);
+        }
+        match key {
+            OptionKey::Fly(key) => {
+                self.fly(key)?;
+                self.leave_options();
+                Ok(())
+            }
+            OptionKey::Select => self.select_at(kind, self.procedures().airport(kind)),
+            // That it is asked first is assumed.
+            OptionKey::Remove => {
+                self.open_of_procedures(ProcedurePage::Removes(kind));
+                Ok(())
+            }
+        }
+    }
+
+    fn leave_options(&mut self) {
+        while let Page::Procedures(ProcedurePage::Options(_) | ProcedurePage::Removes(_)) =
+            self.session.pages.shown
+        {
+            if !self.session.pages.back() {
+                return;
+            }
+        }
+    }
+
+    /// The window goes once the plan has done what it is told.
+    pub(crate) fn answer_window(&mut self, key: WindowKey) -> Result<(), Refused> {
+        if !self.asks_missed() {
+            return Err(Refused::KeyInhibited);
+        }
+        self.ask_for(PlanRequest::Procedure(match key {
+            WindowKey::Remain => ProcedureRequest::RemainSuspended,
+            WindowKey::Missed => ProcedureRequest::Fly(FlyKey::Missed),
+        }))
+    }
+}
