@@ -31,6 +31,13 @@ pub enum ProcedureList {
         /// The name that the databases have for it.
         key: Text<KEY_PLACES>,
     },
+    /// The runways that a departure or an arrival is for.
+    Runways {
+        /// Its airport.
+        airport: Text<8>,
+        /// The name that the databases have for it.
+        key: Text<KEY_PLACES>,
+    },
     /// The approaches with a channel. There is one mostly (sec. 6.4).
     Channel {
         /// Their airport.
@@ -67,6 +74,8 @@ pub enum ProcedureRow {
     Procedure(Procedure),
     /// A place where it is joined or left.
     Transition(Transition),
+    /// A runway that it is for.
+    Runway(ForRunway),
 }
 
 /// A procedure of an airport.
@@ -82,6 +91,11 @@ pub struct Procedure {
     pub level: Option<Text<12>>,
     /// Its channel, if it has one.
     pub channel: Option<Channel>,
+    /// Where it is joined or left as long as the crew chooses nothing else: an approach from
+    /// vectors (fig. 6-18), and another where there is no choice.
+    pub transition: Option<Transition>,
+    /// The runway that a departure or an arrival is for, where there is no choice.
+    pub runway: Option<ForRunway>,
 }
 
 /// By what the chart of an approach with satellites calls it.
@@ -100,6 +114,27 @@ pub enum Transition {
     Vectors,
     /// The fix that is called so.
     Fix(Text<8>),
+    /// Nowhere else than it begins or ends itself.
+    None,
+}
+
+/// The runways that a departure or an arrival is flown for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ForRunway {
+    /// It is the same for all.
+    All,
+    /// The one that is called so, as in `RW25`. `RW10B` are both runways 10 (sec. 6.2).
+    One(Text<8>),
+}
+
+impl ForRunway {
+    /// What it is called.
+    pub fn as_str(&self) -> &str {
+        match self {
+            Self::All => "ALL",
+            Self::One(ident) => ident.as_str(),
+        }
+    }
 }
 
 impl Transition {
@@ -108,6 +143,8 @@ impl Transition {
         match self {
             Self::Vectors => "Vectors",
             Self::Fix(ident) => ident.as_str(),
+            // The word is ours.
+            Self::None => "NONE",
         }
     }
 }

@@ -2,23 +2,30 @@
 
 use alloc::vec::Vec;
 
-use sim3x_avionics::navdata::{NavDb, ProcedureHead, ProcedureKind as Kind};
+use sim3x_avionics::navdata::{NavDb, ProcedureHead, ProcedureKind as Kind, PublishedRoute};
 use sim3x_navigator::{
-    Channel, Navigator, Procedure, ProcedureAnswer, ProcedureKind, ProcedureList, ProcedureQuery,
-    ProcedureRow, Text, Transition,
+    Channel, ForRunway, KEY_PLACES, Navigator, Procedure, ProcedureAnswer, ProcedureKind,
+    ProcedureList, ProcedureQuery, ProcedureRow, Text, Transition,
 };
 
 use super::Stations;
 use super::kinds::cut;
-use crate::procedures::{kind_of, level, name};
+use crate::procedures::{level, name};
 
 /// The procedures of the airport that was asked about last, with what was answered.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct Airport {
     ident: Text<8>,
-    /// Each with the channel that it has.
-    heads: Vec<(ProcedureHead, Option<Channel>)>,
+    has: Vec<Known>,
     answer: Option<ProcedureAnswer>,
+}
+
+/// A procedure with what can be chosen of it.
+#[derive(Debug, Clone, PartialEq)]
+struct Known {
+    procedure: Procedure,
+    transitions: Vec<Transition>,
+    runways: Vec<ForRunway>,
 }
 
 impl Stations {
@@ -30,6 +37,7 @@ impl Stations {
         };
         let (ProcedureList::Procedures { airport, .. }
         | ProcedureList::Transitions { airport, .. }
+        | ProcedureList::Runways { airport, .. }
         | ProcedureList::Channel { airport, .. }) = query.list;
         let known = self
             .procedures
@@ -37,7 +45,7 @@ impl Stations {
             .filter(|known| known.ident == airport);
         let mut known = known.unwrap_or_else(|| Airport {
             ident: airport,
-            heads: heads(airport.as_str(), db),
+            has: all_of(airport.as_str(), db),
             answer: None,
         });
         let still_holds = known.answer.filter(|answer| answer.query == query);
@@ -60,68 +68,100 @@ impl Airport {
     }
 
     fn rows(&self, list: ProcedureList) -> Vec<ProcedureRow> {
-        let such = |is_wanted: &dyn Fn(&ProcedureHead, Option<Channel>) -> bool| {
-            let heads = self.heads.iter();
-            let heads = heads.filter(|(head, channel)| is_wanted(head, *channel));
-            let rows = heads.filter_map(|(head, channel)| procedure(head, *channel));
-            rows.map(ProcedureRow::Procedure).collect()
-        };
+        let of_key = |key: Text<KEY_PLACES>| self.has.iter().find(|it| it.procedure.key == key);
         match list {
-            ProcedureList::Procedures { kind, .. } => such(&|head, _| head.kind == kind_of(kind)),
+            ProcedureList::Procedures { kind, .. } => self.such(|it| it.kind == kind),
             ProcedureList::Channel { number, .. } => {
-                such(&|_, channel| channel.is_some_and(|channel| channel.number == number))
+                self.such(|it| it.channel.is_some_and(|channel| channel.number == number))
             }
             ProcedureList::Transitions { key, .. } => {
-                let mut heads = self.heads.iter().map(|(head, _)| head);
-                let head = heads.find(|head| head.key == key.as_str());
-                let transitions = head.map(transitions).unwrap_or_default();
-                transitions
-                    .into_iter()
-                    .map(ProcedureRow::Transition)
-                    .collect()
+                let rows = of_key(key).into_iter().flat_map(|it| &it.transitions);
+                rows.copied().map(ProcedureRow::Transition).collect()
+            }
+            ProcedureList::Runways { key, .. } => {
+                let rows = of_key(key).into_iter().flat_map(|it| &it.runways);
+                rows.copied().map(ProcedureRow::Runway).collect()
             }
         }
     }
+
+    fn such(&self, is_wanted: impl Fn(&Procedure) -> bool) -> Vec<ProcedureRow> {
+        let has = self.has.iter().map(|it| it.procedure);
+        let such = has.filter(is_wanted);
+        such.map(ProcedureRow::Procedure).collect()
+    }
 }
 
-/// The procedures of the airport `ident`. What satellites guide along has a channel.
-fn heads(ident: &str, db: &dyn NavDb) -> Vec<(ProcedureHead, Option<Channel>)> {
-    let channel = |head: &ProcedureHead| {
-        let channel = db.satellite_channel(ident, &head.key)?;
+/// The procedures of the airport `ident`. One is missing whose name in the databases the unit has
+/// no room for: it could not ask for it.
+fn all_of(ident: &str, db: &dyn NavDb) -> Vec<Known> {
+    let heads = db.procedures(ident).into_iter();
+    let approaches = heads.filter(|head| head.kind == Kind::Approach);
+    let approaches = approaches.filter_map(|head| approach(&head, ident, db));
+    let routes = db.routes(ident).into_iter();
+    let routes = routes.filter_map(|route| of_route(&route));
+    approaches.chain(routes).collect()
+}
+
+/// What satellites guide along has a channel. Vectors stand before the fixes (fig. 6-19).
+fn approach(head: &ProcedureHead, ident: &str, db: &dyn NavDb) -> Option<Known> {
+    let channel = db.satellite_channel(ident, &head.key).and_then(|channel| {
         Some(Channel {
             number: channel.number,
             ident: Text::new(&channel.ident).ok()?,
         })
-    };
-    let heads = db.procedures(ident).into_iter();
-    heads
-        .map(|head| {
-            let channel = channel(&head).filter(|_| head.kind == Kind::Approach);
-            (head, channel)
-        })
-        .collect()
-}
-
-/// None for a procedure whose name in the databases the unit has no room for: it could not ask for
-/// it.
-fn procedure(head: &ProcedureHead, channel: Option<Channel>) -> Option<Procedure> {
-    Some(Procedure {
-        key: Text::new(&head.key).ok()?,
-        kind: match head.kind {
-            Kind::Departure => ProcedureKind::Departure,
-            Kind::Arrival => ProcedureKind::Arrival,
-            Kind::Approach => ProcedureKind::Approach,
+    });
+    let fixes = head.transitions.iter();
+    let fixes = fixes.map(|ident| Transition::Fix(cut(ident)));
+    Some(Known {
+        procedure: Procedure {
+            key: Text::new(&head.key).ok()?,
+            kind: ProcedureKind::Approach,
+            name: name(&head.title),
+            level: level(head.guidance),
+            channel,
+            transition: Some(Transition::Vectors),
+            runway: None,
         },
-        name: name(&head.title),
-        level: level(head.guidance),
-        channel,
+        transitions: [Transition::Vectors].into_iter().chain(fixes).collect(),
+        runways: Vec::new(),
     })
 }
 
-/// Vectors stand before the fixes of an approach (fig. 6-19).
-fn transitions(head: &ProcedureHead) -> Vec<Transition> {
-    let vectors = (head.kind == Kind::Approach).then_some(Transition::Vectors);
-    let fixes = head.transitions.iter();
-    let fixes = fixes.map(|ident| Transition::Fix(cut(ident)));
-    vectors.into_iter().chain(fixes).collect()
+fn of_route(route: &PublishedRoute) -> Option<Known> {
+    let fixes = route.transitions.iter();
+    let mut transitions: Vec<_> = fixes.map(|it| Transition::Fix(cut(it))).collect();
+    if transitions.is_empty() {
+        transitions.push(Transition::None);
+    }
+    let runways = route.runways.iter();
+    let mut runways: Vec<_> = runways.map(|it| ForRunway::One(cut(it))).collect();
+    if runways.is_empty() {
+        runways.push(ForRunway::All);
+    }
+    Some(Known {
+        procedure: Procedure {
+            key: Text::new(&route.ident).ok()?,
+            kind: match route.kind {
+                Kind::Departure => ProcedureKind::Departure,
+                Kind::Arrival => ProcedureKind::Arrival,
+                Kind::Approach => ProcedureKind::Approach,
+            },
+            name: cut(&route.ident),
+            level: None,
+            channel: None,
+            transition: only(&transitions),
+            runway: only(&runways),
+        },
+        transitions,
+        runways,
+    })
+}
+
+/// What nobody has to choose.
+fn only<T: Copy>(among: &[T]) -> Option<T> {
+    match among {
+        [one] => Some(*one),
+        _ => None,
+    }
 }

@@ -12,8 +12,8 @@ use crate::text::Text;
 use crate::view::WindowView;
 
 pub use lists::{
-    Channel, KEY_PLACES, PROCEDURE_ROWS, Procedure, ProcedureAnswer, ProcedureList, ProcedureQuery,
-    ProcedureRow, Transition,
+    Channel, ForRunway, KEY_PLACES, PROCEDURE_ROWS, Procedure, ProcedureAnswer, ProcedureList,
+    ProcedureQuery, ProcedureRow, Transition,
 };
 pub(crate) use work::{ProcedurePage, Selection};
 
@@ -109,6 +109,8 @@ pub enum SelectionKey {
     Procedure,
     /// Where it is joined or left.
     Transition,
+    /// The runway that a departure or an arrival is for.
+    Runway,
     /// The channel by which an approach with satellites is found.
     Channel,
     /// It on a map.
@@ -121,15 +123,26 @@ pub enum SelectionKey {
 
 impl SelectionKey {
     /// Every key, row by row.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Airport,
         Self::Procedure,
         Self::Transition,
+        Self::Runway,
         Self::Channel,
         Self::Preview,
         Self::Load,
         Self::LoadAndActivate,
     ];
+
+    /// Whether the page of a procedure of `kind` has it.
+    pub const fn is_for(self, kind: ProcedureKind) -> bool {
+        let is_approach = matches!(kind, ProcedureKind::Approach);
+        match self {
+            Self::Runway => !is_approach,
+            Self::Channel | Self::LoadAndActivate => is_approach,
+            _ => true,
+        }
+    }
 }
 
 /// A key of the options of a procedure in the plan (fig. 6-22).
@@ -207,6 +220,8 @@ pub enum ProcedureRequest {
         key: Text<KEY_PLACES>,
         /// Where it is joined or left. An approach without one is flown from vectors.
         transition: Option<Text<8>>,
+        /// The runway that a departure or an arrival is for, if it is not the same for all.
+        runway: Option<Text<8>>,
         /// Flies it at once.
         activates: bool,
     },

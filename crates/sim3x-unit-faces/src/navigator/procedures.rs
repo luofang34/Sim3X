@@ -78,7 +78,8 @@ pub(super) fn over(canvas: &mut Canvas<'_>, page: &ProceduresView) {
         }
         ProceduresView::Selection(page) => {
             if let Some(chosen) = &page.chosen {
-                let [_, value] = Ui::<Touch>::name_and_value(place(SelectionKey::Procedure));
+                let [_, value] =
+                    Ui::<Touch>::name_and_value(place(page.kind, SelectionKey::Procedure));
                 let words = Named::of(chosen);
                 words.draw(canvas, value.centre(), value.w, Theme::CYAN);
             }
@@ -197,9 +198,15 @@ fn in_plan(canvas: &mut Canvas<'_>, key: Rect, kind: ProcedureKind, loaded: &Loa
     canvas.text_fitted(row(0.78), style, room, level.as_str());
 }
 
-/// Where a key of the page stands on which a procedure is put together.
-fn place(key: SelectionKey) -> Rect {
+/// Where a key of the page stands on which a procedure of `kind` is put together. What is flown
+/// first stands before the other: of a departure the runway, and of an arrival the transition
+/// (fig. 6-5 and 6-12).
+fn place(kind: ProcedureKind, key: SelectionKey) -> Rect {
+    let is_approach = kind == ProcedureKind::Approach;
     let half = |nth, column| {
+        if !is_approach {
+            return third(SELECTION, nth).cell([2, 1], [column, 0], GAP);
+        }
         let (left, right) = third(SELECTION, nth).split_left(LEFT);
         if column == 0 {
             left
@@ -211,7 +218,8 @@ fn place(key: SelectionKey) -> Rect {
     match key {
         SelectionKey::Airport => half(0, 0),
         SelectionKey::Procedure => half(0, 1),
-        SelectionKey::Transition => half(1, 0),
+        SelectionKey::Transition => half(1, usize::from(kind == ProcedureKind::Departure)),
+        SelectionKey::Runway => half(1, usize::from(kind == ProcedureKind::Arrival)),
         SelectionKey::Channel => half(1, 1),
         SelectionKey::Preview => foot(0),
         SelectionKey::Load => foot(1),
@@ -220,7 +228,7 @@ fn place(key: SelectionKey) -> Rect {
 }
 
 fn of_selection(page: &SelectionView) -> Vec<Key> {
-    let keys = page.keys.iter();
+    let keys = page.keys.iter().flatten();
     let key = |(key, works): &(SelectionKey, bool)| {
         let value = |name: &str, value: Option<&str>| {
             Look::Value(name.to_owned(), value.unwrap_or("______").to_owned())
@@ -232,6 +240,7 @@ fn of_selection(page: &SelectionView) -> Vec<Key> {
             SelectionKey::Transition => {
                 value("Transition", page.transition.as_ref().map(|it| it.as_str()))
             }
+            SelectionKey::Runway => value("Runway", page.runway.as_ref().map(|it| it.as_str())),
             SelectionKey::Channel => {
                 let channel = page.chosen.and_then(|chosen| chosen.channel);
                 let written = channel.map_or_else(
@@ -245,7 +254,7 @@ fn of_selection(page: &SelectionView) -> Vec<Key> {
             SelectionKey::LoadAndActivate => words("Load APPR\n& Activate"),
         };
         let touch = did(ProcedureTouch::Selection(*key));
-        Key::new(place(*key), look, touch).working(*works)
+        Key::new(place(page.kind, *key), look, touch).working(*works)
     };
     keys.map(key).collect()
 }
@@ -255,6 +264,7 @@ fn of_line(nth: usize, (line, is_chosen): (ProcedureRow, bool)) -> Key {
     let words = match line {
         ProcedureRow::Procedure(_) => String::new(),
         ProcedureRow::Transition(line) => line.as_str().to_owned(),
+        ProcedureRow::Runway(line) => line.as_str().to_owned(),
     };
     let touch = did(ProcedureTouch::Choose(nth));
     Key::new(row(ROWS, 3, nth), Look::Words(words, is_chosen), touch)
@@ -286,6 +296,9 @@ fn list_title(canvas: &mut Canvas<'_>, page: &ProcedureListView) {
         }
         ProcedureList::Transitions { airport, .. } => {
             format!("Select Transition - {}", airport.as_str())
+        }
+        ProcedureList::Runways { airport, .. } => {
+            format!("Select Runway - {}", airport.as_str())
         }
     };
     let words = match page.of.as_ref().map(Named::of) {

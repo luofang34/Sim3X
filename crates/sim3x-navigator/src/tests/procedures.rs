@@ -3,6 +3,7 @@
 use super::plan::{REFUSED, place, plan, text};
 use super::*;
 
+mod routes;
 mod window;
 
 /// The approaches of an airport, more than are told at once.
@@ -20,6 +21,8 @@ fn approach(nth: usize) -> Procedure {
             number: 90_000 + nth as u32,
             ident: text("W26A"),
         }),
+        transition: Some(Transition::Vectors),
+        runway: None,
     }
 }
 
@@ -27,11 +30,17 @@ fn approach(nth: usize) -> Procedure {
 /// from vectors and from two fixes.
 fn answer(query: ProcedureQuery) -> ProcedureAnswer {
     let rows: Vec<ProcedureRow> = match query.list {
-        ProcedureList::Procedures { airport, .. } if airport == text("KTWF") => {
+        ProcedureList::Procedures {
+            airport,
+            kind: ProcedureKind::Approach,
+        } if airport == text("KTWF") => {
             let all = (1..=NUMBER).map(approach);
             all.map(ProcedureRow::Procedure).collect()
         }
-        ProcedureList::Procedures { .. } => Vec::new(),
+        ProcedureList::Procedures { airport, kind } => routes::of(airport, kind),
+        ProcedureList::Runways { .. } => ["RW07", "RW25"]
+            .map(|ident| ProcedureRow::Runway(ForRunway::One(text(ident))))
+            .to_vec(),
         ProcedureList::Channel { number: BOTH, .. } => {
             [3, 4].map(approach).map(ProcedureRow::Procedure).to_vec()
         }
@@ -134,7 +143,7 @@ fn selection(bench: &Bench) -> SelectionView {
 
 /// The keys of the page that do something.
 fn keys(bench: &Bench) -> Vec<SelectionKey> {
-    let keys = selection(bench).keys.into_iter();
+    let keys = selection(bench).keys.into_iter().flatten();
     keys.filter_map(|(key, works)| works.then_some(key))
         .collect()
 }
@@ -148,6 +157,7 @@ fn rows(bench: &Bench) -> (Vec<String>, Option<usize>) {
     let named = lines.map(|(row, _)| match row {
         ProcedureRow::Procedure(row) => row.name.as_str().to_owned(),
         ProcedureRow::Transition(row) => row.as_str().to_owned(),
+        ProcedureRow::Runway(row) => row.as_str().to_owned(),
     });
     let is_chosen = |line: &Option<(ProcedureRow, bool)>| line.is_some_and(|(_, chosen)| chosen);
     (named.collect(), view.lines.iter().position(is_chosen))
@@ -204,7 +214,9 @@ fn an_approach_is_chosen_from_the_lists_of_the_destination() {
     let view = selection(&bench);
     assert_eq!(view.chosen, Some(approach(2)));
     assert_eq!(view.transition, Some(Transition::Vectors));
-    assert_eq!(keys(&bench), SelectionKey::ALL);
+    let shown = SelectionKey::ALL.into_iter();
+    let shown: Vec<_> = shown.filter(|key| *key != SelectionKey::Runway).collect();
+    assert_eq!(keys(&bench), shown);
 
     bench.select(SelectionKey::Transition);
     assert_eq!(
@@ -241,6 +253,7 @@ fn it_is_loaded_or_loaded_and_flown() {
                 airport: text("KTWF"),
                 key: text("R01"),
                 transition,
+                runway: None,
                 activates,
             };
             assert_eq!(bench.requested(), Some(load));

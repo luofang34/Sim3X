@@ -11,6 +11,8 @@ use sim3x_navigator::{
 
 use super::*;
 
+mod routes;
+
 /// How far the aircraft goes in a step, nautical miles: fast enough for a test, and slow enough
 /// to pass no point unseen.
 const STRIDE_NM: f64 = 0.02;
@@ -55,6 +57,7 @@ impl Planning {
         rows.map(|(row, _)| match row {
             ProcedureRow::Procedure(row) => row.name.as_str().to_owned(),
             ProcedureRow::Transition(row) => row.as_str().to_owned(),
+            ProcedureRow::Runway(row) => row.as_str().to_owned(),
         })
         .collect()
     }

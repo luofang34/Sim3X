@@ -4,8 +4,8 @@ use crate::navigator::Navigator;
 use crate::number::NumberEntry;
 use crate::pages::Page;
 use crate::procedures::{
-    FlyKey, LoadedProcedure, OptionKey, Procedure, ProcedureKind, ProcedureList, ProcedurePage,
-    ProcedureRow, Selection, SelectionKey, Transition, WindowKey,
+    FlyKey, ForRunway, LoadedProcedure, OptionKey, Procedure, ProcedureKind, ProcedureList,
+    ProcedurePage, ProcedureRow, Selection, SelectionKey, Transition, WindowKey,
 };
 use crate::scroll::Scroll;
 use crate::text::Text;
@@ -57,8 +57,10 @@ pub struct SelectionView {
     pub chosen: Option<Procedure>,
     /// Where it is joined or left.
     pub transition: Option<Transition>,
-    /// Its keys, as they stand on the page, and whether they do anything now.
-    pub keys: [(SelectionKey, bool); SelectionKey::ALL.len()],
+    /// The runway that a departure or an arrival is for.
+    pub runway: Option<ForRunway>,
+    /// Its keys, and whether they do anything now.
+    pub keys: [Option<(SelectionKey, bool)>; SelectionKey::ALL.len()],
 }
 
 /// The keypad for a channel.
@@ -84,7 +86,7 @@ impl ChannelView {
 pub struct ProcedureListView {
     /// What it lists.
     pub list: ProcedureList,
-    /// The procedure whose transitions they are.
+    /// The procedure whose transitions or runways they are.
     pub of: Option<Procedure>,
     /// Those in view, and whether each is the chosen one.
     pub lines: [Option<(ProcedureRow, bool)>; LINES_IN_VIEW],
@@ -150,7 +152,11 @@ impl Navigator {
                 airport: selection.airport,
                 chosen: selection.chosen,
                 transition: selection.transition,
-                keys: SelectionKey::ALL.map(|key| (key, self.selection_key_works(&selection, key))),
+                runway: selection.runway,
+                keys: SelectionKey::ALL.map(|key| {
+                    let works = self.selection_key_works(&selection, key);
+                    key.is_for(selection.kind).then_some((key, works))
+                }),
             }),
             ProcedurePage::List(list, scroll) => {
                 ProceduresView::List(self.procedure_list_view(list, scroll))
@@ -189,12 +195,16 @@ impl Navigator {
         let is_chosen = |row: &ProcedureRow| {
             selection.is_some_and(
                 |Selection {
-                     chosen, transition, ..
+                     chosen,
+                     transition,
+                     runway,
+                     ..
                  }| match row {
                     ProcedureRow::Procedure(row) => {
                         chosen.is_some_and(|chosen: Procedure| chosen.key == row.key)
                     }
                     ProcedureRow::Transition(row) => transition == Some(*row),
+                    ProcedureRow::Runway(row) => runway == Some(*row),
                 },
             )
         };
@@ -202,7 +212,12 @@ impl Navigator {
             list,
             of: selection
                 .and_then(|selection| selection.chosen)
-                .filter(|_| matches!(list, ProcedureList::Transitions { .. })),
+                .filter(|_| {
+                    matches!(
+                        list,
+                        ProcedureList::Transitions { .. } | ProcedureList::Runways { .. }
+                    )
+                }),
             lines: core::array::from_fn(|line| {
                 let row = self.procedure_row(scroll, line)?;
                 Some((row, is_chosen(&row)))

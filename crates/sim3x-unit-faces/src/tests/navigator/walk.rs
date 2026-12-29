@@ -155,6 +155,7 @@ fn kind_of_procedures(page: &ProceduresView) -> String {
             ProcedureList::Procedures { kind, .. } => format!("list_{}", kind.as_str()),
             ProcedureList::Channel { .. } => "list_channel".to_owned(),
             ProcedureList::Transitions { .. } => "transitions".to_owned(),
+            ProcedureList::Runways { .. } => "runways".to_owned(),
         },
         ProceduresView::Channel(_) => "channel".to_owned(),
         ProceduresView::Options(page) => format!("options_{}", page.kind.as_str()),

@@ -10,8 +10,8 @@ use crate::scroll::Scroll;
 use crate::text::Text;
 
 use super::{
-    FlyKey, OptionKey, Procedure, ProcedureKind, ProcedureList, ProcedureRequest, ProcedureRow,
-    ProcedureTouch, SelectionKey, Transition, WindowKey,
+    FlyKey, ForRunway, OptionKey, Procedure, ProcedureKind, ProcedureList, ProcedureRequest,
+    ProcedureRow, ProcedureTouch, SelectionKey, Transition, WindowKey,
 };
 
 /// A page with procedures.
@@ -38,6 +38,7 @@ pub(crate) struct Selection {
     pub(crate) airport: Option<Text<8>>,
     pub(crate) chosen: Option<Procedure>,
     pub(crate) transition: Option<Transition>,
+    pub(crate) runway: Option<ForRunway>,
 }
 
 impl ProcedurePage {
@@ -58,6 +59,7 @@ impl Selection {
             airport,
             chosen: None,
             transition: None,
+            runway: None,
         }
     }
 
@@ -67,6 +69,10 @@ impl Selection {
         match key {
             SelectionKey::Procedure => Some(ProcedureList::Procedures { airport, kind }),
             SelectionKey::Transition => Some(ProcedureList::Transitions {
+                airport,
+                key: self.chosen?.key,
+            }),
+            SelectionKey::Runway => Some(ProcedureList::Runways {
                 airport,
                 key: self.chosen?.key,
             }),
@@ -80,8 +86,14 @@ impl Selection {
             airport: self.airport?,
             key: self.chosen?.key,
             transition: match self.transition? {
-                Transition::Vectors => None,
+                Transition::Vectors | Transition::None => None,
                 Transition::Fix(ident) => Some(ident),
+            },
+            runway: match self.runway {
+                Some(ForRunway::One(ident)) => Some(ident),
+                Some(ForRunway::All) => None,
+                None if self.kind == ProcedureKind::Approach => None,
+                None => return None,
             },
             activates,
         })
@@ -101,9 +113,10 @@ impl Navigator {
     /// Whether `key` leads anywhere from `selection`.
     pub(crate) fn selection_key_works(&self, selection: &Selection, key: SelectionKey) -> bool {
         match key {
+            _ if !key.is_for(selection.kind) => false,
             SelectionKey::Airport => true,
             SelectionKey::Procedure => selection.chosen.is_some() || self.procedure_rows() > 0,
-            SelectionKey::Transition => selection.chosen.is_some(),
+            SelectionKey::Transition | SelectionKey::Runway => selection.chosen.is_some(),
             SelectionKey::Channel => selection.airport.is_some(),
             SelectionKey::Preview | SelectionKey::Load | SelectionKey::LoadAndActivate => {
                 selection.request(false).is_some()
@@ -153,15 +166,32 @@ impl Navigator {
             self.open_of_procedures(ProcedurePage::Options(kind));
             return Ok(());
         }
-        self.select_at(kind, procedures.airport(kind))
+        self.select_at(kind, procedures.airport(kind));
+        Ok(())
     }
 
-    fn select_at(&mut self, kind: ProcedureKind, airport: Option<Text<8>>) -> Result<(), Refused> {
-        if kind != ProcedureKind::Approach {
-            return self.not_available();
+    fn select_at(&mut self, kind: ProcedureKind, airport: Option<Text<8>>) {
+        let selection = Selection::at(kind, airport);
+        self.open_of_procedures(ProcedurePage::Selection(selection));
+        self.lead_on(&selection);
+    }
+
+    /// A departure is put together list by list, and its page is seen at the end (sec. 6.2).
+    fn lead_on(&mut self, selection: &Selection) {
+        if selection.kind != ProcedureKind::Departure {
+            return;
         }
-        self.open_of_procedures(ProcedurePage::Selection(Selection::at(kind, airport)));
-        Ok(())
+        let missing = match selection {
+            Selection { chosen: None, .. } => SelectionKey::Procedure,
+            Selection {
+                transition: None, ..
+            } => SelectionKey::Transition,
+            Selection { runway: None, .. } => SelectionKey::Runway,
+            _ => return,
+        };
+        if let Some(list) = selection.list(missing) {
+            self.open_of_procedures(ProcedurePage::List(list, Scroll::default()));
+        }
     }
 
     fn fly(&mut self, key: FlyKey) -> Result<(), Refused> {
@@ -179,7 +209,7 @@ impl Navigator {
         }
         match key {
             SelectionKey::Airport => self.open_ident(Purpose::Procedures),
-            SelectionKey::Procedure | SelectionKey::Transition => {
+            SelectionKey::Procedure | SelectionKey::Transition | SelectionKey::Runway => {
                 let list = selection.list(key).ok_or(Refused::KeyInhibited)?;
                 self.open_of_procedures(ProcedurePage::List(list, Scroll::default()));
                 Ok(())
@@ -227,8 +257,7 @@ impl Navigator {
         Ok(())
     }
 
-    /// Takes the row of a list that is touched, and goes back to the page of the procedure. An
-    /// approach is flown from vectors until the crew chooses another way (fig. 6-18).
+    /// Takes the row of a list that is touched, and goes back to the page of the procedure.
     fn choose_row(&mut self, scroll: Scroll, line: usize) -> Result<(), Refused> {
         let row = self.procedure_row(scroll, line);
         self.take_row(row.ok_or(Refused::KeyInhibited)?)
@@ -262,10 +291,14 @@ impl Navigator {
         match row {
             ProcedureRow::Procedure(chosen) => {
                 selection.chosen = Some(chosen);
-                selection.transition = Some(Transition::Vectors);
+                selection.transition = chosen.transition;
+                selection.runway = chosen.runway;
             }
             ProcedureRow::Transition(chosen) => selection.transition = Some(chosen),
+            ProcedureRow::Runway(chosen) => selection.runway = Some(chosen),
         }
+        let selection = *selection;
+        self.lead_on(&selection);
         Ok(())
     }
 
@@ -280,7 +313,10 @@ impl Navigator {
                 self.leave_options();
                 Ok(())
             }
-            OptionKey::Select => self.select_at(kind, self.procedures().airport(kind)),
+            OptionKey::Select => {
+                self.select_at(kind, self.procedures().airport(kind));
+                Ok(())
+            }
             // That it is asked first is assumed.
             OptionKey::Remove => {
                 self.open_of_procedures(ProcedurePage::Removes(kind));
