@@ -318,3 +318,23 @@ fn until_a_waypoint_is_chosen_the_page_asks_for_one() {
     assert!(!page.says("Preview"));
     press_word(&mut bench, InfoView::EMPTY, InfoTouch::Waypoint);
 }
+
+// Fig. 7-7: over the name of each stands what it is.
+#[test]
+fn the_procedures_of_an_airport_say_what_they_are() {
+    let mut bench = informed(WaypointKind::Airport);
+    press_airport(&mut bench, AirportKey::Procedures);
+    let page = ink(&bench);
+    for word in [
+        "KPIE Procedures",
+        "ILS 26",
+        "RNAV 08",
+        "SNAKO1",
+        "Departure",
+    ] {
+        assert!(page.says(word), "{word}");
+    }
+    let kinds = page.words.iter().filter(|word| word.text == "Approach");
+    assert_eq!(kinds.count(), 2);
+    assert!(page.word("Departure").over.y < page.word("SNAKO1").over.y);
+}

@@ -140,7 +140,7 @@ impl WindowView {
 impl Navigator {
     pub(super) fn procedures_view(&self, page: ProcedurePage) -> ProceduresView {
         match page {
-            ProcedurePage::Overview => {
+            ProcedurePage::Overview(_) => {
                 let procedures = self.procedures();
                 ProceduresView::Overview(OverviewView {
                     kinds: ProcedureKind::ALL.map(|kind| (kind, procedures.loaded(kind))),

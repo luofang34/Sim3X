@@ -24,6 +24,11 @@ pub enum ProcedureList {
         /// What they are.
         kind: ProcedureKind,
     },
+    /// Those of every kind (sec. 7.2.3).
+    Every {
+        /// Their airport.
+        airport: Text<8>,
+    },
     /// Where one of them can be joined or left.
     Transitions {
         /// Its airport.

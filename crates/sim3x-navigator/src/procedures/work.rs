@@ -10,15 +10,16 @@ use crate::scroll::Scroll;
 use crate::text::Text;
 
 use super::{
-    FlyKey, ForRunway, OptionKey, Procedure, ProcedureKind, ProcedureList, ProcedureRequest,
-    ProcedureRow, ProcedureTouch, SelectionKey, Transition, WindowKey,
+    FlyKey, ForRunway, LoadedProcedure, OptionKey, Procedure, ProcedureKind, ProcedureList,
+    ProcedureRequest, ProcedureRow, ProcedureTouch, SelectionKey, Transition, WindowKey,
 };
 
 /// A page with procedures.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum ProcedurePage {
-    /// Those in the plan.
-    Overview,
+    /// Those in the plan. One that is chosen from here is looked for at this airport, if there is
+    /// one, and otherwise where the plan needs it.
+    Overview(Option<Text<8>>),
     /// The page on which one is put together.
     Selection(Selection),
     /// A list for that. It stands on it.
@@ -103,7 +104,23 @@ impl Selection {
 impl Navigator {
     /// Opens the page with the procedures of the plan.
     pub(crate) fn open_procedures(&mut self) {
-        self.open_of_procedures(ProcedurePage::Overview);
+        self.open_of_procedures(ProcedurePage::Overview(None));
+    }
+
+    /// The same from the options of `airport` in the plan (sec. 4.2.1.6). That the page begins
+    /// with that airport is assumed.
+    pub(crate) fn open_procedures_at(&mut self, airport: Waypoint) -> Result<(), Refused> {
+        let airport = Text::new(airport.ident.as_str())?;
+        self.open_of_procedures(ProcedurePage::Overview(Some(airport)));
+        Ok(())
+    }
+
+    /// Opens the list of what `airport` has (sec. 7.2.3).
+    pub(crate) fn open_every_procedure(&mut self, airport: Waypoint) -> Result<(), Refused> {
+        let airport = Text::new(airport.ident.as_str())?;
+        let list = ProcedureList::Every { airport };
+        self.open_of_procedures(ProcedurePage::List(list, Scroll::default()));
+        Ok(())
     }
 
     fn open_of_procedures(&mut self, page: ProcedurePage) {
@@ -138,13 +155,16 @@ impl Navigator {
             return Err(Refused::KeyInhibited);
         };
         match (touch, page) {
-            (ProcedureTouch::Kind(kind), ProcedurePage::Overview) => self.open_kind(kind),
-            (ProcedureTouch::Fly(key), ProcedurePage::Overview) => self.fly(key),
+            (ProcedureTouch::Kind(kind), ProcedurePage::Overview(airport)) => {
+                self.open_kind(kind, airport)
+            }
+            (ProcedureTouch::Fly(key), ProcedurePage::Overview(_)) => self.fly(key),
             (ProcedureTouch::Selection(key), ProcedurePage::Selection(selection)) => {
                 self.work_selection(key, &selection)
             }
-            (ProcedureTouch::Choose(line), ProcedurePage::List(_, scroll)) => {
-                self.choose_row(scroll, line)
+            (ProcedureTouch::Choose(line), ProcedurePage::List(list, scroll)) => {
+                let row = self.procedure_row(scroll, line);
+                self.choose_row(list, row.ok_or(Refused::KeyInhibited)?)
             }
             (ProcedureTouch::Option(key), ProcedurePage::Options(kind)) => {
                 self.work_option(key, kind)
@@ -160,13 +180,15 @@ impl Navigator {
 
     /// The key of a kind leads to what can be done with the one in the plan, and without one to
     /// the page on which one is put together (sec. 6.4 and 6.6).
-    fn open_kind(&mut self, kind: ProcedureKind) -> Result<(), Refused> {
+    fn open_kind(&mut self, kind: ProcedureKind, at: Option<Text<8>>) -> Result<(), Refused> {
         let procedures = self.procedures();
-        if procedures.loaded(kind).is_some() {
+        let loaded = procedures.loaded(kind);
+        let is_there = |loaded: LoadedProcedure| at.is_none_or(|at| at == loaded.airport);
+        if loaded.is_some_and(is_there) {
             self.open_of_procedures(ProcedurePage::Options(kind));
             return Ok(());
         }
-        self.select_at(kind, procedures.airport(kind));
+        self.select_at(kind, at.or(procedures.airport(kind)));
         Ok(())
     }
 
@@ -257,10 +279,16 @@ impl Navigator {
         Ok(())
     }
 
-    /// Takes the row of a list that is touched, and goes back to the page of the procedure.
-    fn choose_row(&mut self, scroll: Scroll, line: usize) -> Result<(), Refused> {
-        let row = self.procedure_row(scroll, line);
-        self.take_row(row.ok_or(Refused::KeyInhibited)?)
+    /// Takes the row of a list that is touched, and goes back to the page of the procedure. From
+    /// all that an airport has that page is opened first (fig. 7-8).
+    fn choose_row(&mut self, list: ProcedureList, row: ProcedureRow) -> Result<(), Refused> {
+        let (ProcedureList::Every { airport }, ProcedureRow::Procedure(chosen)) = (list, row)
+        else {
+            return self.take_row(row);
+        };
+        let selection = Selection::at(chosen.kind, Some(airport));
+        self.open_of_procedures(ProcedurePage::Selection(selection));
+        self.take_row(row)
     }
 
     /// Takes the approach that has the channel in the field. Of several that have it the crew

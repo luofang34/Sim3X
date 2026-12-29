@@ -4,7 +4,7 @@ use std::vec;
 
 use sim3x_avionics::demo::{Procedure, point};
 use sim3x_avionics::navdata::{ApproachGuidance, FixRole, ProcedureHead, ProcedureLeg};
-use sim3x_navigator::SelectionView;
+use sim3x_navigator::{AirportKey, InfoTouch, SelectionView};
 
 use super::*;
 
@@ -91,4 +91,19 @@ fn an_arrival_for_all_runways_says_so() {
     assert_eq!(planning.idents(), ["BRAVO", "COAST", "NEAR", "KTST"]);
     let name = planning.loaded_name(ProcedureKind::Arrival);
     assert_eq!(name, "COAST.COMES2.ALL");
+}
+
+/// Sec. 4.2.1.6 and 7.2.3.
+#[test]
+fn what_a_field_has_is_listed_whole_and_loaded_from_the_plan() {
+    let mut planning = along(&["BRAVO", "KTST"]);
+    planning.touch(Touch::Back);
+    planning.touch(Touch::Home(HomeKey::FlightPlan));
+    planning.plan(PlanTouch::Point(1));
+    planning.plan(PlanTouch::Waypoint(WaypointKey::Info));
+    planning.touch(Touch::Info(InfoTouch::Airport(AirportKey::Procedures)));
+    assert_eq!(planning.named_in_list(), ["ILS 09", "RNAV 09", "GOING1"]);
+    planning.procedure(ProcedureTouch::Choose(1));
+    planning.select(SelectionKey::LoadAndActivate);
+    assert!(planning.flown().on_vectors());
 }

@@ -80,6 +80,11 @@ pub(super) fn answer(query: ProcedureQuery) -> ProcedureAnswer {
         } => ["FISSK1", "GSH4", "MOTIF3"]
             .map(|name| route(ProcedureKind::Arrival, name))
             .to_vec(),
+        ProcedureList::Every { .. } => vec![
+            approach(("ILS 26", None)),
+            approach(("RNAV 08", Some("LPV"))),
+            route(ProcedureKind::Departure, "SNAKO1"),
+        ],
         ProcedureList::Runways { .. } => ["RW07", "RW25"]
             .map(|ident| ProcedureRow::Runway(ForRunway::One(text(ident))))
             .to_vec(),

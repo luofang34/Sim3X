@@ -3,6 +3,7 @@
 use super::plan::{REFUSED, place, plan, text};
 use super::*;
 
+mod reached;
 mod routes;
 mod window;
 
@@ -38,6 +39,13 @@ fn answer(query: ProcedureQuery) -> ProcedureAnswer {
             all.map(ProcedureRow::Procedure).collect()
         }
         ProcedureList::Procedures { airport, kind } => routes::of(airport, kind),
+        ProcedureList::Every { airport } => {
+            let approaches = [1, 2].map(approach).map(ProcedureRow::Procedure);
+            let arrivals = routes::of(airport, ProcedureKind::Arrival);
+            let departures = routes::of(airport, ProcedureKind::Departure);
+            let all = approaches.into_iter().chain(departures).chain(arrivals);
+            all.collect()
+        }
         ProcedureList::Runways { .. } => ["RW07", "RW25"]
             .map(|ident| ProcedureRow::Runway(ForRunway::One(text(ident))))
             .to_vec(),

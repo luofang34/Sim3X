@@ -36,6 +36,7 @@ impl Stations {
             return None;
         };
         let (ProcedureList::Procedures { airport, .. }
+        | ProcedureList::Every { airport }
         | ProcedureList::Transitions { airport, .. }
         | ProcedureList::Runways { airport, .. }
         | ProcedureList::Channel { airport, .. }) = query.list;
@@ -71,6 +72,7 @@ impl Airport {
         let of_key = |key: Text<KEY_PLACES>| self.has.iter().find(|it| it.procedure.key == key);
         match list {
             ProcedureList::Procedures { kind, .. } => self.such(|it| it.kind == kind),
+            ProcedureList::Every { .. } => self.such(|_| true),
             ProcedureList::Channel { number, .. } => {
                 self.such(|it| it.channel.is_some_and(|channel| channel.number == number))
             }
@@ -92,8 +94,9 @@ impl Airport {
     }
 }
 
-/// The procedures of the airport `ident`. One is missing whose name in the databases the unit has
-/// no room for: it could not ask for it.
+/// The procedures of the airport `ident`: the approaches first, as in the list of all
+/// (fig. 7-7), then the departures and the arrivals. One is missing whose name in the databases
+/// the unit has no room for: it could not ask for it.
 fn all_of(ident: &str, db: &dyn NavDb) -> Vec<Known> {
     let heads = db.procedures(ident).into_iter();
     let approaches = heads.filter(|head| head.kind == Kind::Approach);
