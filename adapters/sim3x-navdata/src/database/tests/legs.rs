@@ -132,3 +132,42 @@ fn a_departure_is_loaded_for_a_runway_that_the_list_does_not_name() {
         suite.fms.plan.legs
     );
 }
+
+/// The main display loads a route by its entry in the list, so that all that is flown has to be
+/// the same for every runway which that entry names.
+#[test]
+fn runways_share_an_entry_of_the_list_only_where_all_is_flown_alike() {
+    const OF_28: &str = "SUSAP KMIVK6DLEEAH61RW28";
+    const OF_32: &str = "SUSAP KMIVK6DLEEAH61RW32";
+    let titles = |text: Option<String>| {
+        let db = Sim3xNavDb::new(Parts {
+            service_levels: text.map(String::into_bytes),
+            ..parts()
+        });
+        let heads = db.expect("every part is sound").procedures("KMIV");
+        let titles = heads.into_iter().map(|head| head.title);
+        titles.collect::<Vec<_>>()
+    };
+    let text = String::from_utf8(legs_of_the_cycle()).expect("it is text");
+    assert_eq!(
+        titles(Some(text.clone())),
+        [
+            "LEEAH6 RW 10",
+            "LEEAH6 RW 14",
+            "LEEAH6 RW 28",
+            "LEEAH6 RW 32"
+        ]
+    );
+    // Runway 32 is left as runway 28 is.
+    let others = text.lines().filter(|line| !line.starts_with(OF_32));
+    let same = text.lines().filter(|line| line.starts_with(OF_28));
+    let lines = others.map(str::to_owned);
+    let lines = lines.chain(same.map(|line| line.replace(OF_28, OF_32)));
+    let lines: Vec<String> = lines.collect();
+    assert_eq!(
+        titles(Some(lines.join("\n"))),
+        ["LEEAH6 RW 10", "LEEAH6 RW 14", "LEEAH6 RW 28, 32"]
+    );
+    // Without the text no more is flown than the one fix.
+    assert_eq!(titles(None), ["LEEAH6"]);
+}

@@ -38,11 +38,20 @@ pub(crate) struct Procedures {
 /// A procedure as the avionics load it.
 ///
 /// A departure or an arrival has two ends to choose, and the avionics choose one, so each
-/// different path at the runway end is a procedure of its own.
+/// different way at the runway end is a procedure of its own.
 struct Variant<'a> {
     key: String,
-    /// The runway transitions that fly this path.
+    /// The runway transitions on which all is flown alike.
     runways: Vec<&'a CifpTransitionSummary>,
+}
+
+/// What comes into a flight plan of a procedure.
+#[derive(Debug, PartialEq)]
+enum Flown {
+    /// Its legs, where the text file has them.
+    Legs(Vec<PublishedLeg>),
+    /// Its fixes in a row.
+    Fixes(Vec<Step>),
 }
 
 impl Procedures {
@@ -79,7 +88,7 @@ impl Procedures {
     }
 
     /// The departures, then the arrivals of the airport `ident`, each by name. Every runway that
-    /// one is published for is in it, though the fixes behind two of them can be the same.
+    /// one is published for is in it, though all can be flown alike on two of them.
     pub(crate) fn routes(&self, ident: &str) -> Vec<PublishedRoute> {
         let summaries = self.of_airport(ident);
         let is_route = |summary: &&CifpProcedureSummary| kind(summary) != ProcedureKind::Approach;
@@ -126,15 +135,15 @@ impl Procedures {
         summaries: &'a [CifpProcedureSummary],
         key: &str,
     ) -> Option<(&'a CifpProcedureSummary, Option<&'a CifpTransitionSummary>)> {
-        summaries.iter().find_map(|summary| {
-            let ident = summary.procedure_ident.as_str();
+        let (ident, runway) = PublishedRoute::parts(key);
+        let mut of_name = summaries.iter().filter(|it| it.procedure_ident == ident);
+        of_name.find_map(|summary| {
             let of_key = |variant: &Variant<'_>| variant.key == key;
             if let Some(listed) = self.variants(summary).into_iter().find(of_key) {
                 return Some((summary, listed.runways.first().copied()));
             }
-            let (of, runway) = PublishedRoute::parts(key);
-            let runway = runway.filter(|_| of == ident)?;
-            let runway = of_runways(summary).find(|branch| branch.ident == runway)?;
+            let runway =
+                of_runways(summary).find(|branch| Some(branch.ident.as_str()) == runway)?;
             Some((summary, Some(runway)))
         })
     }
@@ -159,6 +168,16 @@ impl Procedures {
                 None => return Vec::new(),
             },
         };
+        self.steps_of(summary, runway, &chosen)
+    }
+
+    /// The steps of the way through `summary` that `chosen` leads into or out of.
+    fn steps_of(
+        &self,
+        summary: &CifpProcedureSummary,
+        runway: Option<&CifpTransitionSummary>,
+        chosen: &[CifpLegSummary],
+    ) -> Vec<Step> {
         let common: Vec<_> = summary
             .transitions
             .iter()
@@ -167,9 +186,9 @@ impl Procedures {
             .collect();
         let runway = runway.map(|branch| self.legs(branch)).unwrap_or_default();
         match kind(summary) {
-            ProcedureKind::Approach => steps::approach(&common, &chosen),
-            ProcedureKind::Departure => steps::route([&runway, &common, &chosen]),
-            ProcedureKind::Arrival => steps::route([&chosen, &common, &runway]),
+            ProcedureKind::Approach => steps::approach(&common, chosen),
+            ProcedureKind::Departure => steps::route([&runway, &common, chosen]),
+            ProcedureKind::Arrival => steps::route([chosen, &common, &runway]),
         }
     }
 
@@ -242,29 +261,39 @@ impl Procedures {
             .legs_for_transition(branch.first_leg_index, branch.leg_count)
     }
 
+    /// What is flown from or to `runway`, whatever way leads out or in at the other end. A leg
+    /// that cannot be read leaves the fixes, as it does when the procedure is loaded.
+    fn flown(&self, summary: &CifpProcedureSummary, runway: &CifpTransitionSummary) -> Flown {
+        let route = legs::Route {
+            runway: Some(&runway.ident),
+            transition: None,
+        };
+        let (airport, ident) = (&summary.airport_ident, &summary.procedure_ident);
+        let published = self.published.as_ref();
+        let legs = published.and_then(|legs| legs.of(airport, kind(summary), ident, route).ok());
+        match legs.filter(|legs| !legs.is_empty()) {
+            Some(legs) => Flown::Legs(legs),
+            None => Flown::Fixes(self.steps_of(summary, Some(runway), &[])),
+        }
+    }
+
     fn variants<'a>(&self, summary: &'a CifpProcedureSummary) -> Vec<Variant<'a>> {
-        let mut paths: Vec<(Vec<String>, Vec<&CifpTransitionSummary>)> = Vec::new();
+        let mut ways: Vec<(Flown, Vec<&CifpTransitionSummary>)> = Vec::new();
         for branch in of_runways(summary) {
-            let path: Vec<String> = self
-                .legs(branch)
-                .into_iter()
-                .filter(|leg| leg.has_coordinates)
-                .map(|leg| leg.fix_ident)
-                .collect();
-            match paths.iter_mut().find(|(known, _)| *known == path) {
+            let flown = self.flown(summary, branch);
+            match ways.iter_mut().find(|(known, _)| *known == flown) {
                 Some((_, runways)) => runways.push(branch),
-                None => paths.push((path, vec![branch])),
+                None => ways.push((flown, vec![branch])),
             }
         }
         let ident = &summary.procedure_ident;
-        if paths.len() < 2 {
+        if ways.len() < 2 {
             return vec![Variant {
                 key: ident.clone(),
-                runways: paths.pop().map(|(_, runways)| runways).unwrap_or_default(),
+                runways: ways.pop().map(|(_, runways)| runways).unwrap_or_default(),
             }];
         }
-        paths
-            .into_iter()
+        ways.into_iter()
             .map(|(_, runways)| Variant {
                 key: PublishedRoute::key(ident, runways.first().map(|first| first.ident.as_str())),
                 runways,

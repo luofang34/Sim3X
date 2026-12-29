@@ -37,7 +37,7 @@ pub enum LegProblem {
 }
 
 /// A leg, and what the file says of its fix.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct PublishedLeg {
     pub(crate) leg: Leg,
     /// What the fix is, by the section of the file it is in.
