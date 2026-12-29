@@ -14,6 +14,7 @@ use crate::scroll::Scroll;
 use crate::text::Text;
 use crate::units::NavAngle;
 use crate::view::LINES_IN_VIEW;
+use crate::view::airway::{AirwayListView, AirwayOptionsView, AirwayView};
 use crate::view::direct::DirectView;
 use crate::view::hold::HoldView;
 use crate::view::parallel::ParallelView;
@@ -39,6 +40,12 @@ pub enum PlanPageView {
     Parallel(ParallelView),
     /// The page for a hold.
     Hold(HoldView),
+    /// What can be done with an airway.
+    AirwayOptions(AirwayOptionsView),
+    /// The page on which an airway is put together.
+    Airway(AirwayView),
+    /// A list on it.
+    AirwayList(AirwayListView),
     /// The keypad for a number.
     Number(PlanNumber, NumberEntry),
 }
@@ -62,6 +69,8 @@ pub struct PlanListView {
 pub enum PlanLine {
     /// A point of the plan.
     Point(PointLine),
+    /// What several legs belong to, before their points (fig. 4-27).
+    Head(HeadLine),
     /// The key for one more.
     Add,
 }
@@ -69,6 +78,18 @@ pub enum PlanLine {
 impl PlanLine {
     /// The words of that key.
     pub const ADD: &str = "Add Waypoint";
+}
+
+/// What several legs belong to in its line, which is a key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HeadLine {
+    /// What that is called.
+    pub name: Text<24>,
+    /// The point at the end of the legs.
+    pub end: PointName,
+    /// While its points are not shown: the leg that is flown begins or ends at one of them. That
+    /// the mark stands here then is assumed.
+    pub leg: Option<LegMark>,
 }
 
 /// A point of the plan in its line, which is a key.
@@ -86,6 +107,18 @@ pub struct PointLine {
     pub leg: Option<LegMark>,
     /// The leg is flown beside the plan (sec. 4.3.5).
     pub is_beside: bool,
+    /// It belongs to what stands in the last [`HeadLine`] before it, from which a line leads here.
+    pub branch: Option<Branch>,
+}
+
+/// How the line that leads from a row of several legs to their points goes on at one of them
+/// (fig. 4-27).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Branch {
+    /// To the next point.
+    GoesOn,
+    /// Nowhere.
+    Ends,
 }
 
 /// The mark of the leg that is flown.
@@ -133,6 +166,7 @@ impl WaypointView {
     pub const fn title(&self) -> &'static str {
         match self.kind {
             RowKind::Hold => "Hold Options",
+            RowKind::Airway { .. } => AirwayOptionsView::TITLE,
             RowKind::Waypoint(_) | RowKind::AlongTrack | RowKind::Leg => "Waypoint Options",
         }
     }
@@ -167,6 +201,8 @@ pub struct QuestionView {
     pub question: PlanQuestion,
     /// Where the leg begins that would be flown.
     pub from: Option<PointName>,
+    /// The name of the airway that would be taken out.
+    pub airway: Option<Text<24>>,
 }
 
 impl QuestionView {
@@ -176,6 +212,7 @@ impl QuestionView {
             PlanQuestion::Activate(_) => "Activate Leg?",
             PlanQuestion::Remove(_) => "Remove Waypoint?",
             PlanQuestion::RemoveHold(_) => "Remove Holding Pattern?",
+            PlanQuestion::RemoveAirway(_) => "Remove Airway?",
             PlanQuestion::Delete => "Delete Flight Plan?",
         }
     }
@@ -185,7 +222,8 @@ impl QuestionView {
         match self.question {
             PlanQuestion::Activate(point)
             | PlanQuestion::Remove(point)
-            | PlanQuestion::RemoveHold(point) => Some(point),
+            | PlanQuestion::RemoveHold(point)
+            | PlanQuestion::RemoveAirway(point) => Some(point),
             PlanQuestion::Delete => None,
         }
     }
@@ -237,11 +275,16 @@ impl Navigator {
             PlanPage::Direct(page) => PlanPageView::Direct(self.direct_view(page)),
             PlanPage::Parallel(track) => PlanPageView::Parallel(self.parallel_view(track)),
             PlanPage::Hold(at, page) => PlanPageView::Hold(HoldView { at, page }),
+            PlanPage::AirwayOptions(..) => PlanPageView::AirwayOptions(self.airway_options()),
+            PlanPage::Airway(page) => PlanPageView::Airway(Self::airway_view(page)),
+            PlanPage::AirwayList(page, choice, scroll) => {
+                PlanPageView::AirwayList(self.airway_list_view(page, choice, scroll))
+            }
             PlanPage::Number(number, entry) => PlanPageView::Number(number, entry),
             PlanPage::Options(point, kind, _) => PlanPageView::Options(WaypointView {
                 point,
                 kind,
-                keys: WaypointKey::ALL.map(|key| key.at(point, kind).map(|works| (key, works))),
+                keys: WaypointKey::ALL.map(|key| Some((key, self.waypoint_key(key, point, kind)?))),
             }),
             PlanPage::Menu => PlanPageView::Menu(PlanMenuView {
                 keys: PlanKey::ALL.map(|key| (key, self.plan_key_works(key))),
@@ -251,11 +294,17 @@ impl Navigator {
                 let view = QuestionView {
                     question,
                     from: None,
+                    airway: None,
                 };
-                let before = view.point().and_then(|point| point.place.checked_sub(1));
-                let row = before.and_then(|place| self.plan()?.row(place));
+                let of = |point: PlanPoint| {
+                    let plan = self.plan()?;
+                    Some((plan.before(point.place), plan.head(point.place)))
+                };
+                let (from, head) = view.point().and_then(of).unwrap_or_default();
+                let airway = head.map(|head| head.name);
                 PlanPageView::Asks(QuestionView {
-                    from: row.map(|row| row.ident),
+                    from,
+                    airway,
                     ..view
                 })
             }
@@ -285,18 +334,26 @@ impl Navigator {
         let plan = self.plan();
         let first = scroll.first(self.plan_rows(), PLAN_IN_VIEW);
         let line = |nth: usize| {
-            let place = first.saturating_add(nth);
-            if place == self.plan_count() {
+            let line = first.saturating_add(nth);
+            if line == self.plan_lines() {
                 return Some(PlanLine::Add);
             }
-            let row = plan?.row(place)?;
+            let row = plan?.row(line)?;
+            if row.is_head() {
+                return Some(PlanLine::Head(HeadLine {
+                    name: row.name,
+                    end: row.ident,
+                    leg: self.head_mark(line),
+                }));
+            }
             Some(PlanLine::Point(PointLine {
                 ident: row.ident,
                 name: row.name,
                 kind: row.kind,
                 values: columns.map(|column| self.plan_value(column, &row)),
-                leg: self.leg_mark(place),
+                leg: self.leg_mark(&row),
                 is_beside: row.is_beside,
+                branch: row.is_under_head.then(|| self.branch(line)),
             }))
         };
         PlanListView {
@@ -307,7 +364,37 @@ impl Navigator {
         }
     }
 
-    fn leg_mark(&self, place: usize) -> Option<LegMark> {
+    /// How the line of the points under a row of several legs goes on at the one in `line`.
+    fn branch(&self, line: usize) -> Branch {
+        let next = line.checked_add(1).and_then(|next| self.plan()?.row(next));
+        if next.is_some_and(|row| row.is_under_head) {
+            Branch::GoesOn
+        } else {
+            Branch::Ends
+        }
+    }
+
+    /// The mark on the row of several legs at `line`, which stands for the leg that is flown or
+    /// for the one before it.
+    fn head_mark(&self, line: usize) -> Option<LegMark> {
+        let plan = self.plan()?;
+        let active = plan.active?;
+        if active.line == line {
+            return Some(if active.is_direct {
+                LegMark::Direct
+            } else {
+                LegMark::To
+            });
+        }
+        let hides_points = plan
+            .row(line.checked_add(1)?)
+            .is_none_or(|row| !row.is_under_head);
+        let begins = !active.is_direct && active.line.checked_sub(1) == Some(line);
+        (begins && hides_points).then_some(LegMark::From)
+    }
+
+    fn leg_mark(&self, row: &PlanRow) -> Option<LegMark> {
+        let place = row.place;
         let active = self.plan()?.active?;
         if active.place == place {
             return Some(if active.is_direct {

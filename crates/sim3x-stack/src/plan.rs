@@ -7,6 +7,7 @@
 
 mod guidance;
 mod holds;
+mod rows;
 
 use alloc::vec::Vec;
 
@@ -23,11 +24,12 @@ use sim3x_avionics::suite::fms::{
 use sim3x_avionics::suite::nav::{NAVIGATOR_RECEIVER, NavSource};
 use sim3x_lines::{Direction, Miles, Seconds};
 use sim3x_navigator::{
-    ActiveRow, Apart, Beside, CourseSource, PLAN_ROWS, ParallelTrack, Plan, PlanPoint, PlanRequest,
-    PlanRow, PointName, RowKind, Text, Waypoint,
+    ActiveRow, AirwayAt, Apart, Beside, CourseSource, Navigator, ParallelTrack, Plan, PlanPoint,
+    PlanRequest, PointName, RowKind, Text, Waypoint,
 };
 
 use self::holds::{crew_hold, side};
+use self::rows::{Lines, place_of_airway};
 use crate::Stack;
 use crate::procedures;
 use crate::stations::{cut, find, waypoint, waypoint_kind};
@@ -40,7 +42,7 @@ impl Stack {
     #[must_use]
     pub fn plan(&self, suite: &Suite) -> Option<Plan> {
         let unit = self.navigator()?;
-        Some(shown(suite, unit.plan_from(), unit.parallel_track()))
+        Some(shown(suite, unit))
     }
 
     /// Has `suite` do what the crew has asked of the plan at the navigator since this was last
@@ -60,9 +62,8 @@ impl Stack {
     }
 }
 
-/// The rows of the plan in `suite` that stand from the place `from` on, and what is known of the
-/// whole. The crew looks at the course `track` beside it.
-fn shown(suite: &Suite, from: usize, track: Option<ParallelTrack>) -> Plan {
+/// The rows of the plan in `suite` that `unit` wants, and what is known of the whole.
+fn shown(suite: &Suite, unit: &Navigator) -> Plan {
     let flown = &suite.fms.navigator.flown;
     let kind = flown.leg.as_ref().map(|leg| leg.kind);
     let direct = flown
@@ -75,25 +76,8 @@ fn shown(suite: &Suite, from: usize, track: Option<ParallelTrack>) -> Plan {
         Some(_) => Vec::new(),
         None => flown.listed(&suite.unflown_legs(flown)),
     };
-    let mut rows = [None; PLAN_ROWS];
-    let legs = flown.plan.legs.iter().enumerate().skip(from);
-    for (row, (place, leg)) in rows.iter_mut().zip(legs) {
-        let figures = figures.get(place).copied().unwrap_or_default();
-        let miles = |nm: Option<f64>| Miles::new(nm?).ok();
-        *row = Some(PlanRow {
-            ident: ident(leg, suite),
-            name: name(leg),
-            kind: row_kind(leg),
-            waypoint: goal(leg),
-            track: figures
-                .course_deg
-                .and_then(|deg| Direction::new(wrap_360(deg)).ok()),
-            distance: miles(figures.nm),
-            total: miles(figures.total_nm),
-            // The leg beside the plan begins at such a point as well (fig. 4-52).
-            is_beside: flown.is_beside(place) || flown.is_beside(place.saturating_add(1)),
-        });
-    }
+    let from = unit.plan_from();
+    let lines = Lines::of(&flown.plan, unit.airway_rows());
     let name_of = |point: &NavPoint| cut(&point.ident);
     Plan {
         ends: flown
@@ -101,15 +85,18 @@ fn shown(suite: &Suite, from: usize, track: Option<ParallelTrack>) -> Plan {
             .ends()
             .map(|end| end.map_or(Text::EMPTY, name_of)),
         count: flown.plan.legs.len(),
+        lines: lines.count(),
         from,
-        rows,
+        rows: lines.rows(from, &figures, suite),
         active: flown.active_index().map(|place| ActiveRow {
             place,
+            line: lines.of_leg(place),
+            waypoint: flown.plan.legs.get(place).and_then(goal),
             is_direct: matches!(kind, Some(LegKind::DirectToPlan(_))),
         }),
         direct: direct.and_then(waypoint),
         airport: from_airport(flown, suite),
-        beside: beside(suite, track),
+        beside: beside(suite, unit.parallel_track()),
         is_hold_expired: suite
             .fms
             .navigator
@@ -213,6 +200,24 @@ fn command(request: PlanRequest, suite: &Suite, db: &dyn NavDb) -> Result<Comman
             PlanCommand::Edit(PlanEdit::AlongTrack(place(point)?, nm))
         }
         PlanRequest::Remove(point) => PlanCommand::Edit(PlanEdit::Remove(place(point)?)),
+        PlanRequest::LoadAirway(at, airway, exit) => {
+            let (route, exit) = (airway.as_str().into(), exit.as_str().into());
+            PlanCommand::Edit(match at {
+                AirwayAt::Behind(point) => PlanEdit::InsertAirway {
+                    index: place(point)?,
+                    route,
+                    exit,
+                },
+                AirwayAt::Instead(airway) => PlanEdit::ReplaceAirway {
+                    place: place_of_airway(airway, suite)?,
+                    route,
+                    exit,
+                },
+            })
+        }
+        PlanRequest::RemoveAirway(airway) => {
+            PlanCommand::Edit(PlanEdit::RemoveAirway(place_of_airway(airway, suite)?))
+        }
         PlanRequest::Activate(point) => PlanCommand::ActivateLeg(place(point)?),
         PlanRequest::Invert => PlanCommand::Edit(PlanEdit::Invert),
         PlanRequest::Delete => PlanCommand::Clear,

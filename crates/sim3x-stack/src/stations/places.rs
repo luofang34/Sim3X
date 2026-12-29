@@ -16,7 +16,7 @@ use super::{Here, LIST_NM, NAMES_NM, Stations};
 /// as another.
 const ANYWHERE: LatLon = LatLon::new(0.0, 0.0);
 /// How far a point may be from where the unit was told that a waypoint is, nautical miles.
-const SAME_NM: f64 = 0.1;
+pub(super) const SAME_NM: f64 = 0.1;
 
 impl Stations {
     /// The answer to what `unit` [looks for](Navigator::search), whose plan `flown` has.

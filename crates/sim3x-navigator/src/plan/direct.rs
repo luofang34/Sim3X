@@ -90,7 +90,7 @@ impl Navigator {
     fn flown_direct(&self) -> Option<Waypoint> {
         let plan = self.plan()?;
         let active = plan.active.filter(|active| active.is_direct);
-        let of_plan = || plan.row(active?.place)?.waypoint;
+        let of_plan = || active?.waypoint;
         plan.direct.or_else(of_plan)
     }
 
@@ -115,7 +115,7 @@ impl Navigator {
     pub(crate) fn direct_rows(&self, tab: DirectTab) -> usize {
         match tab {
             DirectTab::Waypoint => 0,
-            DirectTab::Plan => self.plan_count(),
+            DirectTab::Plan => self.plan_lines(),
             DirectTab::Nearest => self.places().map_or(0, super::Places::count),
         }
     }
@@ -163,9 +163,10 @@ impl Navigator {
             let place = self.place_in_view(page.scroll, line);
             return place.map(|place| place.waypoint);
         }
-        let first = page.scroll.first(self.plan_count(), PLAN_IN_VIEW);
+        let first = page.scroll.first(self.plan_lines(), PLAN_IN_VIEW);
         let row = self.plan()?.row(first.checked_add(line)?)?;
-        row.waypoint.filter(|_| line < PLAN_IN_VIEW)
+        row.waypoint
+            .filter(|_| line < PLAN_IN_VIEW && !row.is_head())
     }
 
     /// `waypoint` stands on the page then, whichever way it was found (sec. 5.2 and 5.3).

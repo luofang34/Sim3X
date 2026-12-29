@@ -1,5 +1,6 @@
 //! What the databases tell the navigator of the stations around it.
 
+mod airways;
 mod facts;
 mod heights;
 mod kinds;
@@ -15,7 +16,8 @@ use sim3x_avionics::navdata::{Airport, AirportFrequency, Ident, NavDb, NavPoint,
 use sim3x_avionics::suite::fms::FlightPlan;
 use sim3x_lines::{ComChannel, Direction, Miles, NavChannel, StationIdent};
 use sim3x_navigator::{
-    Answer, ENTRIES, Entry, Facts, Filter, Found, Frequency, Navigator, Offer, Places, Query, Side,
+    AirwayList, AirwayRow, Answer, ENTRIES, Entry, Facts, Filter, Found, Frequency, Navigator,
+    Offer, Places, Query, Side,
 };
 
 use heights::Heights;
@@ -83,6 +85,8 @@ pub struct Stations {
     names: Option<(LatLon, [Frequency; 4], [Option<Found>; 4])>,
     /// The waypoints that were looked for, round which place, without the way to them.
     places: Option<(LatLon, Places)>,
+    /// The list for an airway that was asked for last.
+    airways: Option<(AirwayList, Vec<AirwayRow>)>,
     /// What is known of the waypoint that was asked about last, without the way to it.
     facts: Option<Facts>,
     /// The safe heights.

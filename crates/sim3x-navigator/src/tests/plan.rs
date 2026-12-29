@@ -1,5 +1,6 @@
 //! The pages with the flight plan.
 
+mod airway;
 mod along;
 mod direct;
 mod fields;
@@ -29,10 +30,12 @@ pub(super) fn plan(idents: &[&str], active: Option<usize>) -> Plan {
     for (nth, (row, ident)) in rows.iter_mut().zip(idents).enumerate() {
         let ahead = nth > 0 && active.is_none_or(|active| nth >= active);
         *row = Some(PlanRow {
+            place: nth,
             ident: text(ident),
             name: text("Somewhere"),
             kind: RowKind::Waypoint(WaypointKind::Airport),
             waypoint: Some(place(ident, "").waypoint),
+            is_under_head: false,
             track: Direction::new(90.0).ok().filter(|_| ahead),
             distance: miles(10.0).filter(|_| ahead),
             total: miles(10.0 * nth as f64).filter(|_| ahead),
@@ -43,10 +46,13 @@ pub(super) fn plan(idents: &[&str], active: Option<usize>) -> Plan {
     Plan {
         ends: [end(idents.first()), end(idents.last())],
         count: idents.len(),
+        lines: idents.len(),
         from: 0,
         rows,
         active: active.map(|place| ActiveRow {
             place,
+            line: place,
+            waypoint: rows[place].and_then(|row| row.waypoint),
             is_direct: false,
         }),
         direct: None,
@@ -115,6 +121,7 @@ fn idents(bench: &Bench) -> Vec<String> {
     let lines = list(bench).lines;
     let words = |line: PlanLine| match line {
         PlanLine::Point(line) => line.ident.as_str().to_owned(),
+        PlanLine::Head(line) => format!("{}.{}", line.name.as_str(), line.end.as_str()),
         PlanLine::Add => PlanLine::ADD.to_owned(),
     };
     lines.into_iter().flatten().map(words).collect()
@@ -123,6 +130,7 @@ fn idents(bench: &Bench) -> Vec<String> {
 fn marks(bench: &Bench) -> [Option<LegMark>; 3] {
     list(bench).lines.map(|line| match line {
         Some(PlanLine::Point(line)) => line.leg,
+        Some(PlanLine::Head(line)) => line.leg,
         line => panic!("{line:?}"),
     })
 }
@@ -222,10 +230,9 @@ fn it_opens_with_the_leg_that_is_flown() {
 #[test]
 fn a_leg_that_is_flown_directly_begins_at_no_point() {
     let mut plan = plan(&["KA", "KB", "KC"], Some(1));
-    plan.active = Some(ActiveRow {
-        place: 1,
-        is_direct: true,
-    });
+    if let Some(active) = &mut plan.active {
+        active.is_direct = true;
+    }
     let bench = planning(plan);
     assert_eq!(marks(&bench), [None, Some(LegMark::Direct), None]);
 }
@@ -252,7 +259,7 @@ fn the_list_moves_and_ends_with_the_key_for_one_more() {
 fn a_long_plan_is_told_round_what_is_in_view() {
     let many = ["KP"; PLAN_ROWS];
     let mut long = plan(&many, Some(1));
-    long.count = 40;
+    [long.count, long.lines] = [40; 2];
     let mut bench = planning(long);
     assert_eq!(bench.unit.plan_from(), 0);
     for _ in 0..20 {

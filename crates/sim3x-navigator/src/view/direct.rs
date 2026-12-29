@@ -108,10 +108,10 @@ impl Navigator {
                 }
             }
             DirectTab::Plan => {
-                let first = page.scroll.first(self.plan_count(), PLAN_IN_VIEW);
+                let first = page.scroll.first(self.plan_lines(), PLAN_IN_VIEW);
                 let line = |nth: usize| {
                     let row = self.plan()?.row(first.saturating_add(nth))?;
-                    Some(DirectLine {
+                    (!row.is_head()).then_some(DirectLine {
                         ident: row.ident,
                         name: row.name,
                         kind: row.kind,

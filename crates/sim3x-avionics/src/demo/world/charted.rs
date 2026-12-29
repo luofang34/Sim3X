@@ -92,6 +92,18 @@ pub(super) fn stations() -> impl Iterator<Item = NavaidMark> {
         })
 }
 
+/// The points of the airway `route` in their order along it, if all are among `points`.
+pub(super) fn way(route: &str, points: &[NavPoint]) -> Vec<NavPoint> {
+    let mut legs = LOW.iter().chain(&HIGH).filter(|leg| leg.0 == route);
+    let first = legs.clone().next().map(|(_, [from, _], _)| from);
+    let idents = first
+        .into_iter()
+        .chain(legs.by_ref().map(|(_, [_, to], _)| to));
+    let point = |ident: &&str| points.iter().find(|point| point.ident == **ident).cloned();
+    let known: Option<Vec<_>> = idents.map(point).collect();
+    known.unwrap_or_default()
+}
+
 /// The airways between `points`.
 pub(super) fn airways(points: &[NavPoint]) -> Vec<AirwayLeg> {
     let end = |ident: &str| points.iter().find(|point| point.ident == ident).cloned();

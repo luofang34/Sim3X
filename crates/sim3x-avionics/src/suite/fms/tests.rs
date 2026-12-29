@@ -1,4 +1,4 @@
-use super::{LegKind, PlanCommand, PlanEdit, PlanSource, PointOrigin};
+use super::{LegKind, PlanCommand, PlanEdit, PlanSource};
 use crate::command::Command;
 use crate::demo::{Flier, World, point};
 use crate::navdata::PointKind;
@@ -8,6 +8,7 @@ use alloc::boxed::Box;
 use alloc::string::String;
 use alloc::vec::Vec;
 
+mod airway;
 mod along_track;
 mod annunciated;
 mod another_approach;
@@ -134,27 +135,6 @@ fn direct_to_on_a_course_starts_on_that_course() {
     // 131 magnetic with eleven degrees of west variation is 120 true.
     assert!((guidance.shown_deg - 120.0).abs() < 0.5, "{guidance:?}");
     assert!(guidance.across_nm.unwrap().abs() > 5.0);
-}
-
-#[test]
-fn an_airway_brings_its_points() {
-    let mut flier = eastbound();
-    let airway = |exit: &str| {
-        Command::Plan(PlanCommand::Edit(PlanEdit::InsertAirway {
-            index: 2,
-            route: "V1".to_owned(),
-            exit: exit.to_owned(),
-        }))
-    };
-    flier.send(airway("NOWHERE"));
-    assert_eq!(
-        flier.suite.alerts.messages[0].text,
-        "Airway does not join those waypoints"
-    );
-    flier.send(airway("TSV"));
-    assert_eq!(idents(&flier), ["ALPHA", "BRAVO", "CHARL", "BRAVO", "TSV"]);
-    let origin = &flier.suite.fms.plan.legs[4].origin;
-    assert_eq!(*origin, PointOrigin::Airway("V1".to_owned()));
 }
 
 #[test]

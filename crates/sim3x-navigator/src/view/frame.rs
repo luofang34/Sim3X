@@ -245,13 +245,20 @@ impl Navigator {
 
     fn right_of_plan(&self, page: PlanPage) -> Right {
         match page {
-            PlanPage::Options(..) | PlanPage::Menu | PlanPage::Asks(_) => Right::Empty,
+            PlanPage::Options(..)
+            | PlanPage::Menu
+            | PlanPage::Asks(_)
+            | PlanPage::AirwayOptions(..)
+            | PlanPage::Airway(_) => Right::Empty,
             PlanPage::Ident(_) | PlanPage::Number(..) => Right::Enter,
             PlanPage::List(moved) => {
                 let scroll = self.list_scroll(moved);
                 Right::Scroll(scroll.keys(self.plan_rows(), PLAN_IN_VIEW))
             }
             PlanPage::Several(_, scroll) => self.keys_of_found(scroll),
+            PlanPage::AirwayList(.., scroll) => {
+                Right::Scroll(scroll.keys(self.airway_count(), LINES_IN_VIEW))
+            }
             PlanPage::Direct(page) => match page.tab {
                 DirectTab::Waypoint => Right::ActivateDirect {
                     works: page.chosen.is_some(),

@@ -11,9 +11,9 @@ use crate::text::Text;
 use crate::view::{LINES_IN_VIEW, Notice};
 
 use super::{
-    AlongTrack, Around, DirectPage, DirectTouch, HoldAt, HoldNumber, HoldPage, HoldTouch,
-    IDENT_PLACES, ParallelTouch, ParallelTrack, Place, PlanKey, PlanPoint, PlanRequest, RowKind,
-    Waypoint, WaypointKey, WaypointKind,
+    AirwayChoice, AirwayPage, AirwayTouch, AlongTrack, Around, DirectPage, DirectTouch, HoldAt,
+    HoldNumber, HoldPage, HoldTouch, IDENT_PLACES, ParallelTouch, ParallelTrack, Place, PlanKey,
+    PlanPoint, PlanRequest, RowKind, Waypoint, WaypointKey, WaypointKind,
 };
 
 /// A page that has to do with the plan.
@@ -35,6 +35,13 @@ pub(crate) enum PlanPage {
     Direct(DirectPage),
     /// A hold (fig. 4-30).
     Hold(HoldAt, HoldPage),
+    /// What can be done with an airway, and the page for another in its place, if one can be
+    /// joined there.
+    AirwayOptions(PlanPoint, Option<AirwayPage>),
+    /// The page on which an airway is put together (fig. 4-25).
+    Airway(AirwayPage),
+    /// A list on that page to choose from.
+    AirwayList(AirwayPage, AirwayChoice, Scroll),
     /// A course beside the plan, before it is flown.
     Parallel(ParallelTrack),
     /// The keypad for a number on one of these pages.
@@ -107,6 +114,8 @@ pub enum PlanQuestion {
     Remove(PlanPoint),
     /// Whether to take a hold out (sec. 4.2.3.2).
     RemoveHold(PlanPoint),
+    /// Whether to take an airway out.
+    RemoveAirway(PlanPoint),
     /// Whether to take the plan away.
     Delete,
 }
@@ -140,6 +149,8 @@ pub enum PlanTouch {
     Parallel(ParallelTouch),
     /// Something on the page for a hold.
     Hold(HoldTouch),
+    /// Something on a page for an airway.
+    Airway(AirwayTouch),
 }
 
 impl PlanPage {
@@ -154,6 +165,7 @@ impl PlanPage {
             | Self::Direct(_)
             | Self::Parallel(_)
             | Self::Hold(..)
+            | Self::Airway(_)
             | Self::Number(..) => true,
             _ => false,
         }
@@ -222,6 +234,7 @@ impl Navigator {
             (PlanPage::Hold(at, page), PlanTouch::Hold(touch)) => {
                 self.touch_hold((at, page), touch)
             }
+            (_, PlanTouch::Airway(touch)) => self.touch_airway(shown, touch),
             _ => Err(Refused::KeyInhibited),
         }
     }
@@ -239,12 +252,17 @@ impl Navigator {
     fn open_point(&mut self, moved: Option<Scroll>, line: usize) -> Result<(), Refused> {
         let scroll = self.list_scroll(moved);
         let first = scroll.first(self.plan_rows(), super::PLAN_IN_VIEW);
-        let place = first.saturating_add(line);
-        let row = self.plan().and_then(|plan| plan.row(place));
+        let row = self
+            .plan()
+            .and_then(|plan| plan.row(first.saturating_add(line)));
         let row = row.filter(|_| line < super::PLAN_IN_VIEW);
         let row = row.ok_or(Refused::KeyInhibited)?;
+        if row.is_head() {
+            self.open_airway_options(&row);
+            return Ok(());
+        }
         let point = PlanPoint {
-            place,
+            place: row.place,
             ident: row.ident,
         };
         self.open(PlanPage::Options(point, row.kind, row.waypoint));
@@ -264,13 +282,14 @@ impl Navigator {
         (kind, waypoint): (RowKind, Option<Waypoint>),
         key: WaypointKey,
     ) -> Result<(), Refused> {
-        if key.at(point, kind) != Some(true) {
+        if self.waypoint_key(key, point, kind) != Some(true) {
             return Err(Refused::KeyInhibited);
         }
         match key {
             WaypointKey::Activate => self.open(PlanPage::Asks(PlanQuestion::Activate(point))),
             WaypointKey::Remove => self.open(PlanPage::Asks(match kind {
                 RowKind::Hold => PlanQuestion::RemoveHold(point),
+                RowKind::Airway { .. } => PlanQuestion::RemoveAirway(point),
                 RowKind::Waypoint(_) | RowKind::AlongTrack | RowKind::Leg => {
                     PlanQuestion::Remove(point)
                 }
@@ -284,10 +303,22 @@ impl Navigator {
                 self.open_procedures_at(waypoint.ok_or(Refused::KeyInhibited)?)?;
             }
             WaypointKey::LoadAirway => {
-                return self.not_available();
+                self.open_airway(point, waypoint.ok_or(Refused::KeyInhibited)?);
             }
         }
         Ok(())
+    }
+
+    /// Whether `key` is there for a row of `kind`, and then whether it does something. Without an
+    /// airway that leads over the waypoint there is none to load.
+    pub(crate) fn waypoint_key(
+        &self,
+        key: WaypointKey,
+        point: PlanPoint,
+        kind: RowKind,
+    ) -> Option<bool> {
+        let works = key.at(point, kind)?;
+        Some(works && (key != WaypointKey::LoadAirway || self.airway_count() > 0))
     }
 
     /// Whether `key` of the menu does something with the plan that is there (fig. 4-3).
@@ -323,6 +354,7 @@ impl Navigator {
             PlanQuestion::Remove(point) | PlanQuestion::RemoveHold(point) => {
                 PlanRequest::Remove(point)
             }
+            PlanQuestion::RemoveAirway(point) => PlanRequest::RemoveAirway(point),
             PlanQuestion::Delete => PlanRequest::Delete,
         })
     }

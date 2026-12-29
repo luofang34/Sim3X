@@ -5,6 +5,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 mod advice;
+mod airway;
 mod along_track;
 mod apart;
 mod approach;
