@@ -164,7 +164,7 @@ fn it_watches_those_that_the_crew_has_chosen() {
     assert_eq!(before, bench.unit.memory().settings.alerts);
     let mut memory = memory();
     memory.settings.alerts.airspace = [true; 6];
-    memory.settings.alerts.buffer_ft = 200;
+    memory.settings.alerts.buffer_ft = 0;
     let chosen = memory.settings.alerts;
     bench = Bench::of(memory, setup());
     assert_eq!(bench.unit.watches_airspaces(), Some(chosen));

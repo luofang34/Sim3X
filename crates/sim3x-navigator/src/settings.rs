@@ -115,8 +115,10 @@ impl NearestAirports {
     }
 }
 
-/// The alerts. What a new unit has is assumed: all off, with no distance and no buffer.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+/// The alerts. Those for airspace are off in a new unit, and their buffer is 200 ft, as in a
+/// sister unit (190-02046-01 Rev. A, "Airspace Alerts" and fig. 5-78). That the one before the
+/// destination is off in it, without a distance, is assumed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Alerts {
     /// The one before the destination is on (NSY-028).
     pub arrival: bool,
@@ -127,6 +129,17 @@ pub struct Alerts {
     pub airspace: [bool; 6],
     /// The buffer above and below airspace, feet (NSY-031).
     pub buffer_ft: u32,
+}
+
+impl Default for Alerts {
+    fn default() -> Self {
+        Self {
+            arrival: false,
+            proximity_tenths: 0,
+            airspace: [false; 6],
+            buffer_ft: 200,
+        }
+    }
 }
 
 impl Alerts {

@@ -149,8 +149,12 @@ fn how_they_stand_follows_the_aircraft() {
     assert_eq!(status(&planning), Some(AirspaceStatus::Near));
     planning.fly_to(8.0, 90.0, 2_000.0);
     assert_eq!(status(&planning), Some(AirspaceStatus::Inside));
-    // Above it, with no buffer.
+    // Above it, first within the buffer that a new unit has and then not.
     planning.fly_to(8.0, 90.0, 2_600.0);
+    assert_eq!(status(&planning), Some(AirspaceStatus::Near));
+    planning.fly_to(0.0, 90.0, 2_600.0);
+    assert_eq!(status(&planning), Some(AirspaceStatus::Ahead));
+    planning.fly_to(8.0, 90.0, 2_750.0);
     assert_eq!(status(&planning), None);
     planning.fly_to(14.5, 90.0, 2_000.0);
     assert_eq!(status(&planning), None, "it is behind");
@@ -213,8 +217,13 @@ fn the_page_of_one_has_its_limits_and_frequencies() {
 }
 
 #[test]
-fn a_new_unit_has_all_alerts_off() {
+fn a_new_unit_has_all_alerts_off_and_a_buffer() {
     let planning = Planning::new();
     let unit = planning.bench.stack.navigator().unwrap();
-    assert_eq!(unit.watches_airspaces(), Some(Alerts::default()));
+    let Alerts {
+        airspace,
+        buffer_ft,
+        ..
+    } = unit.watches_airspaces().unwrap();
+    assert_eq!((airspace, buffer_ft), ([false; 6], 200));
 }
