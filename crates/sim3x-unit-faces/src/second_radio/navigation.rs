@@ -3,7 +3,7 @@
 use sim_glass::{Canvas, PageCaps, Rect, pt};
 use sim3x_second_radio::{Bearing, IdentSign, Lower, NavView};
 
-use super::{ACTIVE, STANDBY, colour, cross, needle, volume, window};
+use super::{ACTIVE, STANDBY, colour, cross, needle, timer, volume, window};
 use crate::faces::bold;
 
 /// The strip with the sign of the Morse code, and the one with the bearing at the other side.
@@ -77,8 +77,7 @@ fn below(canvas: &mut Canvas<'_>, place: Rect, lower: &Lower) {
         }
         Lower::Volume(turned) => volume(canvas, place, turned),
         Lower::Cdi(view) => needle::draw(canvas, place, &view),
-        // What stands in it comes with the timer.
-        Lower::Timer(look) => window(canvas, place, look),
+        Lower::Timer(view) => timer::draw(canvas, place, &view),
     }
 }
 

@@ -115,6 +115,9 @@ impl SecondRadio {
             }
             (Focus::Com, Function::Timer) => whole("Freq", Some("Push TMR")),
             (Focus::Com, _) => whole("Freq", Some("Push NAV")),
+            (Focus::Function, Function::Timer) if self.session.timer.setting.is_some() => {
+                whole("Time", Some("Push ENT"))
+            }
             (Focus::Function, Function::Timer) => each("Timer Type", "Edit", Some("Push NAV")),
             (Focus::Function, _) => each("OBS", "Adjust", Some("Push NAV")),
             (Focus::Nav, _) => whole("Freq", Some("Push COM")),

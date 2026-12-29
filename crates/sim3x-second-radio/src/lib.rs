@@ -36,6 +36,7 @@ mod settings;
 mod setup;
 mod speech;
 mod text;
+mod timer;
 mod times;
 mod tuning;
 mod view;
@@ -61,9 +62,10 @@ pub use setup::Setup;
 pub use sim3x_tuning::Pair;
 pub use speech::{ComSound, Heard, Squelch, Transmission};
 pub use text::{LABEL, Text};
+pub use timer::{Count, Countdown, Part, Reading};
 pub use tuning::Tuning;
 pub use view::{
     Bar, Bearing, Beyond, ComSettingsView, ComView, CourseView, Head, IdentSign, Ink, Lit, Look,
     Lower, MenuView, NavView, PageView, Pointer, SearchView, Shown, Side, SoftKey, Standby,
-    StartPicture, Turn, View, VolumeView, Words,
+    StartPicture, TimerView, Turn, View, VolumeView, Words,
 };

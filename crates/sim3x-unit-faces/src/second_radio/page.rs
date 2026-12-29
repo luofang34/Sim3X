@@ -158,11 +158,16 @@ fn threshold(canvas: &mut Canvas<'_>, scale: Rect, settings: &ComSettings, ink: 
     canvas.line(pt(first, top), pt(first, foot), 1.5, ink);
 }
 
+/// As many of the messages as there is room for. The knob brings the others.
 fn messages(canvas: &mut Canvas<'_>, page: Rect, messages: [Option<Message>; MESSAGES]) {
     let style = Text::new(FaceId::Regular, PageCaps::SMALL, Theme::WHITE).left();
     let mut y = page.y + LINE / 2.0 + 2.0;
     for message in messages.into_iter().flatten() {
-        for line in lines(canvas, style, page.w - 2.0 * EDGE, message.as_str()) {
+        let lines = lines(canvas, style, page.w - 2.0 * EDGE, message.as_str());
+        if y + LINE * (lines.len() as f32 - 0.5) > page.bottom() {
+            break;
+        }
+        for line in lines {
             canvas.text(pt(page.x + EDGE, y), style, &line);
             y += LINE;
         }

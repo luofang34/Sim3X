@@ -7,6 +7,7 @@ use sim3x_tuning::Pair;
 use crate::course::Course;
 use crate::recent::Recents;
 use crate::settings::ComSettings;
+use crate::timer::Countdown;
 
 /// What is kept of the radio for speech.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -75,6 +76,9 @@ pub struct Memory {
     /// The course that was selected last (190-02766-02, "Specify an OBS Course").
     #[serde(default)]
     pub course: Course,
+    /// The time from which the timer counts down (190-02766-02, "Set Countdown Timer").
+    #[serde(default)]
+    pub countdown: Countdown,
 }
 
 impl Memory {
@@ -102,6 +106,7 @@ impl Memory {
             vor_info: VorInfo::Off,
             function: Function::Standby,
             course: Course::NORTH,
+            countdown: Countdown::FACTORY,
         }
     }
 }

@@ -154,7 +154,7 @@ fn the_files_of_a_flight_long_ago_are_read_whole_and_written_alike() {
         ("\"standby\":110300},\"volume\":0.7", recent.as_str()),
         (
             "\"vor_info\":\"To\",\"function\":\"Standby\"",
-            ",\"course\":360",
+            ",\"course\":360,\"countdown\":60",
         ),
     ];
     let mut written = kept.to_owned();

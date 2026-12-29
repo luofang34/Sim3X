@@ -5,11 +5,13 @@ mod course;
 mod keys;
 mod knobs;
 mod memory;
+mod messages;
 mod navigation;
 mod power;
 mod screen;
 mod search;
 mod speech;
+mod timer;
 
 use std::vec::Vec;
 

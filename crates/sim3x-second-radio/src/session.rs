@@ -4,9 +4,11 @@ use sim3x_tuning::{Decoder, TalkKey};
 
 use crate::elapsed::Lasting;
 use crate::keys::Keys;
+use crate::messages::Inbox;
 use crate::place::{Focus, Page, Pages};
 use crate::recent::Loaded;
 use crate::search::Search;
+use crate::timer::Timer;
 use crate::times::{CAMERA_S, NAV_IN_USE_S, TURNED_S, VOLUME_S};
 
 /// Everything that begins anew when the unit comes on.
@@ -39,6 +41,9 @@ pub(crate) struct Session {
     pub(crate) nav_turned: Lasting,
     /// The Morse code of the active station.
     pub(crate) decoder: Decoder,
+    pub(crate) timer: Timer,
+    /// The messages to the crew.
+    pub(crate) inbox: Inbox,
     /// The sign of a picture that was written.
     pub(crate) camera: Lasting,
 }

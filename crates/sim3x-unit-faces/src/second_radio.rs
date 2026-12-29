@@ -10,6 +10,7 @@ mod navigation;
 mod needle;
 mod page;
 mod search;
+mod timer;
 
 use sim_glass::{Canvas, PageCaps, Point, Rect, Rgba8, Theme, pt};
 use sim3x_second_radio::{

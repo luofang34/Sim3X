@@ -2,7 +2,7 @@
 
 use sim3x_lines::{Miles, NavChannel, StationIdent};
 
-use super::{CourseView, Ink, Lit, Look, Standby, VolumeView, green, waiting};
+use super::{CourseView, Ink, Lit, Standby, TimerView, VolumeView, green, waiting};
 use crate::memory::{Function, VorInfo};
 use crate::navigation::is_range;
 use crate::place::Focus;
@@ -67,8 +67,8 @@ pub enum Lower {
     Volume(VolumeView),
     /// The needle of the course.
     Cdi(CourseView),
-    /// The timer. What it shows comes with the timer.
-    Timer(Look),
+    /// The timer.
+    Timer(TimerView),
 }
 
 impl Bearing {
@@ -155,11 +155,6 @@ impl SecondRadio {
     /// The standby stands there too while it has the knob, since it could not be tuned
     /// otherwise, and while it is listened to.
     fn lower(&self) -> Lower {
-        let look = if self.has_knob(Focus::Function) {
-            Look::Framed
-        } else {
-            Look::Plain
-        };
         let is_monitoring = self.session.nav_monitoring;
         match (self.session.focus, self.memory.function) {
             (Focus::NavVolume, _) => Lower::Volume(VolumeView {
@@ -170,7 +165,7 @@ impl SecondRadio {
                 Lower::Cdi(self.course_view())
             }
             (_, Function::Timer) if self.session.focus != Focus::Nav && !is_monitoring => {
-                Lower::Timer(look)
+                Lower::Timer(self.timer_view())
             }
             _ => Lower::Standby {
                 window: waiting(

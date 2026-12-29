@@ -177,6 +177,11 @@ impl Pages {
         self.search = Some(band);
     }
 
+    /// Whether the list of messages is open, though the search may lie over it.
+    pub(crate) const fn has_messages(&self) -> bool {
+        matches!(self.opened, Some(Opened::Messages))
+    }
+
     /// The radio whose search is open.
     pub(crate) const fn searches(&self) -> Option<Band> {
         self.search

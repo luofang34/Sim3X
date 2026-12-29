@@ -70,9 +70,11 @@ impl SecondRadio {
         }
         let is_course = self.memory.function == Function::Cdi;
         self.session.pass(inputs.talk, is_course, step_s);
+        self.run_timer(step_s);
         self.settle_function();
         self.decode(step_s);
         self.hold_keys(step_s);
+        self.gather_messages();
     }
 
     /// What it says on its line to the display. A unit that does not work says nothing.

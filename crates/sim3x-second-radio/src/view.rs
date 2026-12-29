@@ -4,6 +4,7 @@ mod bar;
 mod course;
 mod navigation;
 mod search;
+mod timer;
 
 use sim3x_lines::ComChannel;
 use sim3x_tuning::Pair;
@@ -12,6 +13,7 @@ pub use bar::{Bar, Turn, Words};
 pub use course::{Beyond, CourseView, Pointer};
 pub use navigation::{Bearing, IdentSign, Lower, NavView};
 pub use search::{Head, SearchView, Shown};
+pub use timer::TimerView;
 
 use crate::elapsed::Lasting;
 use crate::memory::{Function, VorInfo};
@@ -90,8 +92,10 @@ pub enum SoftKey {
     DirectCourse,
     /// Clears the timer.
     Reset,
-    /// Starts the timer.
+    /// Starts the timer, or lets it go on.
     Start,
+    /// Stops the timer.
+    Stop,
 }
 
 impl SoftKey {
@@ -107,6 +111,7 @@ impl SoftKey {
             Self::DirectCourse => "Direct CRS",
             Self::Reset => "Reset",
             Self::Start => "Start",
+            Self::Stop => "Stop",
         }
     }
 }
@@ -177,7 +182,7 @@ pub enum PageView {
     Menu(MenuView),
     /// The settings of the radio for speech.
     ComSettings(ComSettingsView),
-    /// The list of messages.
+    /// The list of messages, from the one that the knob has scrolled it to.
     Messages([Option<Message>; MESSAGES]),
     /// The search for a frequency.
     Search(SearchView),
@@ -251,13 +256,28 @@ impl SecondRadio {
             (Focus::Com, _) => [Some(SoftKey::FindCom), Some(SoftKey::NavVolume)],
             (Focus::Nav, _) => [Some(SoftKey::FindNav), Some(SoftKey::NavVolume)],
             (Focus::NavVolume, _) => [Some(SoftKey::Home), Some(SoftKey::Back)],
-            (Focus::Function, Function::Timer) => [Some(SoftKey::Reset), Some(SoftKey::Start)],
+            (Focus::Function, Function::Timer) => self.timer_keys(),
             // Without a bearing to the station no way leads straight to it.
             (Focus::Function, _) => {
                 let direct = self.direct_course().map(|_| SoftKey::DirectCourse);
                 [direct, Some(SoftKey::Back)]
             }
         }
+    }
+
+    /// Those of the timer (190-02766-02, "Timer Controls"). That nothing stands above the one
+    /// that ends an entry is assumed.
+    const fn timer_keys(&self) -> [Option<SoftKey>; 2] {
+        let timer = &self.session.timer;
+        if timer.setting.is_some() {
+            return [None, Some(SoftKey::Cancel)];
+        }
+        let lower = match (timer.is_running, self.starts_timer()) {
+            (true, _) => Some(SoftKey::Stop),
+            (false, true) => Some(SoftKey::Start),
+            (false, false) => None,
+        };
+        [Some(SoftKey::Reset), lower]
     }
 
     /// Whether the double knob works on `focus` now.
@@ -310,7 +330,7 @@ impl SecondRadio {
                 marked: self.com_item(place),
                 settings: self.memory.com.settings,
             })),
-            Page::Messages => Side::Page(PageView::Messages(self.messages())),
+            Page::Messages => Side::Page(PageView::Messages(self.scrolled_messages())),
             Page::Search(band) => Side::Page(PageView::Search(self.search_view(band))),
         }
     }

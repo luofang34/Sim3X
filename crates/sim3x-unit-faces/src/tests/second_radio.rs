@@ -2,6 +2,7 @@
 
 mod needle;
 mod search;
+mod timer;
 
 use sim_glass::{Theme, UnitFrame};
 use sim3x_lines::{ComChannel, NavChannel, Volume};
@@ -115,6 +116,7 @@ pub(super) fn shots(faces: &mut UnitFaces) -> Vec<(&'static str, UnitFrame)> {
     let mut shots: Vec<_> = shown
         .into_iter()
         .chain(search::shots())
+        .chain(timer::shots())
         .chain(needle::shots())
         .map(|(name, bench)| (name, bench.picture(faces)))
         .collect();

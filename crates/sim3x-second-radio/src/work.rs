@@ -38,6 +38,15 @@ impl SecondRadio {
         if !matches!(action, Action::Ask(_)) {
             self.session.idle_s = 0.0;
         }
+        let was_reading = self.session.pages.has_messages();
+        let done = self.work(action);
+        if was_reading && !self.session.pages.has_messages() {
+            self.session.inbox.acknowledge();
+        }
+        done
+    }
+
+    fn work(&mut self, action: Action) -> Result<(), Refused> {
         match action {
             Action::Down(key) => self.press(key),
             Action::Up(key) => self.let_go(key),
@@ -65,6 +74,7 @@ impl SecondRadio {
         }
         if self.session.keys.is_held(Key::DoubleKnob, step_s, HOLD_S) {
             let band = self.session.focus.band();
+            self.session.timer.setting = None;
             self.session.pages.open_search(band);
         }
     }
@@ -92,6 +102,7 @@ impl SecondRadio {
             Key::UpperSoft if !takes_picture => self.press_soft(upper),
             Key::LowerSoft => self.press_soft(lower),
             Key::Menu => {
+                self.session.timer.setting = None;
                 self.session.pages.open_menu();
                 Ok(())
             }
@@ -138,10 +149,14 @@ impl SecondRadio {
             Some(SoftKey::NavVolume) => session.focus = Focus::NavVolume,
             Some(SoftKey::Home) => session.go_home(),
             Some(SoftKey::Back) if session.pages.top() == Page::Home => session.go_home(),
+            Some(SoftKey::Cancel) if session.timer.setting.is_some() => {
+                session.timer.setting = None;
+            }
             Some(SoftKey::Back | SoftKey::Cancel) => self.go_back(),
             Some(SoftKey::DirectCourse) => return self.go_direct(),
-            // They get their work with the timer.
-            Some(SoftKey::Reset | SoftKey::Start) | None => return Err(Refused::KeyInhibited),
+            Some(SoftKey::Reset) => session.timer.reset(),
+            Some(SoftKey::Start | SoftKey::Stop) => session.timer.toggle(),
+            None => return Err(Refused::KeyInhibited),
         }
         Ok(())
     }
@@ -178,6 +193,7 @@ impl SecondRadio {
                 self.nav_works()?;
                 self.session.ident_on = !self.session.ident_on;
             }
+            Page::Home if self.enter_countdown() => {}
             Page::Home => self.pass_knob_on(),
             Page::Menu { tab, place } => {
                 let item = tab.items(self.setup.has_cdi).get(place);
@@ -218,7 +234,7 @@ impl SecondRadio {
         Ok(())
     }
 
-    const fn select(&mut self, item: MenuItem) {
+    fn select(&mut self, item: MenuItem) {
         match item {
             MenuItem::VorInfo(info) => self.memory.vor_info = info,
             MenuItem::Function(function) => self.choose(function),
@@ -240,7 +256,7 @@ impl SecondRadio {
                 Ok(())
             }
             Page::Search(band) => self.turn_search(band, clicks, true),
-            Page::Messages => Err(Refused::KeyInhibited),
+            Page::Messages => self.scroll_messages(clicks),
         }
     }
 
@@ -253,8 +269,13 @@ impl SecondRadio {
             }
             Page::ComSettings { place } => self.turn_setting(place, clicks),
             Page::Search(band) => self.turn_search(band, clicks, false),
-            Page::Messages => Err(Refused::KeyInhibited),
+            Page::Messages => self.scroll_messages(clicks),
         }
+    }
+
+    fn scroll_messages(&mut self, clicks: i32) -> Result<(), Refused> {
+        self.session.inbox.scroll(clicks);
+        Ok(())
     }
 
     fn turn_home(&mut self, clicks: i32, is_outer: bool) -> Result<(), Refused> {
