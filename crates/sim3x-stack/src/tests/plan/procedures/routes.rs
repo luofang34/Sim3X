@@ -12,7 +12,12 @@ use super::*;
 /// joined or left.
 fn coded(kind: Kind, key: &str, fixes: &[&str]) -> Procedure {
     let to = |ident: &&str| {
-        let at = point(ident, PointKind::Fix, 90.0, 20.0);
+        let from_field_nm = match *ident {
+            "COAST" => 30.0,
+            "NEAR" => 10.0,
+            _ => 20.0,
+        };
+        let at = point(ident, PointKind::Fix, 90.0, from_field_nm);
         ProcedureLeg::to(at, FixRole::Enroute)
     };
     Procedure {
@@ -23,6 +28,7 @@ fn coded(kind: Kind, key: &str, fixes: &[&str]) -> Procedure {
             kind,
             runway: None,
             guidance: ApproachGuidance::Lnav,
+            also: Vec::new(),
             transitions: vec!["COAST".to_owned()],
         },
         ways: vec![(Some("COAST".to_owned()), fixes.iter().map(to).collect())],
@@ -31,7 +37,7 @@ fn coded(kind: Kind, key: &str, fixes: &[&str]) -> Procedure {
 
 /// On the page with the procedures of a plan along `idents`, at a field with a departure for two
 /// runways and an arrival for all.
-fn along(idents: &[&str]) -> Planning {
+pub(super) fn along(idents: &[&str]) -> Planning {
     let mut planning = Planning::with(idents);
     planning.world.procedures = vec![
         coded(Kind::Departure, "GOING1.RW09", &["EAST", "COAST"]),

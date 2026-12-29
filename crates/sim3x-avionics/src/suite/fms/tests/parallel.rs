@@ -198,6 +198,7 @@ pub(super) fn with_arrival() -> World {
             kind: ProcedureKind::Arrival,
             runway: None,
             guidance: ApproachGuidance::Visual,
+            also: Vec::new(),
             transitions: Vec::new(),
         },
         ways: vec![(

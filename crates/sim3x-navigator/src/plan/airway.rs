@@ -51,10 +51,10 @@ pub enum AirwayRow {
     Exit(Place),
 }
 
-/// How the airways stand among the rows of the plan.
+/// How the airways, and with them the procedures, stand among the rows of the plan.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum AirwayRows {
-    /// Their points stand there as all others.
+    /// Their points stand there as all others, and so do those of the procedures.
     Unmarked,
     /// Each has a row of its own before its points (fig. 4-27).
     Whole,

@@ -20,7 +20,7 @@ use sim3x_lines::{Direction, Latitude, Longitude, Miles};
 use crate::choices::choices;
 use crate::navigator::Navigator;
 use crate::pages::Page;
-use crate::procedures::ProcedureRequest;
+use crate::procedures::{ProcedureKind, ProcedureRequest};
 use crate::scroll::Scroll;
 use crate::text::Text;
 use crate::view::Notice;
@@ -110,12 +110,14 @@ pub struct ActiveRow {
     pub is_direct: bool,
 }
 
-/// A leg of the plan, or an airway of it. What is not known, or was flown already, is none.
+/// A leg of the plan, or an airway or a procedure of it. What is not known, or was flown already,
+/// is none.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PlanRow {
-    /// Its place in the plan. That of an airway is the place of its first leg.
+    /// Its place in the plan. That of an airway or a procedure is the place of its first leg.
     pub place: usize,
-    /// The point at its end, or what is flown until it ends at none.
+    /// The point at its end, or what is flown until it ends at none. It is empty for a procedure,
+    /// which is [told](crate::Procedures) by itself.
     pub ident: PointName,
     /// The name of that point, or that of the airway.
     pub name: Text<24>,
@@ -124,7 +126,7 @@ pub struct PlanRow {
     /// The waypoint at its end, if the aircraft can fly direct to it (sec. 5.2). Of an airway it
     /// is the one where that is joined.
     pub waypoint: Option<Waypoint>,
-    /// It belongs to what the last [such row](Self::is_head) before it stands for.
+    /// It belongs to the airway in the last row of one before it.
     pub is_under_head: bool,
     /// Its true course.
     pub track: Option<Direction>,
@@ -153,15 +155,18 @@ pub enum RowKind {
         /// How many legs it has.
         legs: usize,
     },
+    /// All the way of a procedure (fig. 6-7, 6-14 and 6-22).
+    Procedure(ProcedureKind),
 }
 
 impl RowKind {
-    /// How many legs the row stands for that belong together and can have rows of their own
-    /// behind it. None where it stands for one.
+    /// How many legs the row can stand for alone. None for a procedure, whose legs always have
+    /// rows of their own.
     const fn legs(self) -> Option<usize> {
         match self {
             Self::Airway { legs } => Some(legs),
-            Self::Waypoint(_) | Self::AlongTrack | Self::Hold | Self::Leg => None,
+            Self::Procedure(_) => None,
+            Self::Waypoint(_) | Self::AlongTrack | Self::Hold | Self::Leg => Some(1),
         }
     }
 }
@@ -169,13 +174,18 @@ impl RowKind {
 impl PlanRow {
     /// Whether the row stands for legs that belong together and not for one.
     pub(crate) const fn is_head(&self) -> bool {
-        self.kind.legs().is_some()
+        matches!(self.kind, RowKind::Airway { .. } | RowKind::Procedure(_))
+    }
+
+    /// Whether the row is that of an airway.
+    pub(crate) const fn is_airway(&self) -> bool {
+        matches!(self.kind, RowKind::Airway { .. })
     }
 
     /// Whether the leg at `place` of the plan is the last of those the row stands for.
     fn ends_with(&self, place: usize) -> bool {
-        let legs = self.kind.legs().unwrap_or(1);
-        self.place.checked_add(legs) == place.checked_add(1)
+        let end = |legs| self.place.checked_add(legs);
+        self.kind.legs().and_then(end) == place.checked_add(1)
     }
 }
 
@@ -310,9 +320,9 @@ impl Plan {
         self.rows.iter().flatten().copied().find(is_it)
     }
 
-    /// The row of several legs of which the first is at `place`.
-    pub(crate) fn head(&self, place: usize) -> Option<PlanRow> {
-        let is_it = |row: &PlanRow| row.place == place && row.is_head();
+    /// The row of the airway of which the first leg is at `place`.
+    pub(crate) fn airway(&self, place: usize) -> Option<PlanRow> {
+        let is_it = |row: &PlanRow| row.place == place && row.is_airway();
         self.rows.iter().flatten().copied().find(is_it)
     }
 

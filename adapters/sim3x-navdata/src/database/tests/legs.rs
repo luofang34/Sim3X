@@ -116,6 +116,10 @@ fn a_departure_is_loaded_for_a_runway_that_the_list_does_not_name() {
     let db = Sim3xNavDb::new(parts()).expect("every part is sound");
     let listed = db.procedures("KILG");
     assert!(listed.iter().all(|head| head.key != OF_ONE), "{listed:?}");
+    // The entry that it is flown like still answers to it.
+    let titles = listed.iter().filter(|head| head.is_called(OF_ONE));
+    let titles: Vec<_> = titles.map(|head| head.title.as_str()).collect();
+    assert_eq!(titles, ["JOINN1 RW 01, 32"]);
     let mut suite = Suite::new(c172s("N12345"));
     let load = PlanCommand::Load {
         airport: "KILG".to_owned(),
@@ -131,4 +135,75 @@ fn a_departure_is_loaded_for_a_runway_that_the_list_does_not_name() {
         "{:?}",
         suite.fms.plan.legs
     );
+}
+
+/// The main display loads a route by its entry in the list, so that all that is flown has to be
+/// the same for every runway which that entry names.
+#[test]
+fn runways_share_an_entry_of_the_list_only_where_all_is_flown_alike() {
+    const OF_28: &str = "SUSAP KMIVK6DLEEAH61RW28";
+    const OF_32: &str = "SUSAP KMIVK6DLEEAH61RW32";
+    let titles = |text: Option<String>| {
+        let db = Sim3xNavDb::new(Parts {
+            service_levels: text.map(String::into_bytes),
+            ..parts()
+        });
+        let heads = db.expect("every part is sound").procedures("KMIV");
+        let titles = heads.into_iter().map(|head| head.title);
+        titles.collect::<Vec<_>>()
+    };
+    let text = String::from_utf8(legs_of_the_cycle()).expect("it is text");
+    assert_eq!(
+        titles(Some(text.clone())),
+        [
+            "LEEAH6 RW 10",
+            "LEEAH6 RW 14",
+            "LEEAH6 RW 28",
+            "LEEAH6 RW 32"
+        ]
+    );
+    // Runway 32 is left as runway 28 is.
+    let others = text.lines().filter(|line| !line.starts_with(OF_32));
+    let same = text.lines().filter(|line| line.starts_with(OF_28));
+    let lines = others.map(str::to_owned);
+    let lines = lines.chain(same.map(|line| line.replace(OF_28, OF_32)));
+    let lines: Vec<String> = lines.collect();
+    assert_eq!(
+        titles(Some(lines.join("\n"))),
+        ["LEEAH6 RW 10", "LEEAH6 RW 14", "LEEAH6 RW 28, 32"]
+    );
+    // Without the text no more is flown than the one fix.
+    assert_eq!(titles(None), ["LEEAH6"]);
+}
+
+/// A database without the legs does not tell the runways of this departure apart, and gives it
+/// one key for all. With the legs that key names none of them, and nothing is flown in its place.
+#[test]
+fn a_departure_kept_under_a_name_the_database_has_no_longer_is_taken_out_and_told() {
+    const FOR_ALL: &str = "LEEAH6";
+    let [before, now] = [None, Some(legs_of_the_cycle())].map(|text| {
+        let db = Sim3xNavDb::new(Parts {
+            service_levels: text,
+            ..parts()
+        });
+        db.expect("every part is sound")
+    });
+    let mut suite = Suite::new(c172s("N12345"));
+    let load = PlanCommand::Load {
+        airport: "KMIV".to_owned(),
+        key: FOR_ALL.to_owned(),
+        transition: None,
+        activate: false,
+    };
+    assert_eq!(suite.command(Command::Plan(load), &before), Ok(()));
+    let looked_up = |db: &Sim3xNavDb| {
+        let mut suite = Suite::remembering(c172s("N12345"), suite.memory());
+        suite.look_up_plans(db);
+        let keys = suite.fms.plan.procedures.iter().map(|p| p.key.clone());
+        let told = suite.alerts.messages.iter().map(|m| m.text.clone());
+        (keys.collect::<Vec<_>>(), told.collect::<Vec<_>>())
+    };
+    assert_eq!(looked_up(&before), (vec![FOR_ALL.to_owned()], Vec::new()));
+    let told = "Procedures not in the database were taken out of flight plans";
+    assert_eq!(looked_up(&now), (Vec::new(), vec![told.to_owned()]));
 }

@@ -11,7 +11,7 @@ use super::super::ink::{Ink, Shape};
 use super::bench::Bench;
 use super::planning::press;
 use super::route::leg;
-use super::{PageView, ink, touched};
+use super::{PageView, Shots, ink, touched};
 
 /// The bench on `leg` with the page on its screen.
 fn guided(leg: Leg) -> Bench {
@@ -27,7 +27,7 @@ fn with(sequence: Sequence) -> Leg {
 }
 
 /// What the walk over the pages does not come to.
-pub(super) fn shots() -> Vec<(String, Bench)> {
+pub(super) fn shots() -> Shots {
     let held = Direction::new(263.0).unwrap();
     let mut without = guided(leg());
     without.inputs.satellites.report = None;

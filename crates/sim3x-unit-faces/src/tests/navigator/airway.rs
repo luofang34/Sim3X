@@ -8,9 +8,9 @@ use sim3x_navigator::{
 
 use super::super::ink::Shape;
 use super::bench::Bench;
-use super::ink;
 use super::planning::{press, press_word};
 use super::route::{plan_of, text, waypoint};
+use super::{Shots, ink};
 
 /// The points of V165 with what stands under each: a name, or a region where there is none.
 const EXITS: [(&str, &str, WaypointKind); 5] = [
@@ -116,7 +116,7 @@ pub(super) fn from_ubg() -> Bench {
 }
 
 /// What the walk over the pages does not come to.
-pub(super) fn shots() -> Vec<(String, Bench)> {
+pub(super) fn shots() -> Shots {
     let mut first = with_airway(AirwayRows::Whole, 3);
     press(&mut first, Touch::Drag(-9));
     let shots = [

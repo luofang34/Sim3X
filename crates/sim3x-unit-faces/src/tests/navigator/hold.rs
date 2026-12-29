@@ -7,8 +7,8 @@ use sim3x_navigator::{
 
 use super::super::ink::Ink;
 use super::bench::Bench;
-use super::ink;
 use super::planning::{planning, press, press_word};
+use super::{Shots, ink};
 
 const NUMBER: fn(HoldNumber) -> PlanTouch = |number| PlanTouch::Hold(HoldTouch::Number(number));
 
@@ -55,7 +55,7 @@ fn loaded_at_direct() -> Bench {
 }
 
 /// The pages with what the crew has set.
-pub(super) fn shots() -> Vec<(String, Bench)> {
+pub(super) fn shots() -> Shots {
     let mut set = at_waypoint();
     enter(&mut set, HoldNumber::Course, &[3, 4, 1]);
     press(&mut set, Touch::Enter);

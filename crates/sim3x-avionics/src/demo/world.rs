@@ -316,6 +316,7 @@ impl NavDb for World {
             kind: ProcedureKind::Approach,
             runway: Some("09".to_owned()),
             guidance,
+            also: Vec::new(),
             transitions: vec!["ALPHA".to_owned()],
         };
         let mut heads = vec![

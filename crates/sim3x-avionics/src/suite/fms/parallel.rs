@@ -75,7 +75,7 @@ impl FlightPlan {
     /// The same for one that can be flown beside. The last of these before an approach leads to
     /// the fix at which that begins (190-01004-03 Rev. P, chapter 17).
     fn line_beside(&self, index: usize) -> Option<[LatLon; 2]> {
-        let leads_there = self.begin_of_approach() == Some(index);
+        let leads_there = self.begin_of(ProcedureKind::Approach) == Some(index);
         self.straight(index)
             .filter(|_| leads_there || !self.is_of_an_approach(index))
     }

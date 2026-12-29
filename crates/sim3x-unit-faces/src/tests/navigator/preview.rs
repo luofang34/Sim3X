@@ -11,9 +11,9 @@ use sim3x_navigator::{
 use super::super::ink::Ink;
 use super::airway::from_ubg;
 use super::bench::Bench;
-use super::ink;
 use super::planning::{planning, press, press_word};
 use super::route::text;
+use super::{Shots, ink};
 use crate::navigator::{AIRWAY, PLAN};
 
 /// The points of a way from the south to the north with where they lie, nautical miles from its
@@ -94,7 +94,7 @@ fn of_airway() -> Bench {
 }
 
 /// The picture of the plan on another scale.
-pub(super) fn shots() -> Vec<(String, Bench)> {
+pub(super) fn shots() -> Shots {
     let mut near = of_plan();
     for _ in 0..2 {
         press(&mut near, Touch::Plan(PlanTouch::Preview(PreviewTouch::In)));

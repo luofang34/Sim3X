@@ -10,6 +10,7 @@ use crate::plan::{
     Beside, IDENT_PLACES, PLAN_IN_VIEW, Place, PlanField, PlanKey, PlanNumber, PlanPage, PlanPoint,
     PlanQuestion, PlanRow, PointName, RowKind, Waypoint, WaypointKey,
 };
+use crate::procedures::{LoadedProcedure, ProcedureKind};
 use crate::scroll::Scroll;
 use crate::text::Text;
 use crate::units::NavAngle;
@@ -76,7 +77,7 @@ pub struct PlanListView {
 pub enum PlanLine {
     /// A point of the plan.
     Point(PointLine),
-    /// What several legs belong to, before their points (fig. 4-27).
+    /// What several legs belong to, before their points (fig. 4-27 and 6-7).
     Head(HeadLine),
     /// The key for one more.
     Add,
@@ -90,13 +91,25 @@ impl PlanLine {
 /// What several legs belong to in its line, which is a key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HeadLine {
-    /// What that is called.
-    pub name: Text<24>,
-    /// The point at the end of the legs.
-    pub end: PointName,
+    /// What that is.
+    pub head: Head,
     /// While its points are not shown: the leg that is flown begins or ends at one of them. That
     /// the mark stands here then is assumed.
     pub leg: Option<LegMark>,
+}
+
+/// What several legs of the plan belong to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Head {
+    /// An airway.
+    Airway {
+        /// Its name.
+        name: Text<24>,
+        /// The point at which it is left.
+        exit: PointName,
+    },
+    /// A procedure of this kind (fig. 6-7, 6-14 and 6-22).
+    Procedure(ProcedureKind, LoadedProcedure),
 }
 
 /// A point of the plan in its line, which is a key.
@@ -114,11 +127,11 @@ pub struct PointLine {
     pub leg: Option<LegMark>,
     /// The leg is flown beside the plan (sec. 4.3.5).
     pub is_beside: bool,
-    /// It belongs to what stands in the last [`HeadLine`] before it, from which a line leads here.
+    /// It is on the airway in the last [`HeadLine`] of one before it, from which a line leads here.
     pub branch: Option<Branch>,
 }
 
-/// How the line that leads from a row of several legs to their points goes on at one of them
+/// How the line that leads from the row of an airway to its points goes on at one of them
 /// (fig. 4-27).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Branch {
@@ -174,7 +187,9 @@ impl WaypointView {
         match self.kind {
             RowKind::Hold => "Hold Options",
             RowKind::Airway { .. } => AirwayOptionsView::TITLE,
-            RowKind::Waypoint(_) | RowKind::AlongTrack | RowKind::Leg => "Waypoint Options",
+            RowKind::Waypoint(_) | RowKind::AlongTrack | RowKind::Leg | RowKind::Procedure(_) => {
+                "Waypoint Options"
+            }
         }
     }
 }
@@ -306,10 +321,10 @@ impl Navigator {
                 };
                 let of = |point: PlanPoint| {
                     let plan = self.plan()?;
-                    Some((plan.before(point.place), plan.head(point.place)))
+                    Some((plan.before(point.place), plan.airway(point.place)))
                 };
-                let (from, head) = view.point().and_then(of).unwrap_or_default();
-                let airway = head.map(|head| head.name);
+                let (from, airway) = view.point().and_then(of).unwrap_or_default();
+                let airway = airway.map(|airway| airway.name);
                 PlanPageView::Asks(QuestionView {
                     from,
                     airway,
@@ -349,9 +364,8 @@ impl Navigator {
             let row = plan?.row(line)?;
             if row.is_head() {
                 return Some(PlanLine::Head(HeadLine {
-                    name: row.name,
-                    end: row.ident,
-                    leg: self.head_mark(line),
+                    head: self.head(&row)?,
+                    leg: row.is_airway().then(|| self.airway_mark(line)).flatten(),
                 }));
             }
             Some(PlanLine::Point(PointLine {
@@ -372,7 +386,17 @@ impl Navigator {
         }
     }
 
-    /// How the line of the points under a row of several legs goes on at the one in `line`.
+    fn head(&self, row: &PlanRow) -> Option<Head> {
+        if let RowKind::Procedure(kind) = row.kind {
+            return Some(Head::Procedure(kind, self.procedures().loaded(kind)?));
+        }
+        Some(Head::Airway {
+            name: row.name,
+            exit: row.ident,
+        })
+    }
+
+    /// How the line of the points under the row of an airway goes on at the one in `line`.
     fn branch(&self, line: usize) -> Branch {
         let next = line.checked_add(1).and_then(|next| self.plan()?.row(next));
         if next.is_some_and(|row| row.is_under_head) {
@@ -382,9 +406,9 @@ impl Navigator {
         }
     }
 
-    /// The mark on the row of several legs at `line`, which stands for the leg that is flown or
+    /// The mark on the row of an airway at `line`, which stands for the leg that is flown or
     /// for the one before it.
-    fn head_mark(&self, line: usize) -> Option<LegMark> {
+    fn airway_mark(&self, line: usize) -> Option<LegMark> {
         let plan = self.plan()?;
         let active = plan.active?;
         if active.line == line {

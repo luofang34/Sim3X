@@ -185,11 +185,16 @@ impl Navigator {
         let loaded = procedures.loaded(kind);
         let is_there = |loaded: LoadedProcedure| at.is_none_or(|at| at == loaded.airport);
         if loaded.is_some_and(is_there) {
-            self.open_of_procedures(ProcedurePage::Options(kind));
+            self.open_procedure_options(kind);
             return Ok(());
         }
         self.select_at(kind, at.or(procedures.airport(kind)));
         Ok(())
+    }
+
+    /// Opens what can be done with the one of `kind` that is in the plan.
+    pub(crate) fn open_procedure_options(&mut self, kind: ProcedureKind) {
+        self.open_of_procedures(ProcedurePage::Options(kind));
     }
 
     fn select_at(&mut self, kind: ProcedureKind, airport: Option<Text<8>>) {

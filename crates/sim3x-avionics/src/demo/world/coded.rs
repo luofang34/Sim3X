@@ -213,6 +213,7 @@ pub(super) fn approaches() -> Vec<Procedure> {
             kind: ProcedureKind::Approach,
             runway: Some("09".to_owned()),
             guidance,
+            also: Vec::new(),
             transitions: ways.iter().filter_map(|(name, _)| name.clone()).collect(),
         },
         ways,

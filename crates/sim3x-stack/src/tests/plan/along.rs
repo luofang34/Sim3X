@@ -11,7 +11,7 @@ use sim3x_navigator::PlanRow;
 use super::*;
 
 impl Planning {
-    fn put(&mut self, place: usize, turns: bool, digits: &[u8]) {
+    pub(super) fn put(&mut self, place: usize, turns: bool, digits: &[u8]) {
         self.show(place);
         self.plan(PlanTouch::Waypoint(WaypointKey::AlongTrack));
         if turns {
@@ -84,6 +84,7 @@ fn to_a_radial() -> Procedure {
             kind: ProcedureKind::Departure,
             runway: Some("09".into()),
             guidance: ApproachGuidance::Visual,
+            also: Vec::new(),
             transitions: Vec::new(),
         },
         ways: vec![(None, vec![leg])],

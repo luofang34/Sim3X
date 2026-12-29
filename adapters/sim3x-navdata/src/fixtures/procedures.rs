@@ -199,6 +199,27 @@ fn departure() -> Vec<Branch> {
     ]
 }
 
+/// A departure whose runways lead to one fix, each on headings of its own, as the text of the
+/// legs has it.
+fn headings() -> Vec<Branch> {
+    const LEEAH: Option<[f64; 2]> = Some([39.260_91, -74.953_06]);
+    let runway_end = |name| {
+        let heading = Leg("", None, above(485), Leg::PLAIN);
+        Branch(
+            name,
+            0,
+            vec![heading, Leg("LEEAH", LEEAH, above(1_800), Leg::PLAIN)],
+        )
+    };
+    let mut branches = Vec::from(["RW10", "RW14", "RW28", "RW32"].map(runway_end));
+    let way_out = vec![
+        Leg("LEEAH", LEEAH, above(1_800), Leg::PLAIN),
+        Leg("ATR", Some([38.809_9, -75.211_3]), ANY, Leg::PLAIN),
+    ];
+    branches.push(Branch("ATR", 2, way_out));
+    branches
+}
+
 fn arrival() -> Vec<Branch> {
     vec![
         Branch("BUBBI", 2, vec![Leg("BUBBI", Some([38.0, -77.0]), ANY, 0)]),
@@ -212,7 +233,7 @@ fn arrival() -> Vec<Branch> {
 }
 
 /// Wilmington's ILS 01 and RNAV 01 as they are coded, a departure and an arrival whose
-/// runway ends differ, and two stretches of V16.
+/// runway ends differ, Millville's LEEAH SIX, and two stretches of V16.
 pub(crate) fn delaware_pack() -> Vec<u8> {
     let v16 = vec![
         ("PSK", [37.087_686, -80.712_883], true, 0),
@@ -233,6 +254,7 @@ pub(crate) fn delaware_pack() -> Vec<u8> {
             Procedure("KILG", "R01", 2, b'R', rnav()),
             Procedure("KILG", "V34", 2, b'V', way_in_alone()),
             Procedure("KILG", "VECTR1", 0, b'5', vectors()),
+            Procedure("KMIV", "LEEAH6", 0, b'5', headings()),
         ],
     )
 }

@@ -12,7 +12,7 @@ use super::super::ink::Ink;
 use super::bench::Bench;
 use super::planning::press;
 use super::route::waypoint;
-use super::{ink, touched};
+use super::{Shots, ink, touched};
 
 fn text<const N: usize>(words: &str) -> Text<N> {
     Text::new(words).unwrap()
@@ -136,7 +136,7 @@ fn informed(kind: WaypointKind) -> Bench {
 }
 
 /// What the walk over the pages does not come to.
-pub(super) fn shots() -> Vec<(String, Bench)> {
+pub(super) fn shots() -> Shots {
     let mut lit = informed(WaypointKind::Airport);
     press_airport(&mut lit, AirportKey::Runways);
     press(&mut lit, Touch::Info(InfoTouch::Runway));
@@ -319,7 +319,7 @@ fn until_a_waypoint_is_chosen_the_page_asks_for_one() {
     press_word(&mut bench, InfoView::EMPTY, InfoTouch::Waypoint);
 }
 
-// Fig. 7-7: over the name of each stands what it is.
+// Fig. 7-7: in the corner of each key, over the name, stands what it is.
 #[test]
 fn the_procedures_of_an_airport_say_what_they_are() {
     let mut bench = informed(WaypointKind::Airport);
@@ -336,5 +336,7 @@ fn the_procedures_of_an_airport_say_what_they_are() {
     }
     let kinds = page.words.iter().filter(|word| word.text == "Approach");
     assert_eq!(kinds.count(), 2);
-    assert!(page.word("Departure").over.y < page.word("SNAKO1").over.y);
+    let (kind, name) = (page.word("Departure").over, page.word("SNAKO1").over);
+    assert!(kind.y < name.y && kind.h < name.h);
+    assert!(kind.right() < name.x, "{kind:?} {name:?}");
 }

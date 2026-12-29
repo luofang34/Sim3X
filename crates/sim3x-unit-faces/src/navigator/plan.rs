@@ -2,9 +2,9 @@
 
 use sim_glass::{Align, Canvas, PageCaps, Point, Rect, Text, Theme, pt};
 use sim3x_navigator::{
-    Branch, HeadLine, IdentView, LegMark, Place, PlanKey, PlanLine, PlanListView, PlanMenuView,
-    PlanPageView, PlanTouch, PlanValue, PointLine, QuestionView, RowKind, SeveralView, Touch,
-    WaypointKey, WaypointView,
+    Branch, Head, HeadLine, IdentView, LegMark, Place, PlanKey, PlanLine, PlanListView,
+    PlanMenuView, PlanPageView, PlanTouch, PlanValue, PointLine, QuestionView, RowKind,
+    SeveralView, Touch, WaypointKey, WaypointView,
 };
 
 use super::airway;
@@ -12,6 +12,7 @@ use super::entries::{EDGE, ROWS, TITLE, frame, row, shown, title};
 use super::keys::Key;
 use super::pads;
 use super::preview;
+use super::procedures;
 use super::signs::{bare, body, direct, head, symbol, waypoint};
 use super::writing::{Writing, angle, in_lines};
 use crate::faces::bold;
@@ -101,14 +102,22 @@ fn point(nth: usize, shown: &PointLine) -> Rect {
 }
 
 /// The key for several legs is as wide as a point with its figures.
-fn of_head(nth: usize, shown: &HeadLine) -> Key {
+fn head_key(nth: usize) -> Rect {
     let Rect { y, h, .. } = line(nth);
     let [x, _] = POINT;
     let [values, wide] = VALUES;
-    let place = Rect::new(x, y, values + wide - x, h).inset(2.0);
-    let whole = with_exit(shown.name.as_str(), shown.end.as_str());
-    let words = format!("Airway - {whole}");
-    Key::words(place, words, Touch::Plan(PlanTouch::Point(nth)))
+    Rect::new(x, y, values + wide - x, h).inset(2.0)
+}
+
+fn of_head(nth: usize, shown: &HeadLine) -> Key {
+    let touch = PlanTouch::Point(nth);
+    match shown.head {
+        Head::Airway { name, exit } => {
+            let words = format!("Airway - {}", with_exit(name.as_str(), exit.as_str()));
+            Key::words(head_key(nth), words, Touch::Plan(touch))
+        }
+        Head::Procedure(..) => bare(head_key(nth), touch),
+    }
 }
 
 /// An airway with the point where the plan leaves it.
@@ -146,9 +155,19 @@ fn list(canvas: &mut Canvas<'_>, page: &PlanListView, writing: &Writing) {
     let small = bold(PageCaps::SMALL, Theme::LABEL).right();
     canvas.text(COLUMNS, small, &format!("{first} / {second}"));
     for (nth, shown) in shown(&page.lines) {
-        if let PlanLine::Point(shown) = shown {
-            frame(canvas, line(nth));
-            of_plan(canvas, nth, &shown, writing);
+        match shown {
+            PlanLine::Point(shown) => {
+                frame(canvas, line(nth));
+                of_plan(canvas, nth, &shown, writing);
+            }
+            PlanLine::Head(HeadLine {
+                head: Head::Procedure(kind, loaded),
+                ..
+            }) => {
+                body(canvas, head_key(nth));
+                procedures::over_legs(canvas, head_key(nth), kind, &loaded);
+            }
+            PlanLine::Head(_) | PlanLine::Add => {}
         }
     }
     branches(canvas, page);
@@ -186,7 +205,11 @@ fn of_plan(canvas: &mut Canvas<'_>, nth: usize, shown: &PointLine, writing: &Wri
     body(canvas, place);
     let kind = match shown.kind {
         RowKind::Waypoint(kind) => Some(kind),
-        RowKind::AlongTrack | RowKind::Hold | RowKind::Leg | RowKind::Airway { .. } => None,
+        RowKind::AlongTrack
+        | RowKind::Hold
+        | RowKind::Leg
+        | RowKind::Airway { .. }
+        | RowKind::Procedure(_) => None,
     };
     let colours = [of(Theme::CYAN), Theme::WHITE];
     waypoint(

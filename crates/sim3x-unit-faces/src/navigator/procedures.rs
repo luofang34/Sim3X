@@ -41,9 +41,7 @@ pub(super) fn keys(page: &ProceduresView) -> Vec<Key> {
         ProceduresView::Selection(page) => of_selection(page),
         ProceduresView::List(page) => {
             let lines = shown(&page.lines);
-            lines
-                .map(|(nth, line)| of_line(page.list, nth, line))
-                .collect()
+            lines.map(|(nth, line)| of_line(nth, line)).collect()
         }
         ProceduresView::Channel(_) => pads::digits(),
         ProceduresView::Options(page) => of_options(page),
@@ -91,6 +89,9 @@ pub(super) fn over(canvas: &mut Canvas<'_>, page: &ProceduresView) {
                 if let ProcedureRow::Procedure(line) = line {
                     let mut place = row(ROWS, page.lines.len(), nth);
                     if matches!(page.list, ProcedureList::Every { .. }) {
+                        let corner = pt(place.x + 8.0, place.y + 11.0);
+                        let label = bold(PageCaps::SMALL, Theme::WHITE).left();
+                        canvas.text(corner, label, line.kind.as_str());
                         [_, place] = Ui::<Touch>::name_and_value(place);
                     }
                     let words = Named::of(&line);
@@ -203,6 +204,29 @@ fn in_plan(canvas: &mut Canvas<'_>, key: Rect, kind: ProcedureKind, loaded: &Loa
     canvas.text_fitted(row(0.78), style, room, level.as_str());
 }
 
+/// What stands on the `key` over the legs of a procedure in the plan: one line if it has room for
+/// that, and two otherwise (fig. 6-7, 6-14 and 6-22).
+pub(super) fn over_legs(
+    canvas: &mut Canvas<'_>,
+    key: Rect,
+    kind: ProcedureKind,
+    loaded: &LoadedProcedure,
+) {
+    let (Point { x, y }, room) = (key.centre(), key.w - 12.0);
+    let style = bold(PageCaps::ROW, Theme::WHITE);
+    let first = format!("{} - {}", kind.as_str(), loaded.airport.as_str());
+    let whole = format!("{first} {}", loaded.name.as_str());
+    if loaded.level.is_none() && canvas.width(style, &whole) <= room {
+        return canvas.text(pt(x, y), style, &whole);
+    }
+    let named = Named {
+        before: loaded.name.as_str().to_owned(),
+        level: loaded.level.map(|level| level.as_str().to_owned()),
+    };
+    canvas.text_fitted(pt(x, key.y + key.h * 0.29), style, room, &first);
+    named.draw(canvas, pt(x, key.y + key.h * 0.71), room, Theme::WHITE);
+}
+
 /// Where a key of the page stands on which a procedure of `kind` is put together. What is flown
 /// first stands before the other: of a departure the runway, and of an arrival the transition
 /// (fig. 6-5 and 6-12).
@@ -264,15 +288,10 @@ fn of_selection(page: &SelectionView) -> Vec<Key> {
     keys.map(key).collect()
 }
 
-/// The chosen one is lit. What a procedure is called is written over its key, and in the list of
-/// all what it is stands over that.
-fn of_line(list: ProcedureList, nth: usize, (line, is_chosen): (ProcedureRow, bool)) -> Key {
+/// The chosen one is lit. What a procedure is called is written over its key.
+fn of_line(nth: usize, (line, is_chosen): (ProcedureRow, bool)) -> Key {
     let touch = did(ProcedureTouch::Choose(nth));
     let words = match line {
-        ProcedureRow::Procedure(line) if matches!(list, ProcedureList::Every { .. }) => {
-            let look = Look::Value(line.kind.as_str().to_owned(), String::new());
-            return Key::new(row(ROWS, 3, nth), look, touch);
-        }
         ProcedureRow::Procedure(_) => String::new(),
         ProcedureRow::Transition(line) => line.as_str().to_owned(),
         ProcedureRow::Runway(line) => line.as_str().to_owned(),
@@ -376,7 +395,9 @@ pub(super) fn of_window(page: &WindowView) -> Vec<Key> {
     let key = |(nth, key): (usize, WindowKey)| {
         let place = ANSWERS.cell([2, 1], [nth, 0], 2.0 * GAP);
         let words = match key {
-            WindowKey::Remain | WindowKey::FlyHold | WindowKey::SkipHold => in_lines(key.as_str()),
+            WindowKey::Remain => in_lines(key.as_str()),
+            // The keys of one window have their words in the same lines, however long they are.
+            WindowKey::FlyHold | WindowKey::SkipHold => key.as_str().replace(' ', "\n"),
             WindowKey::Missed => key.as_str().replacen(" Missed ", "\nMissed\n", 1),
         };
         in_rows(place, &words, Touch::Window(key))
@@ -395,7 +416,7 @@ pub(super) fn window(canvas: &mut Canvas<'_>, page: &WindowView) {
     for (words, size, y) in lines {
         let style = bold(size, Theme::WHITE);
         for (nth, line) in words.into_iter().enumerate() {
-            let y = WINDOW.y + y + 20.0 * nth as f32;
+            let y = WINDOW.y + y + 1.5 * size * nth as f32;
             canvas.text_fitted(pt(WINDOW.centre().x, y), style, WINDOW.w - 20.0, line);
         }
     }

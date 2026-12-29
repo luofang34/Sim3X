@@ -9,10 +9,10 @@ use sim3x_navigator::{
 use super::super::ink::Ink;
 use super::bench::Bench;
 use super::route::waypoint;
-use super::{PageView, faces, ink, touched};
+use super::{PageView, Shots, faces, ink, touched};
 
 /// What the walk over the pages does not come to: the list at both ends and with nothing in it.
-pub(super) fn shots() -> Vec<(String, Bench)> {
+pub(super) fn shots() -> Shots {
     let mut first = planning();
     press(&mut first, Touch::Up);
     let mut last = planning();

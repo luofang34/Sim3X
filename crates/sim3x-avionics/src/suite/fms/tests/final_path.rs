@@ -57,6 +57,7 @@ fn in_world(
             kind: ProcedureKind::Approach,
             runway: runway.map(ToOwned::to_owned),
             guidance,
+            also: Vec::new(),
             transitions: Vec::new(),
         },
         ways: vec![(None, legs)],
