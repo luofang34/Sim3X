@@ -11,7 +11,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use super::*;
-use crate::aircraft::{CoDetector, Fitted, c172s};
+use crate::aircraft::{AudioPanelKind, CoDetector, Fitted, c172s};
 use crate::command::{Command, RadioCommand, TunerId};
 use crate::demo::{Flier, LOCALIZER_KHZ, VOR_KHZ};
 use crate::sensed::{CYLINDERS, EngineSensors, NavGuidance, NavigatorLink};
@@ -164,6 +164,7 @@ fn complete() -> Aircraft {
         co_detector: Some(CoDetector::default()),
         lights_controller: true,
         incidence_probe: true,
+        audio_panel: AudioPanelKind::Remote,
         ..Fitted::default()
     };
     aircraft

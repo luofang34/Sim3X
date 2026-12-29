@@ -411,6 +411,7 @@ pub fn c172s(registration: &str) -> Aircraft {
         },
         fitted: super::Fitted {
             incidence_probe: true,
+            audio_panel: super::AudioPanelKind::Remote,
             ..super::Fitted::default()
         },
         autopilot: AutopilotLimits {

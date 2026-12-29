@@ -19,6 +19,34 @@ impl Default for CoDetector {
     }
 }
 
+/// How the audio panel of an aircraft is worked, by which the display has more or less to do
+/// with it. The kinds are those of 190-01115-01, section 31.4.26.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum AudioPanelKind {
+    /// There is none.
+    #[default]
+    None,
+    /// It has keys of its own. It tells the display which radio is talked on, and is not
+    /// worked from there.
+    OwnKeys,
+    /// It is worked at the display.
+    Remote,
+}
+
+impl AudioPanelKind {
+    /// Whether there is one, which then selects the radio that is talked on.
+    #[must_use]
+    pub const fn is_fitted(self) -> bool {
+        !matches!(self, Self::None)
+    }
+
+    /// Whether the display has the controls of it: a box on its bar and a page.
+    #[must_use]
+    pub const fn is_worked_at_display(self) -> bool {
+        matches!(self, Self::Remote)
+    }
+}
+
 /// What one aircraft has and another one lacks; none of it by default. The display shows
 /// nothing of a unit that is not here, nor misses it.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
@@ -34,6 +62,8 @@ pub struct Fitted {
     pub other_autopilot: bool,
     /// A probe that measures the angle of attack.
     pub incidence_probe: bool,
+    /// The audio panel.
+    pub audio_panel: AudioPanelKind,
     /// The crew is reminded on the ground of an altimeter that is not set to the field.
     pub baro_reminder: bool,
 }

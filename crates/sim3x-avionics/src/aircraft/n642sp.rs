@@ -6,7 +6,9 @@
 use alloc::vec;
 
 use super::c172s::gauge;
-use super::{Aircraft, BandKind, EngineStrip, EngineValue, StartupExtent, StripPart, c172s};
+use super::{
+    Aircraft, AudioPanelKind, BandKind, EngineStrip, EngineValue, StartupExtent, StripPart, c172s,
+};
 use crate::suite::settings::{DataBarSetup, DataField, FlightField, PlaceField, PlanField};
 
 use BandKind::{Caution, Normal, Plain, Warning};
@@ -26,9 +28,6 @@ fn strip() -> EngineStrip {
 }
 
 /// The seven fields of its bar, and the ground speed for a pilot who asks for all eight.
-///
-/// The second communication radio and the audio panel stand on the bar too and leave room for
-/// the first three; the others follow as the pilot asks for more.
 fn data_bar() -> DataBarSetup {
     DataBarSetup {
         fields: vec![
@@ -41,6 +40,7 @@ fn data_bar() -> DataBarSetup {
             DataField::Place(PlaceField::SafeAltitude),
             DataField::Flight(FlightField::GroundSpeed),
         ],
+        most_fields: 7,
         ..DataBarSetup::default()
     }
 }
@@ -81,5 +81,6 @@ pub fn n642sp() -> Aircraft {
     aircraft.data_bar = data_bar();
     aircraft.fitted.incidence_probe = false;
     aircraft.fitted.baro_reminder = true;
+    aircraft.fitted.audio_panel = AudioPanelKind::OwnKeys;
     aircraft
 }

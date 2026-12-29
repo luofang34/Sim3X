@@ -113,8 +113,10 @@ pub(crate) fn draw(ui: &mut Ui<'_, '_, Act>, suite: &Suite, area: Rect, look: Ba
 
     let timer = setup.timer.map_or(0.0, |_| TIMER_W);
     let shares = room::shared(ui, suite, room.0.w - xpdr_w - timer, radio_w);
-    let panel = room.take(setup.audio_side, shares.format.width());
-    audio::draw(ui, suite, panel.inset(INSET), shares.format);
+    if let Some(format) = shares.format {
+        let panel = room.take(setup.audio_side, format.width());
+        audio::draw(ui, suite, panel.inset(INSET), format);
+    }
     let place = room.take(setup.transponder_side, xpdr_w);
     transponder::draw(ui, suite, place.inset(INSET));
     if let Some(side) = setup.timer {

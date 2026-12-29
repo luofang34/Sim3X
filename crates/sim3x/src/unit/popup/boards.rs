@@ -150,6 +150,7 @@ pub(super) fn main(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
     let aircraft = &view.suite.aircraft;
     entrances.retain(|item| match item.act {
         Act::Enter(Entry::Frequency(id)) => aircraft.has_radio(id),
+        Act::Instead(Popup::Audio) => aircraft.fitted.audio_panel.is_worked_at_display(),
         Act::Instead(Popup::ModeController) => aircraft.has_own_autopilot(),
         Act::Instead(Popup::Plan(PlanWindow::Navigator)) => aircraft.navigators.external,
         _ => true,

@@ -97,8 +97,8 @@ pub(super) struct Asked {
 pub(super) struct Shares {
     /// Which navigation receivers have their box.
     pub(super) receivers: [bool; 2],
-    /// How much of the audio panel there is.
-    pub(super) format: Format,
+    /// How much of the audio panel there is; nothing of one that is not worked here.
+    pub(super) format: Option<Format>,
     /// The fields, of which the last may still find no room.
     pub(super) fields: Vec<Asked>,
 }
@@ -117,19 +117,28 @@ pub(super) fn has_to_tell(suite: &Suite, index: u8) -> bool {
     stands(suite, index) && fault.is_some_and(Option::is_some)
 }
 
-/// Shares `free` pixels. As many fields as were set up come first, then the receivers; the
-/// audio panel gets smaller before a receiver goes, since its window has all of it. A
-/// receiver with something to tell the crew has its box whatever was set up, because the
-/// message stands nowhere else on the bar: the last of the fields give way to it, but never
-/// the button for an emergency.
-pub(super) fn shared(ui: &mut Ui<'_, '_, Act>, suite: &Suite, free: f32, radio_w: f32) -> Shares {
-    let minimized = if suite.aircraft.com_radios == 1 {
+/// How much of the audio panel `left` pixels hold. One that is not worked at the display has
+/// nothing there.
+fn audio(suite: &Suite, left: f32) -> Option<Format> {
+    if !suite.aircraft.fitted.audio_panel.is_worked_at_display() {
+        return None;
+    }
+    let largest = if suite.aircraft.com_radios == 1 {
         Format::Plain
     } else if suite.settings.data_bar.audio_minimized {
         Format::Minimized
     } else {
         Format::Normal
     };
+    Some(Format::fitting(largest, left))
+}
+
+/// Shares `free` pixels. As many fields as were set up come first, then the receivers; the
+/// audio panel gets smaller before a receiver goes, since its window has all of it. A
+/// receiver with something to tell the crew has its box whatever was set up, because the
+/// message stands nowhere else on the bar: the last of the fields give way to it, but never
+/// the button for an emergency.
+pub(super) fn shared(ui: &mut Ui<'_, '_, Act>, suite: &Suite, free: f32, radio_w: f32) -> Shares {
     let told = [0, 1].map(|index| has_to_tell(suite, index));
     let mut fields = asked(ui, suite);
     loop {
@@ -143,8 +152,8 @@ pub(super) fn shared(ui: &mut Ui<'_, '_, Act>, suite: &Suite, free: f32, radio_w
         });
         let fits = may_stand.find_map(|receivers| {
             let left = left - boxes_w(receivers, radio_w);
-            let format = Format::fitting(minimized, left);
-            (format.width() <= left).then_some((receivers, format))
+            let format = audio(suite, left);
+            (format.map_or(0.0, Format::width) <= left).then_some((receivers, format))
         });
         if let Some((receivers, format)) = fits {
             return Shares {
@@ -159,10 +168,9 @@ pub(super) fn shared(ui: &mut Ui<'_, '_, Act>, suite: &Suite, free: f32, radio_w
                 fields.remove(last);
             }
             _ => {
-                let format = Format::fitting(minimized, left - boxes_w(told, radio_w));
                 return Shares {
                     receivers: told,
-                    format,
+                    format: audio(suite, left - boxes_w(told, radio_w)),
                     fields,
                 };
             }

@@ -1,5 +1,6 @@
 //! The bar along the top, and the audio panel it leads to.
 
+mod audio_panel;
 mod fields;
 mod foot;
 
