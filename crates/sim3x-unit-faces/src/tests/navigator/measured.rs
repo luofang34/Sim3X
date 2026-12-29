@@ -9,7 +9,7 @@ use super::super::ink::{Ink, Word};
 use super::banner::in_plan;
 use super::bench::Bench;
 use super::planning::{planning, press, then};
-use super::{air, descent, faces, figures, fuel_plan, prediction, trip_plan};
+use super::{air, descent, faces, figures, fuel_plan, prediction, shots, trip_plan};
 
 /// What is lettered on the page, a unit apart from its figures.
 fn lettered(bench: &Bench) -> Vec<Word> {
@@ -81,7 +81,7 @@ fn a_unit_stands_in_smaller_letters_on_the_line_of_its_figures() {
         let words = lettered(&bench);
         for named in units {
             let of = |at: usize| words[at].text == *named;
-            let at = (1..words.len()).find(|at| of(*at));
+            let at = (1..words.len()).find(|at| of(*at) && !words[at - 1].text.contains('_'));
             let at = at.unwrap_or_else(|| panic!("{name}: no {named:?}"));
             let [figures, unit] = [&words[at - 1], &words[at]];
             assert!(unit.over.h < 0.85 * figures.over.h, "{name}: {unit:?}");
@@ -98,4 +98,26 @@ fn a_unit_stands_in_smaller_letters_on_the_line_of_its_figures() {
         let left = words.iter().find(|word| whole(word));
         assert!(left.is_none(), "{name}: {left:?}");
     }
+}
+
+/// Fig. 6-7 to 6-9, 14-25, 14-29 and 14-50.
+#[test]
+fn the_dashes_of_an_empty_field_stand_apart() {
+    let mut run_together = std::collections::BTreeSet::new();
+    let mut apart = 0;
+    for (name, frame) in shots(&mut faces()) {
+        let words = Ink::as_lettered(&frame).words;
+        for word in words.iter().filter(|word| word.text.contains("__")) {
+            run_together.insert(format!("{}: {name}", word.text));
+        }
+        for [one, next] in words.array_windows() {
+            let gap = next.over.x - one.over.right();
+            if [&one.text, &next.text] == ["_", "_"] && one.over.y == next.over.y {
+                assert!(gap > 0.1 * one.over.w, "{name}: {gap} {one:?}");
+                apart += 1;
+            }
+        }
+    }
+    assert!(run_together.is_empty(), "{run_together:#?}");
+    assert!(apart > 100, "{apart}");
 }

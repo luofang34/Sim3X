@@ -1,5 +1,6 @@
 //! Values with their units, which stand in smaller letters behind the figures (fig. 1-22, 4-53, 6-7,
-//! 12-5, 14-5 to 14-8, 14-14 to 14-36, 14-37 to 14-44 and 15-23).
+//! 12-5, 14-5 to 14-8, 14-14 to 14-36, 14-37 to 14-44 and 15-23), and the dashes for one that is not
+//! known, which stand apart (fig. 6-7 to 6-9, 14-25, 14-29 and 14-50).
 
 use sim_glass::{Canvas, PageCaps, Point, Text};
 
@@ -16,7 +17,13 @@ const HOUR: &str = "HR";
 /// How tall a unit is at most, of the figures before it.
 const TALL: f32 = 0.8;
 
-/// Letters `words` in no more than `room`, each unit in them smaller than its figures.
+/// The sign for a figure or a letter that is not known.
+const DASH: char = '_';
+/// How long a dash is, of the room for one.
+const SHORT: f32 = 0.82;
+
+/// Letters `words` in no more than `room`, each unit in them smaller than its figures, and each dash
+/// apart from the next.
 ///
 /// A unit is known by the space before it, so that a name such as 15M is not taken for a value.
 pub(super) fn measured(canvas: &mut Canvas<'_>, at: Point, style: Text, room: f32, words: &str) {
@@ -42,16 +49,45 @@ fn lettered(
     (words, parts): (&str, &[(&str, bool)]),
 ) {
     let fitting = canvas.fitting(style, room, words);
-    let has_unit = parts.iter().any(|(_, is_unit)| *is_unit);
-    if !has_unit || canvas.width(fitting, words) > room {
+    let is_plain = parts.iter().all(|(_, is_unit)| !is_unit) && !words.contains(DASH);
+    if is_plain || canvas.width(fitting, words) > room {
         return canvas.text_fitted(at, style, room, words);
     }
     let unit = fitting.sized(below(fitting.size));
-    let runs: Vec<_> = parts
-        .iter()
-        .map(|(words, is_unit)| (if *is_unit { unit } else { fitting }, *words))
-        .collect();
+    let dash = of_dashes(canvas, fitting);
+    let mut runs = Vec::new();
+    for (words, is_unit) in parts {
+        if *is_unit {
+            runs.push((unit, *words));
+        } else {
+            let split = by_dashes(words).into_iter();
+            runs.extend(
+                split.map(|(is_dash, words)| (if is_dash { dash } else { fitting }, words)),
+            );
+        }
+    }
     canvas.runs(at, style.align, &runs);
+}
+
+/// How dashes are lettered that stand for letters of this `style`. Those of a face make one line:
+/// smaller ones leave a gap in the same room.
+pub(super) fn of_dashes(canvas: &mut Canvas<'_>, style: Text) -> Text {
+    let wide = canvas.width(style, DASH.encode_utf8(&mut [0; 4]));
+    style.sized(style.size * SHORT).in_cells(wide)
+}
+
+/// `words` cut where dashes begin and end, each part with whether it is of them.
+fn by_dashes(words: &str) -> Vec<(bool, &str)> {
+    let mut parts = Vec::new();
+    let mut rest = words;
+    while !rest.is_empty() {
+        let is_dash = rest.starts_with(DASH);
+        let long = rest.find(|sign| (sign == DASH) != is_dash);
+        let (part, behind) = rest.split_at(long.unwrap_or(rest.len()));
+        parts.push((is_dash, part));
+        rest = behind;
+    }
+    parts
 }
 
 /// The height of a unit behind figures of this `size`.
@@ -62,7 +98,7 @@ fn below(size: f32) -> f32 {
 }
 
 const fn is_figure(sign: char) -> bool {
-    sign.is_ascii_digit() || sign == '_'
+    sign.is_ascii_digit() || sign == DASH
 }
 
 /// The parts of `words` one after another, each with whether it is a unit.
@@ -173,6 +209,16 @@ mod tests {
         ] {
             assert!(cut(name).iter().all(|(_, is_unit)| !is_unit), "{name}");
         }
+    }
+
+    #[test]
+    fn dashes_are_told_from_what_stands_beside_them() {
+        let cut = |words| by_dashes(words).into_iter().collect::<Vec<_>>();
+        assert_eq!(cut("___\u{b0}"), [(true, "___"), (false, "\u{b0}")]);
+        let time = [(true, "__"), (false, ":"), (true, "__")];
+        assert_eq!(cut("__:__"), time);
+        assert_eq!(cut("KSLE"), [(false, "KSLE")]);
+        assert_eq!(cut(""), []);
     }
 
     #[test]

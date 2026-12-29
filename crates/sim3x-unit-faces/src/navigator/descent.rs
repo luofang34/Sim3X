@@ -144,7 +144,7 @@ fn results(canvas: &mut Canvas<'_>, page: &DescentShown, writing: &Writing) {
     let large = white(PageCaps::VALUE);
     canvas.text(pt(left, NAMES), small.left(), status_name);
     canvas.text(pt(right, NAMES), small.right(), required);
-    canvas.text_fitted(pt(left, VALUES), large.left(), 270.0, &status);
+    measured(canvas, pt(left, VALUES), large.left(), 270.0, &status);
     let speed = writing.rate_or_dashes(page.required_fpm);
     measured(canvas, pt(right, VALUES), large.right(), 110.0, &speed);
 }

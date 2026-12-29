@@ -12,7 +12,7 @@ use super::catalog;
 use super::columns::{self, VALUES};
 use super::entries::{EDGE, ROWS, TITLE, frame, row, shown, title};
 use super::keys::Key;
-use super::measured::{leg_end, measured};
+use super::measured::{leg_end, measured, of_dashes};
 use super::pads;
 use super::preview;
 use super::procedures;
@@ -157,7 +157,13 @@ fn list(canvas: &mut Canvas<'_>, page: &PlanListView, writing: &Writing) {
     } else {
         let end = |ident: &str| if ident.is_empty() { "______" } else { ident }.to_owned();
         let [from, to] = page.ends.map(|ident| end(ident.as_str()));
-        canvas.text_fitted(TITLE, style.left(), 240.0, &format!("{from} / {to}"));
+        measured(
+            canvas,
+            TITLE,
+            style.left(),
+            240.0,
+            &format!("{from} / {to}"),
+        );
     }
     let small = bold(PageCaps::SMALL, Theme::LABEL).right();
     canvas.text(COLUMNS, small, &columns::names(page.columns));
@@ -403,10 +409,11 @@ fn identifier(canvas: &mut Canvas<'_>, page: &IdentView) {
     let count = entered.chars().count() + rest.chars().count();
     let empty = "_".repeat(sim3x_navigator::IDENT_PLACES.saturating_sub(count));
     let style = |colour| bold(PageCaps::VALUE, colour);
+    let dashes = of_dashes(canvas, style(Theme::CYAN));
     let runs: [(Text, &str); 3] = [
         (style(Theme::CYAN), entered),
         (style(Theme::DISABLED), rest),
-        (style(Theme::CYAN), &empty),
+        (dashes, &empty),
     ];
     canvas.runs(pt(IDENT.x + 8.0, IDENT.centre().y), Align::Left, &runs);
     if let Some(waypoint) = found {
