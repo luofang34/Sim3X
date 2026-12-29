@@ -127,9 +127,8 @@ fn list(query: Query, here: Here, db: &dyn NavDb) -> Answer {
             *place = Some(entry);
         }
     };
-    let place = |at: LatLon, ident: &str, name: &str, offer: Offer| {
-        entry(here, db.variation_deg(here.at), (at, ident, name), offer)
-    };
+    let place =
+        |at: LatLon, ident: &str, name: &str, offer: Offer| entry(here, (at, ident, name), offer);
     match query {
         Query::Nearest(filter @ (Filter::ComAirports | Filter::NavAirports)) => {
             let around = db.nearest(PointKind::Airport, here.at, AIRPORTS);
@@ -184,19 +183,14 @@ fn offer(airport: &Airport, side: Side) -> Option<Offer> {
     })
 }
 
-fn entry(
-    here: Here,
-    variation_deg: f64,
-    (at, ident, name): (LatLon, &str, &str),
-    offer: Offer,
-) -> Option<Entry> {
+fn entry(here: Here, (at, ident, name): (LatLon, &str, &str), offer: Offer) -> Option<Entry> {
     let course_deg = here.at.course_deg(at);
     let direction = |deg| Direction::new(wrap_360(deg)).ok();
     Some(Entry {
         station: StationIdent::new(ident).ok()?,
         name: cut(name),
         distance: Miles::new(here.at.distance_nm(at)).ok()?,
-        bearing: direction(course_deg - variation_deg)?,
+        bearing: direction(course_deg)?,
         ahead: here
             .track_deg
             .and_then(|track_deg| direction(course_deg - track_deg)),

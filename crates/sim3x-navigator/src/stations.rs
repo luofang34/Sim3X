@@ -87,7 +87,7 @@ pub struct Entry {
     pub name: Text<24>,
     /// How far away it is.
     pub distance: Miles,
-    /// The magnetic bearing to it.
+    /// The true bearing to it.
     pub bearing: Direction,
     /// Where it lies, clockwise from the direction of flight, if that is known.
     pub ahead: Option<Direction>,

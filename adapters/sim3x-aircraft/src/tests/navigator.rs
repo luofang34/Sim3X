@@ -112,7 +112,7 @@ fn the_nearest_airports_stand_on_the_page_that_asks_for_them() {
     let PageView::Nearest(page) = flown.picture().page else {
         panic!("the list is open");
     };
-    let first = page.lines[0].unwrap().0;
+    let first = page.lines[0].unwrap().entry;
     assert_eq!(first.station.as_str(), "KTST");
     assert!(first.distance.get() < 1.0, "it flies over the field");
 }

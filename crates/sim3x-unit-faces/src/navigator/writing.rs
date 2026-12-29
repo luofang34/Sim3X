@@ -103,14 +103,13 @@ impl Writing {
         }
     }
 
-    /// The value of the field at the right. A track is true: the unit does not know the
-    /// variation.
+    /// The value of the field at the right.
     pub(super) fn field(&self, value: Option<FieldValue>) -> String {
         match value {
             None => DASHES.to_owned(),
             Some(FieldValue::Speed(speed)) => self.speed(speed.get()),
             Some(FieldValue::Height(height)) => self.height(height.get()),
-            Some(FieldValue::Direction(track)) => format!("{}T", degrees(Some(track))),
+            Some(FieldValue::Angle(track)) => angle(Some(track)),
             Some(FieldValue::Time(clock)) => clock.to_string(),
             Some(FieldValue::Flow(flow)) => fuel(FuelField::Flow, Some(flow), self.units.fuel),
         }
