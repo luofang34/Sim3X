@@ -9,7 +9,7 @@ use crate::command::Command;
 use crate::demo::Flier;
 use crate::legs::{Length, Side};
 use crate::refusal::Refusal;
-use crate::suite::fms::{CrewHold, PlanCommand, PlanEdit, PointOrigin};
+use crate::suite::fms::{CrewHold, PlanCommand, PlanEdit, PlanLeg, PointOrigin};
 
 #[test]
 fn an_airway_brings_its_points() {
@@ -163,6 +163,25 @@ fn a_hold_and_a_point_along_the_plan_do_not_part_an_airway() {
     assert_eq!(plan.airway_around(5), Some(4..8));
     assert_eq!(plan.airway_around(3), None, "the hold where it is joined");
     assert_eq!(plan.airway_entry(4), Some(2));
+}
+
+/// The aircraft holds before it flies along the airway, and not at the end of that.
+#[test]
+fn an_airway_begins_behind_the_hold_where_it_is_joined() {
+    let mut flier = eastbound();
+    let hold = CrewHold {
+        inbound_deg: 90.0,
+        turn: Side::Right,
+        length: Length::Time(60.0),
+        cleared_s: None,
+    };
+    edit(&mut flier, PlanEdit::Hold(2, hold)).unwrap();
+    edit(&mut flier, along(2, "TSV")).unwrap();
+    let all = ["ALPHA", "BRAVO", "CHARL", "CHARL", "BRAVO", "TSV"];
+    assert_eq!(idents(&flier), all);
+    let holds = flier.suite.fms.plan.legs.iter().map(PlanLeg::is_crew_hold);
+    let holds: Vec<_> = holds.collect();
+    assert_eq!(holds, [false, false, false, true, false, false]);
 }
 
 #[test]
