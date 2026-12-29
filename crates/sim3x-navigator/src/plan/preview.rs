@@ -4,7 +4,7 @@ use sim3x_lines::{Direction, Refused};
 
 use crate::navigator::Navigator;
 use crate::pages::Page;
-use crate::procedures::{ApproachFix, ProcedureWay, Selection};
+use crate::procedures::{ApproachFix, LoadedProcedure, ProcedureKind, ProcedureWay, Selection};
 use crate::scroll::Scroll;
 
 use super::{AirwayName, AirwayPage, LegCourse, PlanPage, PointName, RowKind, Waypoint};
@@ -95,13 +95,16 @@ pub struct Preview {
     pub count: usize,
     /// The place in the list of the first of the rows.
     pub from: usize,
-    /// The points of the way in their order.
+    /// The points of the way in their order. Before those of a procedure in a plan stands a row
+    /// for it (fig. 4-82).
     pub rows: [Option<PreviewRow>; PREVIEW_ROWS],
+    /// The procedures that have such rows, in the order of [`ProcedureKind::ALL`].
+    pub procedures: [Option<LoadedProcedure>; ProcedureKind::ALL.len()],
     /// The map beside them.
     pub map: PreviewMap,
 }
 
-/// A point of the way.
+/// A point of the way, or the procedure to which those behind it belong.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PreviewRow {
     /// What it is called.

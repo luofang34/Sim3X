@@ -105,9 +105,18 @@ fn rows(canvas: &mut Canvas<'_>, page: &PreviewView, list: Rect) {
     let is_approach = |shown: &SelectionView| shown.kind == ProcedureKind::Approach;
     let has_discs = page.procedure.as_ref().is_some_and(is_approach);
     let sign = if has_discs { BEFORE_DISC } else { SIGN };
-    for (nth, PreviewLine { row, course: flown }) in shown(&page.lines) {
-        let rows = window(page).rows;
+    let rows = window(page).rows;
+    for (nth, line) in shown(&page.lines) {
         let place = rows.cell([1, page.of.rows_in_view()], [0, nth], 0.0);
+        let PreviewLine {
+            row,
+            course: flown,
+            procedure,
+        } = line;
+        if let (RowKind::Procedure(kind), Some(loaded)) = (row.kind, &procedure) {
+            procedures::over_points(canvas, place, kind, loaded);
+            continue;
+        }
         let at = pt(place.x + 5.0, place.centre().y);
         let room = place.w - sign - 20.0;
         if is_sequence {

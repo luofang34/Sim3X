@@ -12,16 +12,16 @@ use sim3x_avionics::Suite;
 use sim3x_avionics::earth::{LatLon, wrap_360};
 use sim3x_avionics::legs::{About, Path, Segment};
 use sim3x_avionics::navdata::{NavDb, ProcedureKind};
-use sim3x_avionics::suite::fms::{Catalog, Navigation, Phase, PlanLeg, PlanLines};
+use sim3x_avionics::suite::fms::{Catalog, FlightPlan, Navigation, Phase, PlanLeg, PlanLines};
 use sim3x_lines::Direction;
 use sim3x_navigator::{
     MapRange, PointName, Preview, PreviewAsked, PreviewCorner, PreviewMap, PreviewMark, PreviewOf,
-    PreviewRow, Text,
+    PreviewRow, RowKind, Text,
 };
 
 use crate::Stack;
-use crate::plan::{course, fix_in_row, ident_at, row_kind};
-use crate::procedures::key_of;
+use crate::plan::{begins, course, fix_in_row, ident_at, row_kind};
+use crate::procedures::{self, key_of};
 use crate::stations::{Here, Stations};
 
 /// What stays free at both sides of the way and over and under it, for the words at its points,
@@ -57,9 +57,14 @@ impl Stations {
             (&looked.way, looked.asides.as_slice())
         };
         let rows: Vec<PreviewRow> = rows(way, suite).collect();
-        let mut wanted = rows.iter().skip(asked.from).copied();
+        let is_plan = matches!(asked.of, PreviewOf::Plan | PreviewOf::Stored(_));
+        let plan = is_plan.then_some(&way.plan);
+        let listed = plan.map(|plan| listed(plan, &rows));
+        let listed = listed.as_ref().unwrap_or(&rows);
+        let mut wanted = listed.iter().skip(asked.from).copied();
         let shown = array::from_fn(|_| wanted.next());
-        let count = rows.len();
+        let count = listed.len();
+        let procedures = plan.map(|plan| procedures::of(plan).loaded);
         let lines = once(way).chain(asides).map(|way| suite.lines_along(way));
         let lines: Vec<PlanLines> = lines.collect();
         let kept = self.map.0.as_ref();
@@ -76,6 +81,7 @@ impl Stations {
             count,
             from: asked.from,
             rows: shown,
+            procedures: procedures.unwrap_or_default(),
             map: self.map.0.as_ref()?.with(Here::of(unit)),
         })
     }
@@ -183,6 +189,31 @@ fn rows<'a>(way: &'a Navigation, suite: &'a Suite) -> impl Iterator<Item = Previ
         is_arc: is_arc(leg),
         is_active: active == Some(place),
     })
+}
+
+/// The `points` of `plan` with a row before those of each of its procedures.
+fn listed(plan: &FlightPlan, points: &[PreviewRow]) -> Vec<PreviewRow> {
+    let begins = begins(plan);
+    let points = points.iter().enumerate();
+    let rows = points.flat_map(|(place, point)| {
+        let here = begins
+            .into_iter()
+            .filter(move |(_, begin)| *begin == Some(place));
+        here.map(|(kind, _)| head(kind)).chain(once(*point))
+    });
+    rows.collect()
+}
+
+/// The row of a procedure. What that is called is told by itself.
+const fn head(kind: sim3x_navigator::ProcedureKind) -> PreviewRow {
+    PreviewRow {
+        ident: PointName::EMPTY,
+        kind: RowKind::Procedure(kind),
+        fix: None,
+        course: None,
+        is_arc: false,
+        is_active: false,
+    }
 }
 
 /// Whether `leg` leads round a station.

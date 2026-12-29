@@ -159,3 +159,26 @@ fn an_approach_is_flown_from_its_picture() {
     let loaded = planning.flown().plan.procedure(Kind::Approach).unwrap();
     assert_eq!(loaded.transition.as_deref(), Some("NORTH"));
 }
+
+/// Fig. 4-82.
+#[test]
+fn a_procedure_in_the_plan_has_a_row_before_its_points() {
+    let mut planning = Planning::to_the_field();
+    planning.choose_approach(Some(1));
+    planning.select(SelectionKey::Load);
+    planning.plan(PlanTouch::Menu);
+    planning.plan(PlanTouch::Key(PlanKey::Preview));
+    let preview = planning.bench.told.navigator.preview.unwrap();
+    let rows = rows(&preview);
+    let idents: Vec<_> = rows.iter().map(|row| row.ident.as_str()).collect();
+    let approach = ["", "ALPHA", "INTER", "FINAL", "RW09", "MISSD"];
+    assert_eq!(idents[..2], ["BRAVO", "KTST"]);
+    assert_eq!(idents[2..], approach);
+    assert_eq!(rows[2].kind, RowKind::Procedure(ProcedureKind::Approach));
+    assert_eq!(preview.count, 8);
+    let [departure, arrival, approach] = preview.procedures;
+    assert_eq!((departure, arrival), (None, None));
+    assert_eq!(approach.unwrap().name.as_str(), "RNAV 09");
+    // It is no point on the map.
+    assert_eq!(preview.map.marks.iter().flatten().count(), 7);
+}

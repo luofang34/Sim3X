@@ -37,7 +37,7 @@ impl Lines {
     /// That of `plan`, with the airways as the unit wants them.
     pub(super) fn of(plan: &FlightPlan, airways: AirwayRows) -> Self {
         let is_marked = airways != AirwayRows::Unmarked;
-        let begins = ProcedureKind::ALL.map(|kind| (kind, begin_of(plan, kind)));
+        let begins = begins(plan);
         let mut lines = Vec::new();
         let mut place = 0;
         while place < plan.legs.len() {
@@ -91,6 +91,11 @@ impl Lines {
             Line::Procedure(kind, place) => Some(procedure(*kind, *place)),
         })
     }
+}
+
+/// The places in `plan` before which the rows of its procedures stand.
+pub(crate) fn begins(plan: &FlightPlan) -> [(ProcedureKind, Option<usize>); 3] {
+    ProcedureKind::ALL.map(|kind| (kind, begin_of(plan, kind)))
 }
 
 /// The place in `plan` before which the row of its procedure of `kind` stands. A point that the

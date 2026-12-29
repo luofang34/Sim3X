@@ -113,6 +113,7 @@ pub(super) fn preview(asked: PreviewAsked, key: &str) -> Preview {
         count: rows.len(),
         from: asked.from,
         rows: std::array::from_fn(|_| told.next()),
+        procedures: [None; 3],
         map: PreviewMap {
             range,
             marks: std::array::from_fn(|_| {

@@ -228,6 +228,24 @@ pub(super) fn over_legs(
     named.draw(canvas, pt(x, key.y + key.h * 0.71), room, Theme::WHITE);
 }
 
+/// What stands in the row over the points of a procedure in the picture of a plan (fig. 4-82).
+pub(super) fn over_points(
+    canvas: &mut Canvas<'_>,
+    row: Rect,
+    kind: ProcedureKind,
+    loaded: &LoadedProcedure,
+) {
+    let (Point { x, y }, room) = (row.centre(), row.w - 12.0);
+    let style = bold(PageCaps::SMALL, Theme::WHITE);
+    let first = format!("{} - {}", kind.as_str(), loaded.airport.as_str());
+    let level = loaded.level.as_ref();
+    let level = level.map_or_else(String::new, |it| format!("{BY_SATELLITES}{}", it.as_str()));
+    let second = format!("{}{level}", loaded.name.as_str());
+    for (y, words) in [(y - 7.0, first), (y + 7.0, second)] {
+        canvas.text_fitted(pt(x, y), style, room, &words);
+    }
+}
+
 /// Writes round `at` what was chosen on the page where a procedure is put together, over the
 /// picture of it: the runway, the transition and its name in the order in which they are flown
 /// (fig. 6-6, 6-13 and 6-20).

@@ -3,9 +3,9 @@
 use sim_glass::{Rect, Theme};
 use sim3x_lines::Direction;
 use sim3x_navigator::{
-    AirwayTouch, CourseBy, LegCourse, MapRange, PREVIEW_CORNERS, PREVIEW_MARKS, PlanKey, PlanTouch,
-    Preview, PreviewAsked, PreviewCorner, PreviewMap, PreviewMark, PreviewOf, PreviewRow,
-    PreviewTouch, RowKind, Touch, WaypointKind,
+    AirwayTouch, CourseBy, LegCourse, LoadedProcedure, MapRange, PREVIEW_CORNERS, PREVIEW_MARKS,
+    PlanKey, PlanTouch, Preview, PreviewAsked, PreviewCorner, PreviewMap, PreviewMark, PreviewOf,
+    PreviewRow, PreviewTouch, ProcedureKind, RowKind, Touch, WaypointKind,
 };
 
 use super::super::ink::Ink;
@@ -72,6 +72,7 @@ pub(super) fn preview(asked: PreviewAsked) -> Preview {
         count: WAY.len(),
         from: asked.from,
         rows: std::array::from_fn(|_| rows.next()),
+        procedures: [None; 3],
         map: PreviewMap {
             range,
             marks: std::array::from_fn::<_, PREVIEW_MARKS, _>(|_| marks.next()),
@@ -239,4 +240,27 @@ fn what_is_flown_stands_over_what_ends_a_leg_without_a_waypoint() {
     // The two lines stand closer together than two legs.
     assert!(heading.y - before.bottom() > gap, "{before:?} {heading:?}");
     assert!(after.y - end.bottom() > gap, "{end:?} {after:?}");
+}
+
+/// Fig. 4-82.
+#[test]
+fn a_procedure_stands_over_its_points_in_two_lines() {
+    let mut bench = of_plan();
+    let preview = bench.inputs.preview.as_mut().unwrap();
+    preview.procedures[0] = Some(LoadedProcedure {
+        airport: text("KPDX"),
+        name: text("RW10R.LAVAA5.YKM"),
+        level: None,
+    });
+    let row = preview.rows[1].as_mut().unwrap();
+    row.kind = RowKind::Procedure(ProcedureKind::Departure);
+    row.ident = text("");
+    bench.unit.step(&bench.inputs, 0.25);
+    let page = in_list(&ink(&bench));
+    let [before, first, second, after] =
+        ["KSLE", "Departure - KPDX", "RW10R.LAVAA5.YKM", "NOONS"].map(|word| page.word(word).over);
+    for [over, under] in [[before, first], [first, second], [second, after]] {
+        assert!(under.y - over.bottom() > 2.0, "{over:?} {under:?}");
+    }
+    assert!((first.centre().x - second.centre().x).abs() < 1.0);
 }

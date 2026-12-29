@@ -40,6 +40,7 @@ use crate::procedures;
 use crate::stations::{cut, find, waypoint, waypoint_kind};
 
 pub(crate) use fixes::fix_in_row;
+pub(crate) use rows::begins;
 
 /// What stands under the fix of a hold. The words are assumed.
 const HOLD: &str = "Holding pattern";
