@@ -2,6 +2,7 @@
 //! key is one.
 
 mod air;
+mod airspace;
 mod airway;
 mod along;
 mod banner;
@@ -225,7 +226,7 @@ fn the_picture_is_as_light_as_the_unit_makes_it() {
         frame.unwrap().brightness
     };
     assert_eq!(light(&bench), 1.0);
-    bench.inputs.cockpit_light = Some(0.25);
+    bench.inputs.light.sensor = Some(0.25);
     bench.wait(0.25);
     assert_eq!(light(&bench), 0.25);
 }

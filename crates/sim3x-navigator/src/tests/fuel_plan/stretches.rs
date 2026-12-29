@@ -181,6 +181,23 @@ fn a_leg_is_chosen_from_the_list() {
     assert_eq!(is_chosen.collect::<Vec<_>>(), [false, false, true]);
 }
 
+/// The unit is told only a part of a long plan: that round the legs in view.
+#[test]
+fn the_list_of_legs_asks_for_the_rows_it_shows() {
+    let mut long = plan(&["KA"; PLAN_ROWS], Some(1));
+    [long.count, long.lines] = [60; 2];
+    let mut bench = Bench::new();
+    bench.inputs.plan = Some(long);
+    bench.wait(STEP_S);
+    open(&mut bench);
+    stretch(&mut bench, StretchTouch::Mode).unwrap();
+    stretch(&mut bench, StretchTouch::Leg).unwrap();
+    assert_eq!(bench.unit.plan_from(), 0);
+    bench.touch(Touch::Drag(30)).unwrap();
+    let from = bench.unit.plan_from();
+    assert!((20..=30).contains(&from), "{from}");
+}
+
 /// The list is asked for without the rows that name a procedure. One that is still there is no leg.
 #[test]
 fn a_row_that_names_a_procedure_is_no_leg() {

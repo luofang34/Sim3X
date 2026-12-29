@@ -1,5 +1,6 @@
 //! The one flight plan of the navigator, on its own screen and on the display.
 
+mod airspace;
 mod airway;
 mod along;
 mod catalog;
@@ -95,6 +96,7 @@ impl Planning {
         bench.told.navigator.legs = self.stations.legs(&bench.stack, &bench.suite, world);
         let clock = bench.told.navigator.clock_utc_s;
         bench.told.navigator.facts = self.stations.facts(unit, flown, clock, world);
+        bench.told.navigator.airspaces = self.stations.airspaces(unit, world);
         bench.told.navigator.procedure_answer = self.stations.procedures(unit, world);
         let mut plan = bench.stack.plan(&bench.suite);
         if let Some(plan) = &mut plan {

@@ -4,6 +4,7 @@ use sim3x_lines::{ComChannel, Direction, Height, NavSignal, PressureAltitude};
 
 use crate::database::{Card, DATABASES, Databases};
 use crate::info::Facts;
+use crate::nearest::Airspaces;
 use crate::plan::{Airways, Catalog, CourseSource, Leg, LegMore, LegsAsked, Places, Plan, Preview};
 use crate::position::Satellites;
 use crate::procedures::ProcedureAnswer;
@@ -56,6 +57,8 @@ pub struct Inputs {
     pub airways: Option<Airways>,
     /// The picture of the plan or of an airway that it wants.
     pub preview: Option<Preview>,
+    /// The airspaces that it [watches](crate::Navigator::watches_airspaces).
+    pub airspaces: Option<Airspaces>,
     /// The magnetic variation where the aircraft is.
     pub variation: Variation,
     /// What the display tells of its sensors.
@@ -68,11 +71,8 @@ pub struct Inputs {
     pub conflicts: Databases,
     /// Whether each of the units in the setup answers.
     pub answers: [bool; CONNECTED],
-    /// The light in the cockpit at the sensor, as the share of the full light of the picture
-    /// that suits it.
-    pub cockpit_light: Option<f64>,
-    /// The dimmer of the panel, as such a share, while there is one and it is active.
-    pub dimmer: Option<f64>,
+    /// What tells how bright the picture has to be.
+    pub light: Light,
     /// The answer to [`Navigator::asks_about`](crate::Navigator::asks_about).
     pub facts: Option<Facts>,
     /// The answer to [`Navigator::asks_procedures`](crate::Navigator::asks_procedures).
@@ -105,6 +105,7 @@ impl Inputs {
             places: None,
             airways: None,
             preview: None,
+            airspaces: None,
             facts: None,
             procedure_answer: None,
             variation: Variation::NONE,
@@ -112,8 +113,7 @@ impl Inputs {
             safe: SafeHeights::NONE,
             conflicts: [None; DATABASES],
             answers: [false; CONNECTED],
-            cockpit_light: None,
-            dimmer: None,
+            light: Light::NONE,
             faults: Faults::NONE,
         }
     }
@@ -133,6 +133,23 @@ impl Variation {
     pub const NONE: Self = Self {
         deg: None,
         is_unsure: false,
+    };
+}
+
+/// What tells how bright the picture has to be, each as a share of its full light.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Light {
+    /// What suits the light in the cockpit at the sensor.
+    pub sensor: Option<f64>,
+    /// The dimmer of the panel, while there is one and it is active.
+    pub dimmer: Option<f64>,
+}
+
+impl Light {
+    /// Neither tells anything.
+    pub const NONE: Self = Self {
+        sensor: None,
+        dimmer: None,
     };
 }
 

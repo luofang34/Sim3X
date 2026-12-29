@@ -133,6 +133,7 @@ fn kind_of_info(page: &InfoView) -> String {
         InfoView::Runways(_) => "runways",
         InfoView::Services(_) => "frequencies",
         InfoView::Service(_) => "frequency",
+        InfoView::Airspace(_) => "airspace",
     };
     format!("info_{name}")
 }
@@ -146,6 +147,7 @@ fn kind_of_nearest(page: &NearestView) -> String {
             NearestList::Weather => "weather".to_owned(),
         },
         NearestView::Stations(page) => page.filter.as_str().to_owned(),
+        NearestView::Airspaces(_) => "airspaces".to_owned(),
     };
     format!("nearest_{}", name.to_lowercase())
 }

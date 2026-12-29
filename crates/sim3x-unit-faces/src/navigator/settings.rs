@@ -2,7 +2,7 @@
 
 use sim_glass::{Canvas, PageCaps, Point, Rect, Theme, pt};
 use sim3x_navigator::{
-    HomeView, Line, SettingsView, SubKey, SystemKey, SystemPage, SystemView, Touch,
+    HomeView, Line, SettingsView, SubKey, Switch, SystemKey, SystemPage, SystemView, Touch,
 };
 
 use super::keys::{Key, Look, Way};
@@ -71,6 +71,11 @@ fn place(page: SystemPage, count: usize, nth: usize) -> Rect {
         (SystemPage::Main(SystemKey::Setup), _) => {
             BODY.inset(4.0).cell([3, 2], [nth % 3, nth / 3], 12.0)
         }
+        // The kinds in two rows and the buffer in the middle under them (fig. 15-37).
+        (SystemPage::Sub(SubKey::AirspaceOptions), _) => {
+            let place = if nth < 6 { [nth % 3, nth / 3] } else { [1, 2] };
+            BODY.inset(4.0).cell([3, 3], place, 10.0)
+        }
         _ if count <= 3 => {
             let [narrow, _] = ALONE;
             let row = BODY.cell([1, 3], [0, nth], 10.0);
@@ -117,7 +122,11 @@ pub(super) fn of_page(page: &SettingsView, writing: &Writing) -> Vec<Key> {
                 keys.push(value(name, (*words).to_owned(), Touch::Switch(*switch)));
             }
             Line::Switch(switch, name, is_on) => {
-                let look = Look::Switch((*name).to_owned(), *is_on);
+                let name = match switch {
+                    Switch::Airspace(_) => two_names(name),
+                    _ => (*name).to_owned(),
+                };
+                let look = Look::Switch(name, *is_on);
                 keys.push(Key::new(place, look, Touch::Switch(*switch)));
             }
             Line::Amount(amount, name, number, can_edit) => {
@@ -142,6 +151,14 @@ pub(super) fn of_page(page: &SettingsView, writing: &Writing) -> Vec<Key> {
     keys
 }
 
+/// A kind of airspace, whose key is too narrow for both of its names in one line (fig. 15-37).
+fn two_names(words: &str) -> String {
+    match words.split_once(" / ") {
+        Some((first, second)) => format!("{first} /\n{second}"),
+        None => in_lines(words),
+    }
+}
+
 /// What the page is called. The guide calls some by more than the name of their key.
 pub(super) fn name(page: SystemPage) -> String {
     match page {
@@ -154,7 +171,7 @@ pub(super) fn name(page: SystemPage) -> String {
             key @ (SubKey::ActiveDatabases | SubKey::StandbyDatabases | SubKey::Conflicts),
         ) => format!("System - Databases: {}", key.as_str()),
         SystemPage::Sub(SubKey::Providers) => "SBAS Providers".to_owned(),
-        SystemPage::Sub(SubKey::AirspaceOptions) => SubKey::AirspaceOptions.as_str().to_owned(),
+        SystemPage::Sub(SubKey::AirspaceOptions) => "System - Airspace Alerts".to_owned(),
     }
 }
 

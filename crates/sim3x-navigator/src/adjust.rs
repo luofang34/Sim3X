@@ -218,7 +218,7 @@ impl Navigator {
     /// The two arrows of the pages 'Audio' and 'Backlight'.
     fn touch_arrow(&mut self, is_up: bool) -> Result<(), Refused> {
         let step = if is_up { ARROW_STEP } else { -ARROW_STEP };
-        let has_dimmer = self.inputs.dimmer.is_some();
+        let has_dimmer = self.inputs.light.dimmer.is_some();
         let settings = &mut self.memory.settings;
         let (before, [least, most]) = match self.session.pages.shown {
             Page::Settings(SystemPage::Main(SystemKey::Audio)) => {

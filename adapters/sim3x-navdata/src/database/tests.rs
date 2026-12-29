@@ -186,6 +186,7 @@ fn a_part_that_is_missing_has_no_answers() {
         assert!(db.airway_legs(WILMINGTON, 99.0, level, 9).is_empty());
     }
     assert!(db.navaid_marks(AROUND_WILMINGTON, 9).is_empty());
+    assert!(!db.has_airspaces());
     assert!(db.airspaces(WILMINGTON, 99.0).is_empty());
     assert!(db.obstacles(WILMINGTON, 99.0).is_empty());
     assert_eq!(db.terrain_ft(WILMINGTON), None);
@@ -357,6 +358,7 @@ fn every_part_adds_what_it_has() {
     assert_eq!(told, [125_950], "the pack has its own");
     let strip = db.airport("DE99").expect("a strip of the waypoint pack");
     assert_eq!((strip.city.as_str(), strip.runways.len()), ("Lewes", 0));
+    assert!(db.has_airspaces());
     let airspaces = db.airspaces(WILMINGTON, 5.0);
     assert_eq!(
         (airspaces[0].name.as_str(), airspaces[0].ceiling_ft),

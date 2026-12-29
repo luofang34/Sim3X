@@ -109,7 +109,9 @@ impl Navigator {
         if let Page::Nearest(page) = self.session.pages.shown {
             return match page {
                 NearestPage::Waypoints(list, _) => Some(self.search_of(list)),
-                NearestPage::Menu(_) | NearestPage::Stations(..) => None,
+                NearestPage::Menu(_) | NearestPage::Stations(..) | NearestPage::Airspaces(_) => {
+                    None
+                }
             };
         }
         let page = self.ident_page()?;

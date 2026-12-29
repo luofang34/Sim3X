@@ -17,7 +17,7 @@ use sim3x_avionics::suite::radios::{RadioView, Radios};
 use sim3x_lines::{
     ComChannel, Direction, NavChannel, PressureAltitude, Radio, RadioRequest, Refused, Volume,
 };
-use sim3x_navigator::{Action, Heard, Inputs, Memory, Navigator, Pair, Setup, Variation};
+use sim3x_navigator::{Action, Heard, Inputs, Light, Memory, Navigator, Pair, Setup, Variation};
 
 use crate::Told;
 use crate::broken::silence;
@@ -120,6 +120,7 @@ pub(crate) fn step(
         airways: given.airways,
         preview: given.preview,
         facts: given.facts,
+        airspaces: given.airspaces,
         procedure_answer: given.procedure_answer,
         variation: Variation {
             deg: given.variation_deg,
@@ -128,7 +129,10 @@ pub(crate) fn step(
         sensors: given.sensors,
         safe: given.safe,
         legs: given.legs,
-        cockpit_light: light(sensed),
+        light: Light {
+            sensor: light(sensed),
+            dimmer: None,
+        },
         faults: failed.faults,
         ..Inputs::only(is_fed)
     };

@@ -1,5 +1,7 @@
 //! The pages with what is nearest to the aircraft (sec. 12).
 
+mod airspace;
+
 use sim3x_lines::Refused;
 
 use crate::frequency::Frequency;
@@ -10,6 +12,11 @@ use crate::scroll::Scroll;
 use crate::stations::{Filter, Offer};
 use crate::text::Text;
 use crate::view::LINES_IN_VIEW;
+
+pub use airspace::{
+    AIRSPACE_SERVICES, AIRSPACES, AirspaceFacts, AirspaceSector, AirspaceStatus, Airspaces,
+    NearAirspace,
+};
 
 /// How many centres and flight service stations are told (sec. 12.9 and 12.10).
 pub(crate) const STATIONS: usize = 5;
@@ -23,6 +30,8 @@ pub(crate) enum NearestPage {
     Waypoints(NearestList, Scroll),
     /// Stations that are called on a frequency.
     Stations(Filter, Scroll),
+    /// Airspaces.
+    Airspaces(Scroll),
 }
 
 /// The waypoints of a list of the nearest.
@@ -104,6 +113,8 @@ pub enum NearestTouch {
     Waypoint(usize),
     /// The key with the frequency, by its place in view.
     Frequency(usize),
+    /// The key with the airspace, by its place in view.
+    Airspace(usize),
 }
 
 impl Navigator {
@@ -129,6 +140,11 @@ impl Navigator {
                     _ => Err(Refused::KeyInhibited),
                 }
             }
+            (NearestPage::Airspaces(scroll), NearestTouch::Airspace(line)) => {
+                let first = scroll.first(self.airspaces().count(), LINES_IN_VIEW);
+                let nth = first.checked_add(line).filter(|_| line < LINES_IN_VIEW);
+                self.show_airspace(nth.ok_or(Refused::KeyInhibited)?)
+            }
             (NearestPage::Stations(filter, _), NearestTouch::Frequency(line)) => {
                 let entry = self.entry_in_view(line).ok_or(Refused::KeyInhibited)?;
                 match entry.offer {
@@ -150,7 +166,8 @@ impl Navigator {
         self.session.pages.open(Page::Nearest(match key {
             NearestKey::Waypoints(list) => NearestPage::Waypoints(list, scroll),
             NearestKey::Stations(filter) => NearestPage::Stations(filter, scroll),
-            NearestKey::User | NearestKey::Airspace => return self.not_available(),
+            NearestKey::Airspace => NearestPage::Airspaces(scroll),
+            NearestKey::User => return self.not_available(),
         }));
         Ok(())
     }

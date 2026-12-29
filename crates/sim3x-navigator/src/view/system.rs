@@ -227,7 +227,7 @@ impl Navigator {
             }
             SystemKey::Backlight => {
                 let (offset, light) = (settings.light_offset, self.light());
-                let can_set = self.inputs.dimmer.is_none();
+                let can_set = self.inputs.light.dimmer.is_none();
                 let arrows = [can_set && offset > -10, can_set && offset < 100];
                 filled([
                     Line::Light(light.map(|light| (light * 100.0 + 0.5) as u8)),
@@ -314,7 +314,7 @@ impl Navigator {
                     let is_on = settings.alerts.has_airspace(*airspace);
                     Line::Switch(Switch::Airspace(*airspace), airspace.as_str(), is_on)
                 });
-                let buffer = self.amount_line(Amount::AltitudeBuffer, "Airspace Altitude Buffer");
+                let buffer = self.amount_line(Amount::AltitudeBuffer, "Altitude Buffer");
                 filled(kinds.chain([buffer]))
             }
         }

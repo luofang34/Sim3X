@@ -1,5 +1,6 @@
 //! The pages with the flight plan.
 
+mod airspace;
 mod airway;
 mod along;
 mod banner;

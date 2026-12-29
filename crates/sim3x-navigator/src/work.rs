@@ -258,6 +258,7 @@ impl Navigator {
         };
         let preview = self.preview_count();
         let (stored, stored_top) = (self.catalog_rows(), self.catalog_top());
+        let airspaces = self.airspaces().count();
         let info = match self.session.pages.shown {
             Page::Info(page) => self.info_rows(page),
             _ => [0; 2],
@@ -299,6 +300,7 @@ impl Navigator {
             Page::Plan(PlanPage::Catalog(CatalogPage::List(moved))) => {
                 how(moved.get_or_insert(stored_top), stored, PLAN_IN_VIEW)
             }
+            Page::Nearest(NearestPage::Airspaces(scroll)) => how(scroll, airspaces, LINES_IN_VIEW),
             Page::Nearest(NearestPage::Menu(scroll)) => how(
                 scroll,
                 NearestKey::ALL.len().div_ceil(COLUMNS),

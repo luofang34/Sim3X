@@ -4,6 +4,7 @@ mod facts;
 mod work;
 
 use crate::navigator::Navigator;
+use crate::nearest::AirspaceSector;
 use crate::pages::Page;
 use crate::plan::{Waypoint, WaypointKind};
 use crate::scroll::Scroll;
@@ -23,23 +24,47 @@ pub(crate) enum InfoPage {
     Runway(Waypoint, usize),
     /// The list to choose another from. It stands on the page with the runway.
     Runways(Waypoint, usize, Scroll),
-    /// Its frequencies.
-    Services(Waypoint, Scroll),
+    /// The frequencies of an airport or of whoever controls an airspace.
+    Services(Subject, Scroll),
     /// All that is known of one of them, by its place.
-    Service(Waypoint, usize),
+    Service(Subject, usize),
+    /// The page of an airspace (sec. 12.8).
+    Airspace(AirspaceSector),
+}
+
+/// Whose frequencies are listed.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Subject {
+    /// An airport.
+    Airport(Waypoint),
+    /// Whoever controls an airspace.
+    Airspace(AirspaceSector),
 }
 
 impl InfoPage {
     /// The waypoint it is about.
     pub(crate) const fn waypoint(self) -> Option<Waypoint> {
         match self {
-            Self::Menu => None,
+            Self::Menu
+            | Self::Airspace(_)
+            | Self::Services(Subject::Airspace(_), _)
+            | Self::Service(Subject::Airspace(_), _) => None,
             Self::Point(_, chosen) => chosen,
             Self::Airport(waypoint)
             | Self::Runway(waypoint, _)
             | Self::Runways(waypoint, ..)
-            | Self::Services(waypoint, _)
-            | Self::Service(waypoint, _) => Some(waypoint),
+            | Self::Services(Subject::Airport(waypoint), _)
+            | Self::Service(Subject::Airport(waypoint), _) => Some(waypoint),
+        }
+    }
+
+    /// The airspace it is about.
+    pub(crate) const fn airspace(self) -> Option<AirspaceSector> {
+        match self {
+            Self::Airspace(sector)
+            | Self::Services(Subject::Airspace(sector), _)
+            | Self::Service(Subject::Airspace(sector), _) => Some(sector),
+            _ => None,
         }
     }
 }
@@ -139,6 +164,8 @@ pub enum InfoTouch {
     Preview,
     /// The key with the frequency of a range.
     Frequency,
+    /// 'Frequencies' of an airspace.
+    Frequencies,
     /// A key of the page of an airport.
     Airport(AirportKey),
     /// The key with the runway.

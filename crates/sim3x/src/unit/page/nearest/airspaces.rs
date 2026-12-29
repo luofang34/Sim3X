@@ -3,7 +3,7 @@
 use sim_glass::{ButtonLook, PageCaps, Rect, Rgba8, Theme, Ui, pt};
 
 use sim3x_avionics::navdata::Airspace;
-use sim3x_avionics::suite::hazards::{Nearness, Standing, standing};
+use sim3x_avionics::suite::hazards::{MARGIN_FT, Nearness, Standing, standing};
 
 use super::super::super::View;
 use super::super::super::act::{Act, ListId, PointWindow, Popup};
@@ -25,7 +25,7 @@ pub(crate) fn limits(space: &Airspace) -> String {
 pub(crate) fn standing_of(view: &View<'_>, space: &Airspace) -> Option<Standing> {
     let fix = view.suite.sensed.gps?;
     let altitude_ft = fix.altitude_ft.or(view.suite.flight.altitude_ft)?;
-    standing(space, &fix, altitude_ft)
+    standing(space, &fix, altitude_ft, MARGIN_FT)
 }
 
 /// The words for it, and the colour they are in.
@@ -46,12 +46,7 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect) {
         .iter()
         .filter_map(|space| Some((space, standing_of(view, space)?)))
         .collect();
-    // What the aircraft is in comes first, then what it enters soonest, then what is near.
-    let order = |standing: &Standing| match standing.nearness {
-        Nearness::Inside => 0.0,
-        _ => standing.entry_s.unwrap_or(f64::INFINITY),
-    };
-    near.sort_by(|a, b| order(&a.1).total_cmp(&order(&b.1)));
+    near.sort_by(|(_, one), (_, other)| one.sooner(other));
     if near.is_empty() {
         forms::nothing(ui, area, "No Immediate Airspace");
         return;
