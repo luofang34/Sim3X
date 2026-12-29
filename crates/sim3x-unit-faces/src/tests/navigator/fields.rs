@@ -60,7 +60,7 @@ pub(super) fn shots() -> Shots {
     let both = [("chosen", &CHOSEN[..]), ("others", &OTHERS[..])];
     let shots = both.into_iter().flat_map(|(name, names)| {
         let keys = chosen(names);
-        let mut page = keys;
+        let mut page = keys.clone();
         press(&mut page, Touch::Back);
         [(name.to_owned(), page), (format!("{name}_keys"), keys)]
     });

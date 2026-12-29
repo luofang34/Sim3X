@@ -189,11 +189,11 @@ fn inputs() -> Inputs {
     }
 }
 
-/// The unit with what reaches it.
-#[derive(Debug, Clone, Copy)]
+/// The unit with what reaches it. Many of them are more than the stack of a test holds.
+#[derive(Debug, Clone)]
 pub(super) struct Bench {
-    pub(super) unit: Navigator,
-    pub(super) inputs: Inputs,
+    pub(super) unit: Box<Navigator>,
+    pub(super) inputs: Box<Inputs>,
     /// Its databases tell of the waypoints that the crew looks at.
     pub(super) knows_places: bool,
 }
@@ -210,8 +210,8 @@ impl Bench {
             ..Setup::default()
         };
         let mut bench = Self {
-            unit: Navigator::remembered(memory(), setup),
-            inputs: inputs(),
+            unit: Box::new(Navigator::remembered(memory(), setup)),
+            inputs: Box::new(inputs()),
             knows_places: true,
         };
         bench.wait(STEP_S);

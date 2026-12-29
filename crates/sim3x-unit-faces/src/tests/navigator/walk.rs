@@ -284,27 +284,25 @@ fn kind_of_plan(page: &PlanPageView) -> String {
 /// Each page once, with a unit that shows it.
 pub(super) fn pages() -> Shots {
     let mut found: Shots = Vec::new();
-    // One after the other, for all of them at once are more than the stack of a test holds.
-    let starts: [fn() -> Bench; 10] = [
-        Bench::starting,
-        Bench::new,
-        nav_side,
-        Bench::asking,
-        direct_course,
-        procedures::loaded,
-        procedures::missed,
-        procedures::hold,
-        || with_airway(AirwayRows::Whole, 2),
-        || banner::in_plan(3),
-    ];
-    let mut waiting: VecDeque<_> = starts.iter().map(|start| start()).collect();
+    let mut waiting = VecDeque::from([
+        Bench::starting(),
+        Bench::new(),
+        nav_side(),
+        Bench::asking(),
+        direct_course(),
+        procedures::loaded(),
+        procedures::missed(),
+        procedures::hold(),
+        with_airway(AirwayRows::Whole, 2),
+        banner::in_plan(3),
+    ]);
     while let Some(bench) = waiting.pop_front() {
         let kind = kind(&bench.unit.screen().unwrap());
         if found.iter().any(|(known, _)| *known == kind) {
             continue;
         }
         for (touch, _) in touches(&bench) {
-            let mut next = bench;
+            let mut next = bench.clone();
             if next.unit.act(Action::Touch(touch)).is_ok() {
                 next.wait(0.25);
                 waiting.push_back(next);

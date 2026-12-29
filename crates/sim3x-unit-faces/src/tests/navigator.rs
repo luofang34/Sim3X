@@ -37,8 +37,6 @@ use walk::{pages, touches};
 
 /// Benches with something on their screens, and what the pictures of these are called.
 type Shots = Vec<(String, Bench)>;
-/// What a picture is called, and what shows it.
-type Shot = (&'static str, fn() -> Bench);
 
 /// The pictures of the album: every page, and what else the columns can show. A bench is large: only
 /// those of one kind are there at once.
@@ -110,7 +108,7 @@ fn each_key_of_each_page_does_something() {
     assert!(pages.len() > 75, "only {} pages were reached", pages.len());
     for (name, bench) in pages {
         for (touch, _) in touches(&bench) {
-            let mut after = bench;
+            let mut after = bench.clone();
             let taken = after.unit.act(Action::Touch(touch));
             let is_told = after.unit.screen().is_some_and(|screen| {
                 matches!(screen, sim3x_navigator::Screen::Page(view) if view.notice.is_some())
@@ -135,7 +133,7 @@ fn a_page_where_something_is_typed_tunes_no_radio() {
         }
         typed = typed.saturating_add(1);
         for knob in [Knob::Large, Knob::Small] {
-            let mut after = bench;
+            let mut after = bench.clone();
             // Whether it is refused or goes into what is typed depends on the page.
             after.unit.act(Action::Turn(knob, 3)).ok();
             if standby(&after) != standby(&bench) {

@@ -89,7 +89,7 @@ pub(super) fn shots() -> Shots {
         ("entered", entered()),
         ("results", worked_out(told())),
         ("tail_wind", worked_out(behind)),
-        ("untold", silent),
+        ("untold", silent.clone()),
         ("untold_results", worked_out(silent)),
         ("altitude", below()),
         ("setting", setting()),

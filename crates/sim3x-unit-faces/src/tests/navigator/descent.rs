@@ -9,7 +9,7 @@ use sim3x_navigator::{
 
 use super::bench::Bench;
 use super::planning::press;
-use super::{Shot, Shots, ink, touched};
+use super::{Shots, ink, touched};
 
 fn work(bench: &mut Bench, touch: DescentTouch) {
     press(bench, Touch::Utility(UtilityTouch::Descent(touch)));
@@ -72,7 +72,7 @@ fn metric() -> Bench {
     let mut memory = bench.unit.memory();
     memory.settings.units.altitude = AltitudeUnit::Metres;
     memory.settings.units.distance = DistanceUnit::Kilometres;
-    bench.unit = Navigator::remembered(memory, Setup::default());
+    *bench.unit = Navigator::remembered(memory, Setup::default());
     bench.wait(0.25);
     press(&mut bench, Touch::Home(HomeKey::Utilities));
     let key = UtilityTouch::Key(UtilityKey::VerticalPlan);
@@ -89,27 +89,28 @@ fn told() -> Bench {
 }
 
 pub(super) fn shots() -> Shots {
-    // One after the other, for all of them at once are more than the stack of a test holds.
-    let shots: [Shot; 11] = [
-        ("begun", begun),
-        ("ahead", || at(5_000.0, 60.0)),
-        ("before_a_fix", before_a_fix),
-        ("nobody_flies", nobody_flies),
-        ("metric", metric),
-        ("menu", || on(begun(), DescentTouch::Menu)),
-        ("targets", || on(begun(), DescentTouch::Target)),
-        ("altitude", || {
-            typing(DescentNumber::Altitude, &[1, 5, 0, 0].map(Touch::Digit))
-        }),
-        ("rate", || {
-            typing(DescentNumber::Rate, &[5, 0, 0].map(Touch::Digit))
-        }),
-        ("offset", || typing(DescentNumber::Offset, &[])),
-        ("told", told),
+    let shots = [
+        ("begun", begun()),
+        ("ahead", at(5_000.0, 60.0)),
+        ("before_a_fix", before_a_fix()),
+        ("nobody_flies", nobody_flies()),
+        ("metric", metric()),
+        ("menu", on(begun(), DescentTouch::Menu)),
+        ("targets", on(begun(), DescentTouch::Target)),
+        (
+            "altitude",
+            typing(DescentNumber::Altitude, &[1, 5, 0, 0].map(Touch::Digit)),
+        ),
+        (
+            "rate",
+            typing(DescentNumber::Rate, &[5, 0, 0].map(Touch::Digit)),
+        ),
+        ("offset", typing(DescentNumber::Offset, &[])),
+        ("told", told()),
     ];
     shots
-        .iter()
-        .map(|(name, bench)| (format!("descent_{name}"), bench()))
+        .into_iter()
+        .map(|(name, bench)| (format!("descent_{name}"), bench))
         .collect()
 }
 
