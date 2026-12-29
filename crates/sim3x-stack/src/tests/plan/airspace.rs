@@ -207,6 +207,17 @@ fn the_databases_are_asked_again_only_once_the_aircraft_has_flown_on() {
     assert_eq!(planning.airspaces().none, Some(NoAirspace::Database));
 }
 
+/// An aircraft that has hardly moved since the last look sees at once what the databases tell now.
+#[test]
+fn what_the_databases_tell_anew_is_looked_at_at_once() {
+    let mut planning = Planning::among(&[space("Next", AirspaceClass::D, 9.0)]);
+    planning.fly_to(1.995, 90.0, 2_000.0);
+    assert_eq!(planning.statuses().len(), 1);
+    planning.world.airspaces.clear();
+    planning.fly_to(2.005, 90.0, 2_000.0);
+    assert_eq!(planning.statuses(), []);
+}
+
 // Fig. 12-19.
 #[test]
 fn the_page_of_one_has_its_limits_and_frequencies() {
