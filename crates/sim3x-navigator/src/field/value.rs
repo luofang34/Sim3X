@@ -90,7 +90,7 @@ impl Navigator {
             FieldData::Track => self.angle(report?.track?).map(FieldValue::Angle),
             FieldData::Time => self.clock().map(FieldValue::Time),
             FieldData::FuelFlow => self.fuel(FuelField::Flow).map(FieldValue::Flow),
-            FieldData::ActiveWaypoint => self.leg().map(|leg| FieldValue::Name(leg.to)),
+            FieldData::ActiveWaypoint => self.leg().map(|leg| FieldValue::Name(leg.to.ident)),
             FieldData::DesiredTrack => self.angle(self.guidance()?.track).map(FieldValue::Angle),
             FieldData::Bearing => self.angle(self.guidance()?.bearing?).map(FieldValue::Angle),
             FieldData::Distance => self.guidance()?.distance.map(FieldValue::Distance),

@@ -3,11 +3,13 @@
 
 use sim_glass::{Canvas, PageCaps, Point, Rect, Theme, pt};
 use sim3x_navigator::{
-    PreviewCorner, PreviewMap, PreviewMark, PreviewOf, PreviewRow, PreviewView, RowKind,
+    PreviewCorner, PreviewLine, PreviewMap, PreviewMark, PreviewOf, PreviewRow, PreviewView,
+    RowKind,
 };
 
 use super::entries::shown;
 use super::signs::symbol;
+use super::writing::course;
 use crate::faces::bold;
 
 /// The list and the map of the plan, and those of an airway.
@@ -61,17 +63,17 @@ fn rows(canvas: &mut Canvas<'_>, page: &PreviewView, list: Rect) {
         canvas.text_fitted(head.centre(), style, head.w, PreviewView::SEQUENCE);
         inside = below;
     }
-    for (nth, row) in shown(&page.lines) {
+    for (nth, PreviewLine { row, course: flown }) in shown(&page.lines) {
         let place = inside.cell([1, page.lines.len()], [0, nth], 0.0);
-        let colour = colour(&row);
-        let style = bold(PageCaps::ROW, colour).left();
-        let y = place.centre().y;
-        canvas.text_fitted(
-            pt(place.x + 5.0, y),
-            style,
-            place.w - 34.0,
-            row.ident.as_str(),
-        );
+        let mut y = place.centre().y;
+        let (left, room) = (place.x + 5.0, place.w - 34.0);
+        if let Some(flown) = &flown {
+            let small = bold(PageCaps::SMALL, Theme::WHITE).left();
+            canvas.text_fitted(pt(left, y - 7.5), small, room, &course(flown));
+            y += 5.0;
+        }
+        let style = bold(PageCaps::ROW, colour(&row)).left();
+        canvas.text_fitted(pt(left, y), style, room, row.ident.as_str());
         if let RowKind::Waypoint(kind) = row.kind {
             symbol(canvas, pt(place.right() - 14.0, y), kind);
         }

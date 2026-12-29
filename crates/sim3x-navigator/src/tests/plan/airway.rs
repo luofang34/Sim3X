@@ -16,6 +16,8 @@ fn over_v1(how: AirwayRows, active: usize) -> Plan {
         ident: text("FC"),
         name: text("V1"),
         kind: RowKind::Airway { legs: 2 },
+        fix: None,
+        course: None,
         waypoint: legs[0].waypoint,
         is_under_head: false,
         track: None,

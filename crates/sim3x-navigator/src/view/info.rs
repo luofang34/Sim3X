@@ -8,8 +8,8 @@ use crate::navigator::Navigator;
 use crate::place::WrittenAngle;
 use crate::plan::{Place, PointName, Waypoint, WaypointKind};
 use crate::text::Text;
+use crate::view::angle::Angle;
 use crate::view::direct::DirectView;
-use crate::view::plan::Angle;
 use crate::view::{CHOICES_IN_VIEW, LINES_IN_VIEW};
 
 /// A page with what is known of a waypoint.

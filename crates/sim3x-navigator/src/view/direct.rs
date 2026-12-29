@@ -6,7 +6,7 @@ use crate::navigator::Navigator;
 use crate::plan::{DirectPage, DirectTab, PLAN_IN_VIEW, Place, PointName, RowKind, Waypoint};
 use crate::text::Text;
 use crate::view::LINES_IN_VIEW;
-use crate::view::plan::Angle;
+use crate::view::angle::Angle;
 
 /// The page for a direct course: the tab that is chosen, and what stands beside it.
 #[derive(Debug, Clone, Copy, PartialEq)]

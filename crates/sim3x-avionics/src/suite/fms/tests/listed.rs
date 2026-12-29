@@ -3,10 +3,13 @@
 use alloc::vec;
 use alloc::vec::Vec;
 
+use super::drawn::at;
 use super::eastbound;
+use super::legs::published;
 use crate::demo::World;
-use crate::navdata::NavDb;
-use crate::suite::fms::{FlightPlan, ListedLeg, leg_name};
+use crate::legs::{Code, Given};
+use crate::navdata::{FixRole, NavDb};
+use crate::suite::fms::{FlightPlan, ListedLeg, leg_end, leg_name, leg_role};
 
 /// The aircraft is on its way from ALPHA to BRAVO, four miles before that, and CHARL lies ten
 /// miles behind.
@@ -54,6 +57,60 @@ fn nobody_knows_how_far_it_is_behind_a_leg_that_cannot_be_flown() {
     assert_eq!(listed[1], ListedLeg::default());
     assert_eq!(listed[2].total_nm, None);
     assert!(listed[2].nm.is_some());
+}
+
+/// The coded missed approach ends in a hold, which the data call a part of it as its other legs.
+#[test]
+fn the_last_leg_of_a_missed_approach_is_its_hold() {
+    let world = World::coded();
+    let heads = world.procedures("KTST");
+    let head = heads.iter().find(|head| head.title == "RNAV Y 09").unwrap();
+    let legs: Vec<_> = world.procedure("KTST", &head.key, None);
+    let behind = |nth: usize| legs.get(nth + 1).map(|next| &next.leg);
+    let roles = legs.iter().enumerate();
+    let roles: Vec<_> = roles
+        .map(|(nth, leg)| leg_role(&leg.leg, behind(nth)))
+        .collect();
+    let missed = legs
+        .iter()
+        .position(|leg| leg.leg.role.is_missed())
+        .unwrap();
+    let (hold, before) = roles[missed..].split_last().unwrap();
+    assert_eq!(*hold, FixRole::MissedHold);
+    assert!(
+        before.iter().all(|role| *role == FixRole::Missed),
+        "{roles:?}"
+    );
+    assert_eq!(roles[missed - 1], FixRole::MissedApproachPoint);
+}
+
+/// With its heading or its course beside it, a leg is called by what ends it alone.
+#[test]
+fn what_ends_a_leg_is_told_without_its_heading() {
+    let leg = |code, altitude_ft| {
+        let given = Given {
+            course_deg: Some(90.0),
+            altitude_ft,
+            ..Given::default()
+        };
+        published(code, "FIXED", at(270.0, 5.0), given)
+    };
+    let next = leg(Code::If, None);
+    let climb = Some(4_551.0);
+    for (code, altitude_ft, name, end) in [
+        (Code::Va, climb, "HDG 101\u{b0}", "4551FT"),
+        (Code::Ca, climb, "4551FT", "4551FT"),
+        (Code::Vi, None, "HDG 101\u{b0}", "HDG 101\u{b0}"),
+        (Code::Ci, None, "CRS 101\u{b0}", "CRS 101\u{b0}"),
+        (Code::Vm, None, "HDG 101\u{b0}", "Vectors"),
+        (Code::Fm, None, "MANSEQ", "Vectors"),
+        (Code::Cf, None, "FIXED", "FIXED"),
+    ] {
+        let leg = leg(code, altitude_ft);
+        assert_eq!(leg_name(leg.leg(), -11.0), name, "{code:?}");
+        assert_eq!(leg_end(&leg, Some(&next), -11.0), end, "{code:?}");
+    }
+    assert_eq!(leg_end(&leg(Code::Vm, None), None, -11.0), "MANSEQ");
 }
 
 /// A leg of a procedure that ends at no fix is called by what is flown until it ends.

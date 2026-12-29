@@ -2,8 +2,8 @@
 
 use sim3x_lines::{ComChannel, Direction, Latitude, Longitude, Miles, NavChannel, Seconds};
 use sim3x_navigator::{
-    ActiveRow, Apart, Beside, Destination, FOUND, Frequency, Guidance, Leg, LegBegin, Listed,
-    PLAN_ROWS, Place, Places, Plan, PlanRow, RowKind, Search, Sequence, Stop, Text, ToFrom,
+    ActiveRow, Apart, Beside, Destination, FOUND, Frequency, Guidance, Leg, LegBegin, LegPoint,
+    Listed, PLAN_ROWS, Place, Places, Plan, PlanRow, RowKind, Search, Sequence, Stop, Text, ToFrom,
     Waypoint, WaypointKind,
 };
 
@@ -52,6 +52,8 @@ pub(super) fn plan_of(legs: &[(&str, &str, RowKind)], active: usize) -> Plan {
             ident: text(ident),
             name: text(name),
             kind: *kind,
+            fix: None,
+            course: None,
             waypoint: match kind {
                 RowKind::Waypoint(kind) => Some(waypoint(ident, *kind)),
                 _ => None,
@@ -88,14 +90,22 @@ pub(super) fn plan_of(legs: &[(&str, &str, RowKind)], active: usize) -> Plan {
     }
 }
 
+fn to(ident: &str) -> LegPoint {
+    LegPoint {
+        ident: text(ident),
+        fix: None,
+        course: None,
+    }
+}
+
 /// The leg of it that is flown, a little to the right of its line.
 pub(super) fn leg() -> Leg {
     let course = |deg: f64| Direction::new(deg).ok();
     let seconds = |seconds: f64| Seconds::new(seconds).ok();
     Leg {
         begin: LegBegin::At(text("KSLE")),
-        to: text("KTTD"),
-        next: Some(text("NOONS")),
+        to: to("KTTD"),
+        next: Some(to("NOONS")),
         sequence: Sequence::Runs(Some(Stop::Course)),
         guidance: Some(Guidance {
             phase: text("TERM"),

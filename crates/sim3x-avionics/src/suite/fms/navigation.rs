@@ -197,7 +197,8 @@ impl Navigation {
     }
 
     /// Index in the plan of the leg that follows the active one.
-    pub(super) fn next_index(&self) -> Option<usize> {
+    #[must_use]
+    pub fn next_index(&self) -> Option<usize> {
         let index = self.active_index()?;
         let active = &self.leg.as_ref()?.to;
         // The way to a hold can be another than the plan has. The hold itself follows, but not

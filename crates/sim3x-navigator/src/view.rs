@@ -1,6 +1,8 @@
 //! What stands on the screen, as fields and words.
 
 mod airway;
+mod angle;
+mod course;
 mod direct;
 mod find;
 mod frame;
@@ -19,13 +21,17 @@ mod system;
 mod utilities;
 
 pub use airway::{AirwayListView, AirwayOptionsView, AirwayView};
+pub use angle::Angle;
+pub use course::CourseView;
 pub use direct::{DirectLine, DirectList, DirectView, NearestLine};
 pub use find::{
     DetailsView, DialView, EntryLine, FindView, NameView, NearestFrequenciesView, OwnView,
     OwnsView, PlanView, RecentView, StationView,
 };
 pub use frame::{BackKey, Ink, Left, LeftKey, MessageKey, Right};
-pub use guidance::{Annunciations, BeginView, GuidanceShown, GuidanceView, LegView, NeedleView};
+pub use guidance::{
+    Annunciations, BeginView, EndView, GuidanceShown, GuidanceView, LegView, NeedleView,
+};
 pub use hold::HoldView;
 pub use info::{
     AirportView, BesideView, InfoView, PointView, RunwayView, RunwaysView, ServiceView,
@@ -39,10 +45,10 @@ pub use page::{
 };
 pub use parallel::ParallelView;
 pub use plan::{
-    Angle, Branch, Head, HeadLine, IdentView, LegMark, PlanLine, PlanListView, PlanMenuView,
-    PlanPageView, PlanValue, PointLine, QuestionView, SeveralView, WaypointView,
+    Branch, Head, HeadLine, IdentView, LegMark, PlanLine, PlanListView, PlanMenuView, PlanPageView,
+    PlanValue, PointLine, QuestionView, SeveralView, WaypointView,
 };
-pub use preview::PreviewView;
+pub use preview::{PreviewLine, PreviewView};
 pub use procedures::{
     ChannelView, OptionsView, OverviewView, ProcedureListView, ProceduresView, SelectionView,
     WindowView,
