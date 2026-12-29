@@ -15,6 +15,7 @@ mod fuel_plan;
 mod guidance;
 mod hold;
 mod info;
+mod measured;
 mod nearest;
 mod parallel;
 mod planning;
@@ -106,7 +107,7 @@ fn columns() -> Shots {
 }
 
 fn ink(bench: &Bench) -> Ink {
-    Ink::of(&bench.picture(&mut faces()))
+    Ink::of(&bench.picture(&mut faces())).with_units()
 }
 
 /// The finger is never led to something that the unit refuses, unless it says why.
@@ -284,7 +285,7 @@ fn distances_and_heights_are_written_in_the_units_that_are_chosen() {
         view.units.distance = units;
         view.units.altitude = AltitudeUnit::Metres;
         let frame = faces().navigator(&sim3x_navigator::Screen::Page(view));
-        Ink::of(&frame.unwrap())
+        Ink::of(&frame.unwrap()).with_units()
     };
     assert!(of(&bench, DistanceUnit::Nautical).says("4.5 NM"));
     assert!(of(&bench, DistanceUnit::Kilometres).says("8.3 KM"));

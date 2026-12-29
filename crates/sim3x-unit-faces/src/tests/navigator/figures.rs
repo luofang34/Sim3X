@@ -39,7 +39,7 @@ pub(super) fn told(asked: LegsAsked) -> [Option<LegMore>; LegsAsked::COUNT] {
 }
 
 /// The list of the plan with these columns, as the crew chooses them.
-fn showing(columns: [PlanColumn; 2]) -> Bench {
+pub(super) fn showing(columns: [PlanColumn; 2]) -> Bench {
     let mut bench = planning();
     press(&mut bench, Touch::Plan(PlanTouch::Menu));
     press(&mut bench, Touch::Plan(PlanTouch::Key(PlanKey::DataFields)));
@@ -209,7 +209,7 @@ fn heights_are_in_the_unit_of_the_crew_and_dashes_stand_for_what_is_not_known() 
     };
     first.values = [PlanValue::Altitude(None), PlanValue::Height(None)];
     last.values = [PlanValue::Duration(None), PlanValue::Time(None)];
-    let page = Ink::of(&faces().navigator(&Screen::Page(view)).unwrap());
+    let page = Ink::of(&faces().navigator(&Screen::Page(view)).unwrap()).with_units();
     let dashes = page.words.iter().filter(|word| word.text == "____ M");
     assert_eq!(dashes.count(), 2);
     for written in ["1829 M", "1372 M", "__:__", "____"] {

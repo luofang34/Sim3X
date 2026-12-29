@@ -30,7 +30,7 @@ fn enter(bench: &mut Bench, number: FuelNumber, digits: &[u8]) {
 }
 
 /// The numbers of fig. 14-28: 2,365 pounds, 500 in an hour and 120 knots.
-fn entered() -> Bench {
+pub(super) fn entered() -> Bench {
     let mut bench = Bench::new();
     let mut memory = bench.unit.memory();
     memory.settings.units.fuel = FuelUnit::Pounds;

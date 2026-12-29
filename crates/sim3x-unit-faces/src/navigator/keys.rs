@@ -3,6 +3,7 @@
 use sim_glass::{ButtonLook, Canvas, PageCaps, Point, Rect, Text, Theme, Ui, pt};
 use sim3x_navigator::{PointName, StretchView, Touch, Waypoint};
 
+use super::measured::measured;
 use super::parallel;
 use super::signs::{direct, from_to, symbol};
 use crate::faces::bold;
@@ -114,7 +115,10 @@ impl Key {
                 let text = text.coloured(Theme::CYAN);
                 ui.button(rect, value, ButtonLook { text, ..look }, ());
             }
-            Look::Value(name, value) => ui.setting(rect, name, value, look, ()),
+            Look::Value(name, value) => {
+                ui.button_body(rect, look);
+                setting(ui.canvas, rect, text, [name, value], works);
+            }
             Look::Waypoint(name, waypoint) => {
                 ui.setting(rect, name, waypoint.ident.as_str(), look, ());
                 let at = pt(rect.right() - 15.0, rect.y + rect.h * 0.68);
@@ -166,6 +170,20 @@ impl Key {
             }
         }
     }
+}
+
+/// A value under its name on the key at `rect`, which `works` or is dead.
+fn setting(canvas: &mut Canvas<'_>, rect: Rect, text: Text, words: [&str; 2], works: bool) {
+    let [above, below] = Ui::<()>::name_and_value(rect);
+    let inks = if works {
+        [Theme::WHITE, Theme::CYAN]
+    } else {
+        [Theme::DISABLED; 2]
+    };
+    let [name, value] = words;
+    let [of_name, of_value] = inks.map(|ink| text.coloured(ink));
+    canvas.text_fitted(above.centre(), of_name, above.w, name);
+    measured(canvas, below.centre(), of_value, below.w, value);
 }
 
 /// The points at which a part of the plan begins and ends, and what stands behind those of the

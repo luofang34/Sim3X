@@ -3,6 +3,8 @@
 use indicate_instrument_scene::{Cmd, FaceSlot, HAlign, PaintMode, SceneCmds};
 use sim_glass::{Faces, Rect, Rgba8, UnitFrame};
 
+use crate::navigator::measured::is_unit;
+
 /// Some lettering and the room it takes: of one that is turned the room round it, and of one behind
 /// the edge of a window the part that is seen.
 #[derive(Debug, Clone)]
@@ -87,6 +89,29 @@ impl Ink {
             ink.read(&faces, &slot.scene, [slot.rect.x, slot.rect.y]);
         }
         ink
+    }
+
+    /// The same, in which a value and its unit are one word again: the unit is lettered in a size of
+    /// its own right behind the figures.
+    pub(super) fn with_units(mut self) -> Self {
+        let mut before: Option<(usize, bool, f32)> = None;
+        for word in std::mem::take(&mut self.words) {
+            let (nth, over) = (word.nth, word.over);
+            let is_unit = is_unit(&word.text);
+            let goes_on = before.is_some_and(|(last, was_unit, right)| {
+                last + 1 == nth && was_unit != is_unit && (right - over.x).abs() < 0.1
+            });
+            before = Some((nth, is_unit, over.right()));
+            match self.words.last_mut().filter(|_| goes_on) {
+                Some(value) => {
+                    let ends = [value.over, over].map(corners);
+                    value.over = self::over(&ends.concat());
+                    value.text.push_str(&word.text);
+                }
+                None => self.words.push(word),
+            }
+        }
+        self
     }
 
     /// Reads a scene whose origin is at `origin` on the screen.

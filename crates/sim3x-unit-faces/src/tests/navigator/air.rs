@@ -14,7 +14,7 @@ fn work(bench: &mut Bench, touch: UtilityTouch) {
 }
 
 /// The page with what the figures have.
-fn told() -> Bench {
+pub(super) fn told() -> Bench {
     let mut bench = Bench::new();
     let north_deg = 73.0 + bench.inputs.variation.deg.unwrap();
     bench.inputs.pressure_altitude = PressureAltitude::new(5_000.0).ok();
@@ -52,7 +52,7 @@ fn entered() -> Bench {
     bench
 }
 
-fn worked_out(mut bench: Bench) -> Bench {
+pub(super) fn worked_out(mut bench: Bench) -> Bench {
     work(&mut bench, UtilityTouch::Compute);
     bench
 }
@@ -65,7 +65,7 @@ fn below() -> Bench {
     bench
 }
 
-fn setting() -> Bench {
+pub(super) fn setting() -> Bench {
     let mut bench = entered();
     let [two, nine] = [2, 9].map(Touch::Digit);
     type_in(

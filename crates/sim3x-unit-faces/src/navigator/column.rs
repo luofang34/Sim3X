@@ -10,6 +10,7 @@ use sim3x_navigator::{
 };
 
 use super::keys::{Key, Look, Sign, Way};
+use super::measured::measured;
 use super::writing::{Writing, in_lines};
 use crate::faces::bold;
 
@@ -232,7 +233,7 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, view: &View) {
         canvas.text_fitted(pt(at.x, FIELD.y + 14.0), label, room, field.field.as_str());
         if !matches!(field.field, Field::Page(_) | Field::Function(_)) {
             let written = Writing::of(view).field(&field);
-            canvas.text_fitted(pt(at.x, FIELD.y + 38.0), value, room, &written);
+            measured(canvas, pt(at.x, FIELD.y + 38.0), value, room, &written);
         }
     }
     bar(canvas, view);

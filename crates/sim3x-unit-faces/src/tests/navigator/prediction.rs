@@ -42,7 +42,7 @@ pub(super) fn sky(asked: SkyAsked, count: u8) -> SkyTold {
     SkyTold { asked, seen }
 }
 
-fn begun() -> Bench {
+pub(super) fn begun() -> Bench {
     let key = Touch::Utility(UtilityTouch::Key(UtilityKey::Prediction));
     then(Bench::new(), &[Touch::Home(HomeKey::Utilities), key])
 }

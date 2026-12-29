@@ -6,6 +6,7 @@ use sim3x_navigator::{
 };
 
 use super::keys::{Key, Look, Way};
+use super::measured::measured;
 use super::start::{check, database, part};
 use super::writing::{Writing, in_lines};
 use crate::faces::bold;
@@ -197,7 +198,13 @@ fn level(canvas: &mut Canvas<'_>, over: Rect, name: &str, value: &str) {
     let label = bold(PageCaps::ROW, Theme::WHITE);
     canvas.text_fitted(pt(middle.x, middle.y - 14.0), label, over.w - 8.0, name);
     let large = bold(PageCaps::VALUE, Theme::WHITE);
-    canvas.text_fitted(pt(middle.x, middle.y + 13.0), large, over.w - 8.0, value);
+    measured(
+        canvas,
+        pt(middle.x, middle.y + 13.0),
+        large,
+        over.w - 8.0,
+        value,
+    );
 }
 
 fn words_of(canvas: &mut Canvas<'_>, over: Rect, name: &str, words: &str) {
@@ -206,7 +213,7 @@ fn words_of(canvas: &mut Canvas<'_>, over: Rect, name: &str, words: &str) {
     let half = over.w / 2.0 - 12.0;
     canvas.text_fitted(pt(over.x + 8.0, y), label, half, name);
     let value = bold(PageCaps::LABEL, Theme::WHITE).right();
-    canvas.text_fitted(pt(over.right() - 8.0, y), value, half, words);
+    measured(canvas, pt(over.right() - 8.0, y), value, half, words);
 }
 
 /// Another unit, and whether it answers (sec. 16.2).

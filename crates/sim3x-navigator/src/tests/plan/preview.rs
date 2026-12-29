@@ -140,13 +140,13 @@ fn the_scale_that_is_needed_is_the_next_longer_one() {
 #[test]
 fn the_points_of_a_long_plan_are_told_as_they_come_into_view() {
     let mut bench = of_plan(40);
-    assert_eq!(rows(&bench).len(), 8);
+    assert_eq!(rows(&bench).len(), 7, "fig. 4-82");
     bench.touch(Touch::Drag(20)).unwrap();
     let from = bench.unit.preview().unwrap().from;
-    assert!(from < 20 && from + PREVIEW_ROWS > 27, "{from}");
+    assert!(from < 20 && from + PREVIEW_ROWS > 26, "{from}");
     bench.look(40);
     let rows = rows(&bench);
-    assert_eq!([&rows[0], &rows[7]], ["P20", "P27"]);
+    assert_eq!([&rows[0], &rows[6]], ["P20", "P26"]);
 }
 
 /// The page with V165 from UBG to OLM.
@@ -211,7 +211,7 @@ fn an_airway_is_looked_at_and_loaded_from_its_picture() {
     assert!(shown(&bench).map.is_none() && rows(&bench).is_empty());
     bench.look(9);
     assert_eq!(shown(&bench).of, asked.of);
-    assert_eq!(rows(&bench).len(), 8);
+    assert_eq!(rows(&bench).len(), 8, "fig. 4-26");
     assert_eq!(bench.view().right, Right::LoadAirway);
     assert_eq!(bench.zoom(PreviewTouch::Out), REFUSED);
     assert_eq!(bench.view().left.back, Some(BackKey::Back));

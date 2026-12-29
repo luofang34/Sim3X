@@ -8,6 +8,7 @@ use sim3x_navigator::{
 
 use super::entries::{ROWS, row, shown};
 use super::keys::{Key, Look};
+use super::measured::measured;
 use super::signs::{arrow, from_to};
 use crate::faces::bold;
 
@@ -60,7 +61,7 @@ pub(super) fn named(canvas: &mut Canvas<'_>, middle: Point, room: f32, name: &st
     let style = bold(PageCaps::LABEL, Theme::WHITE);
     canvas.text_fitted(pt(middle.x, middle.y - NAME), style, room, name);
     let style = bold(PageCaps::VALUE, Theme::WHITE);
-    canvas.text_fitted(pt(middle.x, middle.y + VALUE), style, room, value);
+    measured(canvas, pt(middle.x, middle.y + VALUE), style, room, value);
 }
 
 /// The keys for the stretch, and the one at `mode` that has it chosen from something else.

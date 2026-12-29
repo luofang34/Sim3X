@@ -10,6 +10,7 @@ use sim3x_navigator::{
 };
 
 use super::keys::{Key, Look};
+use super::measured::measured;
 use super::writing::{Writing, angle, in_lines};
 use crate::faces::bold;
 
@@ -226,7 +227,7 @@ pub(super) fn way(
     let [upper, lower] = [place.y + 20.0, place.y + 49.0];
     let style = bold(PageCaps::LABEL, Theme::WHITE).right();
     let far = writing.distance_or_dashes(distance);
-    canvas.text_fitted(pt(right, upper), style, place.w - 14.0, &far);
+    measured(canvas, pt(right, upper), style, place.w - 14.0, &far);
     canvas.text_fitted(pt(right, lower), style, 50.0, &angle(bearing));
     if let Some(ahead) = ahead {
         needle(canvas, pt(place.x + 20.0, lower), ahead.get() as f32);

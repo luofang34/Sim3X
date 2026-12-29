@@ -5,6 +5,7 @@ use sim3x_navigator::{
     BarInk, GpsStatusView, Quality, SATELLITES, Satellite, SystemKey, SystemPage,
 };
 
+use super::measured::measured;
 use super::settings::{name, title};
 use super::writing::Writing;
 use crate::faces::bold;
@@ -121,7 +122,7 @@ fn value(canvas: &mut Canvas<'_>, at: Point, room: f32, name: &str, written: &st
     let label = bold(PageCaps::LABEL, Theme::LABEL).left();
     canvas.text_fitted(at, label, room, name);
     let style = bold(PageCaps::ROW, Theme::WHITE).left();
-    canvas.text_fitted(pt(at.x, at.y + UNDER), style, room, written);
+    measured(canvas, pt(at.x, at.y + UNDER), style, room, written);
 }
 
 /// One bar for each satellite, as high as its signal is strong.
