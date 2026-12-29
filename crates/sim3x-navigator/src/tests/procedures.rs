@@ -408,6 +408,7 @@ fn an_approach_is_found_by_its_channel() {
     assert_eq!((typed.found, typed.is_unknown), (Some(approach(7)), false));
     assert_eq!(bench.view().left.back, Some(BackKey::Cancel));
     assert_eq!(bench.view().right, Right::Enter);
+    bench.has_knobs_for_a_number();
     bench.touch(Touch::Enter).unwrap();
     let view = selection(&bench);
     assert_eq!(view.chosen, Some(approach(7)));

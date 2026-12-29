@@ -23,7 +23,8 @@ mod walk;
 
 use sim_glass::{Theme, TouchPhase, UnitFrame, pt};
 use sim3x_navigator::{
-    Action, AltitudeUnit, DistanceUnit, FindKey, HomeKey, Key, Knob, PageView, PlanView, Touch,
+    Action, AltitudeUnit, DistanceUnit, FindKey, HomeKey, Key, Knob, PageView, PlanView, Screen,
+    Side, Touch,
 };
 
 use super::faces;
@@ -113,6 +114,41 @@ fn each_key_of_each_page_does_something() {
             assert!(taken.is_ok() || is_told, "{name}: {touch:?} {taken:?}");
         }
     }
+}
+
+/// Where a number or a name is typed the knobs change no frequency beside it, and only the keypad
+/// for a frequency says one next to them (NUN-010).
+#[test]
+fn a_page_where_something_is_typed_tunes_no_radio() {
+    let types = |touch: Touch| matches!(touch, Touch::Digit(_) | Touch::Sign(_));
+    let standby = |bench: &Bench| {
+        [Side::Com, Side::Nav].map(|side| bench.unit.memory().radios.channels(side).standby)
+    };
+    let (mut typed, mut faults) = (0_usize, Vec::new());
+    for (name, bench) in pages() {
+        if !touches(&bench).iter().any(|(touch, _)| types(*touch)) {
+            continue;
+        }
+        typed = typed.saturating_add(1);
+        for knob in [Knob::Large, Knob::Small] {
+            let mut after = bench;
+            // Whether it is refused or goes into what is typed depends on the page.
+            after.unit.act(Action::Turn(knob, 3)).ok();
+            if standby(&after) != standby(&bench) {
+                faults.push(format!("{name}: {knob:?} tunes"));
+            }
+        }
+        let Some(Screen::Page(view)) = bench.unit.screen() else {
+            continue;
+        };
+        let is_frequency = matches!(view.page, PageView::Dial(_));
+        let [turning, _] = view.knobs.double;
+        if turning.contains("Freq") != is_frequency {
+            faults.push(format!("{name}: {turning}"));
+        }
+    }
+    assert_eq!(faults, Vec::<String>::new());
+    assert!(typed > 20, "only {typed} pages take something typed");
 }
 
 /// What a key says and what it does cannot part, wherever it lies.
