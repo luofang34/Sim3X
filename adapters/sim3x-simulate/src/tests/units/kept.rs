@@ -13,7 +13,8 @@ use sim3x_avionics::navdata::{Ident, NavPoint, PointKind};
 use sim3x_avionics::suite::fms::{Catalog, CatalogPlan, FlightPlan, NavigatorCommand, PlanCommand};
 use sim3x_avionics::suite::memory::Memory;
 use sim3x_navigator::{
-    Action, HomeKey, PlanKey, PlanTouch, ReminderTouch, Reminders, Touch, UtilityKey, UtilityTouch,
+    Action, CourseScale, HomeKey, PlanKey, PlanTouch, PositionFormat, ReminderTouch, Reminders,
+    TimeFormat, Touch, UtilityKey, UtilityTouch,
 };
 use sim3x_second_radio::VorInfo;
 use sim3x_stack::Kept;
@@ -281,6 +282,28 @@ fn the_files_of_a_flight_long_ago_are_read_whole_and_written_alike() {
         let aside = folder.path().join(name).with_extension("unusable.json");
         assert!(!aside.exists(), "{name}");
     }
+}
+
+/// Where a value stands in its list is not kept, so that the lists can be put in another order.
+#[test]
+fn what_was_chosen_from_a_list_is_read_by_its_name() {
+    let kept = include_str!("kept/units.json");
+    let chosen = [
+        ("\"scale\":\"Auto\"", "\"scale\":\"One\""),
+        ("\"time_format\":\"Utc\"", "\"time_format\":\"Local24\""),
+        ("\"position\":\"Minutes\"", "\"position\":\"British\""),
+    ];
+    let text = chosen.iter().fold(kept.to_owned(), |text, (new, set)| {
+        assert_eq!(text.matches(new).count(), 1, "{new}");
+        text.replace(new, set)
+    });
+    let folder = tempfile::tempdir().unwrap();
+    std::fs::write(folder.path().join("units.json"), text).unwrap();
+    let kept = units(&n642sp(in_folder(folder.path()))).kept();
+    let settings = kept.navigator.unwrap().settings;
+    assert_eq!(settings.scale, CourseScale::One);
+    assert_eq!(settings.time_format, TimeFormat::Local24);
+    assert_eq!(settings.units.position, PositionFormat::British);
 }
 
 /// The names of the plans that the navigator keeps.
