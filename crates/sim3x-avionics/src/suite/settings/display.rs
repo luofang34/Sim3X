@@ -3,6 +3,9 @@
 use libm::log10f;
 use serde::{Deserialize, Serialize};
 
+#[cfg(test)]
+mod tests;
+
 /// Light in the cockpit from which on the photocell asks for all of the backlight, lux.
 const BRIGHT_LUX: f32 = 3_000.0;
 /// Below this the dimmer of the cockpit is turned off, as a part of its travel.
@@ -117,7 +120,8 @@ impl Default for DisplaySetup {
 }
 
 impl DisplaySetup {
-    /// The least backlight, by which the display can still be read in the dark.
+    /// The least backlight, by which the crew can still read the display once their eyes are used
+    /// to the dark.
     pub const DIMMEST: f32 = 0.05;
 
     /// The share of its full brightness that suits something on the panel while its photocell
@@ -126,6 +130,18 @@ impl DisplaySetup {
     pub fn by_photocell(lux: f32) -> f32 {
         // The eye judges light by its ratio.
         (log10f(lux.max(1.0)) / log10f(BRIGHT_LUX)).clamp(Self::DIMMEST, 1.0)
+    }
+
+    /// How light a screen that gives off `light`, a share of its full brightness, looks to an eye
+    /// that is used to a cockpit with so much light, `cockpit_lux`: zero to one.
+    ///
+    /// A picture of the screen is to be as light as this where it is looked at by an eye that is
+    /// used to another light: in a drawn cockpit, whose dark is only drawn, and on a tablet. What
+    /// the photocell asks for looks the same at every hour. More than that dazzles, which no
+    /// picture can show.
+    #[must_use]
+    pub fn seen(light: f32, cockpit_lux: Option<f32>) -> f32 {
+        cockpit_lux.map_or(light, |lux| (light / Self::by_photocell(lux)).min(1.0))
     }
 
     /// The backlight to give now, zero to one, with `light_bus` the cockpit's dimmer and

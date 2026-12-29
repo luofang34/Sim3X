@@ -13,6 +13,7 @@ use sim3x_avionics::sensed::failures::{Failure, NavigatorFailure};
 use sim3x_avionics::sensed::units::ComFault;
 use sim3x_avionics::suite::fms::LegKind;
 use sim3x_avionics::suite::nav::NavSource;
+use sim3x_panel::pixels_blocking;
 use sim3x_stack::Stack;
 use simulate_app::{
     AvionicsPanel, FingerPhase, PanelFrame, ScreenPicture, ScreenPlace, ScreenTouch,
@@ -195,6 +196,20 @@ impl Cockpit {
         });
         lit.collect()
     }
+
+    /// The mean of red, green and blue of the picture on the screen at `place`.
+    fn mean_of(&mut self, place: (&str, [u32; 2])) -> f64 {
+        self.lit(&[place]);
+        let screen = self.panel.cockpit_screens().into_iter().next().unwrap();
+        let ScreenPicture::Texture { texture, .. } = screen.picture else {
+            panic!("a picture from memory");
+        };
+        let gpu = (&self.gpu.device, &self.gpu.queue);
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let rows = pixels_blocking(gpu, &view, place.1).unwrap();
+        let colours = rows.chunks(4).flat_map(|pixel| &pixel[..3]);
+        colours.map(|part| f64::from(*part)).sum::<f64>() / (rows.len() / 4 * 3) as f64
+    }
 }
 
 const NAVIGATOR: (&str, [u32; 2]) = ("navigator", [600, 287]);
@@ -250,6 +265,24 @@ fn a_unit_without_power_is_dark_and_the_others_are_not() {
     fail(&mut cockpit, Failure::TransponderPower);
     let lit = cockpit.lit(&all);
     assert_eq!(names(&lit), ["main_display", "second_radio"], "it starts");
+}
+
+/// A screen that gives off a twentieth of its light looks that dark in daylight, and as light as
+/// any to eyes that are used to the night. In sRGB that is a quarter of white, and less of what is
+/// darker.
+#[test]
+fn a_dimmed_screen_can_be_read_at_night_and_not_by_day() {
+    let mut cockpit = Cockpit::new();
+    press(&mut cockpit.bench, "standby_display.power");
+    turn(&mut cockpit.bench, "standby_display.setting", -30);
+    let light = units(&cockpit.bench).standby().unwrap().light();
+    assert_eq!(light, Some(0.05));
+    let [day, night] = [20_000.0, 0.1].map(|lux| {
+        let suite = &mut deck_mut(&mut cockpit.bench).installation.suite;
+        suite.sensed.cockpit_lux = Some(lux);
+        cockpit.mean_of(STANDBY)
+    });
+    assert!(day < 0.25 * night && night > 20.0, "{day} {night}");
 }
 
 /// Taps on the picture of the navigator dial a frequency, which the display has too.

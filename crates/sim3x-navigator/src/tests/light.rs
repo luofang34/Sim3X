@@ -27,6 +27,16 @@ fn the_light_follows_the_sensor_with_an_offset_from_minus_ten_to_a_hundred() {
     assert_eq!(light(&bench), 1.0);
 }
 
+/// 190-01004-03 Rev. P, sec. 15.9.
+#[test]
+fn the_picture_can_be_read_in_the_dark_however_far_it_is_turned_down() {
+    let mut bench = backlight();
+    while bench.touch(Touch::Arrow { is_up: false }).is_ok() {}
+    bench.inputs.cockpit_light = Some(0.05);
+    bench.wait(STEP_S);
+    assert_eq!(light(&bench), 0.05);
+}
+
 // NUN-027, NSY-045
 #[test]
 fn with_a_dimmer_the_offset_counts_for_nothing_and_cannot_be_changed() {
