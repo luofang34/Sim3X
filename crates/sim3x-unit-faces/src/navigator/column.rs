@@ -70,7 +70,7 @@ pub(super) fn keys(view: &View) -> Vec<Key> {
 /// The key at the left that belongs to the page. That of the nearest stations goes on to the next
 /// kind of them: the unit has no page to choose one from (sec. 2.4).
 fn of_the_page(view: &View) -> Option<(String, Touch)> {
-    if let PageView::Nearest(page) = view.page {
+    if let PageView::NearestFrequencies(page) = view.page {
         let all = Filter::all(page.filter.side());
         let mut following = all.iter().skip_while(|filter| **filter != page.filter);
         let next = following.nth(1).or(all.first())?;
@@ -99,7 +99,7 @@ const fn is_of_a_radio(page: &PageView) -> bool {
         PageView::Dial(_)
             | PageView::Find(_)
             | PageView::Recent(_)
-            | PageView::Nearest(_)
+            | PageView::NearestFrequencies(_)
             | PageView::Station(_)
             | PageView::Details(_)
             | PageView::Plan(_)

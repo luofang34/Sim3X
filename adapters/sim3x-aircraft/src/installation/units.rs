@@ -93,7 +93,8 @@ impl Installation {
     }
 
     /// What of `readings` reaches the units, with the keys to `talk` that lead to each radio, the
-    /// `satellites` that a receiver aboard hears now and what the database has for the navigator.
+    /// `satellites` that a receiver aboard hears now and what the database has for the navigator and
+    /// the second radio.
     pub(super) fn told(
         &mut self,
         readings: &Readings<'_>,
@@ -106,35 +107,33 @@ impl Installation {
         let (antenna, around) = (&readings.sensors.antenna, readings.sensors.around);
         let monitored = second.listening.nav_standby_khz;
         let flown = &self.suite.fms.navigator.flown;
-        let navigator = self.stack.navigator();
-        let (answer, found, places) = match navigator {
-            Some(unit) => {
-                let (answer, found) = self.stations.answer(unit, &flown.plan, db);
-                (answer, found, self.stations.places(unit, flown, db))
-            }
-            None => Default::default(),
+        let clock_utc_s = Some(around.utc.unix_seconds());
+        let mut navigator = ToNavigator {
+            clock_utc_s,
+            selected_course_deg: Some(course_deg),
+            plan: self.stack.plan(&self.suite),
+            leg: self.stack.leg(&self.suite),
+            course_source: self.stack.course_source(&self.suite),
+            variation_deg: Some(self.suite.flight.variation_deg),
+            ..ToNavigator::default()
         };
+        if let Some(unit) = self.stack.navigator() {
+            (navigator.answer, navigator.found) = self.stations.answer(unit, &flown.plan, db);
+            navigator.places = self.stations.places(unit, flown, db);
+            navigator.facts = self.stations.facts(unit, flown, clock_utc_s, db);
+        }
         let second_radio = self.stack.second_radio();
         let second_radio = second_radio
-            .map(|unit| self.second_stations.answer(unit, navigator, db))
+            .map(|unit| {
+                self.second_stations
+                    .answer(unit, self.stack.navigator(), db)
+            })
             .unwrap_or_default();
         Told {
             talk,
             nav_standby: self.receivers.receive_standby(monitored, antenna, around),
             clear_is_down: readings.cockpit.clear_is_held,
-            navigator: ToNavigator {
-                clock_utc_s: Some(around.utc.unix_seconds()),
-                selected_course_deg: Some(course_deg),
-                answer,
-                found,
-                plan: self.stack.plan(&self.suite),
-                leg: self.stack.leg(&self.suite),
-                course_source: self.stack.course_source(&self.suite),
-                places,
-                variation_deg: Some(self.suite.flight.variation_deg),
-                ..ToNavigator::default()
-            }
-            .seeing(satellites),
+            navigator: navigator.seeing(satellites),
             second_radio,
             ..Told::only(feeds(None))
         }

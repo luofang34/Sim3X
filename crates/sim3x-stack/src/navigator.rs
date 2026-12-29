@@ -110,6 +110,7 @@ pub(crate) fn step(
         leg: given.leg,
         course_source: given.course_source,
         places: given.places,
+        facts: given.facts,
         variation_deg: given.variation_deg,
         cockpit_light: light(sensed),
         faults: failed.faults,

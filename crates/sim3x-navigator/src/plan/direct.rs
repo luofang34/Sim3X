@@ -8,9 +8,8 @@ use crate::navigator::Navigator;
 use crate::number::NumberEntry;
 use crate::pages::{Page, Pages};
 use crate::scroll::Scroll;
-use crate::view::LINES_IN_VIEW;
 
-use super::{PLAN_IN_VIEW, Place, PlanPage, PlanRequest, Purpose, Waypoint};
+use super::{PLAN_IN_VIEW, PlanPage, PlanRequest, Purpose, Waypoint};
 
 choices!(
     /// A tab at the left edge of the page.
@@ -55,15 +54,15 @@ pub enum DirectTouch {
 }
 
 impl Navigator {
-    /// The key for a direct course opens its page with the waypoint to which the aircraft flies
-    /// direct already (fig. 5-8). From a page that stands on this one it leads back to it; that
-    /// is assumed.
+    /// The key for a direct course opens its page with the waypoint that is looked at (sec. 12.1),
+    /// or else with the one to which the aircraft flies direct already (fig. 5-8). From a page that
+    /// stands on this one it leads back to it; that is assumed.
     pub(crate) fn open_direct(&mut self) {
         while self.stands_on_direct() && self.session.pages.back() {}
         let page = DirectPage {
             tab: DirectTab::Waypoint,
             scroll: Scroll::default(),
-            chosen: self.flown_direct(),
+            chosen: self.asks_about().or_else(|| self.flown_direct()),
             course: None,
         };
         self.open(PlanPage::Direct(page));
@@ -111,13 +110,6 @@ impl Navigator {
         }
     }
 
-    /// The nearest airports from the first in view on.
-    pub(crate) fn nearest_from(&self, scroll: Scroll) -> impl Iterator<Item = Place> + use<> {
-        let first = scroll.first(self.direct_rows(DirectTab::Nearest), LINES_IN_VIEW);
-        let found = self.places().map(|places| places.found);
-        found.into_iter().flatten().flatten().skip(first)
-    }
-
     pub(super) fn touch_direct(
         &mut self,
         page: DirectPage,
@@ -160,8 +152,8 @@ impl Navigator {
     /// The waypoint in a line of the list that is in view.
     fn direct_line(&self, page: DirectPage, line: usize) -> Option<Waypoint> {
         if page.tab == DirectTab::Nearest {
-            let mut places = self.nearest_from(page.scroll).take(LINES_IN_VIEW);
-            return places.nth(line).map(|place| place.waypoint);
+            let place = self.place_in_view(page.scroll, line);
+            return place.map(|place| place.waypoint);
         }
         let first = page.scroll.first(self.plan_count(), PLAN_IN_VIEW);
         let row = self.plan()?.row(first.checked_add(line)?)?;

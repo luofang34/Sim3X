@@ -1,0 +1,265 @@
+//! What stands on the pages with what is known of a waypoint (190-01004-03 Rev. P, sec. 7).
+
+use sim3x_lines::{Direction, Latitude, Longitude, Miles};
+
+use crate::frequency::Frequency;
+use crate::info::{AirportKey, Facts, InfoPage, RunwayFacts, Service};
+use crate::navigator::Navigator;
+use crate::place::WrittenAngle;
+use crate::plan::{Place, Waypoint, WaypointKind};
+use crate::text::Text;
+use crate::view::direct::DirectView;
+use crate::view::plan::Angle;
+use crate::view::{CHOICES_IN_VIEW, LINES_IN_VIEW};
+
+/// A page with what is known of a waypoint.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum InfoView {
+    /// The kinds of waypoints (fig. 7-1), of which [`InfoKey::ALL`](crate::InfoKey::ALL) are the
+    /// keys.
+    Menu,
+    /// A waypoint.
+    Point(PointView),
+    /// An airport (fig. 7-5).
+    Airport(AirportView),
+    /// A runway (fig. 7-9).
+    Runway(RunwayView),
+    /// The list of runways.
+    Runways(RunwaysView),
+    /// The frequencies of an airport (fig. 7-11).
+    Services(ServicesView),
+    /// One of them (fig. 7-12).
+    Service(ServiceView),
+}
+
+impl InfoView {
+    /// The title of the page with the kinds.
+    pub const MENU: &str = "Waypoint Info";
+    /// What stands on the key for the waypoint until one was chosen.
+    pub const EMPTY: &str = DirectView::EMPTY;
+}
+
+/// A waypoint, and the way to it (fig. 7-4, 7-17, 7-18, 7-20 and 12-12).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PointView {
+    /// What is looked for.
+    pub kind: WaypointKind,
+    /// It, once one was chosen.
+    pub chosen: Option<Waypoint>,
+    /// Its name.
+    pub name: Text<24>,
+    /// How far it is.
+    pub distance: Option<Miles>,
+    /// The bearing to it.
+    pub bearing: Option<Angle>,
+    /// Where it lies, clockwise from the way the aircraft flies.
+    pub ahead: Option<Direction>,
+    /// Where it lies.
+    pub position: Option<[WrittenAngle; 2]>,
+    /// What it is exactly.
+    pub what: Text<8>,
+    /// Its city.
+    pub city: Text<24>,
+    /// The part of the world it is in.
+    pub area: Text<16>,
+    /// How far it is to be received, or what it marks.
+    pub class: Text<16>,
+    /// Magnetic variation there, degrees, east positive.
+    pub variation_deg: Option<f64>,
+    /// The frequency it sends on, kilohertz.
+    pub khz: Option<u32>,
+    /// The same, if a radio of the unit can be tuned to it: then it is a key.
+    pub frequency: Option<Frequency>,
+    /// The nearest range or airport.
+    pub nearest: Option<BesideView>,
+    /// The keys of an airport, and whether each leads anywhere.
+    pub keys: [Option<(AirportKey, bool)>; AirportKey::ALL.len()],
+}
+
+/// What is nearest to a waypoint, seen from there.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BesideView {
+    /// Its identifier.
+    pub ident: Text<8>,
+    /// What it is.
+    pub kind: WaypointKind,
+    /// How far it is.
+    pub distance: Option<Miles>,
+    /// The bearing to it.
+    pub bearing: Option<Angle>,
+}
+
+impl PointView {
+    /// What stands over the nearest range or airport.
+    pub const fn nearest_title(&self) -> &'static str {
+        match self.kind {
+            WaypointKind::Intersection => "Nearest VOR:",
+            WaypointKind::Visual => "Nearest APT:",
+            _ => "Nearest Airport",
+        }
+    }
+}
+
+/// More of an airport.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AirportView {
+    /// It.
+    pub place: Place,
+    /// Where it lies.
+    pub position: [WrittenAngle; 2],
+    /// Who may land there.
+    pub what: Text<8>,
+    /// Its city.
+    pub city: Text<24>,
+    /// The part of the world it is in.
+    pub area: Text<16>,
+    /// How high it lies, feet.
+    pub elevation_ft: Option<f64>,
+    /// The fuel that is sold there.
+    pub fuel: Option<Text<16>>,
+    /// How far its clocks are ahead of coordinated universal time, minutes.
+    pub ahead_min: Option<i16>,
+}
+
+/// A runway of an airport.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RunwayView {
+    /// The airport.
+    pub airport: Text<8>,
+    /// The runway.
+    pub runway: RunwayFacts,
+}
+
+/// The runways of an airport.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RunwaysView {
+    /// Those in view: the place in the whole list, the ends, and whether it is the one that was
+    /// chosen.
+    pub lines: [Option<(usize, [Text<4>; 2], bool)>; CHOICES_IN_VIEW],
+}
+
+impl RunwaysView {
+    /// Its title.
+    pub const TITLE: &str = "Select Runway";
+}
+
+/// The frequencies of an airport.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ServicesView {
+    /// The airport.
+    pub airport: Text<8>,
+    /// Those in view.
+    pub lines: [Option<Service>; LINES_IN_VIEW],
+}
+
+/// A frequency of an airport.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ServiceView {
+    /// It.
+    pub service: Service,
+}
+
+impl Navigator {
+    /// What the databases do not tell any more leads back to the page of the airport.
+    pub(super) fn info_view(&self, page: InfoPage) -> InfoView {
+        let point = |kind, chosen| InfoView::Point(self.point_view(kind, chosen));
+        let known = match page {
+            InfoPage::Menu => Some(InfoView::Menu),
+            InfoPage::Point(kind, chosen) => return point(kind, chosen),
+            InfoPage::Airport(_) => self.airport_view().map(InfoView::Airport),
+            InfoPage::Runway(airport, nth) => self.runway(nth).map(|runway| {
+                InfoView::Runway(RunwayView {
+                    airport: airport.ident,
+                    runway: *runway,
+                })
+            }),
+            InfoPage::Runways(_, chosen, scroll) => {
+                let first = scroll.first(self.runway_count(), CHOICES_IN_VIEW);
+                Some(InfoView::Runways(RunwaysView {
+                    lines: core::array::from_fn(|line| {
+                        let nth = first.saturating_add(line);
+                        let runway = self.runway(nth)?;
+                        Some((nth, runway.ends, nth == chosen))
+                    }),
+                }))
+            }
+            InfoPage::Services(airport, scroll) => {
+                let first = scroll.first(self.service_count(), LINES_IN_VIEW);
+                Some(InfoView::Services(ServicesView {
+                    airport: airport.ident,
+                    lines: core::array::from_fn(|line| self.service(first.saturating_add(line))),
+                }))
+            }
+            InfoPage::Service(_, nth) => {
+                let service = self.service(nth);
+                service.map(|service| InfoView::Service(ServiceView { service }))
+            }
+        };
+        let of_airport = || point(WaypointKind::Airport, page.waypoint());
+        known.unwrap_or_else(of_airport)
+    }
+
+    fn point_view(&self, kind: WaypointKind, chosen: Option<Waypoint>) -> PointView {
+        let facts = self.facts();
+        let text = |of: fn(&Facts) -> Text<16>| facts.map_or(Text::EMPTY, of);
+        let way = facts.map(|facts| &facts.place);
+        PointView {
+            kind,
+            chosen,
+            name: way.map_or(Text::EMPTY, |way| way.name),
+            distance: way.and_then(|way| way.distance),
+            bearing: way.and_then(|way| self.angle(way.bearing?)),
+            ahead: way.and_then(|way| way.ahead),
+            position: chosen.map(|chosen| self.written(chosen.latitude, chosen.longitude)),
+            what: facts.map_or(Text::EMPTY, |facts| facts.what),
+            city: facts.map_or(Text::EMPTY, |facts| facts.city),
+            area: text(|facts| facts.area),
+            class: text(|facts| facts.class),
+            variation_deg: facts.map(|facts| facts.variation_deg),
+            khz: facts.and_then(|facts| facts.khz),
+            frequency: self.range_frequency(),
+            nearest: facts.and_then(|facts| self.beside(facts)),
+            keys: AirportKey::ALL.map(|key| {
+                let is_airport = kind == WaypointKind::Airport && chosen.is_some();
+                is_airport.then(|| (key, self.airport_key_works(key)))
+            }),
+        }
+    }
+
+    /// What is nearest to the waypoint, where the compass has another north than at the aircraft.
+    fn beside(&self, facts: &Facts) -> Option<BesideView> {
+        let nearest = facts.nearest?;
+        let bearing = nearest.bearing;
+        Some(BesideView {
+            ident: nearest.waypoint.ident,
+            kind: nearest.waypoint.kind,
+            distance: nearest.distance,
+            bearing: bearing.and_then(|bearing| self.angle_there(bearing, facts.variation_deg)),
+        })
+    }
+
+    fn airport_view(&self) -> Option<AirportView> {
+        let facts = self.facts()?;
+        let airport = facts.airport.as_ref()?;
+        let waypoint = &facts.place.waypoint;
+        Some(AirportView {
+            place: facts.place,
+            position: self.written(waypoint.latitude, waypoint.longitude),
+            what: facts.what,
+            city: facts.city,
+            area: facts.area,
+            elevation_ft: airport.elevation_ft,
+            fuel: airport.fuel,
+            ahead_min: airport.ahead_min,
+        })
+    }
+
+    /// Both parts of a place, in the format that is chosen.
+    pub(super) fn written(&self, latitude: Latitude, longitude: Longitude) -> [WrittenAngle; 2] {
+        let format = self.memory.settings.units.position;
+        [
+            WrittenAngle::latitude(latitude, format),
+            WrittenAngle::longitude(longitude, format),
+        ]
+    }
+}

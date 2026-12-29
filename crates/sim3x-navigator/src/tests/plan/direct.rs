@@ -19,7 +19,7 @@ fn chosen(bench: &Bench) -> (Option<String>, Option<Angle>) {
     }
 }
 
-fn magnetic(deg: f64) -> Angle {
+pub(super) fn magnetic(deg: f64) -> Angle {
     Angle {
         direction: Direction::new(deg).unwrap(),
         from: NavAngle::Magnetic,

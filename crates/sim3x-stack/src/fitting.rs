@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use sim3x_avionics::sensed::{NavSignal, Satellite, Standby};
 use sim3x_lines::SupplyInput;
-use sim3x_navigator::{Answer, CourseSource, Found, Leg, Places, Plan, SATELLITES};
+use sim3x_navigator::{Answer, CourseSource, Facts, Found, Leg, Places, Plan, SATELLITES};
 use sim3x_second_radio::KnownStation;
 
 /// Which units an aircraft has beside the display, and how its installer has set them up. One
@@ -99,6 +99,8 @@ pub struct ToNavigator {
     pub course_source: Option<CourseSource>,
     /// What its databases answer to [`Navigator::search`](sim3x_navigator::Navigator::search).
     pub places: Option<Places>,
+    /// What they answer to [`Navigator::asks_about`](sim3x_navigator::Navigator::asks_about).
+    pub facts: Option<Facts>,
     /// Magnetic variation where the aircraft is, degrees, east positive.
     pub variation_deg: Option<f64>,
 }

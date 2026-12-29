@@ -4,7 +4,9 @@ use sim3x_lines::{Direction, Miles, StationIdent};
 
 use crate::frequency::{Frequency, Side};
 use crate::navigator::Navigator;
+use crate::nearest::{NearestPage, STATIONS};
 use crate::pages::Page;
+use crate::plan::NEAREST_NM;
 use crate::text::Text;
 
 /// How many entries an answer has at most.
@@ -123,7 +125,8 @@ impl Navigator {
     /// What the page that is shown wants to know. Nothing without a position (NTN-035).
     pub fn query(&self) -> Option<Query> {
         let query = match self.session.pages.shown {
-            Page::Nearest(filter, _) => Query::Nearest(filter),
+            Page::NearestFrequencies(filter, _)
+            | Page::Nearest(NearestPage::Stations(filter, _)) => Query::Nearest(filter),
             Page::PlanFrequencies(side, _) => Query::Plan(side),
             Page::Station(side, station, _) | Page::Details(side, station, _) => {
                 Query::Station(side, station)
@@ -137,7 +140,13 @@ impl Navigator {
     pub(crate) fn entries(&self) -> [Option<Entry>; ENTRIES] {
         let answer = self.inputs.answer;
         let fitting = answer.filter(|answer| self.query() == Some(answer.query));
-        fitting.map_or([None; ENTRIES], |answer| answer.entries)
+        let entries = fitting.map_or([None; ENTRIES], |answer| answer.entries);
+        if !matches!(self.session.pages.shown, Page::Nearest(_)) {
+            return entries;
+        }
+        let near = |entry: &Entry| entry.distance.get() <= NEAREST_NM;
+        let mut nearest = entries.into_iter().flatten().filter(near).take(STATIONS);
+        core::array::from_fn(|_| nearest.next())
     }
 
     /// The frequencies for which the unit wants to know the nearest station: the active and

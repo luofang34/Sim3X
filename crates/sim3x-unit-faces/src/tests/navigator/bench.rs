@@ -12,6 +12,7 @@ use sim3x_navigator::{
     Tracking,
 };
 
+use super::info::facts;
 use super::route::{leg, places, plan};
 use crate::UnitFaces;
 
@@ -188,6 +189,8 @@ fn inputs() -> Inputs {
 pub(super) struct Bench {
     pub(super) unit: Navigator,
     pub(super) inputs: Inputs,
+    /// Its databases tell of the waypoints that the crew looks at.
+    pub(super) knows_places: bool,
 }
 
 impl Bench {
@@ -204,6 +207,7 @@ impl Bench {
         let mut bench = Self {
             unit: Navigator::remembered(memory(), setup),
             inputs: inputs(),
+            knows_places: true,
         };
         bench.wait(STEP_S);
         bench.fuel();
@@ -263,6 +267,8 @@ impl Bench {
             self.unit.step(&self.inputs, STEP_S);
             self.inputs.answer = self.unit.query().map(answer);
             self.inputs.places = self.unit.search().map(places);
+            let asked = self.unit.asks_about().filter(|_| self.knows_places);
+            self.inputs.facts = asked.map(facts);
             self.unit.take_request();
             self.unit.step(&self.inputs, 0.0);
         }

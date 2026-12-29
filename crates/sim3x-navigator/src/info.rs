@@ -1,0 +1,178 @@
+//! The pages with what is known of a waypoint (sec. 7).
+
+mod facts;
+mod work;
+
+use crate::navigator::Navigator;
+use crate::pages::Page;
+use crate::plan::{Waypoint, WaypointKind};
+use crate::scroll::Scroll;
+
+pub use facts::{AirportFacts, Facts, Lights, RUNWAYS, RunwayFacts, SERVICES, Service, Traffic};
+
+/// A page with what is known of a waypoint.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum InfoPage {
+    /// The kinds of waypoints.
+    Menu,
+    /// The page of a waypoint of that kind, once one was chosen.
+    Point(WaypointKind, Option<Waypoint>),
+    /// More of an airport.
+    Airport(Waypoint),
+    /// One of its runways, by its place.
+    Runway(Waypoint, usize),
+    /// The list to choose another from. It stands on the page with the runway.
+    Runways(Waypoint, usize, Scroll),
+    /// Its frequencies.
+    Services(Waypoint, Scroll),
+    /// All that is known of one of them, by its place.
+    Service(Waypoint, usize),
+}
+
+impl InfoPage {
+    /// The waypoint it is about.
+    pub(crate) const fn waypoint(self) -> Option<Waypoint> {
+        match self {
+            Self::Menu => None,
+            Self::Point(_, chosen) => chosen,
+            Self::Airport(waypoint)
+            | Self::Runway(waypoint, _)
+            | Self::Runways(waypoint, ..)
+            | Self::Services(waypoint, _)
+            | Self::Service(waypoint, _) => Some(waypoint),
+        }
+    }
+}
+
+/// A key of the page with the kinds of waypoints (fig. 7-1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum InfoKey {
+    /// Waypoints of a kind that the databases have.
+    Kind(WaypointKind),
+    /// Those of the crew.
+    User,
+    /// Makes one more of those.
+    Create,
+    /// Takes some from a card.
+    Import,
+}
+
+impl InfoKey {
+    /// Every key, row by row.
+    pub const ALL: [Self; 8] = [
+        Self::Kind(WaypointKind::Airport),
+        Self::Kind(WaypointKind::Intersection),
+        Self::Kind(WaypointKind::Vor),
+        Self::Kind(WaypointKind::Visual),
+        Self::Kind(WaypointKind::Ndb),
+        Self::User,
+        Self::Create,
+        Self::Import,
+    ];
+
+    /// Its words.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Kind(WaypointKind::Airport) => "Airport",
+            Self::Kind(kind) => kind.as_str(),
+            Self::User => "User WPT",
+            Self::Create => "Create WPT",
+            Self::Import => "Import WPTs",
+        }
+    }
+}
+
+/// A key of the page of an airport (fig. 7-4). Those for helipads and for the visual points near
+/// it are missing: no figure shows where they stand.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AirportKey {
+    /// More of it.
+    Info,
+    /// Its procedures.
+    Procedures,
+    /// Its runways.
+    Runways,
+    /// It on a map.
+    Preview,
+    /// Its frequencies.
+    Services,
+    /// Its weather.
+    Weather,
+    /// The notices to those who fly there.
+    Notices,
+}
+
+impl AirportKey {
+    /// Every key, row by row.
+    pub const ALL: [Self; 7] = [
+        Self::Info,
+        Self::Procedures,
+        Self::Runways,
+        Self::Preview,
+        Self::Services,
+        Self::Weather,
+        Self::Notices,
+    ];
+
+    /// Its words.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Info => "Info",
+            Self::Procedures => "Procedures",
+            Self::Runways => "Runways",
+            Self::Preview => "Preview",
+            Self::Services => "FREQ",
+            Self::Weather => "WX Data",
+            Self::Notices => "NOTAMs",
+        }
+    }
+}
+
+/// A touch of a page with what is known of a waypoint.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InfoTouch {
+    /// A key of the page with the kinds.
+    Menu(InfoKey),
+    /// The key with the waypoint.
+    Waypoint,
+    /// 'Preview'.
+    Preview,
+    /// The key with the frequency of a range.
+    Frequency,
+    /// A key of the page of an airport.
+    Airport(AirportKey),
+    /// The key with the runway.
+    Runway,
+    /// A runway in the list, by its place there.
+    Choose(usize),
+    /// The key with the frequency for the lights of a runway.
+    Lights,
+    /// The frequency in a row, by its place in view.
+    Service(usize),
+    /// 'More Information' of a row.
+    More(usize),
+    /// The frequency on the page with all that is known of it.
+    Detailed,
+}
+
+impl Navigator {
+    /// The waypoint of which the page that is shown tells everything.
+    pub fn asks_about(&self) -> Option<Waypoint> {
+        match self.session.pages.shown {
+            Page::Info(page) if self.is_started() => page.waypoint(),
+            _ => None,
+        }
+    }
+
+    /// What is known of it.
+    pub(crate) fn facts(&self) -> Option<&Facts> {
+        let asked = self.asks_about()?;
+        let facts = self.inputs.facts.as_ref();
+        facts.filter(|facts| facts.place.waypoint == asked)
+    }
+
+    /// The same, if it is an airport.
+    pub(crate) fn airport_facts(&self) -> Option<&AirportFacts> {
+        self.facts()?.airport.as_ref()
+    }
+}
