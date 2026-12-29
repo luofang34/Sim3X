@@ -38,13 +38,13 @@ pub(super) static FLIGHTS: [Script; 15] = [
         "localizer",
         || way_in("I09Y"),
         localizer,
-        [0x3375_a22b_38c8_913f, 0xfb50_6607_5a67_9f92],
+        [0xb4e0_1482_de8a_4eea, 0x1532_cec8_2b92_55d2],
     ),
     script(
         "glidepath",
         || way_in("R09Y"),
         glidepath,
-        [0x5079_3e17_b02d_6988, 0x6c75_4316_a74b_41b2],
+        [0x1ba2_b440_6acc_ff80, 0xaada_1fc1_0be5_b492],
     ),
     script(
         "descent, then path",
