@@ -263,9 +263,16 @@ impl Navigator {
             .and_then(|plan| plan.row(first.saturating_add(line)));
         let row = row.filter(|_| line < super::PLAN_IN_VIEW);
         let row = row.ok_or(Refused::KeyInhibited)?;
-        if row.is_head() {
-            self.open_airway_options(&row);
-            return Ok(());
+        match row.kind {
+            RowKind::Airway { .. } => {
+                self.open_airway_options(&row);
+                return Ok(());
+            }
+            RowKind::Procedure(kind) => {
+                self.open_procedure_options(kind);
+                return Ok(());
+            }
+            RowKind::Waypoint(_) | RowKind::AlongTrack | RowKind::Hold | RowKind::Leg => {}
         }
         let point = PlanPoint {
             place: row.place,
@@ -296,9 +303,10 @@ impl Navigator {
             WaypointKey::Remove => self.open(PlanPage::Asks(match kind {
                 RowKind::Hold => PlanQuestion::RemoveHold(point),
                 RowKind::Airway { .. } => PlanQuestion::RemoveAirway(point),
-                RowKind::Waypoint(_) | RowKind::AlongTrack | RowKind::Leg => {
-                    PlanQuestion::Remove(point)
-                }
+                RowKind::Waypoint(_)
+                | RowKind::AlongTrack
+                | RowKind::Leg
+                | RowKind::Procedure(_) => PlanQuestion::Remove(point),
             })),
             WaypointKey::InsertBefore => self.open_ident(Purpose::Before(point))?,
             WaypointKey::InsertAfter => self.open_ident(Purpose::After(point))?,

@@ -3,13 +3,14 @@
 use std::collections::VecDeque;
 
 use sim3x_navigator::{
-    Action, AirwayRows, DirectList, DirectView, GuidanceView, InfoView, Key, NearestList,
-    NearestView, PageView, PlanLine, PlanPageView, PreviewOf, ProcedureList, ProceduresView, Right,
-    RowKind, Screen, Touch, WaypointKind, WindowView,
+    Action, AirwayRows, DirectList, DirectView, GuidanceView, Head, InfoView, Key, NearestList,
+    NearestView, PageView, PlanLine, PlanListView, PlanPageView, PreviewOf, ProcedureList,
+    ProceduresView, Right, RowKind, Screen, Touch, WaypointKind, WindowView,
 };
 
 use super::Shots;
 use super::airway::with_airway;
+use super::banner;
 use super::bench::Bench;
 use super::procedures;
 use crate::NAVIGATOR;
@@ -167,17 +168,24 @@ fn kind_of_procedures(page: &ProceduresView) -> String {
     format!("procedures_{}", name.to_lowercase())
 }
 
-fn is_head(line: &Option<PlanLine>) -> bool {
-    matches!(line, Some(PlanLine::Head(_)))
+/// What the rows over several legs are of in this list, if there is one.
+fn head(page: &PlanListView) -> Option<&'static str> {
+    page.lines.iter().find_map(|line| match line {
+        Some(PlanLine::Head(line)) => Some(match line.head {
+            Head::Airway { .. } => "list_airway",
+            Head::Procedure(..) => "list_procedure",
+        }),
+        _ => None,
+    })
 }
 
 /// The same for a page with the flight plan.
 fn kind_of_plan(page: &PlanPageView) -> String {
     let name = match page {
-        PlanPageView::List(page) => match page.lines[2] {
-            _ if page.lines.iter().any(is_head) => "list_airway",
-            Some(PlanLine::Add) => "list_down",
-            _ => "list",
+        PlanPageView::List(page) => match (head(page), page.lines[2]) {
+            (Some(name), _) => name,
+            (None, Some(PlanLine::Add)) => "list_down",
+            (None, _) => "list",
         }
         .to_owned(),
         PlanPageView::Options(page) => match page.kind {
@@ -185,7 +193,7 @@ fn kind_of_plan(page: &PlanPageView) -> String {
             RowKind::Waypoint(_) => "options_waypoint",
             RowKind::Hold => "options_hold",
             RowKind::AlongTrack => "options_along",
-            RowKind::Leg | RowKind::Airway { .. } => "options_leg",
+            RowKind::Leg | RowKind::Airway { .. } | RowKind::Procedure(_) => "options_leg",
         }
         .to_owned(),
         PlanPageView::Menu(_) => "menu".to_owned(),
@@ -237,7 +245,7 @@ fn kind_of_plan(page: &PlanPageView) -> String {
 pub(super) fn pages() -> Shots {
     let mut found: Shots = Vec::new();
     // One after the other, for all of them at once are more than the stack of a test holds.
-    let starts: [fn() -> Bench; 9] = [
+    let starts: [fn() -> Bench; 10] = [
         Bench::starting,
         Bench::new,
         nav_side,
@@ -247,6 +255,7 @@ pub(super) fn pages() -> Shots {
         procedures::missed,
         procedures::hold,
         || with_airway(AirwayRows::Whole, 2),
+        || banner::in_plan(3),
     ];
     let mut waiting: VecDeque<_> = starts.iter().map(|start| start()).collect();
     while let Some(bench) = waiting.pop_front() {

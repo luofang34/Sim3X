@@ -11,6 +11,7 @@ use sim3x_navigator::{
 
 use super::*;
 
+mod banner;
 mod beside;
 mod routes;
 

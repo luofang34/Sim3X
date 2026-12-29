@@ -38,7 +38,7 @@ pub use page::{
 };
 pub use parallel::ParallelView;
 pub use plan::{
-    Angle, Branch, HeadLine, IdentView, LegMark, PlanLine, PlanListView, PlanMenuView,
+    Angle, Branch, Head, HeadLine, IdentView, LegMark, PlanLine, PlanListView, PlanMenuView,
     PlanPageView, PlanValue, PointLine, QuestionView, SeveralView, WaypointView,
 };
 pub use preview::PreviewView;

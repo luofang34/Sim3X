@@ -2,6 +2,7 @@
 
 mod airway;
 mod along;
+mod banner;
 mod direct;
 mod fields;
 mod guidance;
@@ -122,7 +123,10 @@ fn idents(bench: &Bench) -> Vec<String> {
     let lines = list(bench).lines;
     let words = |line: PlanLine| match line {
         PlanLine::Point(line) => line.ident.as_str().to_owned(),
-        PlanLine::Head(line) => format!("{}.{}", line.name.as_str(), line.end.as_str()),
+        PlanLine::Head(line) => match line.head {
+            Head::Airway { name, exit } => format!("{}.{}", name.as_str(), exit.as_str()),
+            Head::Procedure(kind, loaded) => format!("{} {}", kind.as_str(), loaded.name.as_str()),
+        },
         PlanLine::Add => PlanLine::ADD.to_owned(),
     };
     lines.into_iter().flatten().map(words).collect()

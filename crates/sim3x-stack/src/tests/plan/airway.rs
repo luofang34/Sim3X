@@ -50,12 +50,13 @@ impl Planning {
         self.airway(AirwayTouch::Load);
     }
 
-    /// The list of the plan with its airways, those rows outside the window too.
-    fn whole(&self) -> Vec<String> {
+    /// The list of the plan with its airways and procedures, those rows outside the window too.
+    pub(super) fn whole(&self) -> Vec<String> {
         let name = |row: PlanRow| match row.kind {
             RowKind::Airway { legs } => {
                 format!("{}.{} {legs}", row.name.as_str(), row.ident.as_str())
             }
+            RowKind::Procedure(kind) => kind.as_str().to_owned(),
             _ => row.ident.as_str().to_owned(),
         };
         let plan = self.bench.told.navigator.plan.unwrap();

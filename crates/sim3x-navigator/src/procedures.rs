@@ -64,7 +64,7 @@ pub struct Procedures {
 }
 
 /// A procedure in the plan.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LoadedProcedure {
     /// Its airport.
     pub airport: Text<8>,

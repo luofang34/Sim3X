@@ -173,7 +173,11 @@ fn of_plan(canvas: &mut Canvas<'_>, key: Rect, shown: &DirectLine) {
     body(canvas, key);
     let kind = match shown.kind {
         RowKind::Waypoint(kind) => Some(kind),
-        RowKind::AlongTrack | RowKind::Hold | RowKind::Leg | RowKind::Airway { .. } => None,
+        RowKind::AlongTrack
+        | RowKind::Hold
+        | RowKind::Leg
+        | RowKind::Airway { .. }
+        | RowKind::Procedure(_) => None,
     };
     let ink = if shown.works {
         Theme::WHITE

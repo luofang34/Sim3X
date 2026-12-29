@@ -82,6 +82,8 @@ impl WaypointKey {
         let is_airport = matches!(kind, RowKind::Waypoint(WaypointKind::Airport));
         let is_waypoint = matches!(kind, RowKind::Waypoint(_));
         match (self, kind) {
+            // A procedure has options of its own.
+            (_, RowKind::Procedure(_)) => None,
             (Self::Remove, _) => Some(true),
             (_, RowKind::Hold) => None,
             (Self::LoadProcedure, _) if !is_airport => None,

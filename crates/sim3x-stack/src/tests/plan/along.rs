@@ -11,7 +11,7 @@ use sim3x_navigator::PlanRow;
 use super::*;
 
 impl Planning {
-    fn put(&mut self, place: usize, turns: bool, digits: &[u8]) {
+    pub(super) fn put(&mut self, place: usize, turns: bool, digits: &[u8]) {
         self.show(place);
         self.plan(PlanTouch::Waypoint(WaypointKey::AlongTrack));
         if turns {
