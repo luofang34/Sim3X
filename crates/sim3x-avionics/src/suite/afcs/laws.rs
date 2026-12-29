@@ -9,7 +9,6 @@ use crate::legs::{Side, turn_bank_deg};
 use crate::suite::flight::blend;
 use crate::suite::fms::{GpsGuidance, PlanSource};
 use crate::suite::nav::VerticalKind;
-use crate::suite::selections::Selections;
 
 use super::{Afcs, Commands, Lateral, Situation, Vertical};
 
@@ -271,12 +270,12 @@ impl Afcs {
         &mut self,
         situation: &Situation<'_>,
         state: &State,
-        selections: &Selections,
+        heading_turn_deg: f64,
         dt_s: f64,
     ) -> Commands {
         self.laws.follow(state, dt_s);
         let limits = situation.limits;
-        let roll = self.roll(situation, state, selections, dt_s);
+        let roll = self.roll(situation, state, heading_turn_deg, dt_s);
         let pitch = self.pitch(situation, state);
         let pitch = self.within_speeds(pitch, situation, state.air.as_ref());
         let asked = Commands {
@@ -290,7 +289,7 @@ impl Afcs {
         &mut self,
         situation: &Situation<'_>,
         state: &State,
-        selections: &Selections,
+        heading_turn_deg: f64,
         dt_s: f64,
     ) -> f64 {
         let standard = state.standard_rate_deg();
@@ -305,7 +304,7 @@ impl Afcs {
         match self.lateral {
             Lateral::Roll => self.reference.roll_deg,
             Lateral::Heading | Lateral::Track => {
-                (selections.heading_turn_deg * BANK_PER_DEG).clamp(-standard, standard)
+                (heading_turn_deg * BANK_PER_DEG).clamp(-standard, standard)
             }
             Lateral::Gps => {
                 // Height is lost with every second on the way round to the airport.

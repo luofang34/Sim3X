@@ -7,6 +7,7 @@
 mod capture;
 mod descent;
 mod emergency;
+mod heading;
 mod keys;
 mod laws;
 mod modes;
@@ -32,8 +33,8 @@ use crate::sensed::Sensed;
 
 use super::fms::Fms;
 use super::nav::Nav;
-use super::selections::Selections;
 use super::vnav::Vnav;
+pub(super) use heading::SelectedHeading;
 use laws::{AirState, Laws, State};
 pub(super) use laws::{BANKED_IN_S, Followed, plan_bank_deg};
 
@@ -218,12 +219,14 @@ impl Situation<'_> {
 }
 
 impl Afcs {
+    /// Flies on for `dt_s` seconds. Returns the turn that is left to the `selected` heading,
+    /// degrees; none while nothing follows it, and the turn stays as it is.
     pub(super) fn step(
         &mut self,
         situation: &Situation<'_>,
-        selections: &mut Selections,
+        selected: SelectedHeading,
         dt_s: f64,
-    ) {
+    ) -> Option<f64> {
         self.count_down(dt_s);
         let servos = situation.sensed.servos;
         self.testing = servos.available && situation.sensed.uptime_s < PREFLIGHT_TEST_S;
@@ -237,7 +240,7 @@ impl Afcs {
         }
         let Some(state) = situation.state() else {
             self.lose_attitude();
-            return;
+            return None;
         };
         let may_fly = servos.available && state.air.is_some() && state.is_within(situation.limits);
         if self.engaged && !may_fly {
@@ -253,16 +256,15 @@ impl Afcs {
             self.commands = None;
             self.limit = None;
             self.laws.rest(&state);
-            return;
+            return None;
         }
         let bug_from = if self.lateral == Lateral::Track {
             state.track_deg
         } else {
             state.heading_deg
         };
-        if let Some(now) = bug_from {
-            selections.follow_heading(now);
-        }
+        let turn_left_deg = bug_from.map(|now_deg| selected.turn_left_deg(now_deg));
+        let turn_deg = turn_left_deg.unwrap_or(selected.turn_deg);
         self.check_modes(situation, &state);
         self.capture_lateral(situation, &state);
         // The course just captured may not be the one the descent is flown along.
@@ -270,7 +272,8 @@ impl Afcs {
         self.capture_path(situation, &state);
         self.capture_altitude(situation, &state);
         self.forget_approach_left();
-        self.commands = Some(self.fly(situation, &state, selections, dt_s));
+        self.commands = Some(self.fly(situation, &state, turn_deg, dt_s));
+        turn_left_deg
     }
 
     fn count_down(&mut self, dt_s: f64) {

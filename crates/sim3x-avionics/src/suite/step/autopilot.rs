@@ -26,14 +26,22 @@ impl Suite {
         }
     }
 
+    /// Envelope protection would push now, were the aircraft beyond a limit.
+    #[must_use]
+    pub fn protection_watches(&self) -> bool {
+        self.afcs.protection_watches(&self.situation())
+    }
+
     pub(in crate::suite) fn fly(&mut self, dt_s: f64) {
         if !self.aircraft.has_own_autopilot() {
             return;
         }
         let mut afcs = self.afcs.clone();
-        let mut selections = self.selections;
-        afcs.step(&self.situation(), &mut selections, dt_s);
-        self.selections = selections;
+        let selected = self.selections.selected_heading();
+        let turn_left_deg = afcs.step(&self.situation(), selected, dt_s);
+        if let Some(turn_deg) = turn_left_deg {
+            self.selections.heading_turn_deg = turn_deg;
+        }
         if afcs.engaged && !self.afcs.engaged && self.sensed.autopilot_speaks() {
             self.alerts.play(Sound::EngagingAutopilot);
         }

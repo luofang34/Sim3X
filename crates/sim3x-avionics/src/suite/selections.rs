@@ -3,15 +3,14 @@
 use libm::{ceil, floor, round};
 use serde::{Deserialize, Serialize};
 
-use crate::earth::{wrap_180, wrap_360};
+use crate::earth::wrap_360;
+
+use super::afcs::SelectedHeading;
 
 /// Standard altimeter setting, inches of mercury.
 pub const STANDARD_INHG: f64 = 29.92;
 /// Largest altitude that can be selected, feet.
 const MAX_SELECTED_FT: f64 = 50_000.0;
-
-/// A turn of the bug past this reverses the turn, degrees.
-const REVERSAL_DEG: f64 = 330.0;
 
 /// The pilot's selections.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -68,15 +67,12 @@ impl Selections {
         self.heading_turn_deg += turned;
     }
 
-    /// Follows the aircraft, now on `now_deg`, toward the bug.
-    pub(super) fn follow_heading(&mut self, now_deg: f64) {
-        let short = wrap_180(self.heading_deg - now_deg);
-        let turn = short + 360.0 * round((self.heading_turn_deg - short) / 360.0);
-        self.heading_turn_deg = if turn.abs() > REVERSAL_DEG {
-            short
-        } else {
-            turn
-        };
+    /// The heading as the autopilot takes it.
+    pub(super) const fn selected_heading(&self) -> SelectedHeading {
+        SelectedHeading {
+            deg: self.heading_deg,
+            turn_deg: self.heading_turn_deg,
+        }
     }
 
     /// Selects the altitude `ft`.
