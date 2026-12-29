@@ -187,6 +187,22 @@ fn kind_of_utilities(page: &UtilitiesView) -> String {
         }
         UtilitiesView::Stretch(StretchList::Plans(_)) => "stretch_plans".to_owned(),
         UtilitiesView::Stretch(StretchList::Legs(_)) => "stretch_legs".to_owned(),
+        UtilitiesView::Prediction(page) => {
+            let state = match (page.waypoint, page.can_compute) {
+                (None, _) => "",
+                (Some(_), true) => "_chosen",
+                (Some(_), false) => "_computing",
+            };
+            format!("prediction{state}")
+        }
+        UtilitiesView::Date(page) => page.list.map_or_else(
+            || "date".to_owned(),
+            |list| {
+                let [name, _] = list.part.names();
+                format!("date_{}", name.to_lowercase())
+            },
+        ),
+        UtilitiesView::Time(_) => "time".to_owned(),
     };
     let signs = name
         .chars()

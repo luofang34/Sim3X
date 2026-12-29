@@ -1,8 +1,10 @@
 //! The Home page, and the utilities behind it.
 
 mod air;
+mod calendar;
 mod descent;
 mod fuel_plan;
+mod prediction;
 mod stretch;
 mod timer;
 mod trip;
@@ -10,10 +12,14 @@ mod utilities;
 
 pub(crate) use air::{AIR_INPUTS, AirPlan, atmosphere::wind};
 pub use air::{AirInput, AirTouch};
+pub(crate) use calendar::{DatePage, TimePage};
+pub use calendar::{DatePart, TimeOf, WhenTouch};
 pub use descent::{AltitudeReference, DescentNumber, DescentSettings, DescentTouch, OffsetSide};
 pub(crate) use descent::{Descent, DescentPage, DescentPhase};
 pub use fuel_plan::{FuelNumber, FuelTouch};
 pub(crate) use fuel_plan::{FuelPage, FuelPlan};
+pub(crate) use prediction::{Arrival, Prediction};
+pub use prediction::{PredictionTouch, SkyAsked, SkyTold};
 pub use stretch::{StretchMode, StretchSide, StretchTouch};
 pub(crate) use stretch::{StretchPage, StretchPlan};
 pub(crate) use timer::Timer;

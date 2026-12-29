@@ -43,14 +43,9 @@ impl Navigator {
                     *is_minus = !*is_minus;
                     Ok(())
                 }
-                Page::Utilities(UtilityPage::AirEntry(input, _, is_minus)) if input.has_sides() => {
-                    *is_minus = !*is_minus;
-                    Ok(())
-                }
-                Page::Utilities(UtilityPage::Descent(DescentPage::Number(number, _, is_minus)))
-                    if number.has_sides() =>
-                {
-                    *is_minus = !*is_minus;
+                Page::Utilities(page) => {
+                    let side = page.side_mut().ok_or(Refused::KeyInhibited)?;
+                    *side = !*side;
                     Ok(())
                 }
                 _ => Err(Refused::KeyInhibited),

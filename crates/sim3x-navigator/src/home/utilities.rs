@@ -3,8 +3,9 @@
 use sim3x_lines::Refused;
 
 use super::{
-    AirInput, AirTouch, DescentPage, DescentTouch, FuelPage, FuelTouch, ROWS_IN_VIEW, StretchPage,
-    StretchTouch, TimerDirection, TimerTime, TripTouch,
+    AirInput, AirTouch, DatePage, DescentPage, DescentTouch, FuelPage, FuelTouch, PredictionTouch,
+    ROWS_IN_VIEW, StretchPage, StretchTouch, TimeOf, TimePage, TimerDirection, TimerTime,
+    TripTouch, WhenTouch,
 };
 use crate::navigator::Navigator;
 use crate::number::NumberEntry;
@@ -106,6 +107,10 @@ pub enum UtilityTouch {
     Fuel(FuelTouch),
     /// Something that has to do with the stretch which the crew plans.
     Stretch(StretchTouch),
+    /// A key of the page that tells whether satellites will be there.
+    Prediction(PredictionTouch),
+    /// Something that has to do with a day or a time.
+    When(WhenTouch),
     /// 'Compute Data' or 'Edit Input Data'.
     Compute,
 }
@@ -133,6 +138,12 @@ pub(crate) enum UtilityPage {
     Fuel(FuelPage),
     /// A list for the stretch that the crew plans.
     Stretch(StretchPage),
+    /// Whether satellites will be there.
+    Prediction,
+    /// The day of something that the crew plans.
+    Date(DatePage),
+    /// The keypad for its time.
+    Time(TimePage),
 }
 
 impl UtilityPage {
@@ -144,7 +155,8 @@ impl UtilityPage {
             Self::Preset(entry)
             | Self::AirEntry(_, entry, _)
             | Self::Descent(DescentPage::Number(_, entry, _))
-            | Self::Fuel(FuelPage::Number(_, entry)) => Some(entry),
+            | Self::Fuel(FuelPage::Number(_, entry))
+            | Self::Time(TimePage { entry, .. }) => Some(entry),
             _ => None,
         }
     }
@@ -155,19 +167,39 @@ impl UtilityPage {
             Self::Preset(entry)
             | Self::AirEntry(_, entry, _)
             | Self::Descent(DescentPage::Number(_, entry, _))
-            | Self::Fuel(FuelPage::Number(_, entry)) => Some(entry),
+            | Self::Fuel(FuelPage::Number(_, entry))
+            | Self::Time(TimePage { entry, .. }) => Some(entry),
             _ => None,
         }
     }
-}
 
-impl UtilityPage {
+    /// Whether it has 'Enter'.
+    pub(crate) const fn has_enter(&self) -> bool {
+        self.entry().is_some() || matches!(self, Self::Date(DatePage { list: None, .. }))
+    }
+
+    /// Which side of nothing or half of the day is typed, where a key changes that.
+    pub(crate) const fn side_mut(&mut self) -> Option<&mut bool> {
+        match self {
+            Self::AirEntry(input, _, is_minus) if input.has_sides() => Some(is_minus),
+            Self::Descent(DescentPage::Number(number, _, is_minus)) if number.has_sides() => {
+                Some(is_minus)
+            }
+            Self::Time(TimePage { is_after_noon, .. }) => is_after_noon.as_mut(),
+            _ => None,
+        }
+    }
+
     /// Where the list on it stands, if it has one.
     pub(crate) const fn scroll_mut(&mut self) -> Option<&mut Scroll> {
         match self {
             Self::Menu(scroll)
             | Self::Descent(DescentPage::Targets(scroll))
-            | Self::Stretch(StretchPage::Legs(scroll)) => Some(scroll),
+            | Self::Stretch(StretchPage::Legs(scroll))
+            | Self::Date(DatePage {
+                list: Some((_, scroll)),
+                ..
+            }) => Some(scroll),
             _ => None,
         }
     }
@@ -196,6 +228,7 @@ impl Navigator {
                     UtilityKey::Timers => UtilityPage::Timers,
                     UtilityKey::AirData => UtilityPage::Air,
                     UtilityKey::FuelPlan => UtilityPage::Fuel(FuelPage::Shown),
+                    UtilityKey::Prediction => UtilityPage::Prediction,
                     _ => return self.not_available(),
                 };
                 self.open_utility(page);
@@ -232,6 +265,13 @@ impl Navigator {
                 self.touch_fuel(touch)
             }
             (page, UtilityTouch::Stretch(touch)) => self.touch_stretch(page, touch),
+            (UtilityPage::Prediction, UtilityTouch::Prediction(touch)) => {
+                self.touch_prediction(touch)
+            }
+            (UtilityPage::Prediction, UtilityTouch::When(touch)) => {
+                self.open_time(TimeOf::Arrival, touch)
+            }
+            (UtilityPage::Date(page), UtilityTouch::When(touch)) => self.touch_date(page, touch),
             _ => Err(Refused::KeyInhibited),
         }
     }
@@ -242,8 +282,43 @@ impl Navigator {
             UtilityPage::Menu(_) => [UtilityPage::ROWS, ROWS_IN_VIEW],
             UtilityPage::Descent(DescentPage::Targets(_)) => [self.targets(), LINES_IN_VIEW],
             UtilityPage::Stretch(StretchPage::Legs(_)) => [self.stretch_lines(), LINES_IN_VIEW],
+            UtilityPage::Date(page) => [self.values_in_list(page), LINES_IN_VIEW],
             _ => [0; 2],
         }
+    }
+
+    /// 'Enter' on one of the pages.
+    pub(crate) fn enter_utility(&mut self, page: UtilityPage) -> Result<(), Refused> {
+        match page {
+            UtilityPage::Preset(entry) => self.enter_preset(&entry),
+            UtilityPage::AirEntry(input, entry, is_minus) => {
+                self.enter_air(input, &entry, is_minus)
+            }
+            UtilityPage::Descent(DescentPage::Number(number, entry, is_minus)) => {
+                self.enter_descent(number, &entry, is_minus)
+            }
+            UtilityPage::Fuel(FuelPage::Number(number, entry)) => {
+                self.enter_fuel_number(number, &entry)
+            }
+            UtilityPage::Date(page) if page.list.is_none() => self.enter_date(page),
+            UtilityPage::Time(page) => self.enter_time(page),
+            _ => Err(Refused::KeyInhibited),
+        }
+    }
+
+    /// Puts `page` in the place of the one that is shown.
+    pub(super) fn show_utility(&mut self, page: UtilityPage) {
+        self.session.pages.shown = Page::Utilities(page);
+    }
+
+    /// Back over the pages on which a waypoint was looked for.
+    pub(super) fn back_to_utilities(&mut self) -> Result<(), Refused> {
+        while !matches!(self.session.pages.shown, Page::Utilities(_)) {
+            if !self.session.pages.back() {
+                return Err(Refused::KeyInhibited);
+            }
+        }
+        Ok(())
     }
 
     pub(super) fn open_utility(&mut self, page: UtilityPage) {
@@ -252,7 +327,7 @@ impl Navigator {
 
     /// The way back leads from either page to the one with the utilities.
     fn turn_to_timers(&mut self, page: UtilityPage) -> Result<(), Refused> {
-        self.session.pages.shown = Page::Utilities(page);
+        self.show_utility(page);
         Ok(())
     }
 
@@ -287,7 +362,7 @@ impl Navigator {
 
     /// 'Enter' on the keypad for the preset. How it is typed is assumed: with the figures of the
     /// hours, the minutes and the seconds in a row.
-    pub(crate) fn enter_preset(&mut self, entry: &NumberEntry) -> Result<(), Refused> {
+    fn enter_preset(&mut self, entry: &NumberEntry) -> Result<(), Refused> {
         let row = entry.value().ok_or(Refused::KeyInhibited)?;
         let preset = TimerTime::of_row(row as u32).ok_or(Refused::ValueOutOfRange)?;
         self.memory.timer.preset = preset;

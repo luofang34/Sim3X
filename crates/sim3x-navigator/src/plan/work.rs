@@ -110,6 +110,8 @@ pub(crate) enum Purpose {
     Procedures,
     /// An end of the stretch that the crew plans.
     Stretch(StretchSide),
+    /// Where satellites are wanted.
+    Prediction,
 }
 
 /// A question before something is done, which 'OK' answers and 'Cancel' leaves
@@ -190,7 +192,11 @@ impl Purpose {
             Self::Append => Around::Before(count),
             Self::Before(point) => Around::Before(point.place),
             Self::After(point) => Around::Before(point.place.saturating_add(1)),
-            Self::Direct | Self::Info(_) | Self::Procedures | Self::Stretch(_) => Around::Aircraft,
+            Self::Direct
+            | Self::Info(_)
+            | Self::Procedures
+            | Self::Stretch(_)
+            | Self::Prediction => Around::Aircraft,
         }
     }
 
@@ -200,9 +206,12 @@ impl Purpose {
         match self {
             Self::Info(kind) => Some(kind),
             Self::Procedures => Some(WaypointKind::Airport),
-            Self::Append | Self::Before(_) | Self::After(_) | Self::Direct | Self::Stretch(_) => {
-                None
-            }
+            Self::Append
+            | Self::Before(_)
+            | Self::After(_)
+            | Self::Direct
+            | Self::Stretch(_)
+            | Self::Prediction => None,
         }
     }
 }
@@ -469,6 +478,7 @@ impl Navigator {
             Purpose::Info(_) => return self.choose_info(waypoint),
             Purpose::Procedures => return self.choose_airport(waypoint),
             Purpose::Stretch(side) => return self.choose_stretch_end(side, waypoint),
+            Purpose::Prediction => return self.choose_arrival(waypoint),
         };
         self.request(request)
     }

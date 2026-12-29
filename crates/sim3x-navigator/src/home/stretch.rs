@@ -198,12 +198,7 @@ impl Navigator {
             StretchSide::From => from,
             StretchSide::To => to,
         } = Some(waypoint);
-        while !matches!(self.session.pages.shown, Page::Utilities(_)) {
-            if !self.session.pages.back() {
-                return Err(Refused::KeyInhibited);
-            }
-        }
-        Ok(())
+        self.back_to_utilities()
     }
 
     /// How many lines the list of the legs has. All of the plan stands in the place of the point

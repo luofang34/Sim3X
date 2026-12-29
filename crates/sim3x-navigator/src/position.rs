@@ -2,6 +2,7 @@
 
 use sim3x_lines::{PositionReport, Seconds};
 
+use crate::home::SkyTold;
 use crate::satellites::{Provider, Quality, SATELLITES, Satellite};
 use crate::times::TOO_FEW_S;
 
@@ -24,6 +25,9 @@ pub struct Satellites {
     pub quality: Option<Quality>,
     /// Whose corrections it receives.
     pub corrected_by: Option<Provider>,
+    /// Which satellites it will find where [`Navigator::asks_sky`](crate::Navigator::asks_sky)
+    /// asks, by the orbits that they have told it.
+    pub predicted: Option<SkyTold>,
     /// The time of its own clock, which has a battery: seconds since the beginning of 1970.
     pub clock: Option<Seconds>,
 }
@@ -39,6 +43,7 @@ impl Satellites {
         seen: [None; SATELLITES],
         quality: None,
         corrected_by: None,
+        predicted: None,
         clock: None,
     };
 }

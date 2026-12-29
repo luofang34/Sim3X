@@ -24,6 +24,18 @@ choices!(
     }
 );
 
+impl TimeFormat {
+    /// What stands behind a time, in the half of the day in which it lies.
+    pub(crate) const fn zone(self, is_after_noon: Option<bool>) -> &'static str {
+        match (self, is_after_noon) {
+            (Self::Utc, _) => "UTC",
+            (Self::Local12, Some(false)) => "AM",
+            (Self::Local12, Some(true)) => "PM",
+            (Self::Local12, None) | (Self::Local24, _) => "LCL",
+        }
+    }
+}
+
 /// A moment as it is written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Clock {
@@ -52,16 +64,51 @@ impl Clock {
         }
     }
 
-    fn write(&self, f: &mut fmt::Formatter<'_>, seconds: fmt::Arguments<'_>) -> fmt::Result {
-        let [hours, minutes] = [self.minutes / 60, self.minutes % 60];
+    /// The moment at which a clock with this format says so many minutes of `day`.
+    pub(crate) fn utc_of(
+        day: Day,
+        minutes: u16,
+        format: TimeFormat,
+        offset_min: i16,
+    ) -> Option<Seconds> {
+        let offset = match format {
+            TimeFormat::Utc => 0,
+            TimeFormat::Local12 | TimeFormat::Local24 => i64::from(offset_min),
+        };
+        let days = i64::from(day.since(Day::new(0)));
+        Seconds::new(((days * DAY_MIN + i64::from(minutes) - offset) * 60) as f64).ok()
+    }
+
+    pub(crate) const fn minutes(&self) -> u16 {
+        self.minutes
+    }
+
+    /// The hours and the minutes that are written.
+    pub(crate) const fn on_the_dial(&self) -> [u16; 2] {
+        let hours = self.minutes / 60;
+        let hours = match self.format {
+            TimeFormat::Utc | TimeFormat::Local24 => hours,
+            TimeFormat::Local12 => (hours + 11) % 12 + 1,
+        };
+        [hours, self.minutes % 60]
+    }
+
+    /// Whether it is in the second half of the day, if that is written.
+    pub(crate) const fn is_after_noon(&self) -> Option<bool> {
         match self.format {
-            TimeFormat::Utc => write!(f, "{hours:02}:{minutes:02}{seconds} UTC"),
-            TimeFormat::Local24 => write!(f, "{hours:02}:{minutes:02}{seconds} LCL"),
-            TimeFormat::Local12 => {
-                let half = if hours < 12 { "AM" } else { "PM" };
-                let hours = (hours + 11) % 12 + 1;
-                write!(f, "{hours}:{minutes:02}{seconds} {half}")
+            TimeFormat::Utc | TimeFormat::Local24 => None,
+            TimeFormat::Local12 => Some(self.minutes >= 720),
+        }
+    }
+
+    fn write(&self, f: &mut fmt::Formatter<'_>, seconds: fmt::Arguments<'_>) -> fmt::Result {
+        let [hours, minutes] = self.on_the_dial();
+        let zone = self.format.zone(self.is_after_noon());
+        match self.format {
+            TimeFormat::Utc | TimeFormat::Local24 => {
+                write!(f, "{hours:02}:{minutes:02}{seconds} {zone}")
             }
+            TimeFormat::Local12 => write!(f, "{hours}:{minutes:02}{seconds} {zone}"),
         }
     }
 }

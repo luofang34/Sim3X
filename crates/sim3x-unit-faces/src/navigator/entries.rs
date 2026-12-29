@@ -27,7 +27,7 @@ pub(super) const VALUES: Rect = Rect::new(98.0, 28.0, 350.0, 220.0);
 const TABS: Rect = Rect::new(98.0, 27.0, 350.0, 32.0);
 const UNDER_TABS: Rect = Rect::new(98.0, 63.0, 350.0, 185.0);
 /// What is left between two rows.
-const GAP: f32 = 4.0;
+pub(super) const GAP: f32 = 4.0;
 /// How far apart the rows of each kind of list are.
 pub(super) const ROW_PITCH: f32 = (ROWS.h + GAP) / 3.0;
 pub(super) const OWN_PITCH: f32 = (OWN.h + GAP) / 3.0;

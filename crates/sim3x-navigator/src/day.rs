@@ -31,6 +31,38 @@ impl Day {
         self.0.saturating_sub(earlier.0)
     }
 
+    /// The day with this year, month and day of the month. None if there is none, or if it is
+    /// before the first.
+    pub(crate) fn from_date([year, month, day]: [u32; 3]) -> Option<Self> {
+        if !(1..=12).contains(&month) || !(1..=Self::last_of([year, month])).contains(&day) {
+            return None;
+        }
+        // As in `date`, from March on and in eras.
+        let from_march = (month + 9) % 12;
+        let year = if month <= 2 {
+            year.checked_sub(1)?
+        } else {
+            year
+        };
+        let (era, year_of_era) = (year / 400, year % 400);
+        let day_of_year = (153 * from_march + 2) / 5 + day - 1;
+        let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+        let days = era.checked_mul(146_097)?.checked_add(day_of_era)?;
+        days.checked_sub(719_468).map(Self)
+    }
+
+    /// The last day of a month, which is given with its year.
+    pub(crate) const fn last_of([year, month]: [u32; 2]) -> u32 {
+        let is_longer =
+            year.is_multiple_of(4) && !year.is_multiple_of(100) || year.is_multiple_of(400);
+        match month {
+            2 if is_longer => 29,
+            2 => 28,
+            4 | 6 | 9 | 11 => 30,
+            _ => 31,
+        }
+    }
+
     /// Year, month and day of the month, both from one.
     pub const fn date(self) -> [u32; 3] {
         // The years are counted from March, so that the day that is put in now and then is the

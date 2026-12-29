@@ -15,6 +15,7 @@ use sim3x_navigator::{
 use super::airway::airways;
 use super::figures;
 use super::info::facts;
+use super::prediction;
 use super::preview::preview;
 use super::procedures::{self, procedures};
 use super::route::{leg, places, plan, stretch_of};
@@ -196,6 +197,8 @@ pub(super) struct Bench {
     pub(super) inputs: Box<Inputs>,
     /// Its databases tell of the waypoints that the crew looks at.
     pub(super) knows_places: bool,
+    /// How many satellites stand round any place at any time, beside the one overhead.
+    pub(super) satellites_there: u8,
 }
 
 impl Bench {
@@ -213,6 +216,7 @@ impl Bench {
             unit: Box::new(Navigator::remembered(memory(), setup)),
             inputs: Box::new(inputs()),
             knows_places: true,
+            satellites_there: 6,
         };
         bench.wait(STEP_S);
         bench.fuel();
@@ -284,6 +288,9 @@ impl Bench {
             if let Some(plan) = &mut self.inputs.plan {
                 plan.stretch = asked.map(|stretch| stretch_of(plan, stretch));
             }
+            let asked = self.unit.asks_sky();
+            let sky = asked.map(|asked| prediction::sky(asked, self.satellites_there));
+            self.inputs.satellites.predicted = sky;
             self.unit.take_request();
             self.unit.step(&self.inputs, 0.0);
         }
