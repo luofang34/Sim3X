@@ -17,8 +17,9 @@ mod places;
 mod preview;
 mod work;
 
-use sim3x_lines::{Direction, Latitude, Longitude, Miles};
+use sim3x_lines::{Direction, Height, Latitude, Longitude, Miles};
 
+use crate::home::{DescentPage, UtilityPage};
 use crate::navigator::Navigator;
 use crate::pages::Page;
 use crate::procedures::{ApproachFix, ProcedureKind, ProcedureRequest};
@@ -89,6 +90,26 @@ pub struct Plan {
     pub beside: Beside,
     /// The time is over at which the crew expected to be cleared on from a hold it has made.
     pub is_hold_expired: bool,
+    /// The [waypoint of the crew](Navigator::descent_point) at which its descent ends, or the last
+    /// one.
+    pub descent: Option<DescentTarget>,
+}
+
+/// The waypoint from which the end of a descent is counted (sec. 14.1).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DescentTarget {
+    /// It.
+    pub waypoint: Waypoint,
+    /// How high it lies, if it is an airport.
+    pub elevation: Option<Height>,
+    /// No waypoint follows it.
+    pub is_last: bool,
+    /// How far it is along the plan, nautical miles. One that the aircraft has passed lies below
+    /// zero.
+    pub ahead_nm: Option<f64>,
+    /// The aircraft is led by hand to the final course of an approach, or has the final approach fix
+    /// behind it.
+    pub is_final: bool,
 }
 
 /// Where the aircraft is from a place, straight over the ground.
@@ -179,6 +200,14 @@ impl RowKind {
 }
 
 impl PlanRow {
+    /// It, for whoever wants it again.
+    pub(crate) const fn point(&self) -> PlanPoint {
+        PlanPoint {
+            place: self.place,
+            ident: self.ident,
+        }
+    }
+
     /// Whether the row stands for legs that belong together and not for one.
     pub(crate) const fn is_head(&self) -> bool {
         matches!(self.kind, RowKind::Airway { .. } | RowKind::Procedure(_))
@@ -346,6 +375,9 @@ impl Navigator {
                 scroll,
                 ..
             })) => Some(scroll),
+            Page::Utilities(UtilityPage::Descent(DescentPage::Targets(scroll))) => {
+                Some(Scroll::at(self.first_target(scroll)))
+            }
             _ => None,
         };
         let scroll = self.session.pages.down().find_map(list);

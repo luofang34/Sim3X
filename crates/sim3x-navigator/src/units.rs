@@ -86,6 +86,14 @@ impl AltitudeUnit {
             Self::Metres => 0.3048,
         }
     }
+
+    /// The same of the vertical speeds: metres go with seconds.
+    pub const fn of_a_foot_in_a_minute(self) -> f64 {
+        match self {
+            Self::Feet => 1.0,
+            Self::Metres => 0.3048 / 60.0,
+        }
+    }
 }
 
 impl DistanceUnit {

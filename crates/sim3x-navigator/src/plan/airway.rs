@@ -3,6 +3,7 @@
 use sim3x_lines::Refused;
 
 use crate::choices::choices;
+use crate::home::{DescentPage, UtilityPage};
 use crate::navigator::Navigator;
 use crate::pages::Page;
 use crate::scroll::Scroll;
@@ -135,7 +136,10 @@ impl Navigator {
     /// course has the points only (sec. 5.2).
     pub const fn airway_rows(&self) -> AirwayRows {
         match self.session.pages.shown {
-            Page::Plan(PlanPage::Direct(_)) => AirwayRows::Unmarked,
+            Page::Plan(PlanPage::Direct(_))
+            | Page::Utilities(UtilityPage::Descent(DescentPage::Targets(_))) => {
+                AirwayRows::Unmarked
+            }
             _ if self.session.collapses_airways => AirwayRows::Collapsed,
             _ => AirwayRows::Whole,
         }
@@ -219,10 +223,7 @@ impl Navigator {
 
     /// Opens the options of the airway in `row` of the plan.
     pub(super) fn open_airway_options(&mut self, row: &PlanRow) {
-        let point = PlanPoint {
-            place: row.place,
-            ident: row.ident,
-        };
+        let point = row.point();
         let page = row.waypoint.map(|entry| AirwayPage {
             at: AirwayAt::Instead(point),
             entry,

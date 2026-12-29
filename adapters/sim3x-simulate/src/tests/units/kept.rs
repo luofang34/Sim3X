@@ -150,7 +150,7 @@ fn the_files_of_a_flight_long_ago_are_read_whole_and_written_alike() {
     assert_eq!(memory.matches(before).count(), 1);
     read_and_written::<Memory>("memory", memory, &memory.replace(before, &joined));
     // Neither are what is set on the pages of the transponder, the values on the navigator's page
-    // with the guidance and beside its plan, its timers, and what the second radio keeps besides
+    // with the guidance and beside its plan, its timers and its descent, and what the second radio keeps besides
     // what is there of it.
     let recent = format!(",\"recent\":[{}null]", "null,".repeat(19));
     let own = format!("{recent}{}", recent.replace("recent", "own"));
@@ -171,7 +171,9 @@ fn the_files_of_a_flight_long_ago_are_read_whole_and_written_alike() {
             "\"providers\":[true,true,true,true]}",
             concat!(
                 ",\"timer\":{\"direction\":\"Up\",\"preset\":1800},",
-                "\"trip\":{\"timer\":\"InAir\",\"departure\":\"PowerOn\"}"
+                "\"trip\":{\"timer\":\"InAir\",\"departure\":\"PowerOn\"},",
+                "\"descent\":{\"altitude_ft\":1000.0,\"reference\":\"Waypoint\",",
+                "\"rate_fpm\":400.0,\"offset_nm\":4.0,\"side\":\"Before\",\"has_messages\":false}"
             ),
         ),
         ("\"mutes_music\":false}", own.as_str()),

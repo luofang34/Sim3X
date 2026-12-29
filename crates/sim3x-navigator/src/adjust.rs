@@ -5,7 +5,7 @@ use sim3x_lines::{ComSpacing, Refused};
 use crate::action::Touch;
 use crate::field::{FieldPage, FieldPlace, FieldTab};
 use crate::frequency::Side;
-use crate::home::UtilityPage;
+use crate::home::{DescentPage, UtilityPage};
 use crate::navigator::Navigator;
 use crate::number::NumberEntry;
 use crate::pages::{Page, Pages};
@@ -44,6 +44,12 @@ impl Navigator {
                     Ok(())
                 }
                 Page::Utilities(UtilityPage::AirEntry(input, _, is_minus)) if input.has_sides() => {
+                    *is_minus = !*is_minus;
+                    Ok(())
+                }
+                Page::Utilities(UtilityPage::Descent(DescentPage::Number(number, _, is_minus)))
+                    if number.has_sides() =>
+                {
                     *is_minus = !*is_minus;
                     Ok(())
                 }
@@ -257,6 +263,7 @@ impl Navigator {
             FieldPage::FlightPlan => Page::Plan(PlanPage::List(None)),
             FieldPage::DefaultNavigation => guidance,
             FieldPage::Utilities => Page::Utilities(UtilityPage::Menu(Scroll::default())),
+            FieldPage::VerticalPlan => Page::Utilities(UtilityPage::Descent(DescentPage::Shown)),
             FieldPage::Off => return Err(Refused::KeyInhibited),
             _ => {
                 self.session.notice = Some(Notice::NotAvailable);

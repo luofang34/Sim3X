@@ -81,6 +81,7 @@ fn a_utility_that_is_not_built_says_so() {
     let before = bench.page();
     let keys = UtilityKey::ROWS.into_iter().flatten().flatten();
     let built = [
+        UtilityKey::VerticalPlan,
         UtilityKey::Timers,
         UtilityKey::AirData,
         UtilityKey::CleanScreen,

@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::database::{DATABASES, Databases};
 use crate::fuel::Fuel;
-use crate::home::{TimerSettings, TripSettings};
+use crate::home::{DescentSettings, TimerSettings, TripSettings};
 use crate::radios::Radios;
 use crate::settings::Settings;
 
@@ -25,6 +25,9 @@ pub struct Memory {
     /// What starts the timer of the trip, and makes a time that of the departure.
     #[serde(default)]
     pub trip: TripSettings,
+    /// What is set for the descent.
+    #[serde(default)]
+    pub descent: DescentSettings,
 }
 
 impl Memory {
@@ -37,6 +40,7 @@ impl Memory {
             settings: Settings::default(),
             timer: TimerSettings::default(),
             trip: TripSettings::default(),
+            descent: DescentSettings::default(),
         }
     }
 }

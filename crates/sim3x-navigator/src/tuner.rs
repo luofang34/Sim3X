@@ -7,7 +7,6 @@ use crate::action::{Key, Knob};
 use crate::channels::{Ring, turned};
 use crate::elapsed::Lasting;
 use crate::frequency::{Frequency, Side};
-use crate::home::UtilityPage;
 use crate::navigator::Navigator;
 use crate::pages::Page;
 use crate::plan::{DirectTab, DirectTouch, GuidancePage, PlanPage, PlanTouch};
@@ -168,10 +167,8 @@ impl Navigator {
             | Page::OwnName(..)
             | Page::Plan(PlanPage::Ident(_) | PlanPage::Number(..))
             | Page::Guidance(GuidancePage::Course(_))
-            | Page::Procedures(ProcedurePage::Channel(..))
-            | Page::Utilities(UtilityPage::Preset(_) | UtilityPage::AirEntry(..)) => {
-                Err(Refused::KeyInhibited)
-            }
+            | Page::Procedures(ProcedurePage::Channel(..)) => Err(Refused::KeyInhibited),
+            Page::Utilities(page) if page.entry().is_some() => Err(Refused::KeyInhibited),
             // They lead to another waypoint (fig. 5-3); that the first click is only that is
             // assumed.
             Page::Plan(PlanPage::Direct(page)) if page.tab == DirectTab::Waypoint => {

@@ -169,7 +169,8 @@ fn way(canvas: &mut Canvas<'_>, page: &DirectView, writing: &Writing) {
     }
 }
 
-fn of_plan(canvas: &mut Canvas<'_>, key: Rect, shown: &DirectLine) {
+/// A point of the plan that can be chosen.
+pub(super) fn of_plan(canvas: &mut Canvas<'_>, key: Rect, shown: &DirectLine) {
     body(canvas, key);
     let kind = match shown.kind {
         RowKind::Waypoint(kind) => Some(kind),

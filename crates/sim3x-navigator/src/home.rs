@@ -1,12 +1,15 @@
 //! The Home page, and the utilities behind it.
 
 mod air;
+mod descent;
 mod timer;
 mod trip;
 mod utilities;
 
 pub(crate) use air::{AIR_INPUTS, AirPlan, atmosphere::wind};
 pub use air::{AirInput, AirTouch};
+pub use descent::{AltitudeReference, DescentNumber, DescentSettings, DescentTouch, OffsetSide};
+pub(crate) use descent::{Descent, DescentPage, DescentPhase};
 pub(crate) use timer::Timer;
 pub use timer::{TimerDirection, TimerSettings, TimerTime};
 pub(crate) use trip::Trip;
