@@ -115,6 +115,18 @@ pub(super) fn shots() -> Shots {
     .into()
 }
 
+// Fig. 14-1
+#[test]
+fn a_long_name_on_a_key_takes_two_lines() {
+    let mut bench = Bench::new();
+    press(&mut bench, Touch::Home(HomeKey::Utilities));
+    let page = ink(&bench);
+    for [first, last] in [["DALT / TAS /", "Winds"], ["RAIM", "Prediction"]] {
+        let [first, last] = [first, last].map(|word| page.word(word).over);
+        assert!(first.y < last.y);
+    }
+}
+
 // Fig. 14-11
 #[test]
 fn the_time_stands_beside_its_four_keys() {
