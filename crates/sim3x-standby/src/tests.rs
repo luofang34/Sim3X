@@ -1,5 +1,10 @@
 //! The unit from one step to the next.
 
+extern crate std;
+
+mod hands;
+mod light;
+mod messages;
 mod power;
 mod readings;
 
@@ -58,6 +63,25 @@ impl Bench {
         self.inputs.power_is_down = true;
         self.wait(seconds);
         self.inputs.power_is_down = false;
+        self.wait(STEP_S);
+    }
+
+    /// Holds the knob in for `seconds` and lets go of it.
+    fn hold_knob(&mut self, seconds: f64) {
+        self.inputs.knob_is_down = true;
+        self.wait(seconds);
+        self.inputs.knob_is_down = false;
+        self.wait(STEP_S);
+    }
+
+    /// Presses the knob.
+    fn push(&mut self) {
+        self.hold_knob(STEP_S);
+    }
+
+    /// Turns the knob.
+    fn turn(&mut self, clicks: i32) {
+        self.unit.turn(clicks);
         self.wait(STEP_S);
     }
 

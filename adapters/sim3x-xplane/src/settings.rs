@@ -70,7 +70,7 @@ impl Settings {
             operation: transponder.answers_as(sensed),
             ident: transponder.ident_s > IDENT_FROM_S && !sensed.units.transponder_mute,
             baro_inhg: suite.selections.baro_inhg,
-            standby_inhg: suite.baro_sync.asked(),
+            standby_inhg: suite.cross_fill.baro.asked(),
         }
     }
 

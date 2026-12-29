@@ -96,6 +96,7 @@ fn the_standby_stands_in_and_is_compared() {
             air: Some(air(85.0)),
             attitude: Some(banked),
             baro_inhg: None,
+            bugs: None,
         }),
         ..Sensed::default()
     };

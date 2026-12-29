@@ -233,6 +233,7 @@ fn standby(sensed: &mut sim3x_avionics::sensed::Sensed, inhg: f64) {
         air: sensed.air,
         attitude: sensed.attitude,
         baro_inhg: Some(inhg),
+        bugs: None,
     });
 }
 

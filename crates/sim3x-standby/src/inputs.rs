@@ -51,6 +51,8 @@ pub struct Inputs {
     pub is_broken: bool,
     /// Its key is held.
     pub power_is_down: bool,
+    /// Its knob is held in.
+    pub knob_is_down: bool,
     /// What its gyroscopes and accelerometers measure, however well it knows its level: nothing
     /// if they have failed.
     pub attitude: Option<Attitude>,
@@ -58,6 +60,8 @@ pub struct Inputs {
     pub heading: Option<Heading>,
     /// What it measures of the air.
     pub air: Option<Air>,
+    /// The line from the navigator is alive, whether that knows where it is or not.
+    pub hears_navigator: bool,
     /// What the navigator tells it.
     pub ground: Option<Ground>,
     /// The light that suits its picture where it is, from none at zero to all at one.

@@ -154,9 +154,7 @@ impl Installation {
         sensed.servos.available &= supply != Supply::Dips;
         self.fuelled(&sensed, db);
         self.go_on(sensed, db, dt_s);
-        if let Some(inhg) = self.suite.baro_sync.asked() {
-            self.set_standby_baro(inhg);
-        }
+        self.cross_fill();
         let mut asked = if supply == Supply::Dips {
             supplied::nothing()
         } else {

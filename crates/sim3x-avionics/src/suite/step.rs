@@ -72,7 +72,7 @@ impl Suite {
         self.fms.navigator.lend_position(&mut self.sensed);
         self.status.stand_in(&mut self.sensed, dt_s);
         self.look_around(dt_s, db);
-        self.share_baro(dt_s);
+        self.cross_fill(dt_s);
         self.flight
             .step(&self.sensed, self.selections.baro_inhg, dt_s);
         self.radios.step(&mut self.sensed, dt_s, beside);

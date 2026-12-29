@@ -9,6 +9,7 @@ use super::faces;
 use super::ink::{Ink, Shape, Word, lies_in};
 use crate::{STANDBY, UnitFaces};
 
+mod hands;
 mod states;
 
 /// The middle of the attitude and of every scale beside it.
@@ -167,8 +168,10 @@ pub(super) fn shots(faces: &mut UnitFaces) -> Vec<(&'static str, UnitFrame)> {
         ("standby_by_track", view(|it| it.heading = None)),
         ("standby_nothing", view(nothing)),
     ]
+    .into_iter()
+    .chain(hands::shots())
     .map(|(name, view)| (name, faces.standby(&view).unwrap()))
-    .into()
+    .collect()
 }
 
 /// The words whose middles are in `part`, from left to right.

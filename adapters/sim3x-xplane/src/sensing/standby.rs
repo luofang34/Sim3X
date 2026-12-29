@@ -41,6 +41,7 @@ impl Instrument {
             air,
             attitude,
             baro_inhg,
+            bugs: None,
         })
     }
 

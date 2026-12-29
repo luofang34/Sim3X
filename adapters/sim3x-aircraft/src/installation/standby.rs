@@ -16,6 +16,24 @@ impl Installation {
             measured: given.and_then(|given| self.standby.step(given, is_level, db)),
             variation_deg: db.variation_deg(place_of(&readings.sensors)),
             power_is_down: readings.cockpit.standby_power_is_held,
+            knob_is_down: readings.cockpit.standby_knob_is_held,
+        }
+    }
+
+    /// Has it take over what the display asks of it.
+    pub(super) fn cross_fill(&mut self) {
+        let fill = self.suite.cross_fill;
+        if let Some(inhg) = fill.baro.asked() {
+            self.set_standby_baro(inhg);
+        }
+        let Some(unit) = self.stack.standby_mut() else {
+            return;
+        };
+        if let Some(deg) = fill.heading.asked() {
+            unit.hear_heading(deg);
+        }
+        if let Some(ft) = fill.altitude.asked() {
+            unit.hear_altitude(ft);
         }
     }
 

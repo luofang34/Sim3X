@@ -4,6 +4,7 @@ mod navigator;
 mod one_truth;
 mod power;
 mod sound;
+mod standby;
 mod stations;
 mod transponder;
 mod without;

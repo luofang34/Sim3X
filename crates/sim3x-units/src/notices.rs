@@ -30,6 +30,11 @@ impl<M: Copy, const N: usize> Notices<M, N> {
         all.filter_map(|(message, read)| read.map(|_| message))
     }
 
+    /// Whether any stands.
+    pub fn any(&self) -> bool {
+        self.read.iter().any(Option::is_some)
+    }
+
     /// Whether the crew has not read all that stand.
     pub fn has_unread(&self) -> bool {
         self.read.contains(&Some(false))

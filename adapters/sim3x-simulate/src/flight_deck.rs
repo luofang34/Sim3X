@@ -226,6 +226,7 @@ impl InstalledAvionics for FlightDeck {
             push_to_talk: [self.aboard.talks(), false],
             clear_is_held: self.on_units.clear_is_held(),
             standby_power_is_held: self.on_units.standby_power_is_held(),
+            standby_knob_is_held: self.on_units.standby_knob_is_held(),
             ..Cockpit::default()
         };
         let hands = (pressed, cockpit);

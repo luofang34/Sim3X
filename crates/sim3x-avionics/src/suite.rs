@@ -6,10 +6,10 @@
 pub mod advisories;
 pub mod afcs;
 pub mod alerts;
-pub mod baro_sync;
 pub mod beside;
 pub mod checks;
 mod commands;
+pub mod cross_fill;
 pub mod emergency_glide;
 pub mod engine;
 mod fitted;
@@ -50,8 +50,8 @@ use crate::sensed::Sensed;
 use advisories::Advisories;
 use afcs::Afcs;
 use alerts::Alerts;
-use baro_sync::BaroSync;
 use checks::Checks;
+use cross_fill::CrossFills;
 use emergency_glide::EmergencyGlide;
 use engine::EngineMonitor;
 use flight::FlightData;
@@ -130,8 +130,8 @@ pub struct Suite {
     pub safe: SafeAltitudes,
     /// The health of the sensors.
     pub status: Status,
-    /// What keeps the two altimeters on one setting.
-    pub baro_sync: BaroSync,
+    /// What keeps this display and the standby on the same settings.
+    pub cross_fill: CrossFills,
     /// The databases on the memory card.
     pub updates: Updates,
     advisories: Advisories,
@@ -173,7 +173,7 @@ impl Suite {
             emergency_glide: EmergencyGlide::default(),
             safe: SafeAltitudes::default(),
             status: Status::default(),
-            baro_sync: BaroSync::default(),
+            cross_fill: CrossFills::default(),
             updates: Updates::default(),
             advisories: Advisories::default(),
             installed: Installed::default(),
