@@ -199,6 +199,8 @@ fn a_waypoint_of_the_crew_moves_in_these_plans_too() {
 #[test]
 fn a_stored_plan_is_looked_at_while_another_is_flown() {
     let mut planning = Planning::with(&["KTST"]);
+    planning.store();
+    planning.touch(Touch::Back);
     let user = |command| PlanCommand::User(command);
     let own = point("DOCK", PointKind::User, 90.0, 10.0);
     planning
@@ -211,7 +213,8 @@ fn a_stored_plan_is_looked_at_while_another_is_flown() {
     planning
         .display(PlanCommand::Edit(PlanEdit::Remove(1)))
         .unwrap();
-    planning.stored(CatalogTouch::Plan(0));
+    assert_eq!(planning.plans(), ["KTST", "KTST / DOCK"]);
+    planning.stored(CatalogTouch::Plan(1));
     planning.stored(CatalogTouch::Route(RouteKey::Preview));
     let seen = |planning: &Planning| {
         let preview = planning.bench.told.navigator.preview.unwrap();

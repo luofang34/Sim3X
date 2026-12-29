@@ -136,19 +136,25 @@ fn the_figures_beside_its_points_are_its_own() {
     let columns = [PlanColumn::SafeAltitude, PlanColumn::Enroute];
     let mut planning = Planning::showing(&["KTST", "ALPHA", "CHARL"], columns);
     planning.store();
-    planning.display(PlanCommand::Clear).unwrap();
+    planning.display(PlanCommand::ActivateLeg(2)).unwrap();
     planning.open_stored(0);
-    planning.step();
     let ends = ["KTST", "ALPHA", "CHARL"].map(|ident| planning.world.named(ident, planning.at()));
     let ends = ends.map(|mut found| found.remove(0).at);
-    let safe = |from: usize| {
+    let safe = [0, 1].map(|from: usize| {
         let along = SafeAltitudes::from(ends[from], Some(ends[from + 1]), &planning.world);
         along.route_ft
-    };
-    let told = planning.legs();
-    let heights: Vec<_> = told.iter().map(|leg| leg.safe.map(|ft| ft.get())).collect();
-    assert_eq!(heights, [None, safe(0), safe(1)]);
-    assert!(safe(0).is_some(), "the test sees no height");
-    let has_time = told.iter().any(|leg| leg.enroute.or(leg.until).is_some());
-    assert!(!has_time, "nobody flies it");
+    });
+    assert!(safe[0].is_some(), "the test sees no height");
+    // The first leg of the one that is flown lies behind the aircraft, and then it has none.
+    for command in [None, Some(PlanCommand::Clear)] {
+        if let Some(command) = command {
+            planning.display(command).unwrap();
+        }
+        planning.step();
+        let told = planning.legs();
+        let heights: Vec<_> = told.iter().map(|leg| leg.safe.map(|ft| ft.get())).collect();
+        assert_eq!(heights, [None, safe[0], safe[1]]);
+        let has_time = told.iter().any(|leg| leg.enroute.or(leg.until).is_some());
+        assert!(!has_time, "nobody flies it");
+    }
 }
