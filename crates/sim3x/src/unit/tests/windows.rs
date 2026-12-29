@@ -17,7 +17,8 @@ use sim3x_avionics::suite::afcs::{AfcsKey, Lateral, Vertical};
 use sim3x_avionics::suite::fms::{LegKind, NavigatorCommand, PlanCommand};
 use sim3x_avionics::suite::settings::KnobAction;
 
-fn all_windows() -> Vec<Popup> {
+/// Every window there is.
+pub(super) fn all_windows() -> Vec<Popup> {
     let mut windows = vec![
         Popup::PfdOptions,
         Popup::MainMenu,

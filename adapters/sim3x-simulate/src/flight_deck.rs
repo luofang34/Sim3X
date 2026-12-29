@@ -8,7 +8,8 @@ use std::sync::Arc;
 
 use avionics_simulate::ElectricSignals;
 use sim_avionics_bay::{
-    Fault, Ground, InstalledAvionics, PanelKey, PowerOn, Readings, RoutePoint, ServoDemand,
+    Fault, Ground, InstalledAvionics, LampLight, PanelKey, PowerOn, Readings, RoutePoint,
+    ServoDemand,
 };
 use sim_core::{TICKS_PER_SECOND, TickSpan};
 use sim3x::face::{Handle, Move};
@@ -25,7 +26,7 @@ use sim3x_stack::{Fitting, Stack};
 use tracing::{debug, error, info};
 
 use crate::aboard::{Aboard, both};
-use crate::controls::{BuiltIn, OnAudioPanel, OnUnits};
+use crate::controls::{BuiltIn, OnAudioPanel, OnUnits, lamps};
 
 /// The avionics' step.
 const PERIOD: TickSpan = TickSpan::from_ticks(TICKS_PER_SECOND / 50);
@@ -50,6 +51,8 @@ pub struct FlightDeck {
     on_units: OnUnits,
     /// Where the aircraft tells of the buses they live on.
     buses: ElectricSignals,
+    /// The lamps of the mode controller and the audio panel, as the last step left them.
+    lamps: lamps::Lit,
     /// Steps since it was switched on.
     steps: u64,
 }
@@ -95,6 +98,7 @@ impl FlightDeck {
             on_audio: OnAudioPanel::told(&signals),
             on_units: OnUnits::told(&beside, &signals),
             buses,
+            lamps: lamps::Lit::default(),
             steps: 0,
         }
     }
@@ -234,8 +238,14 @@ impl InstalledAvionics for FlightDeck {
         if let Some(utc_s) = utc_s {
             self.learn_time(utc_s as i64);
         }
+        let units = &self.installation;
+        self.lamps = lamps::lit(&units.mode_lamps(), &units.audio_lamps());
         // Nobody knows for how long one was held that is free again, so it moves no trim.
         servo_demand(&asked, self.installation.yoke(self.yoke()))
+    }
+
+    fn lamps(&self) -> &[LampLight] {
+        &self.lamps
     }
 
     fn copy(&self) -> Box<dyn InstalledAvionics> {

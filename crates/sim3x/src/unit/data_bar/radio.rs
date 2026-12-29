@@ -44,6 +44,8 @@ pub(super) fn com(
     let sending = on(&suite.sensed.com_transmitting);
     let hearing = on(&suite.sensed.com_receiving);
     let faults = suite.sensed.units.com.get(usize::from(index));
+    // Without a panel nothing selects one of the radios.
+    let selected = suite.aircraft.fitted.audio_panel.is_fitted() && suite.radios.audio.keys(index);
     let dress = Dress {
         marks: [
             if sending { "TX" } else { "" },
@@ -55,11 +57,7 @@ pub(super) fn com(
             },
         ],
         monitored: if tuner.monitoring { "M" } else { "" },
-        active: if suite.radios.audio.keys(index) {
-            Theme::GREEN
-        } else {
-            Theme::WHITE
-        },
+        active: if selected { Theme::GREEN } else { Theme::WHITE },
         fault: faults.copied().flatten().map(|fault| fault.message()),
     };
     let active = radio(ui, tuner, TunerId::Com(index), area, look, &dress);

@@ -2,7 +2,7 @@
 
 use alloc::vec::Vec;
 
-use crate::aircraft::{Aircraft, BandKind, EngineValue, StripPart, c172s, n642sp};
+use crate::aircraft::{Aircraft, AudioPanelKind, BandKind, EngineValue, StripPart, c172s, n642sp};
 use crate::command::{Command, Setting};
 use crate::demo::{FIELD_FT, Flier};
 use crate::sensed::{EngineSensors, Sensed};
@@ -118,6 +118,8 @@ fn n642sp_differs_from_its_type_in_its_setup_alone() {
     let four = [('A', 105.0), ('Y', 74.0), ('G', 68.0), ('X', 62.0)];
     assert_eq!(flags(&tail), four);
     assert!(type_.fitted.incidence_probe && !tail.fitted.incidence_probe);
+    let panels = (type_.fitted.audio_panel, tail.fitted.audio_panel);
+    assert_eq!(panels, (AudioPanelKind::Remote, AudioPanelKind::OwnKeys));
     assert!(tail.strip.is_wide() && !type_.strip.is_wide());
     assert!(
         !tail

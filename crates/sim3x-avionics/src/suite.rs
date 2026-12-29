@@ -17,6 +17,7 @@ pub mod flight;
 pub mod fms;
 pub mod glide;
 pub mod hazards;
+pub mod lamps;
 pub mod load;
 pub mod log_row;
 pub mod logs;
@@ -139,6 +140,8 @@ pub struct Suite {
     /// For how long there has been more carbon monoxide than each amount the crew is
     /// cautioned of, seconds.
     co_above_s: [f64; 4],
+    /// When the audio panel last had no power, seconds after the avionics came on.
+    audio_panel_dark_s: f64,
 }
 
 impl Suite {
@@ -176,6 +179,7 @@ impl Suite {
             installed: Installed::default(),
             since_around_s: AROUND_EVERY_S,
             co_above_s: [0.0; 4],
+            audio_panel_dark_s: 0.0,
             aircraft,
         }
     }

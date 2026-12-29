@@ -7,7 +7,7 @@ use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use crate::aircraft::{Aircraft, CoDetector, c172s};
+use crate::aircraft::{Aircraft, AudioPanelKind, CoDetector, c172s};
 use crate::demo::Flier;
 use crate::sensed::failures::{CabinFailure, Failure};
 use crate::suite::alerts::AlertLevel;
@@ -158,4 +158,24 @@ fn an_aircraft_misses_no_unit_it_does_not_have() {
     let detector = with_detector().suite.aircraft;
     assert!(cabin.iter().all(|failure| failure.is_aboard(&detector)));
     assert!(!Failure::LightsController.is_aboard(&detector));
+}
+
+#[test]
+fn an_audio_panel_fails_only_where_there_is_one() {
+    let panel = [Failure::AudioPanel, Failure::AudioPanelPower];
+    for (kind, fitted) in [
+        (AudioPanelKind::None, false),
+        (AudioPanelKind::OwnKeys, true),
+        (AudioPanelKind::Remote, true),
+    ] {
+        let mut aircraft = c172s("N12345");
+        aircraft.fitted.audio_panel = kind;
+        for failure in panel {
+            assert_eq!(
+                failure.is_aboard(&aircraft),
+                fitted,
+                "{kind:?}: {failure:?}"
+            );
+        }
+    }
 }

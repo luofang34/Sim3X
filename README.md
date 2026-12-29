@@ -74,6 +74,11 @@ without which the panel is dark: a flight that begins cold on a ramp begins so.
 as it is held, and `TX` stands beside that radio. A key held for more than 35 seconds counts as stuck, and the radio
 stops sending. Nobody in the simulator hears it.
 
+The lamps of the mode controller and the audio panel are lit in the cockpit too. The keys `PILOT`, `COPLT` and `PASS`
+of the audio panel take somebody on the intercom and off it, which their lamps show and the panel remembers. Nothing
+more follows from it: nobody in the simulator speaks on the intercom. The keys for a telephone, for music, for an
+auxiliary receiver and for the squelch only move.
+
 ## A walk through the menus
 
 `cargo run --release -p sim3x-display --bin sim3x-walk -- --out walk` goes through every page, window, tab and

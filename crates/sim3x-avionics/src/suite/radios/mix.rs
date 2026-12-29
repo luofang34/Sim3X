@@ -5,13 +5,15 @@
 
 use alloc::vec::Vec;
 
+use serde::{Deserialize, Serialize};
+
 use super::Radios;
 use super::panel::{AudioPanel, Isolation};
 use crate::sensed::Sensed;
 use crate::suite::Suite;
 
 /// A place somebody sits at.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Seat {
     /// The left front seat.
     Pilot,

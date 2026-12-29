@@ -13,9 +13,11 @@ const ABLE: [(&str, bool); 2] = [("Enabled", true), ("Disabled", false)];
 
 pub(super) fn rows(view: &View<'_>) -> Vec<Row> {
     let setup = &view.suite.settings.data_bar;
-    let single = view.suite.aircraft.com_radios == 1;
-    let mut rows = radios(setup, single);
-    rows.extend(audio(setup));
+    let aircraft = &view.suite.aircraft;
+    let mut rows = radios(setup, aircraft.com_radios == 1);
+    if aircraft.fitted.audio_panel.is_worked_at_display() {
+        rows.extend(audio(setup));
+    }
     rows.extend([timer(setup), most_fields(setup)]);
     for (index, field) in setup.fields.iter().enumerate() {
         rows.push(Row::Value(

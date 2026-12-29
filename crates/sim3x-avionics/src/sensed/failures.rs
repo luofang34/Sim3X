@@ -354,6 +354,7 @@ impl Failure {
         match self {
             Self::Cabin(_) => aircraft.fitted.co_detector.is_some(),
             Self::LightsController => aircraft.fitted.lights_controller,
+            Self::AudioPanel | Self::AudioPanelPower => aircraft.fitted.audio_panel.is_fitted(),
             Self::AirData(AirDataFailure::AngleOfAttack) => aircraft.fitted.incidence_probe,
             Self::Navigator(_) => aircraft.navigators.external,
             Self::RollServo

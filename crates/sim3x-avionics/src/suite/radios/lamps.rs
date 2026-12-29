@@ -1,0 +1,116 @@
+//! The lamps of an audio panel that has keys of its own.
+//!
+//! No guide of the panel itself says when they are lit. The rules are those of 190-02177-03,
+//! sections 4.1 and 4.5, the guide of a sister unit with the same keys: the lamp of a key is lit
+//! while what it selects is selected.
+
+use super::Radios;
+use super::mix::Seat;
+use crate::command::TunerId;
+use crate::sensed::Sensed;
+use crate::suite::Suite;
+use crate::suite::lamps::{Lamps, flashes};
+
+/// How long all lamps are lit as the power comes on, seconds: 190-02177-03, section 4.5.
+const SELF_TEST_S: f64 = 2.0;
+
+/// A lamp of the panel: that of a key, or that of a marker beacon.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AudioLamp {
+    /// The communication radio that is talked on, 0 or 1.
+    Microphone(u8),
+    /// A radio that is listened to.
+    Radio(TunerId),
+    /// The auxiliary receiver, which the avionics have not.
+    Auxiliary,
+    /// The cabin speaker.
+    Speaker,
+    /// Somebody who is on the intercom.
+    Intercom(Seat),
+    /// The telephone, which the avionics have not.
+    Telephone,
+    /// A source of music, 0 or 1, which the avionics have not.
+    Music(u8),
+    /// The recording of what was received, of which the avionics know when it begins and not
+    /// whether it still plays.
+    Recording,
+    /// The squelch of the intercom set by hand, which the avionics have not.
+    Squelch,
+    /// The marker beacon being received: 0 outer, 1 middle, 2 inner.
+    Marker(u8),
+}
+
+/// The lamps of the panel.
+pub const AUDIO_LAMPS: [AudioLamp; 19] = [
+    AudioLamp::Microphone(0),
+    AudioLamp::Microphone(1),
+    AudioLamp::Radio(TunerId::Com(0)),
+    AudioLamp::Radio(TunerId::Com(1)),
+    AudioLamp::Radio(TunerId::Nav(0)),
+    AudioLamp::Radio(TunerId::Nav(1)),
+    AudioLamp::Auxiliary,
+    AudioLamp::Speaker,
+    AudioLamp::Intercom(Seat::Pilot),
+    AudioLamp::Intercom(Seat::Copilot),
+    AudioLamp::Intercom(Seat::Passengers),
+    AudioLamp::Telephone,
+    AudioLamp::Music(0),
+    AudioLamp::Music(1),
+    AudioLamp::Recording,
+    AudioLamp::Squelch,
+    AudioLamp::Marker(0),
+    AudioLamp::Marker(1),
+    AudioLamp::Marker(2),
+];
+
+/// How the lamps of the audio panel are lit.
+pub type AudioLamps = Lamps<AudioLamp, { AUDIO_LAMPS.len() }>;
+
+impl Radios {
+    /// Whether `lamp` is lit on a panel that works.
+    fn lights(&self, lamp: AudioLamp, sensed: &Sensed) -> bool {
+        let is_on = |of: [bool; 2], n: u8| of.get(usize::from(n)) == Some(&true);
+        let audio = &self.audio;
+        match lamp {
+            AudioLamp::Microphone(n) => {
+                audio.keys(n) && (!is_on(sensed.com_transmitting, n) || flashes(sensed.uptime_s))
+            }
+            AudioLamp::Radio(TunerId::Com(n)) => is_on(audio.com_selected(), n),
+            AudioLamp::Radio(TunerId::Nav(n)) => is_on(audio.nav_heard, n),
+            AudioLamp::Speaker => audio.speaker,
+            AudioLamp::Intercom(seat) => audio.is_on_intercom(seat),
+            AudioLamp::Marker(beacon) => sensed.marker == Some(beacon),
+            AudioLamp::Auxiliary
+            | AudioLamp::Telephone
+            | AudioLamp::Music(_)
+            | AudioLamp::Recording
+            | AudioLamp::Squelch => false,
+        }
+    }
+}
+
+impl Suite {
+    /// How the lamps of the audio panel are lit while the avionics have power. All of them are
+    /// for a moment after its own came on. No guide says what dims them: it is taken to be the
+    /// light on the panel, as with the units around it.
+    #[must_use]
+    pub fn audio_lamps(&self) -> AudioLamps {
+        let on_for_s = self.sensed.uptime_s - self.audio_panel_dark_s;
+        let is_testing = (0.0..SELF_TEST_S).contains(&on_for_s);
+        let lights = |lamp| is_testing || self.radios.lights(lamp, &self.sensed);
+        let lamps = Lamps::new(AUDIO_LAMPS, lights, self.sensed.cockpit_lux);
+        let is_fitted = self.aircraft.fitted.audio_panel.is_fitted();
+        if is_fitted && self.sensed.audio_panel_works() {
+            lamps
+        } else {
+            lamps.dark()
+        }
+    }
+
+    /// Notes when the audio panel has no power.
+    pub(in crate::suite) fn watch_audio_panel(&mut self) {
+        if self.sensed.units.audio_panel_silent {
+            self.audio_panel_dark_s = self.sensed.uptime_s;
+        }
+    }
+}

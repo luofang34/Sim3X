@@ -17,7 +17,7 @@ use std::time::Duration;
 
 use sim_glass_heights::{Fetch, Heights};
 use sim_glass_link::{LinkError, Station, search};
-use sim3x_avionics::aircraft::n642sp;
+use sim3x_avionics::aircraft::{AudioPanelKind, n642sp};
 use sim3x_avionics::command::{Command, Select};
 use sim3x_avionics::demo::Flier;
 use sim3x_avionics::earth::LatLon;
@@ -479,6 +479,11 @@ fn a_receiver_with_a_position_hears_the_satellites_that_give_it() {
 fn the_display_is_the_one_of_n642sp() {
     let bench = Bench::new();
     let suite = bench.host.suite();
-    assert_eq!(suite.aircraft, n642sp());
+    let mut expected = n642sp();
+    // The keys of its own audio panel are in a cockpit that is not here. The box of the panel
+    // needs room on the bar.
+    expected.fitted.audio_panel = AudioPanelKind::Remote;
+    expected.data_bar.most_fields = 3;
+    assert_eq!(suite.aircraft, expected);
     assert_eq!(suite.settings.data_bar.fields, n642sp().data_bar.fields);
 }

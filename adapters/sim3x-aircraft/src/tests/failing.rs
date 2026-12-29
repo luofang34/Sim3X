@@ -1,6 +1,6 @@
 //! Units that fail in flight and are repaired, as an instructor has them do.
 
-use sim3x_avionics::aircraft::{CoDetector, Fitted};
+use sim3x_avionics::aircraft::{AudioPanelKind, CoDetector, Fitted};
 use sim3x_avionics::sensed::failures::{
     AttitudeFailure, DataLinkFailure, DisconnectFailure, Failure,
 };
@@ -33,6 +33,7 @@ fn everything() -> Fitted {
         // The servos that can fail are those of the display's own autopilot.
         other_autopilot: false,
         incidence_probe: true,
+        audio_panel: AudioPanelKind::Remote,
         baro_reminder: true,
     }
 }

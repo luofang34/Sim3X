@@ -8,6 +8,7 @@ mod capture;
 mod descent;
 mod emergency;
 mod keys;
+mod lamps;
 mod laws;
 mod modes;
 mod protection;
@@ -19,6 +20,7 @@ mod tests;
 
 pub(super) use emergency::GlideModes;
 pub use keys::AfcsKey;
+pub use lamps::{MODE_LAMPS, ModeLamps};
 pub(super) use laws::plan_turn_deg;
 pub use modes::{ArmedDescent, Lateral, Vertical};
 pub use protection::{EnvelopeProtection, EnvelopePush, Push};

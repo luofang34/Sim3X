@@ -14,6 +14,7 @@ mod approaches;
 mod attitudes;
 mod beams;
 mod corners;
+mod lamps;
 mod limits;
 mod losses;
 mod met;

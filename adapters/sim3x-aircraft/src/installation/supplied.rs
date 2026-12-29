@@ -2,7 +2,9 @@
 
 use sim3x_avionics::navdata::NavDb;
 use sim3x_avionics::sensed::Sensed;
-use sim3x_avionics::suite::afcs::ServoCommands;
+use sim3x_avionics::suite::afcs::{ModeLamps, ServoCommands};
+use sim3x_avionics::suite::lamps::Lamps;
+use sim3x_avionics::suite::radios::AudioLamps;
 use tracing::info;
 
 use super::{
@@ -23,6 +25,28 @@ impl Installation {
     #[must_use]
     pub const fn has_started(&self) -> bool {
         self.has_started
+    }
+
+    /// How the lamps of the mode controller are lit.
+    #[must_use]
+    pub fn mode_lamps(&self) -> ModeLamps {
+        self.supplied(self.suite.mode_lamps())
+    }
+
+    /// How the lamps of the audio panel are lit.
+    #[must_use]
+    pub fn audio_lamps(&self) -> AudioLamps {
+        self.supplied(self.suite.audio_lamps())
+    }
+
+    /// `lamps` of a unit on the bus of the avionics, on which all units are taken to be: dark
+    /// without them.
+    fn supplied<L: Copy + PartialEq, const N: usize>(&self, lamps: Lamps<L, N>) -> Lamps<L, N> {
+        if self.power.is_on() {
+            lamps
+        } else {
+            lamps.dark()
+        }
     }
 
     /// The avionics without power: every display is dark, and time stands still for them. What
