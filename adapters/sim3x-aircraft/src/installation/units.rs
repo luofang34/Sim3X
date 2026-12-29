@@ -125,6 +125,8 @@ impl Installation {
                 answer,
                 found,
                 plan: self.stack.plan(&self.suite),
+                leg: self.stack.leg(&self.suite),
+                course_source: self.stack.course_source(&self.suite),
                 places,
                 variation_deg: Some(self.suite.flight.variation_deg),
                 ..ToNavigator::default()

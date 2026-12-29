@@ -3,12 +3,12 @@
 use sim3x_lines::{ComSpacing, Refused};
 
 use crate::action::Touch;
-use crate::field::{Field, FieldPage, FieldTab};
+use crate::field::{FieldPage, FieldPlace, FieldTab};
 use crate::frequency::Side;
 use crate::navigator::Navigator;
 use crate::number::NumberEntry;
 use crate::pages::{Page, Pages};
-use crate::plan::PlanPage;
+use crate::plan::{GuidancePage, PlanPage};
 use crate::scroll::Scroll;
 use crate::settings::Keyboard;
 use crate::system::{Amount, Setting, Switch, SystemKey, SystemPage};
@@ -32,7 +32,7 @@ impl Navigator {
                 _ => Err(Refused::KeyInhibited),
             },
             Touch::Sub(key) => {
-                self.stand_on(SystemPage::Main(key.stands_on()))?;
+                self.stand_on(Page::Settings(SystemPage::Main(key.stands_on())))?;
                 self.open_page(SystemPage::Sub(key))
             }
             Touch::Setting(setting) => self.open_choice(setting),
@@ -59,25 +59,25 @@ impl Navigator {
     }
 
     /// Whether `page` is the one that is shown.
-    fn stand_on(&self, page: SystemPage) -> Result<(), Refused> {
-        if self.session.pages.shown == Page::Settings(page) {
+    fn stand_on(&self, page: Page) -> Result<(), Refused> {
+        if self.session.pages.shown == page {
             Ok(())
         } else {
             Err(Refused::KeyInhibited)
         }
     }
 
-    fn open_choice(&mut self, setting: Setting) -> Result<(), Refused> {
+    pub(crate) fn open_choice(&mut self, setting: Setting) -> Result<(), Refused> {
         self.stand_on(setting.stands_on())?;
         let page = Page::Choice(setting, Scroll::default());
         self.session.pages.open(page);
         Ok(())
     }
 
-    /// Another list for the field at the right.
+    /// Another list for a field.
     fn turn_tab(&mut self, to: FieldTab) -> Result<(), Refused> {
         match &mut self.session.pages.shown {
-            Page::Choice(Setting::Field(tab), scroll) => {
+            Page::Choice(Setting::Field(_, tab), scroll) => {
                 *tab = to;
                 *scroll = Scroll::default();
                 Ok(())
@@ -104,7 +104,7 @@ impl Navigator {
     }
 
     fn switch(&mut self, switch: Switch) -> Result<(), Refused> {
-        self.stand_on(switch.stands_on())?;
+        self.stand_on(Page::Settings(switch.stands_on()))?;
         let settings = &mut self.memory.settings;
         let place = match switch {
             Switch::IncludeOwnAirports => Some(&mut settings.nearest.includes_own),
@@ -136,7 +136,7 @@ impl Navigator {
     }
 
     fn open_amount(&mut self, amount: Amount) -> Result<(), Refused> {
-        self.stand_on(amount.stands_on())?;
+        self.stand_on(Page::Settings(amount.stands_on()))?;
         let units = &self.memory.settings.units;
         // The variation can be edited only while it is the crew's own (NSY-039).
         if amount == Amount::Variation && units.angle != NavAngle::User {
@@ -239,31 +239,40 @@ impl Navigator {
         Ok(())
     }
 
-    /// The field at the right: on the page 'User Fields' it opens its lists, and elsewhere the
-    /// page that it holds (NSY-033, NSY-036).
+    /// The field at the right: on the page 'User Fields' it opens its lists, and elsewhere it does
+    /// what it holds (NSY-033).
     fn touch_field(&mut self) -> Result<(), Refused> {
-        let setting = Setting::Field(FieldTab::Data);
+        let setting = Setting::Field(FieldPlace::Side, FieldTab::Data);
         if self.stand_on(setting.stands_on()).is_ok() {
             return self.open_choice(setting);
         }
-        let Field::Page(page) = self.memory.settings.field else {
-            return Err(Refused::KeyInhibited);
-        };
         if !self.session.is_started {
             return Err(Refused::KeyInhibited);
         }
+        self.work_field(self.memory.settings.field)
+    }
+
+    /// Opens the page that a field leads to (NSY-036).
+    pub(crate) fn open_field_page(&mut self, page: FieldPage) -> Result<(), Refused> {
+        let guidance = Page::Guidance(GuidancePage::Shown);
         let opened = match page {
             FieldPage::Backlight => Page::Settings(SystemPage::Main(SystemKey::Backlight)),
             FieldPage::OwnFrequencies => Page::OwnList(Side::Com, Scroll::default()),
             FieldPage::FlightPlan => Page::Plan(PlanPage::List(None)),
+            FieldPage::DefaultNavigation => guidance,
             FieldPage::Off => return Err(Refused::KeyInhibited),
             _ => {
                 self.session.notice = Some(Notice::NotAvailable);
                 return Err(Refused::KeyInhibited);
             }
         };
-        // The way back leads Home: another touch of the field cannot make it longer.
+        // The way back leads Home, or over the page with the guidance if the crew comes from
+        // there: another touch of the field cannot make it longer.
+        let is_from_guidance = self.session.pages.shown == guidance;
         self.session.pages = Pages::first(Page::Home(Scroll::default()));
+        if is_from_guidance && opened != guidance {
+            self.session.pages.open(guidance);
+        }
         self.session.pages.open(opened);
         Ok(())
     }

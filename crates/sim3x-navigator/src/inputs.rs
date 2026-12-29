@@ -3,7 +3,7 @@
 use sim3x_lines::{ComChannel, Direction, NavSignal, PressureAltitude};
 
 use crate::database::{Card, DATABASES, Databases};
-use crate::plan::{Places, Plan};
+use crate::plan::{CourseSource, Leg, Places, Plan};
 use crate::position::Satellites;
 use crate::setup::CONNECTED;
 use crate::stations::{Answer, Found};
@@ -39,6 +39,10 @@ pub struct Inputs {
     pub found: [Option<Found>; 4],
     /// The flight plan, from the row on that the unit wants. None while nobody flies by one.
     pub plan: Option<Plan>,
+    /// The leg of it that is flown.
+    pub leg: Option<Leg>,
+    /// What the course indicator shows of this unit. None while it shows another one.
+    pub course_source: Option<CourseSource>,
     /// What the databases answer to the waypoint that it looks for.
     pub places: Option<Places>,
     /// The magnetic variation where the aircraft is, degrees, east positive.
@@ -76,6 +80,8 @@ impl Inputs {
             answer: None,
             found: [None; 4],
             plan: None,
+            leg: None,
+            course_source: None,
             places: None,
             variation_deg: None,
             conflicts: [None; DATABASES],

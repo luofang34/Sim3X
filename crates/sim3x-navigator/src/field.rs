@@ -1,11 +1,13 @@
-//! The field at the right under the windows of the radios (NUN-025, NSY-033).
+//! The field at the right under the windows of the radios (NUN-025, NSY-033), and those on the
+//! page with the guidance (sec. 1.11.1).
 
 use serde::{Deserialize, Serialize};
-use sim3x_lines::{GroundSpeed, Height};
+use sim3x_lines::{GroundSpeed, Height, Miles, Seconds};
 
 use crate::choices::choices;
 use crate::clock::Clock;
 use crate::navigator::Navigator;
+use crate::text::Text;
 use crate::view::Angle;
 
 choices!(
@@ -141,6 +143,34 @@ choices!(
     }
 );
 
+/// The values on the page with the guidance before anybody has chosen others (fig. 1-24).
+pub(crate) const NAVIGATION_FIELDS: [Field; 6] = [
+    Field::Data(FieldData::Distance),
+    Field::Data(FieldData::DesiredTrack),
+    Field::Data(FieldData::Bearing),
+    Field::Data(FieldData::GroundSpeed),
+    Field::Data(FieldData::Track),
+    Field::Data(FieldData::Enroute),
+];
+
+/// Where a field stands whose content the crew chooses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum FieldPlace {
+    /// At the right, under the windows of the radios.
+    Side,
+    /// On the page with the guidance, by its place there, row by row.
+    Navigation(usize),
+}
+
+impl FieldPlace {
+    pub(crate) const fn is_there(self) -> bool {
+        match self {
+            Self::Side => true,
+            Self::Navigation(place) => place < NAVIGATION_FIELDS.len(),
+        }
+    }
+}
+
 /// What the field holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Field {
@@ -159,6 +189,16 @@ impl Default for Field {
 }
 
 impl Field {
+    /// Whether nothing is to stand there.
+    pub const fn is_off(self) -> bool {
+        matches!(
+            self,
+            Self::Data(FieldData::Off)
+                | Self::Function(FieldFunction::Off)
+                | Self::Page(FieldPage::Off)
+        )
+    }
+
     /// Its name.
     pub const fn as_str(self) -> &'static str {
         match self {
@@ -212,22 +252,39 @@ pub enum FieldValue {
     Time(Clock),
     /// The flow of the fuel, in the unit that is chosen.
     Flow(f64),
+    /// A waypoint.
+    Name(Text<8>),
+    /// A distance.
+    Distance(Miles),
+    /// How long something takes.
+    Duration(Seconds),
 }
 
 impl Navigator {
-    /// The value that stands in the field. None stands for dashes: of the guidance along the
-    /// plan the unit is not told, and without a position nothing that rests on it is (NGP-022).
-    pub(crate) fn field_value(&self) -> Option<FieldValue> {
-        let Field::Data(data) = self.memory.settings.field else {
+    /// The value that `field` shows. None stands for dashes: without a position nothing that rests
+    /// on it is known (NGP-022), and of some the unit is not told.
+    pub(crate) fn value_of(&self, field: Field) -> Option<FieldValue> {
+        let Field::Data(data) = field else {
             return None;
         };
         let report = self.position();
+        let destination = || self.guidance()?.destination;
+        let at = |enroute: Option<Seconds>| self.clock_in(enroute?).map(FieldValue::Time);
         match data {
             FieldData::GroundSpeed => report?.ground_speed.map(FieldValue::Speed),
             FieldData::SatelliteHeight => report?.height.map(FieldValue::Height),
             FieldData::Track => self.angle(report?.track?).map(FieldValue::Angle),
             FieldData::Time => self.clock().map(FieldValue::Time),
             FieldData::FuelFlow => self.fuel(crate::FuelField::Flow).map(FieldValue::Flow),
+            FieldData::ActiveWaypoint => self.leg().map(|leg| FieldValue::Name(leg.to)),
+            FieldData::DesiredTrack => self.angle(self.guidance()?.track).map(FieldValue::Angle),
+            FieldData::Bearing => self.angle(self.guidance()?.bearing?).map(FieldValue::Angle),
+            FieldData::Distance => self.guidance()?.distance.map(FieldValue::Distance),
+            FieldData::Enroute => self.guidance()?.enroute.map(FieldValue::Duration),
+            FieldData::Arrival => at(self.guidance()?.enroute),
+            FieldData::DestinationDistance => Some(FieldValue::Distance(destination()?.distance)),
+            FieldData::DestinationEnroute => destination()?.enroute.map(FieldValue::Duration),
+            FieldData::DestinationArrival => at(destination()?.enroute),
             _ => None,
         }
     }

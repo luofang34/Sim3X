@@ -12,6 +12,7 @@ use sim3x_avionics::command::{RadioCommand, TunerId};
 use sim3x_avionics::sensed::failures::{Failure, NavigatorFailure};
 use sim3x_avionics::sensed::units::ComFault;
 use sim3x_avionics::suite::fms::LegKind;
+use sim3x_avionics::suite::nav::NavSource;
 use sim3x_stack::Stack;
 use simulate_app::{
     AvionicsPanel, FingerPhase, PanelFrame, ScreenPicture, ScreenPlace, ScreenTouch,
@@ -301,15 +302,8 @@ fn a_plan_is_made_with_a_finger_on_the_navigator() {
     assert_ne!(cockpit.lit(&[NAVIGATOR]), empty, "it stands in the list");
 }
 
-/// The key beside the screen opens the page, and the display flies the course that is made on it.
-#[test]
-fn a_direct_course_is_made_with_the_key_and_a_finger_on_the_navigator() {
-    let mut cockpit = Cockpit::new();
-    let flown = |cockpit: &Cockpit| {
-        let leg = suite(&cockpit.bench).fms.navigator.flown.leg.as_ref();
-        leg.map(|leg| (leg.kind, leg.to.ident().to_owned()))
-    };
-    assert_eq!(flown(&cockpit), None);
+/// Flies direct to the airport KBED with the key beside the screen and with a finger on it.
+fn fly_direct(cockpit: &mut Cockpit) {
     let bench = &mut cockpit.bench;
     for work in [PRESS, ControlWork::Release] {
         assert!(bench.work("navigator.direct_to", work));
@@ -327,8 +321,47 @@ fn a_direct_course_is_made_with_the_key_and_a_finger_on_the_navigator() {
     for at_px in [waypoint, k, b, e, d, enter, activate] {
         assert!(cockpit.tap("navigator", at_px), "{at_px:?}");
     }
+}
+
+/// The display flies the course that is made at the navigator.
+#[test]
+fn a_direct_course_is_made_with_the_key_and_a_finger_on_the_navigator() {
+    let mut cockpit = Cockpit::new();
+    let flown = |cockpit: &Cockpit| {
+        let leg = suite(&cockpit.bench).fms.navigator.flown.leg.as_ref();
+        leg.map(|leg| (leg.kind, leg.to.ident().to_owned()))
+    };
+    assert_eq!(flown(&cockpit), None);
+    fly_direct(&mut cockpit);
     let there = (LegKind::DirectTo, "KBED".to_owned());
     assert_eq!(flown(&cockpit), Some(there));
+}
+
+/// The keys of the page with the guidance work the needle of the display and the course that it
+/// flies.
+#[test]
+fn the_needle_and_a_course_that_is_held_are_worked_with_a_finger_on_the_navigator() {
+    let mut cockpit = Cockpit::new();
+    fly_direct(&mut cockpit);
+    let bench = &mut cockpit.bench;
+    assert!(bench.work("navigator.home", PRESS));
+    fly(bench, 0.7);
+    assert!(bench.work("navigator.home", ControlWork::Release));
+    fly(bench, 0.1);
+    let source = |cockpit: &Cockpit| suite(&cockpit.bench).nav.source;
+    let [cdi, obs] = [[115.0, 220.0], [431.0, 220.0]];
+    for follows in [NavSource::Vloc(0), NavSource::Gps] {
+        assert!(cockpit.tap("navigator", cdi));
+        assert_eq!(source(&cockpit), follows);
+    }
+    let [two, seven, four] = [[197.0, 134.0], [197.0, 216.0], [357.0, 134.0]];
+    for at_px in [obs, two, seven, four, [539.0, 228.0]] {
+        assert!(cockpit.tap("navigator", at_px), "{at_px:?}");
+    }
+    let held = |cockpit: &Cockpit| suite(&cockpit.bench).fms.navigator.flown.obs_deg();
+    assert!((held(&cockpit).unwrap() - 274.0).abs() < 1e-6);
+    assert!(cockpit.tap("navigator", obs));
+    assert_eq!(held(&cockpit), None);
 }
 
 #[test]

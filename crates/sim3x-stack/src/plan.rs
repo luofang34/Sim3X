@@ -5,10 +5,12 @@
 //! to it as the same request at the display is. So neither screen can show another plan than the
 //! other.
 
+mod guidance;
+
 use alloc::vec::Vec;
 
 use sim3x_avionics::Suite;
-use sim3x_avionics::command::Command;
+use sim3x_avionics::command::{Command, NavCommand};
 use sim3x_avionics::earth::wrap_360;
 use sim3x_avionics::legs::Path;
 use sim3x_avionics::navdata::{NavDb, NavPoint};
@@ -16,9 +18,11 @@ use sim3x_avionics::refusal::Refusal;
 use sim3x_avionics::suite::fms::{
     LegKind, Navigation, NavigatorCommand, PlanCommand, PlanEdit, PlanLeg, leg_name,
 };
+use sim3x_avionics::suite::nav::{NAVIGATOR_RECEIVER, NavSource};
 use sim3x_lines::{Direction, Miles};
 use sim3x_navigator::{
-    ActiveRow, PLAN_ROWS, Plan, PlanPoint, PlanRequest, PlanRow, RowKind, Text, Waypoint,
+    ActiveRow, CourseSource, PLAN_ROWS, Plan, PlanPoint, PlanRequest, PlanRow, RowKind, Text,
+    Waypoint,
 };
 
 use crate::Stack;
@@ -42,10 +46,8 @@ impl Stack {
         let Some(request) = asked else {
             return;
         };
-        let done = command(request, suite, db).and_then(|command| {
-            let command = Command::Navigator(NavigatorCommand::Plan(command));
-            suite.command_with(command, db, self)
-        });
+        let done =
+            command(request, suite, db).and_then(|command| suite.command_with(command, db, self));
         if done.is_err()
             && let Some(unit) = self.navigator_mut()
         {
@@ -133,30 +135,49 @@ fn goal(leg: &PlanLeg) -> Option<Waypoint> {
 }
 
 /// `request` in the terms of the display.
-fn command(request: PlanRequest, suite: &Suite, db: &dyn NavDb) -> Result<PlanCommand, Refusal> {
+fn command(request: PlanRequest, suite: &Suite, db: &dyn NavDb) -> Result<Command, Refusal> {
     let flown = &suite.fms.navigator.flown;
     let place = |point: PlanPoint| place(point, flown, suite);
     let known = |waypoint| find(waypoint, flown, db).ok_or(Refusal::NoSuchWaypoint);
     let insert = |place: usize, waypoint: Waypoint| {
         let point = known(waypoint)?;
-        Ok(PlanCommand::Edit(PlanEdit::Insert(place, point.into())))
+        Ok::<_, Refusal>(PlanCommand::Edit(PlanEdit::Insert(place, point.into())))
     };
-    Ok(match request {
-        PlanRequest::Append(waypoint) => return insert(flown.plan.legs.len(), waypoint),
-        PlanRequest::InsertBefore(point, waypoint) => return insert(place(point)?, waypoint),
+    let magnetic = |course: Direction| wrap_360(course.get() - suite.flight.variation_deg);
+    let asked = match request {
+        PlanRequest::Append(waypoint) => insert(flown.plan.legs.len(), waypoint)?,
+        PlanRequest::InsertBefore(point, waypoint) => insert(place(point)?, waypoint)?,
         PlanRequest::InsertAfter(point, waypoint) => {
-            return insert(place(point)?.saturating_add(1), waypoint);
+            insert(place(point)?.saturating_add(1), waypoint)?
         }
         PlanRequest::Remove(point) => PlanCommand::Edit(PlanEdit::Remove(place(point)?)),
         PlanRequest::Activate(point) => PlanCommand::ActivateLeg(place(point)?),
         PlanRequest::Invert => PlanCommand::Edit(PlanEdit::Invert),
         PlanRequest::Delete => PlanCommand::Clear,
         PlanRequest::DirectTo(waypoint, course) => {
-            let magnetic = |course: Direction| wrap_360(course.get() - suite.flight.variation_deg);
             PlanCommand::DirectTo(known(waypoint)?.into(), course.map(magnetic))
         }
         PlanRequest::LeaveDirect => PlanCommand::CancelDirect,
-    })
+        PlanRequest::Hold(course) => PlanCommand::Obs(Some(magnetic(course))),
+        PlanRequest::Release => PlanCommand::Obs(None),
+        PlanRequest::Suspend => PlanCommand::Suspend,
+        PlanRequest::Resume => PlanCommand::Resume,
+        PlanRequest::Follow(source) => return follow(source, suite),
+    };
+    Ok(Command::Navigator(NavigatorCommand::Plan(asked)))
+}
+
+/// Has the needle of the display follow `source`. That needle is the one place where the choice
+/// is kept, so both screens show the same.
+fn follow(source: CourseSource, suite: &Suite) -> Result<Command, Refusal> {
+    // Meanwhile the crew can have chosen another navigator at the display.
+    if suite.navigator_needle().is_none() {
+        return Err(Refusal::NoReference);
+    }
+    Ok(Command::Nav(NavCommand::Source(match source {
+        CourseSource::Gps => NavSource::Gps,
+        CourseSource::Receiver => NAVIGATOR_RECEIVER,
+    })))
 }
 
 /// Where `point` stands in the plan, if it is still there: the display can have changed it

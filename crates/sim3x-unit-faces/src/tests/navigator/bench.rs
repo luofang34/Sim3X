@@ -6,12 +6,13 @@ use sim3x_lines::{
     PositionReport, PressureAltitude, Seconds, StationIdent, Volume,
 };
 use sim3x_navigator::{
-    Action, Answer, Card, Database, DatabaseKind, Databases, Day, ENTRIES, Entry, Found, Frequency,
-    Inputs, Memory, Navigator, Offer, OwnFrequency, PageView, Pair, Product, Provider, Quality,
-    Query, Radios, Satellite, Satellites, Screen, Setup, Side, Text, Touch, Tracking,
+    Action, Answer, Card, CourseSource, Database, DatabaseKind, Databases, Day, ENTRIES, Entry,
+    Found, Frequency, Inputs, Memory, Navigator, Offer, OwnFrequency, PageView, Pair, Product,
+    Provider, Quality, Query, Radios, Satellite, Satellites, Screen, Setup, Side, Text, Touch,
+    Tracking,
 };
 
-use super::route::{places, plan};
+use super::route::{leg, places, plan};
 use crate::UnitFaces;
 
 /// A step, seconds. Sums of it are exact.
@@ -175,6 +176,8 @@ fn inputs() -> Inputs {
         ],
         answers: std::array::from_fn(|place| place == 0),
         plan: Some(plan()),
+        leg: Some(leg()),
+        course_source: Some(CourseSource::Gps),
         variation_deg: Some(15.0),
         ..Inputs::only(true)
     }

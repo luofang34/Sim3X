@@ -107,6 +107,8 @@ pub(crate) fn step(
         answer: given.answer,
         found: given.found,
         plan: given.plan,
+        leg: given.leg,
+        course_source: given.course_source,
         places: given.places,
         variation_deg: given.variation_deg,
         cockpit_light: light(sensed),

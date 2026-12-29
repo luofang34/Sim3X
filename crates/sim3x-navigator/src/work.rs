@@ -10,7 +10,7 @@ use crate::home::{COLUMNS, HomeKey, ROWS_IN_VIEW};
 use crate::navigator::Navigator;
 use crate::number::NumberEntry;
 use crate::pages::{Page, Pages, Pending};
-use crate::plan::{DirectTab, PLAN_IN_VIEW, Places, PlanPage};
+use crate::plan::{DirectTab, GuidancePage, PLAN_IN_VIEW, Places, PlanPage};
 use crate::scroll::Scroll;
 use crate::system::SystemKey;
 use crate::view::{CHOICES_IN_VIEW, LINES_IN_VIEW, MESSAGES_IN_VIEW, Notice};
@@ -110,6 +110,7 @@ impl Navigator {
             Touch::SetCapacities => self.open_capacities(),
             Touch::Home(_) => Err(Refused::KeyInhibited),
             Touch::Plan(touch) => self.touch_plan(touch),
+            Touch::Guidance(touch) => self.touch_guidance(touch),
             _ => self.touch_system(touch),
         }
     }
@@ -126,11 +127,14 @@ impl Navigator {
                 self.open_plan();
                 true
             }
+            HomeKey::DefaultNavigation => {
+                self.session.pages.open(Page::Guidance(GuidancePage::Shown));
+                true
+            }
             HomeKey::Map
             | HomeKey::Traffic
             | HomeKey::Terrain
             | HomeKey::Weather
-            | HomeKey::DefaultNavigation
             | HomeKey::Procedures
             | HomeKey::Nearest
             | HomeKey::WaypointInfo
@@ -231,7 +235,9 @@ impl Navigator {
     fn type_digit(&mut self, digit: u8) -> Result<(), Refused> {
         match &mut self.session.pages.shown {
             Page::Fuel(_, entry) | Page::Amount(_, entry, _) => entry.digit(digit),
-            Page::Plan(PlanPage::Course(entry)) => entry.digit(digit),
+            Page::Plan(PlanPage::Course(entry)) | Page::Guidance(GuidancePage::Course(entry)) => {
+                entry.digit(digit)
+            }
             Page::Dial(dial) if dial.asks.is_none() => dial.entry.digit(digit),
             _ => Err(Refused::KeyInhibited),
         }
@@ -243,7 +249,9 @@ impl Navigator {
             Page::Dial(dial) if dial.asks.is_none() => dial.entry.erase(),
             Page::OwnName(_, entry) => entry.erase(),
             Page::Plan(PlanPage::Ident(page)) => page.entry.erase(),
-            Page::Plan(PlanPage::Course(entry)) => entry.erase(),
+            Page::Plan(PlanPage::Course(entry)) | Page::Guidance(GuidancePage::Course(entry)) => {
+                entry.erase()
+            }
             _ => return Err(Refused::KeyInhibited),
         }
         Ok(())
@@ -268,6 +276,7 @@ impl Navigator {
                 | Page::OwnName(..)
                 | Page::Own(..)
                 | Page::Plan(PlanPage::Ident(_) | PlanPage::Course(_))
+                | Page::Guidance(GuidancePage::Course(_))
         )
     }
 
@@ -281,6 +290,7 @@ impl Navigator {
             Page::Own(side, draft) => self.store_own(side, draft),
             Page::Plan(PlanPage::Ident(page)) => self.enter_ident(page),
             Page::Plan(PlanPage::Course(entry)) => self.enter_course(&entry),
+            Page::Guidance(GuidancePage::Course(entry)) => self.hold_entered(&entry),
             _ => Err(Refused::KeyInhibited),
         }
     }

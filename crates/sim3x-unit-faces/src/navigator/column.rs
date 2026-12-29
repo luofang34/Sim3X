@@ -2,9 +2,9 @@
 
 use sim_glass::{Canvas, PageCaps, Point, Rect, Rgba8, Theme, pt};
 use sim3x_navigator::{
-    DirectTouch, Field, FieldPage, Filter, Found, Ink, KnobWords, LeftKey, MessageKey, PageView,
-    PlanPageView, PlanTouch, RadioWindow, Right, Side, SubKey, SystemKey, SystemPage, Touch, View,
-    Written,
+    Annunciations, DirectTouch, Field, FieldFunction, FieldPage, Filter, Found, GuidanceTouch,
+    GuidanceView, Ink, KnobWords, LeftKey, MessageKey, PageView, PlanPageView, PlanTouch,
+    RadioWindow, Right, Side, SubKey, SystemKey, SystemPage, Touch, View, Written,
 };
 
 use super::keys::{Key, Look, Way};
@@ -15,6 +15,12 @@ use crate::faces::bold;
 const LEFT: Rect = Rect::new(0.0, 0.0, 68.0, 252.0);
 const RIGHT: Rect = Rect::new(480.0, 0.0, 120.0, 252.0);
 const BAR: Rect = Rect::new(0.0, 252.0, 600.0, 14.0);
+/// Where the state of the navigation, the source of the course indicator, what holds the plan and
+/// a notice stand in the bar.
+const STATE: f32 = 143.0;
+const SOURCE: f32 = 273.0;
+const SEQUENCE: f32 = 349.0;
+const NOTICE: f32 = 290.0;
 /// Where the words of the volume knob begin.
 const VOLUME_WORDS: [Point; 2] = [pt(34.0, 9.0), pt(34.0, 25.0)];
 /// The three keys at the left.
@@ -76,7 +82,10 @@ fn of_the_page(view: &View) -> Option<(String, Touch)> {
         LeftKey::Providers => Touch::Sub(SubKey::Providers),
         LeftKey::Find => Touch::Find,
         LeftKey::Delete => Touch::DeleteOwn,
-        LeftKey::Menu => Touch::Plan(PlanTouch::Menu),
+        LeftKey::Menu => match view.page {
+            PageView::Guidance(_) => Touch::Guidance(GuidanceTouch::Menu),
+            _ => Touch::Plan(PlanTouch::Menu),
+        },
         LeftKey::FindWaypoint => Touch::Plan(PlanTouch::Find),
         LeftKey::RemoveDirect { .. } => Touch::Plan(PlanTouch::Direct(DirectTouch::Remove)),
     };
@@ -107,9 +116,13 @@ fn field_leads_on(view: &View) -> bool {
         PageView::Settings(page) if page.page == SystemPage::Main(SystemKey::UserFields)
     );
     let field = view.field.map(|shown| shown.field);
-    let holds_a_page = matches!(field, Some(Field::Page(page)) if page != FieldPage::Off);
+    let holds_a_key = match field {
+        Some(Field::Page(page)) => page != FieldPage::Off,
+        Some(Field::Function(function)) => function != FieldFunction::Off,
+        Some(Field::Data(_)) | None => false,
+    };
     // The key 'MSG' is there once the start pages are over.
-    is_chosen_here || (holds_a_page && view.left.messages.is_some())
+    is_chosen_here || (holds_a_key && view.left.messages.is_some())
 }
 
 /// Whether there is something that 'Enter' takes.
@@ -122,6 +135,7 @@ fn can_enter(page: &PageView) -> bool {
         PageView::Own(page) => page.frequency.is_some() && !page.name.is_empty(),
         PageView::Planning(PlanPageView::Ident(page)) => page.found.is_some(),
         PageView::Planning(PlanPageView::Course(page)) => page.entry.value().is_some(),
+        PageView::Guidance(GuidanceView::Course(entry)) => entry.value().is_some(),
         _ => false,
     }
 }
@@ -139,6 +153,13 @@ fn at_the_right(view: &View) -> Vec<Key> {
         Right::ActivateDirect(has_waypoint) => {
             let touch = Touch::Plan(PlanTouch::Direct(DirectTouch::Activate));
             vec![Key::new(RIGHT_KEY, Look::Direct("Activate"), touch).working(has_waypoint)]
+        }
+        Right::Map => {
+            vec![Key::words(
+                RIGHT_KEY,
+                "Map",
+                Touch::Guidance(GuidanceTouch::Map),
+            )]
         }
         Right::Scroll(ways) => {
             let half = |column| RIGHT_KEY.cell([2, 1], [column, 0], 2.0);
@@ -161,7 +182,7 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, view: &View) {
         let (at, room) = (FIELD.centre(), FIELD.w - 8.0);
         canvas.text_fitted(pt(at.x, FIELD.y + 14.0), label, room, field.field.as_str());
         if !matches!(field.field, Field::Page(_) | Field::Function(_)) {
-            let written = Writing::of(view).field(field.value);
+            let written = Writing::of(view).field(&field);
             canvas.text_fitted(pt(at.x, FIELD.y + 38.0), value, room, &written);
         }
     }
@@ -188,17 +209,24 @@ fn bar(canvas: &mut Canvas<'_>, view: &View) {
     canvas.shade(BAR, Theme::BUTTON_TOP, Theme::BLACK);
     let middle = BAR.centre().y;
     let style = bold(PageCaps::SMALL, Theme::LABEL);
-    if let Some(state) = view.bar.state {
-        let style = style.coloured(colour(state.ink()));
-        canvas.text(pt(110.0, middle), style, state.as_str());
-    }
     if view.bar.is_testing {
-        canvas.text(pt(150.0, middle), style.coloured(Theme::YELLOW), "TEST");
+        canvas.text(pt(STATE, middle), style.coloured(Theme::YELLOW), "TEST");
+    } else if let Some(state) = view.bar.state {
+        let style = style.coloured(colour(state.ink()));
+        canvas.text(pt(STATE, middle), style, state.as_str());
     }
-    // Where a notice stands is assumed.
+    let Annunciations { source, sequence } = view.bar.navigation;
     if let Some(notice) = view.notice {
+        // That a notice takes the place of the source for so long is assumed.
         let style = style.coloured(Theme::WHITE);
-        canvas.text(pt(270.0, middle), style, notice.as_str());
+        canvas.text(pt(NOTICE, middle), style, notice.as_str());
+    } else {
+        if let Some(source) = source {
+            let style = style.coloured(colour(source.ink()));
+            canvas.text(pt(SOURCE, middle), style, source.as_str());
+        }
+        let style = style.coloured(Theme::GREEN);
+        canvas.text(pt(SEQUENCE, middle), style, sequence);
     }
     let [turning, pressing] = view.knobs.double;
     let words = if pressing.is_empty() {
@@ -220,6 +248,7 @@ pub(super) const fn colour(ink: Ink) -> Rgba8 {
         Ink::White => Theme::WHITE,
         Ink::Cyan => Theme::CYAN,
         Ink::Green => Theme::GREEN,
+        Ink::Magenta => Theme::MAGENTA,
         Ink::Amber => Theme::YELLOW,
         Ink::Grey => Theme::DISABLED,
     }

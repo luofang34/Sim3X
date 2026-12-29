@@ -65,7 +65,7 @@ pub use clock::{Clock, TimeFormat};
 pub use database::{Card, DATABASES, Database, DatabaseKind, Databases};
 pub use day::Day;
 pub use dial::FrequencyEntry;
-pub use field::{Field, FieldData, FieldFunction, FieldPage, FieldTab, FieldValue};
+pub use field::{Field, FieldData, FieldFunction, FieldPage, FieldPlace, FieldTab, FieldValue};
 pub use frequency::{Frequency, Side, Written};
 pub use front::{Edge, Part, SCREEN};
 pub use fuel::{Fuel, FuelDensity, FuelField, FuelUnit};

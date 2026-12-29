@@ -1,9 +1,9 @@
 //! How values are written, in the units that the crew has chosen.
 
-use sim3x_lines::{ComSpacing, Direction, Miles};
+use sim3x_lines::{ComSpacing, Direction, Miles, Seconds};
 use sim3x_navigator::{
-    AltitudeUnit, Amount, AmountView, Angle, DistanceUnit, FieldValue, Frequency, FuelField,
-    FuelUnit, NavAngle, Side, Units, View,
+    AltitudeUnit, Amount, AmountView, Angle, DistanceUnit, Field, FieldData, FieldValue, FieldView,
+    Frequency, FuelField, FuelUnit, NavAngle, Side, Units, View,
 };
 
 const FOOT_M: f64 = 0.3048;
@@ -103,17 +103,46 @@ impl Writing {
         }
     }
 
-    /// The value of the field at the right.
-    pub(super) fn field(&self, value: Option<FieldValue>) -> String {
-        match value {
-            None => DASHES.to_owned(),
+    /// The value of a field.
+    pub(super) fn field(&self, shown: &FieldView) -> String {
+        match shown.value {
+            None => self.dashes(shown.field),
             Some(FieldValue::Speed(speed)) => self.speed(speed.get()),
             Some(FieldValue::Height(height)) => self.height(height.get()),
             Some(FieldValue::Angle(track)) => angle(Some(track)),
             Some(FieldValue::Time(clock)) => clock.to_string(),
             Some(FieldValue::Flow(flow)) => fuel(FuelField::Flow, Some(flow), self.units.fuel),
+            Some(FieldValue::Name(name)) => name.as_str().to_owned(),
+            Some(FieldValue::Distance(miles)) => self.distance(miles),
+            Some(FieldValue::Duration(time)) => duration(time),
         }
     }
+
+    /// The dashes have the places and the unit of the value where the figures show them
+    /// (fig. 1-24).
+    fn dashes(&self, field: Field) -> String {
+        match field {
+            Field::Data(FieldData::Distance | FieldData::DestinationDistance) => {
+                self.distance_or_dashes(None)
+            }
+            Field::Data(FieldData::DesiredTrack | FieldData::Bearing | FieldData::Track) => {
+                angle(None)
+            }
+            Field::Data(FieldData::Enroute | FieldData::DestinationEnroute) => "__:__".to_owned(),
+            _ => DASHES.to_owned(),
+        }
+    }
+}
+
+/// Minutes and seconds, and from an hour on hours and minutes (fig. 1-22 and 8-48).
+fn duration(time: Seconds) -> String {
+    let seconds = time.get().max(0.0).round() as u64;
+    let [large, small] = if seconds < 3_600 {
+        [seconds / 60, seconds % 60]
+    } else {
+        [seconds / 3_600, seconds / 60 % 60]
+    };
+    format!("{large:02}:{small:02}")
 }
 
 /// An amount of fuel, or its flow (sec. 1.6).

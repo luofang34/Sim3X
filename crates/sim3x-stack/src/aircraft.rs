@@ -30,16 +30,23 @@ const REFERENCES: [(char, f64); 3] = [('Y', 74.0), ('G', 68.0), ('X', 62.0)];
 #[must_use]
 pub fn n642sp() -> Fitting {
     Fitting {
-        navigator: Some(sim3x_navigator::Setup {
-            product: NAVIGATOR,
-            ..sim3x_navigator::Setup::default()
-        }),
+        navigator: Some(navigator()),
         second_radio: Some(sim3x_second_radio::Setup {
             hears_display: true,
             ..sim3x_second_radio::Setup::default()
         }),
         transponder: Some(transponder()),
         standby: Some(standby()),
+    }
+}
+
+/// How the navigator of N642SP is set up: it has the key that switches the needle of the display
+/// between satellites and the receiver (190-02472-00 Rev. G, "Changing the Navigation Source").
+fn navigator() -> sim3x_navigator::Setup {
+    sim3x_navigator::Setup {
+        product: NAVIGATOR,
+        has_course_key: true,
+        ..sim3x_navigator::Setup::default()
     }
 }
 

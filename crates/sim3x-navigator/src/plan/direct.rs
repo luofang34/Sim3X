@@ -204,13 +204,18 @@ impl Navigator {
         Ok(())
     }
 
-    /// 'Enter' on the keypad for the course.
-    pub(crate) fn enter_course(&mut self, entry: &NumberEntry) -> Result<(), Refused> {
+    /// The course on a keypad.
+    pub(super) fn entered_course(&self, entry: &NumberEntry) -> Result<Direction, Refused> {
         let value = entry.value().ok_or(Refused::KeyInhibited)?;
         if value > 360.0 {
             return Err(Refused::ValueOutOfRange);
         }
-        let entered = Direction::new(value % 360.0)?;
+        Direction::new(value % 360.0)
+    }
+
+    /// 'Enter' on the keypad for the course.
+    pub(crate) fn enter_course(&mut self, entry: &NumberEntry) -> Result<(), Refused> {
+        let entered = self.entered_course(entry)?;
         self.session.pages.back();
         if let Page::Plan(PlanPage::Direct(page)) = &mut self.session.pages.shown {
             page.course = Some(entered);
