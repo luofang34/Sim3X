@@ -3,7 +3,7 @@
 use sim3x_lines::{Direction, Miles};
 
 use crate::navigator::Navigator;
-use crate::plan::{DirectPage, DirectTab, PLAN_IN_VIEW, Place, RowKind, Waypoint};
+use crate::plan::{DirectPage, DirectTab, PLAN_IN_VIEW, Place, PointName, RowKind, Waypoint};
 use crate::text::Text;
 use crate::view::LINES_IN_VIEW;
 use crate::view::plan::Angle;
@@ -53,7 +53,7 @@ pub enum DirectList {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DirectLine {
     /// The point at its end, or what is flown until it ends at none.
-    pub ident: Text<8>,
+    pub ident: PointName,
     /// The name of that point.
     pub name: Text<24>,
     /// What is flown there.
@@ -66,7 +66,7 @@ pub struct DirectLine {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct NearestLine {
     /// Its identifier.
-    pub ident: Text<8>,
+    pub ident: PointName,
     /// Its name.
     pub name: Text<24>,
     /// How far it is.

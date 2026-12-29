@@ -1,5 +1,6 @@
 //! The pages with the flight plan.
 
+mod along;
 mod direct;
 mod fields;
 mod guidance;

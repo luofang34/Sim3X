@@ -1,9 +1,9 @@
 //! Waypoints at a distance along the plan from another: navigator's guide, "Along Track Offsets".
 //! Each is a waypoint of its own from then on, whatever becomes of the other.
 
-use alloc::vec;
+use alloc::{format, vec};
 
-use crate::navdata::{Ident, NavDb, NavPoint, PointKind};
+use crate::navdata::{Ident, NavDb, NavPoint, PlaceName, PointKind, place_name};
 use crate::refusal::Refusal;
 
 use super::command::Here;
@@ -12,6 +12,28 @@ use super::{FlightPlan, LegKind, Navigation, PlanLeg, Sequence};
 /// How far from the other waypoint one can lie, nautical miles.
 const REACH_NM: core::ops::RangeInclusive<u16> = 1..=200;
 
+impl PlanLeg {
+    /// It leads to a waypoint that was put along the plan. Only of these does the name say the
+    /// same as the identifier.
+    #[must_use]
+    pub fn is_along_track(&self) -> bool {
+        let says_both = |point: &NavPoint| {
+            let sign = point.ident.rfind(['+', '-'])?;
+            let (of, nm) = point.ident.split_at_checked(sign)?;
+            Some(point.name == name(of, nm.parse().ok()?))
+        };
+        let user = self.ends_at().filter(|point| point.kind == PointKind::User);
+        user.and_then(says_both).unwrap_or(false)
+    }
+}
+
+/// What a waypoint `nm` nautical miles behind the one called `of`, or before it, is called in the
+/// plan (190-01004-03 Rev. P, fig. 4-15).
+fn name(of: &str, nm: i16) -> PlaceName {
+    let side = if nm < 0 { "Before" } else { "After" };
+    place_name(&format!("{}.0 NM {side} {of}", nm.unsigned_abs()))
+}
+
 impl FlightPlan {
     /// Puts a waypoint `nm` nautical miles behind the one at which the leg `index` ends, or before
     /// it where that is negative, and tells its place. It lies on the leg that leads there: that
@@ -19,8 +41,8 @@ impl FlightPlan {
     fn add_along(&mut self, index: usize, nm: i16) -> Result<usize, Refusal> {
         let out_nm = f64::from(nm.unsigned_abs());
         let leg = self.legs.get(index).filter(|leg| !leg.is_hold());
-        let ident = leg.and_then(PlanLeg::ends_at).map(|point| point.ident);
-        let ident = ident.ok_or(Refusal::NoSuchWaypoint)?;
+        let of = leg.and_then(PlanLeg::ends_at).map(|point| point.ident);
+        let of = of.ok_or(Refusal::NoSuchWaypoint)?;
         let place = if nm < 0 {
             index
         } else {
@@ -36,9 +58,10 @@ impl FlightPlan {
         } else {
             from.moved(from.course_deg(to), out_nm)
         };
-        let ident = Ident::written(format_args!("{ident}{nm:+}"));
+        let ident = Ident::written(format_args!("{of}{nm:+}"));
         let ident = ident.map_err(|_| Refusal::ValueOutOfRange)?;
-        let point = NavPoint::new(ident, PointKind::User, at);
+        let mut point = NavPoint::new(ident, PointKind::User, at);
+        point.name = name(&of, nm);
         self.insert(place, vec![PlanLeg::to(point)]);
         Ok(place)
     }

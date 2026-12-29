@@ -142,6 +142,7 @@ fn kind_of_plan(page: &PlanPageView) -> String {
             RowKind::Waypoint(WaypointKind::Airport) => "options_airport",
             RowKind::Waypoint(_) => "options_waypoint",
             RowKind::Hold => "options_hold",
+            RowKind::AlongTrack => "options_along",
             RowKind::Leg => "options_leg",
         }
         .to_owned(),

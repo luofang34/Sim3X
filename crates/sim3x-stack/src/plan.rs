@@ -22,7 +22,7 @@ use sim3x_avionics::suite::nav::{NAVIGATOR_RECEIVER, NavSource};
 use sim3x_lines::{Direction, Miles, Seconds};
 use sim3x_navigator::{
     ActiveRow, Apart, Beside, CourseSource, Hand, PLAN_ROWS, ParallelTrack, Plan, PlanPoint,
-    PlanRequest, PlanRow, RowKind, Text, Waypoint,
+    PlanRequest, PlanRow, PointName, RowKind, Text, Waypoint,
 };
 
 use crate::Stack;
@@ -146,8 +146,19 @@ fn from_airport(flown: &Navigation, suite: &Suite) -> Option<Apart> {
 }
 
 /// What the row of `leg` is called, by which a request finds it again.
-fn ident(leg: &PlanLeg, suite: &Suite) -> Text<8> {
-    cut(&leg_name(leg.leg(), suite.flight.variation_deg))
+fn ident(leg: &PlanLeg, suite: &Suite) -> PointName {
+    let name = leg_name(leg.leg(), suite.flight.variation_deg);
+    // A radial at which a leg ends has such a sign as well.
+    if leg.is_along_track() {
+        point_name(&name)
+    } else {
+        cut(&name)
+    }
+}
+
+/// What a waypoint is called. The unit has a gap before its distance from another (fig. 4-15).
+fn point_name(name: &str) -> PointName {
+    cut(&name.replace('-', " -").replace('+', " +"))
 }
 
 fn name(leg: &PlanLeg) -> Text<24> {
@@ -160,6 +171,9 @@ fn name(leg: &PlanLeg) -> Text<24> {
 fn row_kind(leg: &PlanLeg) -> RowKind {
     if leg.is_hold() {
         return RowKind::Hold;
+    }
+    if leg.is_along_track() {
+        return RowKind::AlongTrack;
     }
     leg.ends_at().map_or(RowKind::Leg, |point| {
         RowKind::Waypoint(waypoint_kind(point.kind))
@@ -188,6 +202,9 @@ fn command(request: PlanRequest, suite: &Suite, db: &dyn NavDb) -> Result<Comman
         PlanRequest::InsertBefore(point, waypoint) => insert(place(point)?, waypoint)?,
         PlanRequest::InsertAfter(point, waypoint) => {
             insert(place(point)?.saturating_add(1), waypoint)?
+        }
+        PlanRequest::AlongTrack(point, nm) => {
+            PlanCommand::Edit(PlanEdit::AlongTrack(place(point)?, nm))
         }
         PlanRequest::Remove(point) => PlanCommand::Edit(PlanEdit::Remove(place(point)?)),
         PlanRequest::Activate(point) => PlanCommand::ActivateLeg(place(point)?),

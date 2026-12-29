@@ -11,8 +11,8 @@ use crate::text::Text;
 use crate::view::{LINES_IN_VIEW, Notice};
 
 use super::{
-    Around, DirectPage, DirectTouch, IDENT_PLACES, ParallelTouch, ParallelTrack, Place, PlanKey,
-    PlanPoint, PlanRequest, RowKind, Waypoint, WaypointKey, WaypointKind,
+    AlongTrack, Around, DirectPage, DirectTouch, IDENT_PLACES, ParallelTouch, ParallelTrack, Place,
+    PlanKey, PlanPoint, PlanRequest, RowKind, Waypoint, WaypointKey, WaypointKind,
 };
 
 /// A page that has to do with the plan.
@@ -39,12 +39,14 @@ pub(crate) enum PlanPage {
 }
 
 /// A number that the crew enters on a page with the plan.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PlanNumber {
     /// The direct course (fig. 5-2).
     Course,
     /// How far a course lies beside the plan (sec. 4.3.5).
     Offset,
+    /// How far a point lies from another along the plan (fig. 4-16).
+    AlongTrack(AlongTrack),
 }
 
 impl PlanNumber {
@@ -53,6 +55,7 @@ impl PlanNumber {
         match self {
             Self::Course => "Course To",
             Self::Offset => "Offset",
+            Self::AlongTrack(_) => "Along Track Offset",
         }
     }
 }
@@ -100,6 +103,8 @@ pub enum PlanTouch {
     Point(usize),
     /// 'Add Waypoint'.
     Add,
+    /// 'Mode', which has the point lie on the other side of the waypoint.
+    Mode,
     /// 'Menu'.
     Menu,
     /// A key of the options of a waypoint.
@@ -123,10 +128,16 @@ pub enum PlanTouch {
 impl PlanPage {
     /// Whether its key at the bottom left throws something away (sec. 4.1, 4.2.1.1, 4.3.5 and 5.1).
     pub(crate) const fn is_cancelled(self) -> bool {
-        matches!(
-            self,
-            Self::Asks(_) | Self::Ident(_) | Self::Direct(_) | Self::Parallel(_) | Self::Number(..)
-        )
+        match self {
+            // Fig. 4-16.
+            Self::Number(PlanNumber::AlongTrack(_), _) => false,
+            Self::Asks(_)
+            | Self::Ident(_)
+            | Self::Direct(_)
+            | Self::Parallel(_)
+            | Self::Number(..) => true,
+            _ => false,
+        }
     }
 }
 
@@ -179,6 +190,9 @@ impl Navigator {
             (PlanPage::Several(page, scroll), PlanTouch::Found(line)) => {
                 let place = self.several_from(scroll).nth(line);
                 self.take_place(page.purpose, place.filter(|_| line < LINES_IN_VIEW))
+            }
+            (PlanPage::Number(PlanNumber::AlongTrack(along), entry), PlanTouch::Mode) => {
+                self.turn_along(along, entry)
             }
             (PlanPage::Ident(_), PlanTouch::Find) => self.not_available(),
             (PlanPage::Direct(page), PlanTouch::Direct(touch)) => self.touch_direct(page, touch),
@@ -234,15 +248,17 @@ impl Navigator {
             WaypointKey::Activate => self.open(PlanPage::Asks(PlanQuestion::Activate(point))),
             WaypointKey::Remove => self.open(PlanPage::Asks(match kind {
                 RowKind::Hold => PlanQuestion::RemoveHold(point),
-                RowKind::Waypoint(_) | RowKind::Leg => PlanQuestion::Remove(point),
+                RowKind::Waypoint(_) | RowKind::AlongTrack | RowKind::Leg => {
+                    PlanQuestion::Remove(point)
+                }
             })),
             WaypointKey::InsertBefore => self.open_ident(Purpose::Before(point))?,
             WaypointKey::InsertAfter => self.open_ident(Purpose::After(point))?,
             WaypointKey::Info => self.show_info(waypoint.ok_or(Refused::KeyInhibited)?)?,
-            WaypointKey::LoadProcedure
-            | WaypointKey::AlongTrack
-            | WaypointKey::Hold
-            | WaypointKey::LoadAirway => return self.not_available(),
+            WaypointKey::AlongTrack => self.open_along(point),
+            WaypointKey::LoadProcedure | WaypointKey::Hold | WaypointKey::LoadAirway => {
+                return self.not_available();
+            }
         }
         Ok(())
     }
@@ -339,6 +355,7 @@ impl Navigator {
         match number {
             PlanNumber::Course => self.enter_course(entry),
             PlanNumber::Offset => self.enter_offset(entry),
+            PlanNumber::AlongTrack(along) => self.enter_along(along, entry),
         }
     }
 

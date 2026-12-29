@@ -164,7 +164,7 @@ fn of_plan(canvas: &mut Canvas<'_>, key: Rect, shown: &DirectLine) {
     body(canvas, key);
     let kind = match shown.kind {
         RowKind::Waypoint(kind) => Some(kind),
-        RowKind::Hold | RowKind::Leg => None,
+        RowKind::AlongTrack | RowKind::Hold | RowKind::Leg => None,
     };
     let ink = if shown.works {
         Theme::WHITE
