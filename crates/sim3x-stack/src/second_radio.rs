@@ -11,6 +11,7 @@ use sim3x_second_radio::{Action, Heard, Inputs, Memory, Pair, SecondRadio};
 use crate::Told;
 use crate::broken::{Broken, SECOND, silence};
 use crate::heard;
+use crate::light::light;
 use crate::stack::Fed;
 use crate::stuck::stuck;
 
@@ -58,8 +59,15 @@ pub(crate) fn step(
         ],
         nav_active: signal.as_ref().and_then(heard::signal),
         nav_standby: told.nav_standby.as_ref().and_then(heard::signal),
-        // Whether the navigator tells it of a position is not known.
-        known: None,
+        labels: told.second_radio.labels,
+        known: told.second_radio.known,
+        has_position: told.second_radio.has_position,
+        lacks_database: told.second_radio.lacks_database,
+        edition: told.second_radio.edition,
+        cockpit_light: light(sensed),
+        answer: told.second_radio.answer,
+        // No indicator of this rack selects a course for it: that of the display is its own.
+        course: None,
         // It does not find out by itself that nothing leaves its antenna.
         talk: talk.map(|held| held && !broken.transmitter),
         com_failed: false,

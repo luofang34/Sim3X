@@ -5,6 +5,7 @@ mod heights;
 mod kinds;
 mod nearest;
 mod places;
+mod second;
 
 use alloc::vec::Vec;
 
@@ -18,6 +19,7 @@ use sim3x_navigator::{
 
 use heights::Heights;
 use kinds::{kind, notes};
+pub use second::SecondStations;
 
 pub(crate) use kinds::{cut, waypoint_kind};
 pub(crate) use places::{find, waypoint};

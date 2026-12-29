@@ -3,6 +3,7 @@
 use avionics_screens::{CockpitDisplay, Fitting};
 use sim_glass::{Faces, GlassError, TouchPhase, UnitFrame};
 use sim_glass_screen::Offer;
+use sim3x_avionics::suite::light;
 use sim3x_navigator::Action;
 use sim3x_stack::Stack;
 use sim3x_unit_faces::{NavigatorFingers, UnitFaces};
@@ -76,9 +77,13 @@ impl UnitScreens {
         };
         let gpu = (frame.device, frame.queue);
         let places = frame.cockpit_screens();
+        let cockpit_lux = deck.suite().sensed.cockpit_lux;
         for screen in &mut self.screens {
             let offer = screen.shown(faces, deck.units()).map(|frame| Offer {
-                frame,
+                frame: UnitFrame {
+                    brightness: light::seen(frame.brightness, cockpit_lux),
+                    ..frame
+                },
                 // The crew flies by the display.
                 is_flown_by: false,
                 steps: deck.steps(),

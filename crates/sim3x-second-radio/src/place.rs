@@ -1,6 +1,8 @@
 //! Where the crew is: what the double knob works on, and which page is open.
 
+use crate::lines::Sheet;
 use crate::memory::{Function, VorInfo};
+use crate::setup::Setup;
 
 /// What the double knob works on while no page is open.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -60,9 +62,9 @@ impl Tab {
         }
     }
 
-    /// The things to select on it, in the order the inner knob goes through them. Those whose
-    /// pages do not exist yet are not offered.
-    pub const fn items(self, has_cdi: bool) -> &'static [MenuItem] {
+    /// The things to select on it, in the order the inner knob goes through them. What hangs on
+    /// something that is not in the unit or not joined to it is not offered.
+    pub const fn items(self, setup: &Setup) -> &'static [MenuItem] {
         const STANDBY: MenuItem = MenuItem::Function(Function::Standby);
         const CDI: MenuItem = MenuItem::Function(Function::Cdi);
         const TIMER: MenuItem = MenuItem::Function(Function::Timer);
@@ -70,10 +72,21 @@ impl Tab {
         const TO: MenuItem = MenuItem::VorInfo(VorInfo::To);
         const FROM: MenuItem = MenuItem::VorInfo(VorInfo::From);
         match self {
-            Self::Display if has_cdi => &[OFF, TO, FROM, STANDBY, CDI, TIMER],
+            Self::Display if setup.has_cdi => &[OFF, TO, FROM, STANDBY, CDI, TIMER],
             Self::Display => &[OFF, TO, FROM, STANDBY, TIMER],
-            Self::Setup => &[MenuItem::ComSettings],
-            Self::System => &[MenuItem::Messages],
+            Self::Setup if setup.has_shortcuts => &[
+                MenuItem::ComSettings,
+                MenuItem::Sheet(Sheet::SoftKeys),
+                MenuItem::Sheet(Sheet::Units),
+            ],
+            Self::Setup => &[MenuItem::ComSettings, MenuItem::Sheet(Sheet::Units)],
+            Self::System => &[
+                MenuItem::Messages,
+                MenuItem::Sheet(Sheet::Backlight),
+                MenuItem::Sheet(Sheet::Database),
+                MenuItem::Sheet(Sheet::SystemInfo),
+                MenuItem::Sheet(Sheet::ComStatus),
+            ],
         }
     }
 }
@@ -89,6 +102,8 @@ pub enum MenuItem {
     ComSettings,
     /// Opens the list of messages.
     Messages,
+    /// Opens a page of lines.
+    Sheet(Sheet),
 }
 
 impl MenuItem {
@@ -103,6 +118,7 @@ impl MenuItem {
             Self::Function(Function::Timer) => "TMR",
             Self::ComSettings => "COM Settings",
             Self::Messages => "Messages",
+            Self::Sheet(sheet) => sheet.as_str(),
         }
     }
 }
@@ -126,6 +142,13 @@ pub enum Page {
     },
     /// The list of messages.
     Messages,
+    /// A page of lines.
+    Sheet {
+        /// Which.
+        sheet: Sheet,
+        /// The marked one of the lines that can be changed, counted from zero.
+        place: usize,
+    },
     /// The search for a frequency.
     Search(Band),
 }
@@ -145,6 +168,7 @@ pub(crate) struct Pages {
 pub(crate) enum Opened {
     ComSettings(usize),
     Messages,
+    Sheet(Sheet, usize),
 }
 
 impl Pages {
@@ -156,6 +180,7 @@ impl Pages {
         match (self.opened, self.menu) {
             (Some(Opened::ComSettings(place)), _) => Page::ComSettings { place },
             (Some(Opened::Messages), _) => Page::Messages,
+            (Some(Opened::Sheet(sheet, place)), _) => Page::Sheet { sheet, place },
             (None, Some((tab, place))) => Page::Menu { tab, place },
             (None, None) => Page::Home,
         }
@@ -175,6 +200,16 @@ impl Pages {
 
     pub(crate) const fn open_search(&mut self, band: Band) {
         self.search = Some(band);
+    }
+
+    /// Whether the list of messages is open, though the search may lie over it.
+    pub(crate) const fn has_messages(&self) -> bool {
+        matches!(self.opened, Some(Opened::Messages))
+    }
+
+    /// The radio whose search is open.
+    pub(crate) const fn searches(&self) -> Option<Band> {
+        self.search
     }
 
     /// Takes the uppermost page away: the one before is seen again (RKN-008).
@@ -207,9 +242,9 @@ impl Pages {
     }
 
     /// The mark in the menu goes by `clicks`. That it stops at both ends is assumed.
-    pub(crate) fn turn_item(&mut self, clicks: i32, has_cdi: bool) {
+    pub(crate) fn turn_item(&mut self, clicks: i32, setup: &Setup) {
         if let Some((tab, place)) = &mut self.menu {
-            *place = moved(*place, clicks, tab.items(has_cdi).len());
+            *place = moved(*place, clicks, tab.items(setup).len());
         }
     }
 }
@@ -224,7 +259,7 @@ impl Opened {
 }
 
 /// The place `clicks` further among `count`, no further than the first and the last.
-fn moved(place: usize, clicks: i32, count: usize) -> usize {
+pub(crate) fn moved(place: usize, clicks: i32, count: usize) -> usize {
     let by = usize::try_from(clicks.unsigned_abs()).unwrap_or(usize::MAX);
     if clicks < 0 {
         place.saturating_sub(by)

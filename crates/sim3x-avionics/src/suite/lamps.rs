@@ -4,8 +4,7 @@
 use core::time::Duration;
 
 pub use avionics_systems::lamps::Lamps;
-
-use super::settings::DisplaySetup;
+use avionics_systems::light::by_photocell;
 
 /// How long something that flashes is lit and dark together. That it is half a second each is
 /// assumed.
@@ -15,7 +14,7 @@ const FLASH: Duration = Duration::from_secs(1);
 /// lux. That light alone dims them, and they stay bright enough to be seen. They are at their
 /// brightest where nobody tells of it.
 pub(super) fn dimmed_by(lux: Option<f32>) -> f32 {
-    lux.map_or(1.0, DisplaySetup::by_photocell)
+    lux.map_or(1.0, by_photocell)
 }
 
 /// Whether something that flashes is lit `at_s` seconds.

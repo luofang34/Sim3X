@@ -9,7 +9,7 @@ use crate::times::IDENT_S;
 
 /// Whether `channel` is one of omnidirectional ranges. Localizers have those below 112 MHz
 /// whose first decimal is odd, as elsewhere in this workspace; the guide does not say so.
-pub(crate) const fn is_range(channel: NavChannel) -> bool {
+pub const fn is_range(channel: NavChannel) -> bool {
     channel.khz() >= 112_000 || (channel.khz() / 100).is_multiple_of(2)
 }
 
@@ -119,7 +119,7 @@ fn degrees(signal: Option<NavSignal>, is_bearing: bool) -> Option<u16> {
 }
 
 /// `radial` turned by `turned`. North is 360.
-fn whole_degrees(radial: Direction, turned: u16) -> u16 {
+pub(crate) fn whole_degrees(radial: Direction, turned: u16) -> u16 {
     let nearest = (radial.get() + 0.5) as u16;
     match (nearest + turned) % 360 {
         0 => 360,

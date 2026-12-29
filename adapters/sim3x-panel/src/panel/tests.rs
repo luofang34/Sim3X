@@ -1,6 +1,7 @@
 //! What is seen when a picture cannot be drawn.
 
 mod built_in;
+mod dimmed;
 mod failing;
 mod ground;
 

@@ -1,13 +1,15 @@
 //! The windows of the receiver for navigation.
 
-use sim3x_lines::{Miles, NavChannel, StationIdent};
+use sim3x_lines::NavChannel;
 
-use super::{Ink, Lit, Look, Standby, VolumeView, green, waiting};
+use super::{CourseView, Ink, Lit, Standby, TimerView, VolumeView, green, waiting};
+use crate::choices::Distance;
 use crate::memory::{Function, VorInfo};
 use crate::navigation::is_range;
 use crate::place::Focus;
 use crate::radio::SecondRadio;
 use crate::settings::Percent;
+use crate::text::{LABEL, Text, label};
 
 /// The windows of the receiver for navigation.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -19,11 +21,13 @@ pub struct NavView {
     /// The sign that the Morse code is heard, or cannot be.
     pub ident_sign: Option<IdentSign>,
     /// The name of the active station, beneath its frequency at the right (RNV-016).
-    pub name: Option<Lit<StationIdent>>,
+    pub name: Option<Lit<Text<LABEL>>>,
     /// The bearing to the active station or its radial, if one was chosen.
     pub bearing: Option<Bearing>,
     /// The distance to it, which stands with the bearing.
-    pub distance: Option<Lit<Miles>>,
+    pub distance: Option<Lit<Distance>>,
+    /// The needle between the two channels, while the standby is listened to.
+    pub between: Option<CourseView>,
     /// What stands below the active channel.
     pub lower: Lower,
 }
@@ -63,10 +67,10 @@ pub enum Lower {
     },
     /// The volume.
     Volume(VolumeView),
-    /// The needle of the course. What it shows comes with the course.
-    Cdi(Look),
-    /// The timer. What it shows comes with the timer.
-    Timer(Look),
+    /// The needle of the course.
+    Cdi(CourseView),
+    /// The timer.
+    Timer(TimerView),
 }
 
 impl Bearing {
@@ -92,6 +96,7 @@ impl SecondRadio {
             name: self.station_name(),
             bearing: self.bearing(),
             distance: self.station_distance(),
+            between: self.course_between(),
             lower: self.lower(),
         }
     }
@@ -110,12 +115,15 @@ impl SecondRadio {
     }
 
     /// The name that was decoded goes before the one from the database (RNV-014, RNV-015).
-    fn station_name(&self) -> Option<Lit<StationIdent>> {
-        let known = self.known_station().and_then(|station| station.ident);
-        self.decoded().map(green).or(known.map(|value| Lit {
-            value,
-            ink: Ink::White,
-        }))
+    fn station_name(&self) -> Option<Lit<Text<LABEL>>> {
+        if let Some(decoded) = self.decoded() {
+            return Some(green(label(decoded, Text::EMPTY, false)));
+        }
+        self.nav_label(self.memory.nav.channels.active)
+            .map(|value| Lit {
+                value,
+                ink: Ink::White,
+            })
     }
 
     /// With a localizer dashes stand there too, as it gives no bearing; that is assumed.
@@ -131,25 +139,27 @@ impl SecondRadio {
 
     /// The distance is that of the database and the position, and only for a range (RNV-026,
     /// RNV-027).
-    fn station_distance(&self) -> Option<Lit<Miles>> {
+    fn station_distance(&self) -> Option<Lit<Distance>> {
         if self.memory.vor_info == VorInfo::Off || !is_range(self.memory.nav.channels.active) {
             return None;
         }
-        let value = self.known_station()?.distance?;
+        let miles = self.known_station()?.distance;
         Some(Lit {
-            value,
+            value: self.memory.choices.distance.of(miles),
             ink: Ink::Magenta,
         })
+    }
+
+    /// While the standby is listened to it needs its own place, so the needle stands above it
+    /// (190-02766-02, "CDI").
+    fn course_between(&self) -> Option<CourseView> {
+        let is_shown = self.memory.function == Function::Cdi && self.session.nav_monitoring;
+        is_shown.then(|| self.course_view())
     }
 
     /// The standby stands there too while it has the knob, since it could not be tuned
     /// otherwise, and while it is listened to.
     fn lower(&self) -> Lower {
-        let look = if self.has_knob(Focus::Function) {
-            Look::Framed
-        } else {
-            Look::Plain
-        };
         let is_monitoring = self.session.nav_monitoring;
         match (self.session.focus, self.memory.function) {
             (Focus::NavVolume, _) => Lower::Volume(VolumeView {
@@ -157,14 +167,15 @@ impl SecondRadio {
                 percent: Percent::of(self.memory.nav.volume),
             }),
             (_, Function::Cdi) if self.session.focus != Focus::Nav && !is_monitoring => {
-                Lower::Cdi(look)
+                Lower::Cdi(self.course_view())
             }
             (_, Function::Timer) if self.session.focus != Focus::Nav && !is_monitoring => {
-                Lower::Timer(look)
+                Lower::Timer(self.timer_view())
             }
             _ => Lower::Standby {
                 window: waiting(
                     self.memory.nav.channels.standby,
+                    self.nav_label(self.memory.nav.channels.standby),
                     self.has_knob(Focus::Nav),
                     self.session.nav_turned,
                 ),

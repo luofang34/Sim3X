@@ -50,6 +50,7 @@ use crate::sensed::Sensed;
 use advisories::Advisories;
 use afcs::Afcs;
 use alerts::Alerts;
+pub use avionics_systems::light;
 use checks::Checks;
 use cross_fill::CrossFills;
 use emergency_glide::EmergencyGlide;

@@ -4,7 +4,12 @@ use serde::{Deserialize, Serialize};
 use sim3x_lines::{ComChannel, NavChannel, Volume};
 use sim3x_tuning::Pair;
 
+use crate::choices::Choices;
+use crate::course::Course;
+use crate::owned::Owned;
+use crate::recent::Recents;
 use crate::settings::ComSettings;
+use crate::timer::Countdown;
 
 /// What is kept of the radio for speech.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -15,6 +20,12 @@ pub struct ComMemory {
     pub volume: Volume,
     /// How it is set up.
     pub settings: ComSettings,
+    /// The channels it was on.
+    #[serde(default)]
+    pub recent: Recents<ComChannel>,
+    /// The frequencies of the crew (190-02766-02, "Create COM User Frequencies").
+    #[serde(default)]
+    pub own: Owned,
 }
 
 /// What is kept of the receiver for navigation. That it is kept is assumed (RME-008, RME-013).
@@ -24,6 +35,9 @@ pub struct NavMemory {
     pub channels: Pair<NavChannel>,
     /// Its volume.
     pub volume: Volume,
+    /// The channels it was on.
+    #[serde(default)]
+    pub recent: Recents<NavChannel>,
 }
 
 /// What stands beside the active frequency for navigation.
@@ -64,6 +78,15 @@ pub struct Memory {
     pub vor_info: VorInfo,
     /// The choice below it, assumed likewise.
     pub function: Function,
+    /// The course that was selected last (190-02766-02, "Specify an OBS Course").
+    #[serde(default)]
+    pub course: Course,
+    /// The time from which the timer counts down (190-02766-02, "Set Countdown Timer").
+    #[serde(default)]
+    pub countdown: Countdown,
+    /// What the crew has chosen for the unit as a whole.
+    #[serde(default)]
+    pub choices: Choices,
 }
 
 impl Memory {
@@ -81,13 +104,19 @@ impl Memory {
                 channels: com,
                 volume: com_volume,
                 settings: ComSettings::default(),
+                recent: Recents::default(),
+                own: Owned::default(),
             },
             nav: NavMemory {
                 channels: nav,
                 volume: nav_volume,
+                recent: Recents::default(),
             },
             vor_info: VorInfo::Off,
             function: Function::Standby,
+            course: Course::NORTH,
+            countdown: Countdown::FACTORY,
+            choices: Choices::default(),
         }
     }
 }

@@ -1,5 +1,12 @@
 //! The screen of the second radio.
 
+mod editor;
+mod lines;
+mod names;
+mod needle;
+mod search;
+mod timer;
+
 use sim_glass::{Theme, UnitFrame};
 use sim3x_lines::{ComChannel, NavChannel, Volume};
 use sim3x_second_radio::{Action, Inputs, Key, Layout, Memory, Pair, SecondRadio, Setup, VorInfo};
@@ -111,6 +118,12 @@ pub(super) fn shots(faces: &mut UnitFaces) -> Vec<(&'static str, UnitFrame)> {
     ];
     let mut shots: Vec<_> = shown
         .into_iter()
+        .chain(search::shots())
+        .chain(lines::shots())
+        .chain(names::shots())
+        .chain(editor::shots())
+        .chain(timer::shots())
+        .chain(needle::shots())
         .map(|(name, bench)| (name, bench.picture(faces)))
         .collect();
     shots.push(("second_radio_starts", starts(faces)));

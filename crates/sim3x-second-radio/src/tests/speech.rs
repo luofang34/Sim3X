@@ -239,28 +239,22 @@ fn a_talk_key_held_for_thirty_seconds_is_ignored_until_it_was_let_go() {
     // The step in which the key goes down is no time of it.
     bench.wait(STEP_S + 29.75);
     assert!(state(&bench).sending);
-    assert_eq!(
-        (bench.radio.messages(), stuck(&bench)),
-        ([None; 2], [None; 2])
-    );
+    assert_eq!((bench.told().len(), stuck(&bench)), (0, [None; 2]));
     bench.wait(STEP_S);
-    let first = [Some(Message::FirstTalkKeyStuck), None];
+    let first = [Message::FirstTalkKeyStuck];
     assert!(!state(&bench).sending);
     assert_eq!(bench.radio.transmission(), None);
-    assert_eq!(bench.radio.messages(), first);
+    assert_eq!(bench.told(), first);
     assert_eq!(
         (stuck(&bench), state(&bench).fault),
         ([Some(30.0), None], None)
     );
     bench.wait(100.0);
-    assert_eq!(bench.radio.messages(), first, "as long as the key is held");
+    assert_eq!(bench.told(), first, "as long as the key is held");
     assert_eq!(stuck(&bench), [Some(130.0), None]);
     bench.inputs.talk = [false; 2];
     bench.wait(STEP_S);
-    assert_eq!(
-        (bench.radio.messages(), stuck(&bench)),
-        ([None; 2], [None; 2])
-    );
+    assert_eq!((bench.told().len(), stuck(&bench)), (0, [None; 2]));
     bench.inputs.talk = [true, false];
     bench.wait(STEP_S);
     assert!(state(&bench).sending);
@@ -275,8 +269,9 @@ fn of_two_talk_keys_the_one_that_is_stuck_is_named_and_the_other_still_sends() {
     bench.inputs.talk = [true, true];
     bench.wait(10.25);
     assert_eq!(stuck(&bench), [None, Some(30.0)]);
-    let messages = bench.radio.messages().map(|one| one.map(Message::as_str));
-    assert_eq!(messages, [None, Some("Talk key 2 held too long, ignored.")]);
+    let words = Message::SecondTalkKeyStuck.as_str();
+    assert_eq!(words, "Talk key 2 held too long, ignored.");
+    assert_eq!(bench.told(), [Message::SecondTalkKeyStuck]);
     assert!(state(&bench).sending);
     bench.wait(20.0);
     assert_eq!(stuck(&bench), [Some(30.0), Some(50.0)]);
@@ -303,10 +298,11 @@ fn the_list_of_messages_has_the_stuck_key() {
     bench.press(Key::Menu).unwrap();
     bench.act(Action::Outer(2)).unwrap();
     bench.press(Key::DoubleKnob).unwrap();
-    assert_eq!(bench.page(), Some(PageView::Messages([None; 2])));
+    assert_eq!(bench.page(), Some(PageView::Messages([None; MESSAGES])));
     bench.inputs.talk = [true, false];
     bench.wait(31.0);
-    let stuck = [Some(Message::FirstTalkKeyStuck), None];
+    let mut stuck = [None; MESSAGES];
+    stuck[0] = Some(Message::FirstTalkKeyStuck);
     assert_eq!(bench.page(), Some(PageView::Messages(stuck)));
 }
 

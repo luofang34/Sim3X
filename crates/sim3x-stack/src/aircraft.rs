@@ -25,14 +25,17 @@ const REFERENCES: [(char, f64); 3] = [('Y', 74.0), ('G', 68.0), ('X', 62.0)];
 /// N642SP has a navigator, which is its first radio too, a second radio, a transponder and a standby
 /// display with keys and screens of their own. The second radio has a line to the display, on whose
 /// bar it stands. The bar has no box for it right after power comes, while the radio still starts.
-/// That the navigator has a line to the standby display is assumed. Otherwise the units are set up as
-/// they come, but for the transponder.
+/// That the navigator has a line to the standby display, and one to the second radio which tells
+/// that where it is, is assumed. Otherwise the units are set up as they come, but for the
+/// transponder.
 #[must_use]
 pub fn n642sp() -> Fitting {
     Fitting {
         navigator: Some(navigator()),
         second_radio: Some(sim3x_second_radio::Setup {
             hears_display: true,
+            hears_position: true,
+            has_shortcuts: true,
             ..sim3x_second_radio::Setup::default()
         }),
         transponder: Some(transponder()),

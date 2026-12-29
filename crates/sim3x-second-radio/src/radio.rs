@@ -4,7 +4,7 @@ use sim3x_lines::{ComState, NavState, RadioState};
 
 use crate::elapsed::counted;
 use crate::inputs::Inputs;
-use crate::memory::Memory;
+use crate::memory::{Function, Memory};
 use crate::power::Power;
 use crate::session::Session;
 use crate::settings::fitted;
@@ -68,9 +68,13 @@ impl SecondRadio {
             self.session = Session::default();
             return;
         }
-        self.session.pass(inputs.talk, step_s);
+        let is_course = self.memory.function == Function::Cdi;
+        self.session.pass(self.talk_keys(), is_course, step_s);
+        self.run_timer(step_s);
+        self.settle_function();
         self.decode(step_s);
         self.hold_keys(step_s);
+        self.gather_messages();
     }
 
     /// What it says on its line to the display. A unit that does not work says nothing.

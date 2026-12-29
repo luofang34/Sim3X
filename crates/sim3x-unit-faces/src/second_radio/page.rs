@@ -2,8 +2,7 @@
 
 use sim_glass::{Canvas, FaceId, PageCaps, Rect, Text, Theme, pt};
 use sim3x_second_radio::{
-    Band, ComItem, ComSettings, ComSettingsView, MenuItem, MenuView, Message, PageView, SoftKey,
-    Tab,
+    ComItem, ComSettings, ComSettingsView, MESSAGES, MenuItem, MenuView, Message, PageView, Tab,
 };
 
 use super::{FRAME, RULE};
@@ -24,21 +23,16 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, page: Rect, open: &PageView) {
         PageView::Menu(menu) => self::menu(canvas, page, menu),
         PageView::ComSettings(settings) => com_settings(canvas, page, settings),
         PageView::Messages(messages) => self::messages(canvas, page, *messages),
-        PageView::Search(band) => {
-            // The page is named as the key that opens it is. Its lists come with the search.
-            let name = match band {
-                Band::Com => SoftKey::FindCom,
-                Band::Nav => SoftKey::FindNav,
-            };
-            let at = pt(page.centre().x, page.y + LINE / 2.0 + 2.0);
-            canvas.text(at, bold(PageCaps::LABEL, Theme::WHITE), name.as_str());
-        }
+        PageView::Search(search) => super::search::draw(canvas, page, search),
+        PageView::Sheet(sheet) => super::lines::draw(canvas, page, sheet),
+        PageView::Editor(editor) => super::editor::draw(canvas, page, editor),
     }
 }
 
 /// The tabs one below the other, and beside them what stands on the open one.
 fn menu(canvas: &mut Canvas<'_>, page: Rect, view: &MenuView) {
     let tall = page.h / 3.0;
+    let high = page.h / view.items.len().clamp(3, 5) as f32;
     for (nth, tab) in [Tab::Display, Tab::Setup, Tab::System]
         .into_iter()
         .enumerate()
@@ -67,18 +61,19 @@ fn menu(canvas: &mut Canvas<'_>, page: Rect, view: &MenuView) {
         let (column, holds) = match item {
             MenuItem::VorInfo(info) => (0, *info == view.vor_info),
             MenuItem::Function(function) => (1, *function == view.function),
-            MenuItem::ComSettings | MenuItem::Messages => (0, false),
+            MenuItem::ComSettings | MenuItem::Messages | MenuItem::Sheet(_) => (0, false),
         };
         let is_choice = matches!(item, MenuItem::VorInfo(_) | MenuItem::Function(_));
         let wide = if is_choice { room.w / 2.0 } else { room.w };
         let Some(row) = rows.get_mut(column) else {
             continue;
         };
+        let high = if is_choice { tall } else { high };
         let place = Rect::new(
             room.x + wide * column as f32,
-            room.y + tall * f32::from(*row),
+            room.y + high * f32::from(*row),
             wide,
-            tall,
+            high,
         );
         *row = row.wrapping_add(1);
         self::item(
@@ -167,11 +162,16 @@ fn threshold(canvas: &mut Canvas<'_>, scale: Rect, settings: &ComSettings, ink: 
     canvas.line(pt(first, top), pt(first, foot), 1.5, ink);
 }
 
-fn messages(canvas: &mut Canvas<'_>, page: Rect, messages: [Option<Message>; 2]) {
+/// As many of the messages as there is room for. The knob brings the others.
+fn messages(canvas: &mut Canvas<'_>, page: Rect, messages: [Option<Message>; MESSAGES]) {
     let style = Text::new(FaceId::Regular, PageCaps::SMALL, Theme::WHITE).left();
     let mut y = page.y + LINE / 2.0 + 2.0;
     for message in messages.into_iter().flatten() {
-        for line in lines(canvas, style, page.w - 2.0 * EDGE, message.as_str()) {
+        let lines = lines(canvas, style, page.w - 2.0 * EDGE, message.as_str());
+        if y + LINE * (lines.len() as f32 - 0.5) > page.bottom() {
+            break;
+        }
+        for line in lines {
             canvas.text(pt(page.x + EDGE, y), style, &line);
             y += LINE;
         }
@@ -180,7 +180,7 @@ fn messages(canvas: &mut Canvas<'_>, page: Rect, messages: [Option<Message>; 2])
 }
 
 /// The lines that `text` takes in no more than `width`.
-fn lines(canvas: &mut Canvas<'_>, style: Text, width: f32, text: &str) -> Vec<String> {
+pub(super) fn lines(canvas: &mut Canvas<'_>, style: Text, width: f32, text: &str) -> Vec<String> {
     let mut lines = vec![String::new()];
     for word in text.split(' ') {
         let Some(line) = lines.last_mut() else { break };
