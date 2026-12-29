@@ -18,6 +18,7 @@ mod nearest;
 mod page;
 mod parallel;
 mod plan;
+mod prediction;
 mod preview;
 mod procedures;
 mod radio;
@@ -57,6 +58,7 @@ pub use plan::{
     Branch, Head, HeadLine, IdentView, LegMark, PlanLine, PlanListView, PlanMenuView, PlanPageView,
     PointLine, QuestionView, SeveralView, WaypointView,
 };
+pub use prediction::{DateList, DateValue, DateView, PredictionResult, PredictionView, TimeView};
 pub use preview::{PreviewLine, PreviewView};
 pub use procedures::{
     ChannelView, OptionsView, OverviewView, ProcedureListView, ProceduresView, SelectionView,

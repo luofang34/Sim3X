@@ -12,8 +12,8 @@ use super::signs::{arrow, from_to};
 use crate::faces::bold;
 
 /// A page in three columns and three rows (fig. 14-27 and 14-39).
-const GRID: Rect = Rect::new(76.0, 24.0, 396.0, 222.0);
-const GAP: f32 = 6.0;
+pub(super) const GRID: Rect = Rect::new(76.0, 24.0, 396.0, 222.0);
+pub(super) const GAP: f32 = 6.0;
 /// How far a name and its value stand over and under the middle of their place.
 const NAME: f32 = 16.0;
 const VALUE: f32 = 12.0;

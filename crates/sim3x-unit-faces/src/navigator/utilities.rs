@@ -11,6 +11,7 @@ use super::fuel_plan;
 use super::keys::{Key, Look};
 use super::pads;
 use super::planning;
+use super::prediction;
 use super::settings::{tiles, title};
 use super::writing::{Writing, in_lines};
 use crate::faces::bold;
@@ -49,6 +50,9 @@ pub(super) fn keys(page: &UtilitiesView, writing: &Writing) -> Vec<Key> {
         UtilitiesView::AirResults(_) => Vec::new(),
         UtilitiesView::Fuel(page) => fuel_plan::keys(page, writing),
         UtilitiesView::Stretch(page) => planning::keys_of_list(page),
+        UtilitiesView::Prediction(page) => prediction::keys(page),
+        UtilitiesView::Date(page) => prediction::keys_of_date(page),
+        UtilitiesView::Time(page) => prediction::keys_of_time(page),
     }
 }
 
@@ -123,6 +127,9 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, page: &UtilitiesView, writing: &Writ
         UtilitiesView::AirResults(page) => air::results(canvas, page, writing),
         UtilitiesView::Fuel(page) => fuel_plan::draw(canvas, page, writing),
         UtilitiesView::Stretch(page) => title(canvas, page.title()),
+        UtilitiesView::Prediction(page) => prediction::draw(canvas, page),
+        UtilitiesView::Date(page) => prediction::draw_date(canvas, page),
+        UtilitiesView::Time(page) => prediction::draw_time(canvas, page),
         UtilitiesView::Trip(page) => {
             title(canvas, TimersView::TITLE);
             let departure = page.departure.map(|time| time.to_string());

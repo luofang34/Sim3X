@@ -134,7 +134,7 @@ impl Navigator {
     }
 
     /// 'Enter' on the keypad for one of the numbers.
-    pub(crate) fn enter_fuel_number(
+    pub(super) fn enter_fuel_number(
         &mut self,
         number: FuelNumber,
         entry: &NumberEntry,

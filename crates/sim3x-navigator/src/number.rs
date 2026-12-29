@@ -69,6 +69,11 @@ impl NumberEntry {
         }
     }
 
+    /// The same with the hours and the minutes alone.
+    pub(crate) const fn of_clock(before: f64) -> Self {
+        Self::limited(Some(before), [4, 0])
+    }
+
     /// The number that would be taken now.
     pub fn value(&self) -> Option<f64> {
         let Some(Typed { whole, part }) = self.typed else {

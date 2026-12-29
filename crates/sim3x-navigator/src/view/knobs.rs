@@ -52,6 +52,7 @@ impl Navigator {
                 ["Edit Wpt", "Psh Activate"]
             }
             Page::Own(..) => [turning, "Psh Enter"],
+            Page::Utilities(page) if page.has_enter() => [turning, "Psh Enter"],
             _ => match side {
                 Side::Com => [turning, "Psh Nav"],
                 Side::Nav => [turning, "Psh Com"],

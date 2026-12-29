@@ -28,6 +28,7 @@ mod page;
 mod parallel;
 mod plan;
 mod planning;
+mod prediction;
 mod preview;
 mod procedures;
 mod settings;

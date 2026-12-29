@@ -5,7 +5,7 @@ use sim3x_avionics::sensed::{NavSignal, Satellite, Standby};
 use sim3x_lines::SupplyInput;
 use sim3x_navigator::{
     Airways, Answer, CourseSource, Facts, Found, Leg, LegMore, LegsAsked, Places, Plan, Preview,
-    ProcedureAnswer, Procedures, SATELLITES, SafeHeights, Sensors,
+    ProcedureAnswer, Procedures, SATELLITES, SafeHeights, Sensors, Sight, SkyAsked, SkyTold,
 };
 use sim3x_second_radio::KnownStation;
 
@@ -84,6 +84,8 @@ impl Feeds {
 pub struct ToNavigator {
     /// The satellites that its receiver knows of.
     pub seen: [Option<Satellite>; SATELLITES],
+    /// The answer to [`Navigator::asks_sky`](sim3x_navigator::Navigator::asks_sky).
+    pub predicted: Option<SkyTold>,
     /// The clock of that receiver, which has a battery: seconds since the beginning of 1970.
     pub clock_utc_s: Option<f64>,
     /// The course that is selected at the display for its receiver, degrees.
@@ -135,6 +137,22 @@ impl ToNavigator {
         for (place, satellite) in self.seen.iter_mut().zip(satellites) {
             *place = Some(*satellite);
         }
+        self
+    }
+
+    /// It with the answer to what the unit has `asked`: the `satellites` there, of which it is told
+    /// those that a receiver would use.
+    #[must_use]
+    pub fn predicting(mut self, asked: SkyAsked, satellites: &[Satellite]) -> Self {
+        let mut seen = [None; SATELLITES];
+        let used = satellites.iter().filter(|satellite| satellite.used);
+        for (place, satellite) in seen.iter_mut().zip(used) {
+            *place = Some(Sight {
+                azimuth_deg: satellite.azimuth_deg,
+                elevation_deg: satellite.elevation_deg,
+            });
+        }
+        self.predicted = Some(SkyTold { asked, seen });
         self
     }
 }

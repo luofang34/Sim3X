@@ -6,7 +6,7 @@ use crate::action::{Action, Key, Knob, Touch};
 use crate::database::{DATABASES, Databases, install, updates};
 use crate::day::Day;
 use crate::fuel::FuelField;
-use crate::home::{COLUMNS, DescentPage, FuelPage, HomeKey, ROWS_IN_VIEW, UtilityPage};
+use crate::home::{COLUMNS, HomeKey, ROWS_IN_VIEW, UtilityPage};
 use crate::info::InfoPage;
 use crate::navigator::Navigator;
 use crate::nearest::{NearestKey, NearestPage};
@@ -362,7 +362,7 @@ impl Navigator {
                 | Page::Plan(PlanPage::Ident(_) | PlanPage::Number(..))
                 | Page::Guidance(GuidancePage::Course(_))
                 | Page::Procedures(ProcedurePage::Channel(..))
-        ) || matches!(self.session.pages.shown, Page::Utilities(page) if page.entry().is_some())
+        ) || matches!(self.session.pages.shown, Page::Utilities(page) if page.has_enter())
     }
 
     /// 'Enter': takes what was entered and goes back.
@@ -377,16 +377,7 @@ impl Navigator {
             Page::Plan(PlanPage::Number(number, entry)) => self.enter_plan_number(number, &entry),
             Page::Guidance(GuidancePage::Course(entry)) => self.hold_entered(&entry),
             Page::Procedures(ProcedurePage::Channel(..)) => self.enter_channel(),
-            Page::Utilities(UtilityPage::Preset(entry)) => self.enter_preset(&entry),
-            Page::Utilities(UtilityPage::AirEntry(input, entry, is_minus)) => {
-                self.enter_air(input, &entry, is_minus)
-            }
-            Page::Utilities(UtilityPage::Descent(DescentPage::Number(number, entry, is_minus))) => {
-                self.enter_descent(number, &entry, is_minus)
-            }
-            Page::Utilities(UtilityPage::Fuel(FuelPage::Number(number, entry))) => {
-                self.enter_fuel_number(number, &entry)
-            }
+            Page::Utilities(page) => self.enter_utility(page),
             _ => Err(Refused::KeyInhibited),
         }
     }

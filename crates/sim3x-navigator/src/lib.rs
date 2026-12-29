@@ -86,7 +86,7 @@ pub use position::{Loss, Navigation, Satellites};
 pub use procedures::*;
 pub use radios::{Kept, Lists, OWN, OwnFrequency, RECENT, Radios};
 pub use receiver::NavSound;
-pub use satellites::{BarInk, Provider, Quality, SATELLITES, Satellite, Solution, Tracking};
+pub use satellites::{BarInk, Provider, Quality, SATELLITES, Satellite, Sight, Solution, Tracking};
 pub use settings::*;
 pub use setup::{CONNECTED, Product, Setup};
 pub use sim3x_tuning::Pair;

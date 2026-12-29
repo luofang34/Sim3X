@@ -5,8 +5,8 @@ use sim3x_navigator::{
     AirwayTouch, Annunciations, DescentTouch, DescentView, DirectTouch, Field, FieldFunction,
     FieldPage, Filter, Found, FuelView, GuidanceTouch, GuidanceView, HoldTouch, Ink, KnobWords,
     LeftKey, MessageKey, PageView, ParallelTouch, PlanPageView, PlanTouch, PreviewTouch,
-    ProceduresView, RadioWindow, Right, Side, SubKey, SystemKey, SystemPage, Touch, UtilitiesView,
-    UtilityTouch, View, Written,
+    ProceduresView, RadioWindow, Right, Side, SubKey, SystemKey, SystemPage, TimeView, Touch,
+    UtilitiesView, UtilityTouch, View, Written,
 };
 
 use super::keys::{Key, Look, Sign, Way};
@@ -144,8 +144,10 @@ fn can_enter(page: &PageView) -> bool {
             UtilitiesView::Preset(entry)
             | UtilitiesView::AirEntry(_, entry, _)
             | UtilitiesView::Descent(DescentView::Number(_, entry, _))
-            | UtilitiesView::Fuel(FuelView::Number(_, entry)),
+            | UtilitiesView::Fuel(FuelView::Number(_, entry))
+            | UtilitiesView::Time(TimeView { entry, .. }),
         ) => entry.value().is_some(),
+        PageView::Utilities(UtilitiesView::Date(page)) => page.list.is_none(),
         _ => false,
     }
 }

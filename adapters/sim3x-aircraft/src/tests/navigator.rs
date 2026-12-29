@@ -7,17 +7,19 @@ use sim3x_avionics::navdata::NavDb;
 use sim3x_avionics::sensed::failures::{Failure, NavigatorFailure};
 use sim3x_avionics::sensed::units::ComFault;
 use sim3x_avionics::suite::fms::{NavigatorCommand, PlanCommand, PlanEdit};
-use sim3x_lines::ComChannel;
+use sim3x_lines::{ComChannel, Latitude, Longitude, Seconds};
 use sim3x_navigator::{
     Action, AirportKey, ColumnTouch, FindKey, HomeKey, InfoKey, InfoTouch, InfoView, Key,
     Navigator, PageView, PlanColumn, PlanKey, PlanLine, PlanPageView, PlanTouch, PlanValue,
-    PointLine, ProcedureKind, ProcedureTouch, ProceduresView, RadioSign, Screen, SelectionKey,
-    Setup, Touch, View, WaypointKind,
+    PointLine, PredictionResult, PredictionTouch, ProcedureKind, ProcedureTouch, ProceduresView,
+    RadioSign, Screen, SelectionKey, Setup, SkyAsked, Touch, UtilitiesView, UtilityKey,
+    UtilityTouch, View, WaypointKind, WhenTouch,
 };
 use sim3x_stack::aircraft::n642sp;
 use sim3x_stack::{Fitting, Kept};
 
 use super::*;
+use crate::satellites;
 
 /// The aeroplane in flight on a live bus, with a navigator among the units beside the display.
 fn fitted() -> Flown {
@@ -277,4 +279,50 @@ fn the_times_and_the_safe_heights_of_the_legs_reach_the_page() {
         panic!("{last:?}");
     };
     assert!(enroute.is_some() && safe.is_some(), "{last:?}");
+}
+
+/// The sky that the navigator judges is that of the place and the time for which it asks. Around
+/// the present time the satellites check each other over the field, and at a quarter past six they
+/// do not.
+#[test]
+fn the_satellites_of_a_later_time_are_told_to_the_navigator() {
+    let mut flown = fitted();
+    let work = |flown: &mut Flown, touch| flown.touch(Touch::Utility(touch));
+    flown.touch(Touch::Home(HomeKey::Utilities));
+    work(&mut flown, UtilityTouch::Key(UtilityKey::Prediction));
+    work(
+        &mut flown,
+        UtilityTouch::Prediction(PredictionTouch::Waypoint),
+    );
+    for sign in "KTST".chars() {
+        flown.touch(Touch::Sign(sign));
+    }
+    flown.touch(Touch::Enter);
+    let compute = |flown: &mut Flown| {
+        work(flown, UtilityTouch::Prediction(PredictionTouch::Compute));
+        flown.fly(1.0);
+        match flown.picture().page {
+            PageView::Utilities(UtilitiesView::Prediction(page)) => page.result,
+            page => panic!("{page:?}"),
+        }
+    };
+    assert_eq!(compute(&mut flown), PredictionResult::Available);
+    work(&mut flown, UtilityTouch::When(WhenTouch::Time));
+    for digit in [1, 8, 1, 5] {
+        flown.touch(Touch::Digit(digit));
+    }
+    flown.touch(Touch::Enter);
+    assert_eq!(compute(&mut flown), PredictionResult::Unavailable);
+}
+
+#[test]
+fn the_sky_of_another_place_is_that_place_s_own() {
+    let asked = SkyAsked {
+        latitude: Latitude::new(-33.0).unwrap(),
+        longitude: Longitude::new(151.0).unwrap(),
+        utc: Seconds::new(START_UNIX_S + 3_600.0).unwrap(),
+    };
+    let there = Geodetic::from_degrees(-33.0, 151.0, 0.0);
+    let expected = satellites::in_view(there, START_UNIX_S + 3_600.0, true);
+    assert_eq!(satellites::predicted(asked), expected);
 }

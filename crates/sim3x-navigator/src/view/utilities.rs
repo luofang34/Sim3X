@@ -11,6 +11,7 @@ use crate::number::NumberEntry;
 use super::air::{AirResultsView, AirView};
 use super::descent::DescentView;
 use super::fuel_plan::FuelView;
+use super::prediction::{DateView, PredictionView, TimeView};
 use super::stretch::StretchList;
 
 /// One of the pages.
@@ -37,6 +38,12 @@ pub enum UtilitiesView {
     Fuel(FuelView),
     /// What the stretch that the crew plans is chosen from.
     Stretch(StretchList),
+    /// Whether satellites will be there.
+    Prediction(PredictionView),
+    /// The day of something that the crew plans.
+    Date(DateView),
+    /// The keypad for its time.
+    Time(TimeView),
 }
 
 impl UtilitiesView {
@@ -125,6 +132,9 @@ impl Navigator {
             UtilityPage::AirResults => UtilitiesView::AirResults(self.air_results_view()),
             UtilityPage::Fuel(page) => UtilitiesView::Fuel(self.fuel_view(page)),
             UtilityPage::Stretch(page) => UtilitiesView::Stretch(self.stretch_list(page)),
+            UtilityPage::Prediction => UtilitiesView::Prediction(self.prediction_view()),
+            UtilityPage::Date(page) => UtilitiesView::Date(self.date_view(page)),
+            UtilityPage::Time(page) => UtilitiesView::Time(self.time_view(page)),
             UtilityPage::Trip => {
                 let set = self.memory.trip;
                 UtilitiesView::Trip(TripView {

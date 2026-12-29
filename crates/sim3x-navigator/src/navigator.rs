@@ -6,7 +6,7 @@ use sim3x_tuning::TalkKey;
 use crate::action::Key;
 use crate::database::{Databases, in_use};
 use crate::elapsed::counted;
-use crate::home::{AirPlan, Descent, FuelPlan, Timer, Trip};
+use crate::home::{AirPlan, Arrival, Descent, FuelPlan, Timer, Trip};
 use crate::inputs::Inputs;
 use crate::keys::Keys;
 use crate::memory::Memory;
@@ -82,6 +82,8 @@ pub(crate) struct Session {
     pub(crate) descent: Descent,
     /// How it plans its fuel.
     pub(crate) fuel: FuelPlan,
+    /// Where and when it wants to know whether satellites are there.
+    pub(crate) arrival: Arrival,
 }
 
 impl Session {
@@ -114,6 +116,7 @@ impl Session {
             air: AirPlan::default(),
             descent: Descent::default(),
             fuel: FuelPlan::default(),
+            arrival: Arrival::default(),
         }
     }
 }
@@ -189,6 +192,7 @@ impl Navigator {
         self.pass_radios(step_s);
         self.hold_keys();
         self.follow_descent();
+        self.follow_prediction();
         self.follow_messages();
         self.follow_hold();
     }

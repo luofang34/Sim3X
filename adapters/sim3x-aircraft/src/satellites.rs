@@ -4,6 +4,7 @@
 use glam::{DMat3, DVec3};
 use sim_geo::{Geodetic, LocalFrame, geodetic_to_ecef};
 use sim3x_avionics::sensed::Satellite;
+use sim3x_navigator::SkyAsked;
 
 const PLANES: u8 = 6;
 const PER_PLANE: u8 = 5;
@@ -33,6 +34,13 @@ pub(crate) fn in_view(antenna: Geodetic, utc_s: f64, fix: bool) -> Vec<Satellite
             })
         })
         .collect()
+}
+
+/// The satellites that a receiver will find where and when the navigator asks.
+pub(crate) fn predicted(asked: SkyAsked) -> Vec<Satellite> {
+    let [latitude, longitude] = [asked.latitude.get(), asked.longitude.get()];
+    let place = Geodetic::from_degrees(latitude, longitude, 0.0);
+    in_view(place, asked.utc.get(), true)
 }
 
 fn position_ecef(index: u8, utc_s: f64) -> DVec3 {

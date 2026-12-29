@@ -1,5 +1,10 @@
 //! The satellites as the page 'GPS Status' shows them.
 
+pub(crate) mod integrity;
+
+pub use integrity::Sight;
+pub(crate) use integrity::is_enough;
+
 use libm::{cos, sin};
 use sim3x_lines::Direction;
 

@@ -10,6 +10,7 @@ use sim3x_lines::{Radio, Refused, SupplyInput};
 use sim3x_stack::{Feeds, Fitting, Kept, Stack, ToNavigator, ToStandby, Told};
 
 use super::{Installation, Readings, cockpit_lux};
+use crate::satellites;
 use crate::voice::Tuned;
 
 /// The supply of every unit on a bus of `volts`.
@@ -128,6 +129,9 @@ impl Installation {
             navigator.legs = self.stations.legs(unit, &self.suite, db);
             navigator.facts = self.stations.facts(unit, flown, clock_utc_s, db);
             navigator.procedure_answer = self.stations.procedures(unit, db);
+            if let Some(asked) = unit.asks_sky() {
+                navigator = navigator.predicting(asked, &satellites::predicted(asked));
+            }
         }
         let second_radio = self.stack.second_radio();
         let second_radio = second_radio

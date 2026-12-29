@@ -9,7 +9,8 @@ use sim3x_navigator::{
 use super::keys::Key;
 use super::writing::Writing;
 use super::{
-    entries, guidance, info, nearest, pads, plan, procedures, settings, sky, start, utilities,
+    entries, guidance, info, nearest, pads, plan, prediction, procedures, settings, sky, start,
+    utilities,
 };
 
 /// The page.
@@ -57,6 +58,7 @@ pub(super) fn pitch(view: &View) -> Option<f32> {
         PageView::Utilities(UtilitiesView::Descent(_) | UtilitiesView::Stretch(_)) => {
             Some(entries::ROW_PITCH)
         }
+        PageView::Utilities(UtilitiesView::Date(_)) => Some(prediction::LIST_PITCH),
         PageView::Home(_)
         | PageView::System(_)
         | PageView::Nearest(NearestView::Menu(_))
@@ -147,7 +149,9 @@ const fn ground(page: &PageView) -> sim_glass::Rgba8 {
             | UtilitiesView::AirEntry(..)
             | UtilitiesView::Descent(DescentView::Number(..) | DescentView::Targets(_))
             | UtilitiesView::Fuel(FuelView::Number(..))
-            | UtilitiesView::Stretch(_),
+            | UtilitiesView::Stretch(_)
+            | UtilitiesView::Date(_)
+            | UtilitiesView::Time(_),
         ) => Theme::BLACK,
         PageView::Info(InfoView::Menu | InfoView::Point(_))
         | PageView::Nearest(NearestView::Menu(_))

@@ -11,6 +11,7 @@ mod guidance;
 mod holds;
 mod nearest;
 mod parallel;
+mod prediction;
 mod preview;
 mod procedures;
 mod stretch;

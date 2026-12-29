@@ -26,6 +26,7 @@ pub(super) fn received(fix: Option<&GpsFix>, given: &ToNavigator) -> Satellites 
         quality: fix.and_then(|fix| quality(fix, given)),
         // Which of the providers it is the readings do not tell.
         corrected_by: fix.filter(|fix| fix.augmented).map(|_| Provider::Waas),
+        predicted: given.predicted,
         clock: clock.and_then(|utc_s| Seconds::new(utc_s).ok()),
     }
 }

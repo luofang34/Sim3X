@@ -265,7 +265,7 @@ impl Navigator {
     }
 
     fn right_of_utilities(&self, mut page: UtilityPage) -> Right {
-        if page.entry().is_some() {
+        if page.has_enter() {
             return Right::Enter;
         }
         match page {
