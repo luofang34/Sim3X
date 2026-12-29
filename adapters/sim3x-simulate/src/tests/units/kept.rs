@@ -169,6 +169,16 @@ where
     read.memory
 }
 
+/// `text` with more behind each of these places, of which it has one.
+fn joined(text: &str, joins: &[(&str, &str)]) -> String {
+    joins
+        .iter()
+        .fold(text.to_owned(), |written, (before, more)| {
+            assert_eq!(text.matches(before).count(), 1, "{before}");
+            written.replace(before, &format!("{before}{more}"))
+        })
+}
+
 /// Two files that a flight has left on a disk. When this fails, those of everybody who has flown
 /// would be read in part or written in another shape.
 #[test]
@@ -179,11 +189,18 @@ fn the_files_of_a_flight_long_ago_are_read_whole_and_written_alike() {
     ];
     // Who is on the intercom, and what the keys of the audio panel beside the display select, is not
     // in this file and joins the others where it is written.
-    let before = "\"intercom_3d\":false,";
-    let by_key = "\"marker_muted\":null,\"telephone_heard\":false,\"music_heard\":[false,false],";
-    let joined = format!("{before}\"on_intercom\":[true,true,false],{by_key}");
-    assert_eq!(memory.matches(before).count(), 1);
-    read_and_written::<Memory>("memory", memory, &memory.replace(before, &joined));
+    let joins = [
+        ("\"speaker\":false,", "\"passenger_address\":false,"),
+        (
+            "\"intercom_3d\":false,",
+            concat!(
+                "\"on_intercom\":[true,true,false],\"copilot_is_passenger\":false,",
+                "\"marker_muted\":null,\"telephone_heard\":false,\"music_heard\":[false,false],",
+                "\"telephone_gives_way\":false,\"music_gives_way\":[false,false],"
+            ),
+        ),
+    ];
+    read_and_written::<Memory>("memory", memory, &joined(memory, &joins));
     // Neither are what is set on the pages of the transponder, the values on the navigator's page
     // with the guidance and beside its plan, its timers, its descent and its messages at a time, and
     // what the second radio keeps besides what is there of it.
@@ -229,12 +246,7 @@ fn the_files_of_a_flight_long_ago_are_read_whole_and_written_alike() {
             ),
         ),
     ];
-    let mut written = kept.to_owned();
-    for (before, more) in joins {
-        assert_eq!(kept.matches(before).count(), 1);
-        written = written.replace(before, &format!("{before}{more}"));
-    }
-    let read = read_and_written::<Kept>("units", kept, &written);
+    let read = read_and_written::<Kept>("units", kept, &joined(kept, &joins));
     let folder = tempfile::tempdir().unwrap();
     for (name, text) in [("memory.json", memory), ("units.json", kept)] {
         std::fs::write(folder.path().join(name), text).unwrap();

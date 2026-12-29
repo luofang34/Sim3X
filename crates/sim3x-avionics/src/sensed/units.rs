@@ -137,6 +137,9 @@ pub struct RadioUnits {
     pub transponder: Option<TransponderFault>,
     /// Nothing comes from the audio panel. No message tells of it.
     pub audio_panel_silent: bool,
+    /// The talk keys of the pilot and the copilot that the audio panel finds held, wherever they
+    /// lead; none if nobody tells of them.
+    pub talk_keys: [bool; 2],
     /// The transponder has just answered an interrogation.
     pub replying: bool,
     /// The marker beacon that only a receiver on high sensitivity picks up: 0 outer,

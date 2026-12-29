@@ -10,15 +10,37 @@ pub(super) enum Intercom {
     /// At the display it has kept somebody off what everybody shares.
     Isolates(Isolation),
     /// The pilot, the copilot and the passengers are on it or not, each by a key on the panel.
-    Keys([bool; 3]),
+    Keys {
+        /// Whose keys are lit.
+        on: [bool; 3],
+        /// The copilot goes by the key of the passengers.
+        copilot_is_passenger: bool,
+    },
 }
 
 impl Intercom {
     /// As it is set on `panel`, which is worked as `kind` says.
     pub(super) const fn of(panel: &AudioPanel, kind: AudioPanelKind) -> Self {
         match kind {
-            AudioPanelKind::OwnKeys => Self::Keys(panel.on_intercom),
+            AudioPanelKind::OwnKeys => Self::Keys {
+                on: panel.on_intercom,
+                copilot_is_passenger: panel.copilot_is_passenger,
+            },
             AudioPanelKind::Remote | AudioPanelKind::None => Self::Isolates(panel.isolation),
+        }
+    }
+
+    /// The place that `seat` counts as (190-01134-12, "Copilot Configured as Crew or Passenger").
+    pub(super) const fn place(self, seat: Seat) -> Seat {
+        match (self, seat) {
+            (
+                Self::Keys {
+                    copilot_is_passenger: true,
+                    ..
+                },
+                Seat::Copilot,
+            ) => Seat::Passengers,
+            _ => seat,
         }
     }
 
@@ -27,7 +49,7 @@ impl Intercom {
     pub(super) const fn has_radios(self, seat: Seat) -> bool {
         match (self, seat) {
             (_, Seat::Pilot) => true,
-            (Self::Keys(on), _) => is_on(on, seat),
+            (Self::Keys { on, .. }, _) => is_on(on, self.place(seat)),
             (Self::Isolates(who), Seat::Copilot) => !matches!(who, Isolation::Pilot),
             (Self::Isolates(who), Seat::Passengers) => matches!(who, Isolation::None),
         }
@@ -38,9 +60,11 @@ impl Intercom {
     /// guide of a sister unit, as that of the panel says nothing of them there).
     pub(super) const fn radios_behind(self, panel: &AudioPanel) -> [bool; 2] {
         match self {
-            Self::Keys([_, _, true]) => panel.com_selected(),
+            Self::Keys {
+                on: [_, _, true], ..
+            } => panel.com_selected(),
             Self::Isolates(Isolation::None) if !panel.split => panel.com_heard,
-            Self::Keys(_) | Self::Isolates(_) => [false; 2],
+            Self::Keys { .. } | Self::Isolates(_) => [false; 2],
         }
     }
 
@@ -48,11 +72,13 @@ impl Intercom {
     /// always hear each other.
     pub(super) const fn connects(self, listener: Seat, speaking: Seat) -> bool {
         use Seat::{Copilot, Passengers, Pilot};
-        match (listener, speaking) {
-            (Pilot, Pilot) | (Copilot, Copilot) => false,
+        if matches!((listener, speaking), (Pilot, Pilot) | (Copilot, Copilot)) {
+            return false;
+        }
+        match (self.place(listener), self.place(speaking)) {
             (Passengers, Passengers) => true,
-            _ => match self {
-                Self::Keys(on) => is_on(on, listener) && is_on(on, speaking),
+            (listener, speaking) => match self {
+                Self::Keys { on, .. } => is_on(on, listener) && is_on(on, speaking),
                 Self::Isolates(Isolation::None) => true,
                 Self::Isolates(Isolation::Pilot) => {
                     !matches!(listener, Pilot) && !matches!(speaking, Pilot)

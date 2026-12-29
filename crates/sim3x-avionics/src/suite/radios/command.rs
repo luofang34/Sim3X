@@ -57,7 +57,8 @@ impl Radios {
             }
             RadioCommand::Hear(id, on) => self.audio.hear(id, on)?,
             RadioCommand::Microphone(n) => self.audio.talk_on(n)?,
-            RadioCommand::Audio(switch) => self.audio.work(switch, sensed.marker),
+            RadioCommand::Audio(switch) => self.audio.work(switch),
+            RadioCommand::Key(key, is_in) => self.audio.follow_key(key, is_in, sensed.marker)?,
             RadioCommand::PlayBack => self.audio.played = self.audio.played.wrapping_add(1),
             RadioCommand::Isolate(who) => self.audio.isolation = who,
             RadioCommand::User(command) => command.apply(&mut self.user)?,
@@ -90,7 +91,8 @@ impl RadioCommand {
             | Self::Audio(_)
             | Self::Intercom(..)
             | Self::PlayBack
-            | Self::Isolate(_) => sensed.audio_panel_works(),
+            | Self::Isolate(_)
+            | Self::Key(..) => sensed.audio_panel_works(),
             Self::Swap(id)
             | Self::Standby(id, _)
             | Self::Active(id, _)
@@ -139,6 +141,7 @@ impl RadioCommand {
             Self::Hear(..)
             | Self::Microphone(_)
             | Self::Audio(_)
+            | Self::Key(..)
             | Self::PlayBack
             | Self::Intercom(..)
             | Self::Isolate(_)

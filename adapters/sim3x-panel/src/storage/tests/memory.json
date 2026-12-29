@@ -450,6 +450,7 @@
         false
       ],
       "speaker": false,
+      "passenger_address": false,
       "marker_heard": false,
       "marker_high": false,
       "monitor_mute": false,
@@ -467,9 +468,15 @@
         true,
         false
       ],
+      "copilot_is_passenger": false,
       "marker_muted": null,
       "telephone_heard": false,
       "music_heard": [
+        false,
+        false
+      ],
+      "telephone_gives_way": false,
+      "music_gives_way": [
         false,
         false
       ],

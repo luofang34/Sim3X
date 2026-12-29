@@ -309,7 +309,7 @@ impl Installation {
         let (attitude, aligning) = self.alignment.step(reference, dt_s);
         let units = RadioUnits {
             com: voices.faults,
-            ..self.transponder(&readings, on_ground, primary.speaks)
+            ..self.other_units(&readings, on_ground, primary.speaks)
         };
         let sensed = Sensed {
             uptime_s: self.uptime_s,
