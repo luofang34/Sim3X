@@ -2,7 +2,7 @@
 
 use sim_glass::Theme;
 use sim3x_navigator::{
-    Action, CourseView, DirectTab, DirectTouch, DirectView, Key, LeftKey, PlanPageView, PlanTouch,
+    Action, DirectTab, DirectTouch, DirectView, Key, LeftKey, PlanNumber, PlanPageView, PlanTouch,
     Touch, WaypointKind,
 };
 
@@ -10,6 +10,9 @@ use super::bench::Bench;
 use super::planning::{planning, press, press_word};
 use super::route::waypoint;
 use super::{PageView, ink, touched};
+
+/// The key with the course.
+const COURSE: &str = PlanNumber::Course.as_str();
 
 fn opened(mut bench: Bench) -> Bench {
     bench.act(Action::Down(Key::DirectTo));
@@ -43,7 +46,7 @@ fn a_waypoint_of_the_plan_is_chosen_with_a_course_and_flown_to() {
     for word in ["BRG:", "DIS:", "12.5 NM", "Oregon", "025\u{b0}"] {
         assert!(page.says(word), "{word}");
     }
-    press_direct(&mut bench, CourseView::TITLE, DirectTouch::Course);
+    press_direct(&mut bench, COURSE, DirectTouch::Course);
     for digit in [2, 0, 4] {
         press(&mut bench, Touch::Digit(digit));
     }
@@ -63,7 +66,7 @@ fn what_cannot_be_done_yet_is_grey() {
     let empty = ink(&bench);
     assert!(empty.says(DirectView::EMPTY));
     let remove = LeftKey::RemoveDirect { works: false }.as_str();
-    for word in ["Activate", "Hold", CourseView::TITLE, remove] {
+    for word in ["Activate", "Hold", COURSE, remove] {
         let shown = empty.word(word);
         assert_eq!(shown.colour, Theme::DISABLED, "{word}");
         let at = shown.over.centre();

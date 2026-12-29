@@ -3,7 +3,6 @@
 use sim3x_lines::{Direction, Miles};
 
 use crate::navigator::Navigator;
-use crate::number::NumberEntry;
 use crate::plan::{DirectPage, DirectTab, PLAN_IN_VIEW, Place, RowKind, Waypoint};
 use crate::text::Text;
 use crate::view::LINES_IN_VIEW;
@@ -85,18 +84,6 @@ impl From<Place> for NearestLine {
             ahead: place.ahead,
         }
     }
-}
-
-/// The keypad for the course (fig. 5-2).
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct CourseView {
-    /// The course, counted as the crew wants it.
-    pub entry: NumberEntry,
-}
-
-impl CourseView {
-    /// Its title, and the name of the key that leads to it.
-    pub const TITLE: &str = "Course To";
 }
 
 impl Navigator {

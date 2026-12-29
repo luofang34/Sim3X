@@ -6,6 +6,8 @@
 
 mod direct;
 mod guidance;
+mod keys;
+mod parallel;
 mod places;
 mod work;
 
@@ -24,9 +26,11 @@ pub(crate) use guidance::GuidancePage;
 pub use guidance::{
     CourseSource, Destination, Guidance, GuidanceTouch, Leg, LegBegin, Sequence, Stop,
 };
+pub use keys::{PlanKey, WaypointKey};
+pub use parallel::{Beside, Hand, ParallelTouch, ParallelTrack};
 pub use places::{Around, FOUND, NEAREST_NM, Place, Places, Search};
 pub(crate) use work::{IdentPage, PlanPage, Purpose};
-pub use work::{PlanKey, PlanQuestion, PlanTouch, WaypointKey};
+pub use work::{PlanNumber, PlanQuestion, PlanTouch};
 
 /// Places of an identifier on the keypad (sec. 4.1).
 pub const IDENT_PLACES: usize = 6;
@@ -54,6 +58,8 @@ pub struct Plan {
     pub direct: Option<Waypoint>,
     /// Where the aircraft is from the last airport of the plan.
     pub airport: Option<Apart>,
+    /// What there is of a course beside it.
+    pub beside: Beside,
 }
 
 /// Where the aircraft is from a place, straight over the ground.
@@ -189,6 +195,8 @@ pub enum PlanRequest {
     Suspend,
     /// Lets it go on.
     Resume,
+    /// Flies beside the plan, or along it again (sec. 4.3.5).
+    Parallel(Option<ParallelTrack>),
     /// Shows the other source on the course indicator (sec. 8.4).
     Follow(CourseSource),
 }

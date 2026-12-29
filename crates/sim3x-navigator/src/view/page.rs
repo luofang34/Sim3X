@@ -1,6 +1,6 @@
 //! What stands on the pages.
 
-use sim3x_lines::Direction;
+use sim3x_lines::{Direction, Seconds};
 
 use crate::database::DATABASES;
 use crate::day::Day;
@@ -10,6 +10,7 @@ use crate::message::Message;
 use crate::navigator::Navigator;
 use crate::number::NumberEntry;
 use crate::pages::Page;
+use crate::plan::Beside;
 use crate::text::Text;
 use crate::view::find::{
     DetailsView, DialView, FindView, NameView, NearestFrequenciesView, OwnView, OwnsView, PlanView,
@@ -206,12 +207,14 @@ impl HomeView {
 }
 
 /// The list of messages.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MessagesView {
     /// What they call the unit.
     pub name: &'static str,
     /// The messages in view.
     pub lines: [Option<Message>; MESSAGES_IN_VIEW],
+    /// How long the course beside the plan goes on, once it is close to its end.
+    pub parallel_ends: Option<Seconds>,
 }
 
 impl MessagesView {
@@ -266,6 +269,10 @@ impl Navigator {
                 PageView::Messages(MessagesView {
                     name: self.setup.product.short_name,
                     lines: core::array::from_fn(|_| shown.next()),
+                    parallel_ends: match self.beside_the_plan() {
+                        Beside::Flown(left) => left,
+                        Beside::Possible | Beside::Impossible => None,
+                    },
                 })
             }
             Page::Plan(page) => PageView::Planning(self.plan_page(page)),

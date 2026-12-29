@@ -5,6 +5,7 @@ mod fields;
 mod guidance;
 mod info;
 mod nearest;
+mod parallel;
 
 use sim3x_lines::{GroundSpeed, Miles};
 
@@ -48,6 +49,7 @@ fn plan(idents: &[&str], active: Option<usize>) -> Plan {
         }),
         direct: None,
         airport: None,
+        beside: Beside::Impossible,
     }
 }
 

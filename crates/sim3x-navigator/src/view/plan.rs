@@ -5,15 +5,17 @@ use sim3x_lines::{Direction, Miles};
 use crate::keyboard::KeySet;
 use crate::name::NameEntry;
 use crate::navigator::Navigator;
+use crate::number::NumberEntry;
 use crate::plan::{
-    IDENT_PLACES, PLAN_IN_VIEW, Place, PlanField, PlanKey, PlanPage, PlanPoint, PlanQuestion,
-    PlanRow, RowKind, Waypoint, WaypointKey,
+    Beside, IDENT_PLACES, PLAN_IN_VIEW, Place, PlanField, PlanKey, PlanNumber, PlanPage, PlanPoint,
+    PlanQuestion, PlanRow, RowKind, Waypoint, WaypointKey,
 };
 use crate::scroll::Scroll;
 use crate::text::Text;
 use crate::units::NavAngle;
 use crate::view::LINES_IN_VIEW;
-use crate::view::direct::{CourseView, DirectView};
+use crate::view::direct::DirectView;
+use crate::view::parallel::ParallelView;
 
 /// A page that has to do with the plan.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -32,8 +34,10 @@ pub enum PlanPageView {
     Several(SeveralView),
     /// The page for a direct course.
     Direct(DirectView),
-    /// The keypad for that course.
-    Course(CourseView),
+    /// The page for a course beside the plan.
+    Parallel(ParallelView),
+    /// The keypad for a number.
+    Number(PlanNumber, NumberEntry),
 }
 
 /// The list of the points of the plan (sec. 4.2).
@@ -136,11 +140,21 @@ impl WaypointView {
 pub struct PlanMenuView {
     /// Its keys, and whether they do anything now.
     pub keys: [(PlanKey, bool); PlanKey::ALL.len()],
+    /// The aircraft flies beside the plan, which a key ends then (sec. 4.3.5).
+    pub is_beside: bool,
 }
 
 impl PlanMenuView {
     /// Its title.
     pub const TITLE: &str = "Active Flight Plan Menu";
+
+    /// The words of `key`.
+    pub const fn words(&self, key: PlanKey) -> &'static str {
+        match key {
+            PlanKey::ParallelTrack if self.is_beside => "Deactivate PTK",
+            _ => key.as_str(),
+        }
+    }
 }
 
 /// The question before something is done.
@@ -218,7 +232,8 @@ impl Navigator {
         match page {
             PlanPage::List(moved) => PlanPageView::List(self.plan_list(self.list_scroll(moved))),
             PlanPage::Direct(page) => PlanPageView::Direct(self.direct_view(page)),
-            PlanPage::Course(entry) => PlanPageView::Course(CourseView { entry }),
+            PlanPage::Parallel(track) => PlanPageView::Parallel(self.parallel_view(track)),
+            PlanPage::Number(number, entry) => PlanPageView::Number(number, entry),
             PlanPage::Options(point, kind, _) => PlanPageView::Options(WaypointView {
                 point,
                 kind,
@@ -226,6 +241,7 @@ impl Navigator {
             }),
             PlanPage::Menu => PlanPageView::Menu(PlanMenuView {
                 keys: PlanKey::ALL.map(|key| (key, self.plan_key_works(key))),
+                is_beside: matches!(self.beside_the_plan(), Beside::Flown(_)),
             }),
             PlanPage::Asks(question) => {
                 let view = QuestionView {

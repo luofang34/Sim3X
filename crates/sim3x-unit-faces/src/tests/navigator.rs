@@ -7,6 +7,7 @@ mod fields;
 mod guidance;
 mod info;
 mod nearest;
+mod parallel;
 mod planning;
 mod route;
 mod walk;

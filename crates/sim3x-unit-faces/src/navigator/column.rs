@@ -3,11 +3,11 @@
 use sim_glass::{Canvas, PageCaps, Point, Rect, Rgba8, Theme, pt};
 use sim3x_navigator::{
     Annunciations, DirectTouch, Field, FieldFunction, FieldPage, Filter, Found, GuidanceTouch,
-    GuidanceView, Ink, KnobWords, LeftKey, MessageKey, PageView, PlanPageView, PlanTouch,
-    RadioWindow, Right, Side, SubKey, SystemKey, SystemPage, Touch, View, Written,
+    GuidanceView, Ink, KnobWords, LeftKey, MessageKey, PageView, ParallelTouch, PlanPageView,
+    PlanTouch, RadioWindow, Right, Side, SubKey, SystemKey, SystemPage, Touch, View, Written,
 };
 
-use super::keys::{Key, Look, Way};
+use super::keys::{Key, Look, Sign, Way};
 use super::writing::{Writing, in_lines};
 use crate::faces::bold;
 
@@ -134,7 +134,7 @@ fn can_enter(page: &PageView) -> bool {
         PageView::OwnName(page) => !page.entry.text().is_empty(),
         PageView::Own(page) => page.frequency.is_some() && !page.name.is_empty(),
         PageView::Planning(PlanPageView::Ident(page)) => page.found.is_some(),
-        PageView::Planning(PlanPageView::Course(page)) => page.entry.value().is_some(),
+        PageView::Planning(PlanPageView::Number(_, entry)) => entry.value().is_some(),
         PageView::Guidance(GuidanceView::Course(entry)) => entry.value().is_some(),
         _ => false,
     }
@@ -152,7 +152,15 @@ fn at_the_right(view: &View) -> Vec<Key> {
         }
         Right::ActivateDirect(has_waypoint) => {
             let touch = Touch::Plan(PlanTouch::Direct(DirectTouch::Activate));
-            vec![Key::new(RIGHT_KEY, Look::Direct("Activate"), touch).working(has_waypoint)]
+            vec![
+                Key::new(RIGHT_KEY, Look::Signed(Sign::Direct, "Activate"), touch)
+                    .working(has_waypoint),
+            ]
+        }
+        Right::ActivateParallel(is_possible) => {
+            let touch = Touch::Plan(PlanTouch::Parallel(ParallelTouch::Activate));
+            let look = Look::Signed(Sign::Parallel, "Activate");
+            vec![Key::new(RIGHT_KEY, look, touch).working(is_possible)]
         }
         Right::Map => {
             vec![Key::words(

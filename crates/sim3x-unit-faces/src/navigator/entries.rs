@@ -4,9 +4,9 @@
 use sim_glass::{Canvas, PageCaps, Point, Rect, Text, Theme, polar, pt};
 use sim3x_lines::{Direction, Miles};
 use sim3x_navigator::{
-    Angle, ChoiceView, DetailsView, EntryLine, FieldTab, FindView, Frequency, MessagesView,
-    NearestFrequenciesView, OwnView, OwnsView, PlanView, RecentView, Setting, Side, StationView,
-    Touch,
+    Angle, ChoiceView, DetailsView, EntryLine, FieldTab, FindView, Frequency, Message,
+    MessagesView, NearestFrequenciesView, OwnView, OwnsView, PlanView, RecentView, Setting, Side,
+    StationView, Touch,
 };
 
 use super::keys::{Key, Look};
@@ -77,7 +77,11 @@ pub(super) fn messages(canvas: &mut Canvas<'_>, page: &MessagesView) {
         let named = message.title(page.name).to_string();
         canvas.text_fitted(pt(left, row.y + 15.0), style, room, &named);
         let small = bold(PageCaps::SMALL, Theme::LABEL).left();
-        let text = message.text(page.name).to_string();
+        let mut text = message.text(page.name).to_string();
+        if let (Message::ParallelEnds, Some(left)) = (message, page.parallel_ends) {
+            text.truncate(text.trim_end_matches('.').len());
+            text.push_str(&format!(" in {:.0} seconds.", left.get()));
+        }
         for (nth, line) in wrapped(canvas, small, room, &text).iter().enumerate() {
             let y = row.y + 36.0 + 17.0 * nth as f32;
             canvas.text_fitted(pt(left, y), small, room, line);

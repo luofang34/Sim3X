@@ -164,7 +164,7 @@ impl Navigator {
             | Page::Fuel(..)
             | Page::Amount(..)
             | Page::OwnName(..)
-            | Page::Plan(PlanPage::Ident(_) | PlanPage::Course(_))
+            | Page::Plan(PlanPage::Ident(_) | PlanPage::Number(..))
             | Page::Guidance(GuidancePage::Course(_)) => Err(Refused::KeyInhibited),
             // They lead to another waypoint (fig. 5-3); that the first click is only that is
             // assumed.

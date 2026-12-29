@@ -161,7 +161,8 @@ fn kind_of_plan(page: &PlanPageView) -> String {
             DirectView::List(DirectList::Nearest(_)) => "direct_nearest",
         }
         .to_owned(),
-        PlanPageView::Course(_) => "direct_course".to_owned(),
+        PlanPageView::Parallel(_) => "parallel".to_owned(),
+        PlanPageView::Number(number, _) => format!("number_{}", number.as_str()),
     };
     let signs = name
         .chars()

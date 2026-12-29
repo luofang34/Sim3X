@@ -2,7 +2,8 @@
 
 use sim_glass::{Canvas, PageCaps, Point, Rect, Theme, pt};
 use sim3x_navigator::{
-    Amount, AmountView, DialView, FuelField, KeySet, NameView, NumberEntry, NumberView, Touch,
+    Amount, AmountView, DialView, FuelField, KeySet, NameView, NumberEntry, NumberView, PlanNumber,
+    Touch,
 };
 
 use super::keys::{Key, Look, Way};
@@ -160,6 +161,19 @@ pub(super) fn course(canvas: &mut Canvas<'_>, title: &str, number: &NumberEntry)
     let value = number.value();
     let value = value.map_or_else(|| "___\u{b0}".to_owned(), |deg| format!("{deg:03.0}\u{b0}"));
     entry(canvas, title, &value, number.is_changed());
+}
+
+/// The keypad for a number on a page with the plan.
+pub(super) fn of_plan(canvas: &mut Canvas<'_>, number: PlanNumber, entered: &NumberEntry) {
+    let title = number.as_str();
+    match number {
+        PlanNumber::Course => course(canvas, title, entered),
+        PlanNumber::Offset => {
+            let miles = entered.value();
+            let value = miles.map_or_else(|| "__ NM".to_owned(), |miles| format!("{miles:.0} NM"));
+            entry(canvas, title, &value, entered.is_changed());
+        }
+    }
 }
 
 /// The title and the field under it. What nobody has changed yet is highlighted as a whole.

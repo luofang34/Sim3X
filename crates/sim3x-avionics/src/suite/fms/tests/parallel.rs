@@ -202,22 +202,33 @@ fn a_change_of_the_plan_moves_the_course() {
     assert!((right - 5.0).abs() < 0.3 && shown.abs() < 0.1, "{right}");
 }
 
+/// What a crew that only looks at it is told.
+fn could_be(flier: &Flier, side: Side, nm: f64) -> bool {
+    let track = ParallelTrack { side, nm };
+    flier.suite.fms.could_fly_beside(track)
+}
+
 #[test]
 fn what_cannot_be_flown_beside_is_refused() {
     let mut flier = along(60.0);
+    assert!(could_be(&flier, Side::Right, 5.0));
     for nm in [0.5, 100.0, f64::NAN] {
+        assert!(!could_be(&flier, Side::Left, nm), "{nm}");
         let refused = flier.ask(beside(Side::Left, nm));
         assert_eq!(refused, Err(Refusal::ValueOutOfRange), "{nm}");
     }
     // Inside this corner there is no room so far from the plan.
     let none = Err(PlanRefusal::NoParallel.into());
+    assert!(!could_be(&flier, Side::Right, 80.0));
     assert_eq!(flier.ask(beside(Side::Right, 80.0)), none);
     assert!(!is_beside(&flier));
     let to = flier.suite.fms.plan.legs[2].point().unwrap().clone();
     flier.send(plan(PlanCommand::DirectTo(Box::new(to), None)));
+    assert!(!could_be(&flier, Side::Right, 5.0));
     assert_eq!(flier.ask(beside(Side::Right, 5.0)), none);
     flier.send(plan(PlanCommand::Source(PlanSource::Internal)));
     let only = Err(PlanRefusal::NavigatorOnly.into());
+    assert!(!could_be(&flier, Side::Right, 5.0));
     assert_eq!(flier.ask(beside(Side::Right, 5.0)), only);
 }
 

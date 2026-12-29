@@ -260,9 +260,8 @@ impl Navigator {
     fn type_digit(&mut self, digit: u8) -> Result<(), Refused> {
         match &mut self.session.pages.shown {
             Page::Fuel(_, entry) | Page::Amount(_, entry, _) => entry.digit(digit),
-            Page::Plan(PlanPage::Course(entry)) | Page::Guidance(GuidancePage::Course(entry)) => {
-                entry.digit(digit)
-            }
+            Page::Plan(PlanPage::Number(_, entry))
+            | Page::Guidance(GuidancePage::Course(entry)) => entry.digit(digit),
             Page::Dial(dial) if dial.asks.is_none() => dial.entry.digit(digit),
             _ => Err(Refused::KeyInhibited),
         }
@@ -274,9 +273,8 @@ impl Navigator {
             Page::Dial(dial) if dial.asks.is_none() => dial.entry.erase(),
             Page::OwnName(_, entry) => entry.erase(),
             Page::Plan(PlanPage::Ident(page)) => page.entry.erase(),
-            Page::Plan(PlanPage::Course(entry)) | Page::Guidance(GuidancePage::Course(entry)) => {
-                entry.erase()
-            }
+            Page::Plan(PlanPage::Number(_, entry))
+            | Page::Guidance(GuidancePage::Course(entry)) => entry.erase(),
             _ => return Err(Refused::KeyInhibited),
         }
         Ok(())
@@ -300,7 +298,7 @@ impl Navigator {
                 | Page::Dial(_)
                 | Page::OwnName(..)
                 | Page::Own(..)
-                | Page::Plan(PlanPage::Ident(_) | PlanPage::Course(_))
+                | Page::Plan(PlanPage::Ident(_) | PlanPage::Number(..))
                 | Page::Guidance(GuidancePage::Course(_))
         )
     }
@@ -314,7 +312,7 @@ impl Navigator {
             Page::OwnName(_, entry) => self.take_own_name(entry.text()),
             Page::Own(side, draft) => self.store_own(side, draft),
             Page::Plan(PlanPage::Ident(page)) => self.enter_ident(page),
-            Page::Plan(PlanPage::Course(entry)) => self.enter_course(&entry),
+            Page::Plan(PlanPage::Number(number, entry)) => self.enter_plan_number(number, &entry),
             Page::Guidance(GuidancePage::Course(entry)) => self.hold_entered(&entry),
             _ => Err(Refused::KeyInhibited),
         }
