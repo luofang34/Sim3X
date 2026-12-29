@@ -2,6 +2,7 @@
 
 mod direct;
 mod facts;
+mod fields;
 mod guidance;
 mod nearest;
 
@@ -76,11 +77,13 @@ impl Planning {
         let unit = bench.stack.navigator().unwrap();
         (bench.told.navigator.answer, _) = self.stations.answer(unit, &flown.plan, world);
         bench.told.navigator.places = self.stations.places(unit, flown, world);
+        bench.told.navigator.safe = self.stations.safe_heights(unit, flown, world);
         let clock = bench.told.navigator.clock_utc_s;
         bench.told.navigator.facts = self.stations.facts(unit, flown, clock, world);
         bench.told.navigator.plan = bench.stack.plan(&bench.suite);
         bench.told.navigator.leg = bench.stack.leg(&bench.suite);
         bench.told.navigator.course_source = bench.stack.course_source(&bench.suite);
+        bench.told.navigator.air = bench.stack.air(&bench.suite);
         bench.told.navigator.variation_deg = Some(bench.suite.flight.variation_deg);
         bench.step();
     }

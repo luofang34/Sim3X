@@ -52,6 +52,17 @@ pub struct Plan {
     pub active: Option<ActiveRow>,
     /// The point outside the plan to which the aircraft flies instead.
     pub direct: Option<Waypoint>,
+    /// Where the aircraft is from the last airport of the plan.
+    pub airport: Option<Apart>,
+}
+
+/// Where the aircraft is from a place, straight over the ground.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Apart {
+    /// The true direction from there.
+    pub direction: Direction,
+    /// How far it is.
+    pub distance: Miles,
 }
 
 /// The leg of the plan that is flown.

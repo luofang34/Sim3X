@@ -135,6 +135,13 @@ pub fn sound_kt(celsius: f64) -> f64 {
     38.967_85 * sqrt((celsius + 273.15).max(1.0))
 }
 
+/// The temperature of air that a probe stops at `mach`, Celsius: it is warmer than the air of
+/// `static_c` around it by the square of that number.
+#[must_use]
+pub fn total_c(static_c: f64, mach: f64) -> f64 {
+    (static_c + 273.15) * (1.0 + 0.2 * mach * mach) - 273.15
+}
+
 fn true_airspeed_kt(air: &AirData) -> Option<f64> {
     Some(air.ias_kt / sqrt(density_ratio(air.pressure_alt_ft, air.oat_c?)))
 }
@@ -237,6 +244,12 @@ impl FlightData {
     #[must_use]
     pub fn telling_tas_kt(&self) -> Option<f64> {
         self.tas_kt.filter(|kt| *kt > IDLE_TAS_KT)
+    }
+
+    /// The Mach number in air of `static_c`, while the airspeed says anything.
+    #[must_use]
+    pub fn mach(&self, static_c: f64) -> Option<f64> {
+        self.telling_tas_kt().map(|kt| kt / sound_kt(static_c))
     }
 
     /// Drift of the aircraft: its track less its heading, degrees, right positive.

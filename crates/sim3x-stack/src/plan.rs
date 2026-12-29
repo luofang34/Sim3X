@@ -21,8 +21,8 @@ use sim3x_avionics::suite::fms::{
 use sim3x_avionics::suite::nav::{NAVIGATOR_RECEIVER, NavSource};
 use sim3x_lines::{Direction, Miles};
 use sim3x_navigator::{
-    ActiveRow, CourseSource, PLAN_ROWS, Plan, PlanPoint, PlanRequest, PlanRow, RowKind, Text,
-    Waypoint,
+    ActiveRow, Apart, CourseSource, PLAN_ROWS, Plan, PlanPoint, PlanRequest, PlanRow, RowKind,
+    Text, Waypoint,
 };
 
 use crate::Stack;
@@ -103,7 +103,18 @@ fn shown(suite: &Suite, from: usize) -> Plan {
             is_direct: matches!(kind, Some(LegKind::DirectToPlan(_))),
         }),
         direct: direct.and_then(waypoint),
+        airport: from_airport(flown, suite),
     }
+}
+
+/// Where the aircraft is from the last airport of the plan `flown`.
+fn from_airport(flown: &Navigation, suite: &Suite) -> Option<Apart> {
+    let here = suite.sensed.navigator.fix.as_ref()?.at;
+    let airport = flown.plan.destination()?.at;
+    Some(Apart {
+        direction: Direction::new(wrap_360(airport.course_deg(here))).ok()?,
+        distance: Miles::new(airport.distance_nm(here)).ok()?,
+    })
 }
 
 /// What the row of `leg` is called, by which a request finds it again.

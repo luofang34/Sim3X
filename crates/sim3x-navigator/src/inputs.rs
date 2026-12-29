@@ -1,6 +1,6 @@
 //! What reaches the unit.
 
-use sim3x_lines::{ComChannel, Direction, NavSignal, PressureAltitude};
+use sim3x_lines::{ComChannel, Direction, Height, NavSignal, PressureAltitude};
 
 use crate::database::{Card, DATABASES, Databases};
 use crate::info::Facts;
@@ -48,6 +48,11 @@ pub struct Inputs {
     pub places: Option<Places>,
     /// The magnetic variation where the aircraft is, degrees, east positive.
     pub variation_deg: Option<f64>,
+    /// What the display tells of the air.
+    pub air: Air,
+    /// How high the ground around the aircraft and its way wants it to be, while the unit
+    /// [shows that](crate::Navigator::shows_safe_heights).
+    pub safe: SafeHeights,
     /// The databases that do not go together. What counts as that no document at hand tells, so
     /// whoever has them decides.
     pub conflicts: Databases,
@@ -88,6 +93,8 @@ impl Inputs {
             places: None,
             facts: None,
             variation_deg: None,
+            air: Air::NONE,
+            safe: SafeHeights::NONE,
             conflicts: [None; DATABASES],
             answers: [false; CONNECTED],
             cockpit_light: None,
@@ -96,6 +103,44 @@ impl Inputs {
             faults: Faults::NONE,
         }
     }
+}
+
+/// The air as the display measures it, which tells the unit so (190-01115-01 Rev. BA, sec. 31.4.22).
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Air {
+    /// Its temperature, Celsius.
+    pub static_c: Option<f64>,
+    /// That with the heat of the speed, Celsius.
+    pub total_c: Option<f64>,
+    /// How fast the aircraft goes through it, knots.
+    pub true_kt: Option<f64>,
+}
+
+impl Air {
+    /// Nobody tells anything of it.
+    pub const NONE: Self = Self {
+        static_c: None,
+        total_c: None,
+        true_kt: None,
+    };
+}
+
+/// The heights that clear everything within ten nautical miles, from the grid that is published
+/// (sec. 18.1).
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct SafeHeights {
+    /// Of the aircraft.
+    pub around: Option<Height>,
+    /// Of the course that it is to fly.
+    pub route: Option<Height>,
+}
+
+impl SafeHeights {
+    /// None is known.
+    pub const NONE: Self = Self {
+        around: None,
+        route: None,
+    };
 }
 
 /// What the unit finds wrong with itself.

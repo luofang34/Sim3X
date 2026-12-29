@@ -2,11 +2,11 @@ use sim3x_lines::{Guidance, NavFault, NavSignal, Offset, SlopeOffset};
 
 use super::*;
 
-fn ident(name: &str) -> StationIdent {
+pub(super) fn ident(name: &str) -> StationIdent {
     StationIdent::new(name).unwrap()
 }
 
-fn localizer(khz: u32, name: &str) -> NavSignal {
+pub(super) fn localizer(khz: u32, name: &str) -> NavSignal {
     NavSignal {
         channel: nav(khz),
         ident: Some(ident(name)),

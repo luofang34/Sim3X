@@ -37,7 +37,7 @@ impl Navigator {
     /// The signal of the station on the active channel. One that was received before the unit
     /// was tuned elsewhere is not. Without its own receiver the glide slope is missing, and
     /// the rest goes on (NFL-006).
-    fn nav_signal(&self) -> Option<NavSignal> {
+    pub(crate) fn nav_signal(&self) -> Option<NavSignal> {
         let active = self.memory.radios.nav.channels.active;
         let signal = self.inputs.nav_received?;
         if self.has_failed(Side::Nav) || signal.channel != active {

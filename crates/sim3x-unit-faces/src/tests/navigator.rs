@@ -3,6 +3,7 @@
 
 mod bench;
 mod direct;
+mod fields;
 mod guidance;
 mod info;
 mod nearest;
@@ -27,6 +28,7 @@ pub(super) fn shots(faces: &mut UnitFaces) -> Vec<(String, UnitFrame)> {
     let mut shown = pages();
     shown.extend(planning::shots());
     shown.extend(guidance::shots());
+    shown.extend(fields::shots());
     shown.extend(info::shots());
     let mut talking = Bench::new();
     talking.inputs.talks = true;

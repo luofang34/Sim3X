@@ -13,7 +13,7 @@ use sim3x_navigator::{
 use super::*;
 
 /// The airport to the west and a point behind it, with the page on the screen of the unit.
-fn guided() -> Planning {
+pub(super) fn guided() -> Planning {
     let mut planning = Planning::with(&["KTST", "BRAVO", "ALPHA"]);
     planning.touch(Touch::Back);
     planning.touch(Touch::Home(HomeKey::DefaultNavigation));
@@ -21,11 +21,11 @@ fn guided() -> Planning {
 }
 
 impl Planning {
-    fn guide(&mut self, touch: GuidanceTouch) {
+    pub(super) fn guide(&mut self, touch: GuidanceTouch) {
         self.touch(Touch::Guidance(touch));
     }
 
-    fn guidance(&self) -> GuidanceShown {
+    pub(super) fn guidance(&self) -> GuidanceShown {
         match self.page() {
             PageView::Guidance(GuidanceView::Shown(page)) => page,
             page => panic!("{page:?}"),
@@ -106,6 +106,13 @@ fn the_needle_lies_on_the_side_of_the_course() {
         let needle = begun.guidance().needle.unwrap();
         assert_eq!(needle.right.unwrap() > 0.0, is_right, "{needle:?}");
         assert_eq!(needle.to_from, Some(ToFrom::To));
+        let Some(FieldValue::CrossTrack(right_nm)) = begun.value("XTK") else {
+            panic!("{:?}", begun.value("XTK"));
+        };
+        assert!(
+            (right_nm - across_deg / 90.0 * 0.3).abs() < 1e-3,
+            "{right_nm}"
+        );
     }
 }
 
@@ -231,7 +238,7 @@ fn the_end_of_the_plan_is_as_far_as_its_legs_are_long() {
 
 impl Planning {
     /// A copy whose readings `change` has changed.
-    fn clone_with(&self, change: impl FnOnce(&mut Bench)) -> Self {
+    pub(super) fn clone_with(&self, change: impl FnOnce(&mut Bench)) -> Self {
         let mut copy = Self {
             bench: self.bench.clone(),
             stations: self.stations.clone(),

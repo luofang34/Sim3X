@@ -1,14 +1,13 @@
 //! The field at the right under the windows of the radios (NUN-025, NSY-033), and those on the
 //! page with the guidance (sec. 1.11.1).
 
+mod value;
+
 use serde::{Deserialize, Serialize};
-use sim3x_lines::{GroundSpeed, Height, Miles, Seconds};
 
 use crate::choices::choices;
-use crate::clock::Clock;
-use crate::navigator::Navigator;
-use crate::text::Text;
-use crate::view::Angle;
+
+pub use value::{FieldValue, Received};
 
 choices!(
     /// Values that can stand there (NSY-034). The first is the one of the figures.
@@ -235,57 +234,6 @@ impl FieldTab {
             Self::Data => FieldData::ALL.get(place).copied().map(Field::Data),
             Self::Function => FieldFunction::ALL.get(place).copied().map(Field::Function),
             Self::Page => FieldPage::ALL.get(place).copied().map(Field::Page),
-        }
-    }
-}
-
-/// A value in the field.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum FieldValue {
-    /// The ground speed.
-    Speed(GroundSpeed),
-    /// A height.
-    Height(Height),
-    /// A direction, counted as the crew wants it.
-    Angle(Angle),
-    /// A time of day.
-    Time(Clock),
-    /// The flow of the fuel, in the unit that is chosen.
-    Flow(f64),
-    /// A waypoint.
-    Name(Text<8>),
-    /// A distance.
-    Distance(Miles),
-    /// How long something takes.
-    Duration(Seconds),
-}
-
-impl Navigator {
-    /// The value that `field` shows. None stands for dashes: without a position nothing that rests
-    /// on it is known (NGP-022), and of some the unit is not told.
-    pub(crate) fn value_of(&self, field: Field) -> Option<FieldValue> {
-        let Field::Data(data) = field else {
-            return None;
-        };
-        let report = self.position();
-        let destination = || self.guidance()?.destination;
-        let at = |enroute: Option<Seconds>| self.clock_in(enroute?).map(FieldValue::Time);
-        match data {
-            FieldData::GroundSpeed => report?.ground_speed.map(FieldValue::Speed),
-            FieldData::SatelliteHeight => report?.height.map(FieldValue::Height),
-            FieldData::Track => self.angle(report?.track?).map(FieldValue::Angle),
-            FieldData::Time => self.clock().map(FieldValue::Time),
-            FieldData::FuelFlow => self.fuel(crate::FuelField::Flow).map(FieldValue::Flow),
-            FieldData::ActiveWaypoint => self.leg().map(|leg| FieldValue::Name(leg.to)),
-            FieldData::DesiredTrack => self.angle(self.guidance()?.track).map(FieldValue::Angle),
-            FieldData::Bearing => self.angle(self.guidance()?.bearing?).map(FieldValue::Angle),
-            FieldData::Distance => self.guidance()?.distance.map(FieldValue::Distance),
-            FieldData::Enroute => self.guidance()?.enroute.map(FieldValue::Duration),
-            FieldData::Arrival => at(self.guidance()?.enroute),
-            FieldData::DestinationDistance => Some(FieldValue::Distance(destination()?.distance)),
-            FieldData::DestinationEnroute => destination()?.enroute.map(FieldValue::Duration),
-            FieldData::DestinationArrival => at(destination()?.enroute),
-            _ => None,
         }
     }
 }
