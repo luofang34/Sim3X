@@ -467,6 +467,12 @@
         true,
         false
       ],
+      "marker_muted": null,
+      "telephone_heard": false,
+      "music_heard": [
+        false,
+        false
+      ],
       "played": 0
     },
     "transponder": {

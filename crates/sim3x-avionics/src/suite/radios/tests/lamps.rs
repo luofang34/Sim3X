@@ -86,6 +86,30 @@ fn a_lamp_is_lit_while_what_its_key_selects_is_selected() {
     step_by_step(&mut flier, &steps);
 }
 
+/// The same guide, section 4.1: the lamps of these keys are lit for what is plugged in.
+#[test]
+fn a_lamp_is_lit_while_the_telephone_or_the_music_is_selected() {
+    use AudioLamp::{Music, Telephone};
+    use AudioSwitch::{Music1, Music2, Telephone as Tel};
+    let lit = |of: &[AudioLamp]| {
+        let mut lamps = FIRST.to_vec();
+        lamps.extend(of);
+        lamps
+    };
+    let steps = [
+        (Tel, lit(&[Telephone])),
+        (Music2, lit(&[Telephone, Music(1)])),
+        (Music1, lit(&[Telephone, Music(0), Music(1)])),
+        (Tel, lit(&[Music(0), Music(1)])),
+        (Music1, lit(&[Music(1)])),
+        (Music2, lit(&[])),
+    ];
+    let mut flier = level();
+    for (switch, lamps) in &steps {
+        step_by_step(&mut flier, &[(RadioCommand::Audio(*switch), lamps)]);
+    }
+}
+
 /// The same guide, section 4.5: each place on the intercom is taken or not by its own key.
 #[test]
 fn a_lamp_of_the_intercom_is_lit_while_somebody_is_on_it() {

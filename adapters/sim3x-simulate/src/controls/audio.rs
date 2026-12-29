@@ -3,7 +3,7 @@
 //!
 //! What they select is what the display has selected too, since there is but one panel for both.
 //! How each key works follows the window of the display that has the same button, and
-//! 190-02177-03, sections 4.1 and 4.5, the guide of a sister unit with the same keys: none of a
+//! 190-02177-03, sections 4.1, 4.3 and 4.5, the guide of a sister unit with the same keys: none of a
 //! panel of this kind was found.
 
 use avionics_simulate::{Fitted, Hands};
@@ -83,7 +83,7 @@ pub(super) const LINES: [Line; 20] = [
     key(
         Part::Marker,
         "Marker key",
-        AudioKey::Switch(AudioSwitch::Marker),
+        AudioKey::Switch(AudioSwitch::MarkerOrMute),
     ),
     key(
         Part::Speaker,
@@ -97,9 +97,21 @@ pub(super) const LINES: [Line; 20] = [
         "Passenger intercom key",
         Seat::Passengers,
     ),
-    idle(Part::Telephone, "Telephone key"),
-    idle(Part::Music1, "Music 1 key"),
-    idle(Part::Music2, "Music 2 key"),
+    key(
+        Part::Telephone,
+        "Telephone key",
+        AudioKey::Switch(AudioSwitch::Telephone),
+    ),
+    key(
+        Part::Music1,
+        "Music 1 key",
+        AudioKey::Switch(AudioSwitch::Music1),
+    ),
+    key(
+        Part::Music2,
+        "Music 2 key",
+        AudioKey::Switch(AudioSwitch::Music2),
+    ),
     key(Part::Play, "Play key", AudioKey::Play),
     idle(Part::Squelch, "Squelch key"),
 ];

@@ -52,6 +52,15 @@ pub struct AudioPanel {
     /// the panel. A panel that is worked at the display has the `isolation` instead.
     #[serde(default = "crew_on_intercom")]
     pub on_intercom: [bool; 3],
+    /// The beacon that the crew has silenced: 0 outer, 1 middle, 2 inner. The next is heard.
+    #[serde(default)]
+    pub marker_muted: Option<u8>,
+    /// What is plugged in as a telephone is heard. Nothing is.
+    #[serde(default)]
+    pub telephone_heard: bool,
+    /// What is plugged in as each source of music is heard. Nothing is.
+    #[serde(default)]
+    pub music_heard: [bool; 2],
     /// How often the crew has asked for the recording of the radio that is talked on. The
     /// recording itself is with whoever makes the sound.
     pub played: u32,
@@ -80,6 +89,9 @@ impl Default for AudioPanel {
             radio_3d: false,
             intercom_3d: false,
             on_intercom: crew_on_intercom(),
+            marker_muted: None,
+            telephone_heard: false,
+            music_heard: [false; 2],
             played: 0,
         }
     }
@@ -146,17 +158,46 @@ impl AudioPanel {
         Ok(())
     }
 
-    /// Turns a switch over.
-    pub(super) const fn turn(&mut self, switch: AudioSwitch) {
+    /// Follows the beacon that is `received`: with its signal the silence ends.
+    pub(super) fn follow_marker(&mut self, received: Option<u8>) {
+        if self.marker_muted != received {
+            self.marker_muted = None;
+        }
+    }
+
+    /// Works a switch, while the beacon `marker` is received.
+    pub(super) fn work(&mut self, switch: AudioSwitch, marker: Option<u8>) {
+        let is_heard = self.marker_heard && self.marker_muted.is_none();
+        self.marker_muted = match switch {
+            // The first press silences a beacon that is heard, and the next deselects them all
+            // (190-02177-03, section 4.3, "Marker Beacon Receiver").
+            AudioSwitch::MarkerOrMute if is_heard && marker.is_some() => marker,
+            AudioSwitch::MarkerOrMute | AudioSwitch::Marker => {
+                self.marker_heard = !self.marker_heard;
+                None
+            }
+            _ => {
+                self.turn(switch);
+                self.marker_muted
+            }
+        };
+    }
+
+    /// Turns a switch over that does nothing else.
+    const fn turn(&mut self, switch: AudioSwitch) {
+        let [music1, music2] = &mut self.music_heard;
         let on = match switch {
             AudioSwitch::Split => &mut self.split,
             AudioSwitch::Speaker => &mut self.speaker,
-            AudioSwitch::Marker => &mut self.marker_heard,
+            AudioSwitch::Marker | AudioSwitch::MarkerOrMute => &mut self.marker_heard,
             AudioSwitch::MarkerHigh => &mut self.marker_high,
             AudioSwitch::MonitorMute => &mut self.monitor_mute,
             AudioSwitch::RadioMutesIntercom => &mut self.radio_mutes_intercom,
             AudioSwitch::Radio3d => &mut self.radio_3d,
             AudioSwitch::Intercom3d => &mut self.intercom_3d,
+            AudioSwitch::Telephone => &mut self.telephone_heard,
+            AudioSwitch::Music1 => music1,
+            AudioSwitch::Music2 => music2,
             AudioSwitch::OnIntercom(seat) => {
                 let [pilot, copilot, passengers] = &mut self.on_intercom;
                 match seat {

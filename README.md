@@ -76,8 +76,9 @@ stops sending. Nobody in the simulator hears it.
 
 The lamps of the mode controller and the audio panel are lit in the cockpit too. The keys `PILOT`, `COPLT` and `PASS`
 of the audio panel take somebody on the intercom and off it, which their lamps show and the panel remembers. Nothing
-more follows from it: nobody in the simulator speaks on the intercom. The keys for a telephone, for music, for an
-auxiliary receiver and for the squelch only move.
+more follows from it: nobody in the simulator speaks on the intercom. The keys for a telephone and for music are lit
+and nothing is heard, since nothing is plugged in. The key of the marker beacons silences the one that is received, and
+the next is heard. The keys for an auxiliary receiver and for the squelch only move.
 
 ## A walk through the menus
 

@@ -42,6 +42,10 @@ Radio Audio RadioMutesIntercom: 02 08 05
 Radio Audio Radio3d: 02 08 06
 Radio Audio Intercom3d: 02 08 07
 Radio Audio OnIntercom Pilot: 02 08 08 00
+Radio Audio MarkerOrMute: 02 08 09
+Radio Audio Telephone: 02 08 0a
+Radio Audio Music1: 02 08 0b
+Radio Audio Music2: 02 08 0c
 Radio PlayBack: 02 09
 Radio Intercom: 02 0a 00 00 00 00 00
 Radio Code: 02 0b 00

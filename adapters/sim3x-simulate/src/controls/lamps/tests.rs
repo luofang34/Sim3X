@@ -41,10 +41,10 @@ fn each_lamp_of_the_audio_panel_shows_what_the_key_beside_it_selects() {
             AudioLamp::Speaker => Some(AudioKey::Switch(AudioSwitch::Speaker)),
             AudioLamp::Intercom(seat) => Some(AudioKey::Switch(AudioSwitch::OnIntercom(seat))),
             AudioLamp::Recording => Some(AudioKey::Play),
-            AudioLamp::Auxiliary
-            | AudioLamp::Telephone
-            | AudioLamp::Music(_)
-            | AudioLamp::Squelch => None,
+            AudioLamp::Telephone => Some(AudioKey::Switch(AudioSwitch::Telephone)),
+            AudioLamp::Music(0) => Some(AudioKey::Switch(AudioSwitch::Music1)),
+            AudioLamp::Music(_) => Some(AudioKey::Switch(AudioSwitch::Music2)),
+            AudioLamp::Auxiliary | AudioLamp::Squelch => None,
             AudioLamp::Marker(_) => {
                 assert_eq!(key_beside(&AUDIO_PANEL_LAMPS, lamp), None);
                 continue;

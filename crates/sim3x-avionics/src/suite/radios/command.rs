@@ -34,7 +34,7 @@ impl Radios {
             return Err(Refusal::UnitSilent);
         }
         let Some(request) = command.request()? else {
-            return self.command_display(command);
+            return self.command_display(command, sensed);
         };
         beside.tune(&mut self.view(), request)?;
         let tuned = match command.tunes() {
@@ -49,7 +49,7 @@ impl Radios {
     }
 
     /// Does what needs neither a radio nor the transponder.
-    fn command_display(&mut self, command: RadioCommand) -> Result<(), Refusal> {
+    fn command_display(&mut self, command: RadioCommand, sensed: &Sensed) -> Result<(), Refusal> {
         match command {
             RadioCommand::Intercom(who, volume) => {
                 let level = self.audio.intercom_volume.get_mut(usize::from(who));
@@ -57,7 +57,7 @@ impl Radios {
             }
             RadioCommand::Hear(id, on) => self.audio.hear(id, on)?,
             RadioCommand::Microphone(n) => self.audio.talk_on(n)?,
-            RadioCommand::Audio(switch) => self.audio.turn(switch),
+            RadioCommand::Audio(switch) => self.audio.work(switch, sensed.marker),
             RadioCommand::PlayBack => self.audio.played = self.audio.played.wrapping_add(1),
             RadioCommand::Isolate(who) => self.audio.isolation = who,
             RadioCommand::User(command) => command.apply(&mut self.user)?,

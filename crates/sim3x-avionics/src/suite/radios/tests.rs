@@ -292,6 +292,69 @@ fn high_sensitivity_picks_a_faint_marker_up() {
     assert_eq!(flier.suite.sensed.marker, Some(0));
 }
 
+/// Presses the key of the markers at a panel of its own: whether they are selected then, and
+/// whether one is heard.
+fn press_marker(flier: &mut Flier) -> [bool; 2] {
+    let key = RadioCommand::Audio(AudioSwitch::MarkerOrMute);
+    assert_eq!(ask(flier, key), Ok(()));
+    flier.fly(0.2);
+    hears_marker(flier)
+}
+
+fn hears_marker(flier: &Flier) -> [bool; 2] {
+    let [pilot, ..] = flier.suite.audio_mix().headsets;
+    let level = pilot.level(super::AudioSource::Marker);
+    [flier.suite.radios.audio.marker_heard, level > 0.0]
+}
+
+/// 190-02177-03, section 4.3, "Marker Beacon Receiver": on, muted and deselected.
+#[test]
+fn the_key_of_the_markers_silences_the_one_that_is_received_and_the_next_is_heard() {
+    let mut flier = level();
+    assert_eq!(press_marker(&mut flier), [true; 2]);
+    assert_eq!(press_marker(&mut flier), [false; 2], "none is received");
+    press_marker(&mut flier);
+    flier.fault = |s| s.marker = Some(0);
+    flier.fly(5.0);
+    assert_eq!(hears_marker(&flier), [true; 2]);
+    assert_eq!(press_marker(&mut flier), [true, false], "silenced");
+    flier.fly(20.0);
+    assert_eq!(hears_marker(&flier), [true, false], "for all of it");
+    flier.fault = |_| {};
+    flier.fly(1.0);
+    flier.fault = |s| s.marker = Some(1);
+    flier.fly(0.2);
+    assert_eq!(hears_marker(&flier), [true; 2], "the next one");
+    press_marker(&mut flier);
+    assert_eq!(press_marker(&mut flier), [false; 2], "pressed once more");
+    assert_eq!(press_marker(&mut flier), [true; 2]);
+    press_marker(&mut flier);
+    flier.fault = |s| s.marker = Some(2);
+    flier.fly(0.2);
+    assert_eq!(hears_marker(&flier), [true; 2], "another without a gap");
+}
+
+/// 190-02472-00 has the display's button select them and not silence one.
+#[test]
+fn the_button_of_the_display_selects_the_markers_and_does_not_silence_one() {
+    let mut flier = level();
+    flier.fault = |s| s.marker = Some(0);
+    let button = RadioCommand::Audio(AudioSwitch::Marker);
+    for expected in [[true; 2], [false; 2]] {
+        assert_eq!(ask(&mut flier, button.clone()), Ok(()));
+        flier.fly(0.2);
+        assert_eq!(hears_marker(&flier), expected);
+    }
+    // Silenced at the panel, then deselected and selected again at the display.
+    press_marker(&mut flier);
+    press_marker(&mut flier);
+    for _ in 0..2 {
+        assert_eq!(ask(&mut flier, button.clone()), Ok(()));
+    }
+    flier.fly(0.2);
+    assert_eq!(hears_marker(&flier), [true; 2]);
+}
+
 #[test]
 fn a_frequency_is_written_as_its_band_writes_it() {
     let all: Vec<String> = [118_005, 110_300]

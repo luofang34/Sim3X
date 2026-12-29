@@ -149,6 +149,10 @@ fn the_keys_of_the_audio_panel_light_their_lamps() {
         "intercom_passengers",
         "intercom_passengers",
         "hear_com2",
+        "telephone",
+        "music1",
+        "music2",
+        "music1",
     ] {
         press_in_cockpit(&mut bench, key);
         if !expected.remove(key) {
@@ -161,16 +165,7 @@ fn the_keys_of_the_audio_panel_light_their_lamps() {
         assert!(expected.remove(off) && expected.insert(on.to_owned()));
     }
     // Those that have no light, or none for want of what they select.
-    for key in [
-        "mic_com2",
-        "marker",
-        "telephone",
-        "music1",
-        "music2",
-        "hear_auxiliary",
-        "play",
-        "squelch",
-    ] {
+    for key in ["mic_com2", "marker", "hear_auxiliary", "play", "squelch"] {
         press_in_cockpit(&mut bench, key);
         assert_eq!(lit_beside(&bench), expected, "{key}");
     }
