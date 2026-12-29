@@ -291,7 +291,7 @@ fn a_track_and_a_bearing_count_from_the_north_that_was_chosen() {
     ] {
         let units = &mut bench.unit.memory.settings.units;
         (units.angle, units.variation) = (from, own);
-        bench.inputs.variation_deg = variation_deg;
+        bench.inputs.variation.deg = variation_deg;
         bench.wait(STEP_S);
         let value = bench.view().field.unwrap().value;
         let PageView::NearestFrequencies(page) = bench.page() else {

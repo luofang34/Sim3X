@@ -9,7 +9,7 @@ use sim3x_navigator::{
     Action, Answer, Card, CourseSource, Database, DatabaseKind, Databases, Day, ENTRIES, Entry,
     Found, Frequency, Inputs, LegsAsked, Memory, Navigator, Offer, OwnFrequency, PageView, Pair,
     Procedures, Product, Provider, Quality, Query, Radios, Satellite, Satellites, Screen, Setup,
-    Side, Text, Touch, Tracking,
+    Side, Text, Touch, Tracking, Variation,
 };
 
 use super::airway::airways;
@@ -184,7 +184,10 @@ fn inputs() -> Inputs {
         plan: Some(plan()),
         leg: Some(leg()),
         course_source: Some(CourseSource::Gps),
-        variation_deg: Some(15.0),
+        variation: Variation {
+            deg: Some(15.0),
+            ..Variation::NONE
+        },
         ..Inputs::only(true)
     }
 }

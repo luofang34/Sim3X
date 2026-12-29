@@ -164,7 +164,7 @@ fn what_it_was_told_of_a_leg_stands_beside_the_point_at_its_end() {
         utc: seconds(3_661.0),
         ..report()
     });
-    bench.inputs.variation_deg = Some(15.0);
+    bench.inputs.variation.deg = Some(15.0);
     let safe = Height::new(4_300.0).ok();
     let altitude = Some(LegAltitude::AtOrAbove(Height::new(3_000.0).unwrap()));
     bench.inputs.legs[2] = Some(LegMore {

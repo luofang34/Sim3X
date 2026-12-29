@@ -128,7 +128,7 @@ fn written(time: Option<ToTheMinute>) -> String {
 #[test]
 fn it_tells_how_long_a_trip_lasts_and_when_it_ends() {
     let mut bench = planning();
-    bench.inputs.variation_deg = Some(10.0);
+    bench.inputs.variation.deg = Some(10.0);
     enter_time(&mut bench, &[2, 1, 3, 3]);
     enter_speed(&mut bench, &[1, 3, 5]);
     answer(&mut bench, [Some(240.64); 2]);

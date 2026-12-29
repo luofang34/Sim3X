@@ -31,7 +31,7 @@ pub(super) fn magnetic(deg: f64) -> Angle {
 fn opened(plan: Plan) -> Bench {
     let mut bench = Bench::new();
     bench.inputs.plan = Some(plan);
-    bench.inputs.variation_deg = Some(-11.0);
+    bench.inputs.variation.deg = Some(-11.0);
     bench.wait(STEP_S);
     bench.press(Key::DirectTo).unwrap();
     bench
@@ -146,7 +146,7 @@ fn a_course_that_was_entered_is_counted_from_the_north_of_the_crew() {
     bench.touch(Touch::Back).unwrap();
     assert_eq!(chosen(&bench).1, Some(magnetic(41.0)), "nothing is entered");
     // Nobody can count from a north that is not known.
-    bench.inputs.variation_deg = None;
+    bench.inputs.variation.deg = None;
     bench.wait(STEP_S);
     assert_eq!(chosen(&bench).1, None);
     assert_eq!(bench.direct(DirectTouch::Course), REFUSED);

@@ -35,7 +35,7 @@ fn faults() -> [(Message, Break); 20] {
         (Message::InnerCardRemoved, |i| {
             i.faults.inner_card = Some(InnerCardFault::Missing);
         }),
-        (Message::Variation, |i| i.is_variation_unsure = true),
+        (Message::Variation, |i| i.variation.is_unsure = true),
         (Message::NavFailed, |i| i.faults.nav.is_silent = true),
         (Message::NavService, |i| i.faults.nav.needs_service = true),
     ]

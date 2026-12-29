@@ -16,7 +16,7 @@ fn work(bench: &mut Bench, touch: UtilityTouch) {
 /// The page with what the figures have.
 fn told() -> Bench {
     let mut bench = Bench::new();
-    let north_deg = 73.0 + bench.inputs.variation_deg.unwrap();
+    let north_deg = 73.0 + bench.inputs.variation.deg.unwrap();
     bench.inputs.pressure_altitude = PressureAltitude::new(5_000.0).ok();
     bench.inputs.sensors = Sensors {
         total_c: Some(9.0),

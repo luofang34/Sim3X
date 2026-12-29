@@ -451,7 +451,7 @@ fn the_tracks_are_counted_as_the_crew_likes() {
     };
     assert_eq!(track(&bench), PlanValue::Angle(None));
     for (variation_deg, wanted_deg) in [(12.0, 78.0), (-14.0, 104.0), (100.0, 350.0)] {
-        bench.inputs.variation_deg = Some(variation_deg);
+        bench.inputs.variation.deg = Some(variation_deg);
         bench.wait(STEP_S);
         let wanted = Angle {
             direction: Direction::new(wanted_deg).unwrap(),

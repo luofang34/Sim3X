@@ -95,7 +95,7 @@ impl Bench {
     /// The page of the kind of `known`, once that was entered on it.
     fn informed(known: Facts) -> Self {
         let mut bench = Self::new();
-        bench.inputs.variation_deg = Some(-11.0);
+        bench.inputs.variation.deg = Some(-11.0);
         bench.touch(Touch::Home(HomeKey::WaypointInfo)).unwrap();
         let Waypoint { ident, kind, .. } = known.place.waypoint;
         bench.info(InfoTouch::Menu(InfoKey::Kind(kind))).unwrap();

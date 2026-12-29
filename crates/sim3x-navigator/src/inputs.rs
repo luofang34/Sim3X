@@ -53,8 +53,8 @@ pub struct Inputs {
     pub airways: Option<Airways>,
     /// The picture of the plan or of an airway that it wants.
     pub preview: Option<Preview>,
-    /// The magnetic variation where the aircraft is, degrees, east positive.
-    pub variation_deg: Option<f64>,
+    /// The magnetic variation where the aircraft is.
+    pub variation: Variation,
     /// What the display tells of its sensors.
     pub sensors: Sensors,
     /// How high the ground around the aircraft and its way wants it to be, while the unit
@@ -74,8 +74,6 @@ pub struct Inputs {
     pub facts: Option<Facts>,
     /// The answer to [`Navigator::asks_procedures`](crate::Navigator::asks_procedures).
     pub procedure_answer: Option<ProcedureAnswer>,
-    /// The tables say that the variation is not to be relied on here.
-    pub is_variation_unsure: bool,
     /// What is wrong with the unit.
     pub faults: Faults,
 }
@@ -105,17 +103,33 @@ impl Inputs {
             preview: None,
             facts: None,
             procedure_answer: None,
-            variation_deg: None,
+            variation: Variation::NONE,
             sensors: Sensors::NONE,
             safe: SafeHeights::NONE,
             conflicts: [None; DATABASES],
             answers: [false; CONNECTED],
             cockpit_light: None,
             dimmer: None,
-            is_variation_unsure: false,
             faults: Faults::NONE,
         }
     }
+}
+
+/// The magnetic variation at a place.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Variation {
+    /// It in degrees, east positive. None while the place is not known.
+    pub deg: Option<f64>,
+    /// The tables say that it is not to be relied on there.
+    pub is_unsure: bool,
+}
+
+impl Variation {
+    /// Nobody knows where the aircraft is.
+    pub const NONE: Self = Self {
+        deg: None,
+        is_unsure: false,
+    };
 }
 
 /// What the sensors of the display measure, which tells the unit so (190-01115-01 Rev. BA,

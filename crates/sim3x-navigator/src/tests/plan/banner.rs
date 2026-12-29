@@ -127,7 +127,7 @@ fn what_is_flown_stands_in_the_line_of_a_leg_without_a_waypoint() {
             is_all,
         });
     }
-    bench.inputs.variation_deg = Some(-10.0);
+    bench.inputs.variation.deg = Some(-10.0);
     bench.wait(STEP_S);
     bench.touch(Touch::Down).unwrap();
     let points = list(&bench).lines.into_iter().flatten();
