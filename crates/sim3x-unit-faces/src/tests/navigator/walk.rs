@@ -4,10 +4,10 @@ use std::collections::VecDeque;
 
 use sim3x_navigator::{
     Action, AirwayRows, CatalogLine, CatalogView, DescentView, DirectList, DirectView, FuelView,
-    GuidanceView, Head, InfoView, Key, NearestList, NearestView, PageView, PlanLine, PlanListView,
-    PlanPageView, PreviewOf, ProcedureList, ProceduresView, RemindersView, Right, RowKind, Screen,
-    StretchList, StretchMode, StretchView, TimerDirection, Touch, TripPlanView, UtilitiesView,
-    WaypointKind, WindowView,
+    GuidanceView, Head, InfoView, Key, Line, NearestList, NearestView, PageView, PlanLine,
+    PlanListView, PlanPageView, PreviewOf, ProcedureList, ProceduresView, RemindersView, Right,
+    RowKind, Screen, ScrollKeys, StretchList, StretchMode, StretchView, TimerDirection, Touch,
+    TripPlanView, UtilitiesView, WaypointKind, WindowView,
 };
 
 use super::Shots;
@@ -112,12 +112,24 @@ fn kind(screen: &Screen) -> String {
             Right::Scroll(ways) if ways.up => "down".to_owned(),
             _ => String::new(),
         },
+        PageView::Settings(page) => moved(view.right, page.lines[0]),
         _ => String::new(),
     };
     let name = written.split_at(head).0.replace("View", "") + " " + &more;
     let words = name.split(|sign: char| !sign.is_alphanumeric());
     let words: Vec<&str> = words.filter(|word| !word.is_empty()).skip(1).collect();
     words.join("_").to_lowercase()
+}
+
+/// Where a list of settings was moved to: what the key says that stands `first` now.
+fn moved(right: Right, first: Option<Line>) -> String {
+    match (right, first) {
+        (
+            Right::Scroll(ScrollKeys { up: true, .. }),
+            Some(Line::Choice(_, name, _) | Line::Amount(_, name, ..) | Line::Switch(_, name, _)),
+        ) => format!("from {name}"),
+        _ => String::new(),
+    }
 }
 
 /// The same for a page with what is known of a waypoint.

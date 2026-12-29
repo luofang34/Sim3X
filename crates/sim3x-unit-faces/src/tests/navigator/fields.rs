@@ -118,6 +118,7 @@ fn the_temperatures_and_the_wind_stand_in_the_units_of_the_crew() {
         Touch::Back,
         Touch::Home(HomeKey::System),
         Touch::System(SystemKey::Units),
+        Touch::Drag(5),
         Touch::Setting(Setting::Temperature),
         Touch::Choice(1),
         Touch::Back,

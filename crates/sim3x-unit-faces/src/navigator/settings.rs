@@ -1,10 +1,11 @@
-//! The Home page and the pages of the system (sec. 1.7.2 and 16).
+//! The Home page and the pages of the system (sec. 1.7.2 and 15).
 
 use sim_glass::{Canvas, PageCaps, Point, Rect, Theme, pt};
 use sim3x_navigator::{
     HomeView, Line, SettingsView, SubKey, Switch, SystemKey, SystemPage, SystemView, Touch,
 };
 
+use super::entries::{self, GAP, ROW_PITCH, ROWS, frame, row};
 use super::keys::{Key, Look, Way};
 use super::measured::measured;
 use super::start::{check, database, part};
@@ -25,6 +26,15 @@ const ALONE: [f32; 2] = [250.0, 330.0];
 /// in that.
 const SYSTEM_INFO: Rect = Rect::new(204.0, 34.0, 140.0, 72.0);
 const DATABASE_INFO: Rect = Rect::new(82.0, 126.0, 384.0, 114.0);
+/// The frames round the lines of the two pages whose keys are a list (fig. 15-7 and 15-41).
+const UNITS: Rect = Rect::new(114.0, 28.0, 320.0, 220.0);
+const PROVIDERS: Rect = Rect::new(134.0, 28.0, 280.0, 220.0);
+/// What is left between such a frame and its keys, at the sides and over them.
+const WITHIN: [f32; 2] = [16.0, 5.0];
+/// How far apart those keys are.
+const KEY_PITCH: f32 = (UNITS.h - 2.0 * WITHIN[1] + GAP) / 3.0;
+/// The part of a row that tells whether a unit answers (fig. 15-9).
+const STATUS: f32 = 84.0;
 /// How high a line is that is no key.
 const LINE: f32 = 27.0;
 /// How wide the keys with an arrow are.
@@ -61,8 +71,34 @@ pub(super) fn of_system(page: &SystemView) -> Vec<Key> {
     tiles(&page.rows, |key| (key.as_str(), Touch::System(key)))
 }
 
+/// The frame round the keys of `page`, if they are a list.
+const fn listed(page: SystemPage) -> Option<Rect> {
+    match page {
+        SystemPage::Main(SystemKey::Units) => Some(UNITS),
+        SystemPage::Sub(SubKey::Providers) => Some(PROVIDERS),
+        _ => None,
+    }
+}
+
+/// How far apart the lines of `page` are that a finger moves.
+pub(super) const fn pitch(page: SystemPage) -> Option<f32> {
+    match (page.in_view(), listed(page)) {
+        (Some(_), Some(_)) => Some(KEY_PITCH),
+        (Some(_), None) => Some(ROW_PITCH),
+        (None, _) => None,
+    }
+}
+
 /// Where the `nth` of `count` lines of `page` stands.
 fn place(page: SystemPage, count: usize, nth: usize) -> Rect {
+    if let Some(in_view) = page.in_view() {
+        let rows = listed(page).map_or(ROWS, |frame| {
+            let [beside, over] = WITHIN;
+            let (wide, high) = (frame.w - 2.0 * beside, frame.h - 2.0 * over);
+            Rect::new(frame.x + beside, frame.y + over, wide, high)
+        });
+        return row(rows, in_view, nth);
+    }
     match (page, nth) {
         (SystemPage::Main(SystemKey::SystemStatus), 0) => SYSTEM_INFO,
         (SystemPage::Main(SystemKey::SystemStatus), _) => {
@@ -162,6 +198,7 @@ fn two_names(words: &str) -> String {
 /// What the page is called. The guide calls some by more than the name of their key.
 pub(super) fn name(page: SystemPage) -> String {
     match page {
+        SystemPage::Main(key @ SystemKey::ExternalUnits) => key.as_str().to_owned(),
         SystemPage::Main(key) => format!("System - {}", key.as_str()),
         SystemPage::Sub(
             key @ (SubKey::Course | SubKey::DateTime | SubKey::NearestAirport | SubKey::Radios),
@@ -176,9 +213,19 @@ pub(super) fn name(page: SystemPage) -> String {
 }
 
 pub(super) fn draw(canvas: &mut Canvas<'_>, page: &SettingsView) {
-    title(canvas, &name(page.page));
+    let name = name(page.page);
+    if page.page == SystemPage::Main(SystemKey::ExternalUnits) {
+        entries::title(canvas, &name);
+        let heading = bold(PageCaps::LABEL, Theme::WHITE);
+        canvas.text(pt(status(ROWS), TITLE.y), heading, "Status");
+    } else {
+        title(canvas, &name);
+    }
     if page.page == SystemPage::Main(SystemKey::SystemStatus) {
         part(canvas, DATABASE_INFO, "Database Info");
+    }
+    if let Some(over) = listed(page.page) {
+        frame(canvas, over);
     }
     for (nth, (place, line)) in lines(page).enumerate() {
         match line {
@@ -198,7 +245,7 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, page: &SettingsView) {
                 level(canvas, place, &day, &time);
             }
             Line::Words(name, words) => words_of(canvas, table(nth), name, words),
-            Line::Unit(name, answers) => unit(canvas, table(nth), name, *answers),
+            Line::Unit(name, answers) => unit(canvas, place, name, *answers),
             Line::Database(line) => database(canvas, table(nth).inset(4.0), line),
             Line::Page(_)
             | Line::Choice(..)
@@ -233,10 +280,21 @@ fn words_of(canvas: &mut Canvas<'_>, over: Rect, name: &str, words: &str) {
     measured(canvas, pt(over.right() - 8.0, y), value, half, words);
 }
 
-/// Another unit, and whether it answers (sec. 16.2).
+/// The middle of the part of `rows` that tells whether a unit answers.
+fn status(rows: Rect) -> f32 {
+    rows.right() - STATUS / 2.0
+}
+
+/// Another unit, and whether it answers (sec. 15.3).
 fn unit(canvas: &mut Canvas<'_>, over: Rect, name: &str, answers: bool) {
-    words_of(canvas, over, name, "");
-    let at = pt(over.right() - 24.0, over.centre().y);
+    frame(canvas, over);
+    let (left, middle) = (over.x + 12.0, over.centre().y);
+    let style = bold(PageCaps::ROW, Theme::WHITE).left();
+    canvas.text_fitted(pt(left, middle), style, over.w - STATUS - 24.0, name);
+    let line = over.right() - STATUS;
+    let ends = [pt(line, over.y + 8.0), pt(line, over.bottom() - 8.0)];
+    canvas.path(&ends, entries::EDGE, Theme::RULE);
+    let at = pt(status(over), middle);
     if answers {
         return check(canvas, at);
     }

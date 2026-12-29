@@ -35,7 +35,7 @@ pub struct SystemView {
 pub struct SettingsView {
     /// Which. Its title is the name of its key.
     pub page: SystemPage,
-    /// What stands on it.
+    /// What stands on it. Of a list that is [longer](SystemPage::in_view) those in view.
     pub lines: [Option<Line>; LINES],
 }
 
@@ -133,16 +133,18 @@ impl Navigator {
                     rows: core::array::from_fn(|_| core::array::from_fn(|_| keys.next())),
                 })
             }
-            Page::Settings(SystemPage::Main(SystemKey::GpsStatus)) => {
+            Page::Settings(SystemPage::Main(SystemKey::GpsStatus), _) => {
                 PageView::GpsStatus(self.gps_status())
             }
-            Page::Settings(page) => PageView::Settings(SettingsView {
-                page,
-                lines: match page {
-                    SystemPage::Main(key) => self.main_lines(key),
-                    SystemPage::Sub(key) => self.sub_lines(key),
-                },
-            }),
+            Page::Settings(page, scroll) => {
+                let lines = self.settings_lines(page).into_iter().flatten();
+                let in_view = page.in_view().unwrap_or(LINES);
+                let first = scroll.first(lines.clone().count(), in_view);
+                PageView::Settings(SettingsView {
+                    page,
+                    lines: filled(lines.skip(first).take(in_view)),
+                })
+            }
             Page::Choice(setting, scroll) => {
                 let words = setting.words();
                 let chosen = setting.chosen(&self.memory.settings);
@@ -163,6 +165,21 @@ impl Navigator {
                 is_minus: amount.has_sides().then_some(is_minus),
             }),
             _ => return None,
+        })
+    }
+
+    fn settings_lines(&self, page: SystemPage) -> [Option<Line>; LINES] {
+        match page {
+            SystemPage::Main(key) => self.main_lines(key),
+            SystemPage::Sub(key) => self.sub_lines(key),
+        }
+    }
+
+    /// How many lines `page` has and how many are in view, if they are a list that moves. None of
+    /// either if they are not.
+    pub(crate) fn settings_rows(&self, page: SystemPage) -> [usize; 2] {
+        page.in_view().map_or([0; 2], |in_view| {
+            [self.settings_lines(page).iter().flatten().count(), in_view]
         })
     }
 
@@ -249,13 +266,15 @@ impl Navigator {
         Line::Choice(setting, name, words.copied().unwrap_or_default())
     }
 
+    /// In the order of fig. 15-41 and 15-44. That the pressure and the temperature follow is
+    /// assumed: they do in the table of the guide.
     fn unit_lines(&self) -> [Option<Line>; LINES] {
         filled([
             self.choice_line(Setting::Altitude, "Altitude/Vertical Speed"),
             self.choice_line(Setting::Distance, "Distance/Speed"),
             self.choice_line(Setting::Fuel, "Fuel"),
-            self.choice_line(Setting::NavAngle, "Nav Angle"),
             self.amount_line(Amount::Variation, "Magnetic Variation"),
+            self.choice_line(Setting::NavAngle, "NAV Angle"),
             self.choice_line(Setting::Position, "Position Format"),
             self.choice_line(Setting::Pressure, "Pressure"),
             self.choice_line(Setting::Temperature, "Temperature"),

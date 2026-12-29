@@ -11,6 +11,7 @@ use crate::settings::{Airspace, CourseScale, Settings, SurfaceLimit};
 use crate::units::{
     AltitudeUnit, DistanceUnit, NavAngle, PositionFormat, PressureUnit, TemperatureUnit,
 };
+use crate::view::LINES_IN_VIEW;
 
 choices!(
     /// A key of the System page, in their order (NSY-001). Those of options are missing: none
@@ -69,6 +70,18 @@ pub enum SystemPage {
     Main(SystemKey),
     /// One below it.
     Sub(SubKey),
+}
+
+impl SystemPage {
+    /// How many of its lines are in view at once, if they are a list that moves (fig. 15-7, 15-9
+    /// and 15-41).
+    pub const fn in_view(self) -> Option<usize> {
+        match self {
+            Self::Main(SystemKey::Units | SystemKey::ExternalUnits)
+            | Self::Sub(SubKey::Providers) => Some(LINES_IN_VIEW),
+            Self::Main(_) | Self::Sub(_) => None,
+        }
+    }
 }
 
 impl SubKey {
@@ -143,7 +156,7 @@ impl Setting {
 
     /// The page on which its key stands.
     pub(crate) const fn stands_on(self) -> Page {
-        Page::Settings(match self {
+        Page::system(match self {
             Self::Field(FieldPlace::Navigation(_), _) => {
                 return Page::Guidance(GuidancePage::Fields);
             }

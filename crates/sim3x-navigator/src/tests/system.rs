@@ -156,16 +156,14 @@ fn the_page_with_the_satellites_tells_the_solution_and_whether_corrections_are_u
     assert_eq!(status(&bench).solution.as_str(), "3D Diff Nav");
     assert_eq!(bench.view().left.key.map(LeftKey::as_str), Some("SBAS"));
     bench.touch(Touch::Sub(SubKey::Providers)).unwrap();
-    let names = lines(&bench).into_iter().map(|line| match line {
-        Line::Switch(_, name, is_on) => (name, is_on),
-        other => panic!("{other:?}"),
-    });
-    assert!(names.eq([
-        ("WAAS", true),
-        ("EGNOS", true),
-        ("MSAS", true),
-        ("GAGAN", true)
-    ]));
+    for in_view in [["WAAS", "EGNOS", "MSAS"], ["EGNOS", "MSAS", "GAGAN"]] {
+        let names = lines(&bench).into_iter().map(|line| match line {
+            Line::Switch(_, name, is_on) => (name, is_on),
+            other => panic!("{other:?}"),
+        });
+        assert!(names.eq(in_view.map(|name| (name, true))));
+        bench.touch(Touch::Drag(1)).unwrap();
+    }
     let switch = |provider| Touch::Switch(Switch::Provider(provider));
     bench.touch(switch(Provider::Egnos)).unwrap();
     assert!(bench.unit.has_corrections());
