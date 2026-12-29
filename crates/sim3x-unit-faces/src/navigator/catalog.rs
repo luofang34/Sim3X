@@ -18,7 +18,7 @@ use crate::faces::bold;
 const TITLE: Point = pt(84.0, 12.0);
 const ROOM: Point = pt(464.0, 12.0);
 const NAMES: f32 = 31.0;
-const LIST: Rect = Rect::new(80.0, 40.0, 388.0, 208.0);
+pub(super) const LIST: Rect = Rect::new(80.0, 40.0, 388.0, 208.0);
 /// The options of a plan in two columns (fig. 4-57), and the keys of the menu side by side
 /// (fig. 4-68).
 const OPTIONS: Rect = Rect::new(146.0, 28.0, 256.0, 218.0);

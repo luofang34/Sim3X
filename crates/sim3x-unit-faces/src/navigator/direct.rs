@@ -31,7 +31,8 @@ const REGION: f32 = 104.0;
 const BEARING: f32 = 178.0;
 const DISTANCE: f32 = 216.0;
 
-fn inside() -> Rect {
+/// Where the rows of a list stand, or what else belongs to that tab.
+pub(super) fn inside() -> Rect {
     FRAME.inset(EDGE + 3.0)
 }
 

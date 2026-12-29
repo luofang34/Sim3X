@@ -3,10 +3,11 @@
 
 use std::time::Duration;
 
-use sim_glass::{Gesture, TouchPhase, TouchTracker, pt};
+use sim_glass::{Gesture, Point, TouchPhase, TouchTracker, pt};
 use sim3x_navigator::{Screen, Touch};
 
-use super::{page, touched};
+use super::slider::Listed;
+use super::{PLACE, touched};
 
 /// The fingers on the screen of a navigator, for whoever shows it to a crew.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -30,7 +31,7 @@ impl NavigatorFingers {
         let gesture = self.tracker.touch(id, phase, pt(x, y), Duration::ZERO)?;
         match gesture {
             Gesture::Tap(at) => touched(screen, [at.x, at.y]),
-            Gesture::Drag { by, .. } => self.drag(screen, by.y),
+            Gesture::Drag { start, by, .. } => self.drag(screen, start, by.y),
             Gesture::Down(_)
             | Gesture::DragEnd { .. }
             | Gesture::Release
@@ -43,18 +44,18 @@ impl NavigatorFingers {
     }
 
     /// The list moves by whole rows, once the finger has gone as far.
-    fn drag(&mut self, screen: &Screen, down_px: f32) -> Option<Touch> {
+    fn drag(&mut self, screen: &Screen, start: Point, down_px: f32) -> Option<Touch> {
         let Screen::Page(view) = screen else {
             return None;
         };
-        let pitch = page::pitch(view)?;
+        let start = pt(start.x - PLACE.x, start.y - PLACE.y);
+        let rows_for_a_pixel = Listed::on(view)?.rows_for_a_pixel(start)?;
         self.dragged += down_px;
-        let rows = (self.dragged / pitch).trunc();
+        let rows = (self.dragged * rows_for_a_pixel).trunc();
         if rows == 0.0 {
             return None;
         }
-        self.dragged -= rows * pitch;
-        // What the finger pulls down comes from further up.
-        Some(Touch::Drag(-(rows as i32)))
+        self.dragged -= rows / rows_for_a_pixel;
+        Some(Touch::Drag(rows as i32))
     }
 }

@@ -8,13 +8,27 @@ pub(crate) struct Scroll {
     top: usize,
 }
 
-/// The two keys that move a list. One that leads nowhere is greyed (NUN-022).
+/// How far a list is moved: what its two keys and its slider go by.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ScrollKeys {
-    /// 'Up' leads somewhere.
-    pub up: bool,
+    /// The first of its rows in view.
+    pub first: usize,
+    /// How many are in view at once.
+    pub in_view: usize,
+    /// How many there are.
+    pub rows: usize,
+}
+
+impl ScrollKeys {
+    /// 'Up' leads somewhere. A key that leads nowhere is greyed (NUN-022).
+    pub const fn up(&self) -> bool {
+        self.first > 0
+    }
+
     /// 'Down' leads somewhere.
-    pub down: bool,
+    pub const fn down(&self) -> bool {
+        self.first.saturating_add(self.in_view) < self.rows
+    }
 }
 
 impl Scroll {
@@ -30,10 +44,10 @@ impl Scroll {
     }
 
     pub(crate) fn keys(self, rows: usize, in_view: usize) -> ScrollKeys {
-        let first = self.first(rows, in_view);
         ScrollKeys {
-            up: first > 0,
-            down: first + in_view < rows,
+            first: self.first(rows, in_view),
+            in_view,
+            rows,
         }
     }
 

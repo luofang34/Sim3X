@@ -122,7 +122,7 @@ fn every_value_of_every_list_can_be_chosen_and_none_beyond() {
 fn a_list_of_settings_moves_and_stays_where_it_was_when_the_crew_comes_back() {
     let mut bench = on(SystemKey::Units, None);
     let keys = |bench: &Bench| match bench.view().right {
-        Right::Scroll(keys) => [keys.up, keys.down],
+        Right::Scroll(keys) => [keys.up(), keys.down()],
         other => panic!("{other:?}"),
     };
     let first = |bench: &Bench| match lines(bench)[..] {

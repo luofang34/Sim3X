@@ -288,7 +288,7 @@ fn ten_messages_fill_the_list_and_the_key_for_one_more_rests() {
     let Right::Scroll(keys) = bench.view().right else {
         panic!("{:?}", bench.view().right);
     };
-    assert_eq!([keys.up, keys.down], [false, true]);
+    assert_eq!([keys.up(), keys.down()], [false, true]);
     bench.touch(Touch::Drag(9)).unwrap();
     assert!(words(&bench).eq(["NOTE 7", "NOTE 8", "NOTE 9"]));
     // Its place is free again, and no other message moves into it.

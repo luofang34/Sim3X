@@ -22,7 +22,7 @@ pub(super) const TITLE: Point = pt(84.0, 14.0);
 pub(super) const ROWS: Rect = Rect::new(80.0, 28.0, 388.0, 220.0);
 /// The first row of the crew's own frequencies, and the three under it.
 const ADD: Rect = Rect::new(80.0, 28.0, 388.0, 46.0);
-const OWN: Rect = Rect::new(80.0, 78.0, 388.0, 170.0);
+pub(super) const OWN: Rect = Rect::new(80.0, 78.0, 388.0, 170.0);
 /// The four keys of the ways to find a frequency.
 const FIND: Rect = Rect::new(110.0, 58.0, 330.0, 156.0);
 /// The values of a setting, and those of the field under the keys for its three lists.
@@ -31,16 +31,6 @@ const TABS: Rect = Rect::new(98.0, 27.0, 350.0, 32.0);
 const UNDER_TABS: Rect = Rect::new(98.0, 63.0, 350.0, 185.0);
 /// What is left between two rows.
 pub(super) const GAP: f32 = 4.0;
-/// How far apart the rows of each kind of list are.
-pub(super) const ROW_PITCH: f32 = (ROWS.h + GAP) / 3.0;
-pub(super) const OWN_PITCH: f32 = (OWN.h + GAP) / 3.0;
-pub(super) const VALUE_PITCH: f32 = (VALUES.h + GAP) / 4.0;
-
-/// The same of the values of a setting.
-pub(super) fn choice_pitch(page: &ChoiceView) -> f32 {
-    (VALUES.h + GAP) / page.setting.in_view() as f32
-}
-
 /// How wide the key at the end of a row is.
 const KEY: f32 = 112.0;
 pub(super) const EDGE: f32 = 1.5;
@@ -388,11 +378,17 @@ pub(super) fn own(canvas: &mut Canvas<'_>, page: &OwnView) {
     }
 }
 
+/// Where the values in view stand.
+pub(super) const fn values_of(page: &ChoiceView) -> Rect {
+    match page.setting {
+        Setting::Field(..) => UNDER_TABS,
+        _ => VALUES,
+    }
+}
+
 pub(super) fn of_choice(page: &ChoiceView) -> Vec<Key> {
     let mut keys = Vec::new();
-    let mut values = VALUES;
     if let Setting::Field(_, shown) = page.setting {
-        values = UNDER_TABS;
         for (nth, tab) in FieldTab::ALL.iter().enumerate() {
             let place = TABS.cell([FieldTab::ALL.len(), 1], [nth, 0], 4.0);
             let look = Look::Words(tab.as_str().to_owned(), *tab == shown);
@@ -401,7 +397,7 @@ pub(super) fn of_choice(page: &ChoiceView) -> Vec<Key> {
     }
     for (nth, (place, words, is_chosen)) in shown(&page.lines) {
         let look = Look::Words(words.to_owned(), is_chosen);
-        let row = row(values, page.setting.in_view(), nth);
+        let row = row(values_of(page), page.setting.in_view(), nth);
         keys.push(Key::new(row, look, Touch::Choice(place)));
     }
     keys

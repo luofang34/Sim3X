@@ -8,7 +8,7 @@ use sim3x_navigator::{
 };
 
 use super::entered::Around;
-use super::entries::{self, EDGE, row, shown};
+use super::entries::{EDGE, row, shown};
 use super::keys::{Key, Look};
 use super::measured::measured;
 use super::pads;
@@ -28,8 +28,6 @@ const RESULT: f32 = 114.0;
 const HEAD: f32 = 24.0;
 /// What is left between that and what stands in it.
 const WITHIN: f32 = 5.0;
-/// How far apart the rows of the list are.
-pub(super) const LIST_PITCH: f32 = (GRID.h - 2.0 * WITHIN - HEAD + entries::GAP) / 3.0;
 /// What stands for a value that is not known.
 const NOTHING: &str = "______";
 
@@ -105,6 +103,12 @@ fn list_at(part: DatePart) -> Rect {
     Rect::new(key.x, GRID.y, key.w, GRID.h)
 }
 
+/// The rows of that list.
+pub(super) fn rows_of(part: DatePart) -> Rect {
+    let (_, rows) = list_at(part).inset(WITHIN).split_top(HEAD);
+    rows
+}
+
 pub(super) fn keys_of_date(page: &DateView) -> Vec<Key> {
     let is_open = |part| page.list.is_some_and(|list| list.part == part);
     let mut keys: Vec<Key> = DatePart::ALL
@@ -118,10 +122,9 @@ pub(super) fn keys_of_date(page: &DateView) -> Vec<Key> {
         })
         .collect();
     if let Some(list) = page.list {
-        let (_, rows) = list_at(list.part).inset(WITHIN).split_top(HEAD);
         keys.extend(shown(&list.lines).map(|(nth, (value, is_chosen))| {
             let look = Look::Words(value.to_string(), is_chosen);
-            let place = row(rows, list.lines.len(), nth);
+            let place = row(rows_of(list.part), list.lines.len(), nth);
             Key::new(place, look, when(WhenTouch::Line(nth)))
         }));
     }

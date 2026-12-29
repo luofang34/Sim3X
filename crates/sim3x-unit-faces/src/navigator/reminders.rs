@@ -8,7 +8,7 @@ use sim3x_navigator::{
 };
 
 use super::entered::Around;
-use super::entries::{self, EDGE, ROWS, frame, row, shown};
+use super::entries::{EDGE, ROWS, frame, row, shown};
 use super::keys::{Key, Look};
 use super::measured::measured;
 use super::pads;
@@ -20,9 +20,7 @@ use crate::faces::bold;
 /// messages under it (fig. 14-49).
 const HEADS: f32 = 37.0;
 const CREATE: Rect = Rect::new(80.0, 48.0, 388.0, 42.0);
-const LINES: Rect = Rect::new(80.0, 94.0, 388.0, 154.0);
-/// How far apart they are.
-pub(super) const LINE_PITCH: f32 = (LINES.h + entries::GAP) / 3.0;
+pub(super) const LINES: Rect = Rect::new(80.0, 94.0, 388.0, 154.0);
 /// The room for the time that is left at the end of a line, and what is left at either end.
 const REMAINING: f32 = 104.0;
 const MARGIN: f32 = 10.0;

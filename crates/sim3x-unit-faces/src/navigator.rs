@@ -39,6 +39,7 @@ mod reminders;
 mod settings;
 mod signs;
 mod sky;
+mod slider;
 mod start;
 mod trip_plan;
 mod utilities;
