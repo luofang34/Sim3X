@@ -209,6 +209,19 @@ fn it_aligns_with_the_avionics_after_a_cold_start() {
     assert!(heard.attitude.is_none() && heard.air.is_some());
 }
 
+/// It dims by the sky that is drawn when all else is dark as well.
+#[test]
+fn it_dims_by_the_drawn_sky_on_its_battery() {
+    let mut flown = fitted();
+    flown.electrics.avionics_bus = DEAD;
+    flown.fly(5.0);
+    let light = |flown: &Flown| flown.deck.stack().standby().unwrap().light().unwrap();
+    let by_day = light(&flown);
+    flown.chosen_sky_s = Some(START_UNIX_S + 43_200.0);
+    flown.fly(1.0);
+    assert!(light(&flown) < 0.5 * by_day);
+}
+
 /// Its setting and the charge of its battery stay for the next flight.
 #[test]
 fn it_keeps_its_setting_and_its_charge() {
