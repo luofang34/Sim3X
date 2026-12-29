@@ -2,6 +2,7 @@
 
 mod legs;
 mod levels;
+mod limits;
 mod steps;
 #[cfg(test)]
 mod tests;

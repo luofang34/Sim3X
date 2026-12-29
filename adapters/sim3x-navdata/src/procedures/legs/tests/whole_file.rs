@@ -6,12 +6,12 @@ use std::time::Instant;
 
 use avionics_base::earth::{LatLon, wrap_180, wrap_360};
 use avionics_base::legs::{Begin, End, Leg, Pace, Path, Row, Segment, Turning, Wind};
-use avionics_base::navdata::ProcedureKind;
+use avionics_base::navdata::{AltitudeLimit, ProcedureKind};
 
-use super::super::coding::LegProblem;
+use super::super::coding::{LegProblem, PublishedLeg};
 use super::super::{LEG_COLUMNS, ProcedureName, PublishedLegs, Route, phase_of, shown, text};
 use crate::error::NavDataError;
-use crate::procedures::{ENROUTE_PHASE, RUNWAY_PHASE};
+use crate::procedures::{COMMON_PHASE, ENROUTE_PHASE, RUNWAY_PHASE};
 
 /// No piece begins farther than this from the end of the one before, nautical miles.
 const GAP_NM: f64 = 1e-6;
@@ -353,4 +353,59 @@ fn every_leg_of_a_cycle_is_read_and_drawn() {
         assert_eq!(drawn.without, BTreeMap::new());
         assert_eq!(drawn.whole, drawn.ways);
     }
+}
+
+/// The lowest altitude that a leg allows at its fix, feet.
+fn lowest_ft(leg: &Leg) -> Option<f64> {
+    match leg.altitude? {
+        AltitudeLimit::At(feet) | AltitudeLimit::AtOrAbove(feet) => Some(feet),
+        AltitudeLimit::Between(low, _) => Some(low),
+        AltitudeLimit::AtOrBelow(_) => None,
+    }
+}
+
+#[test]
+#[ignore = "needs the whole text file of a cycle"]
+fn no_way_of_a_cycle_leads_lower_to_a_fix_than_a_branch_of_it() {
+    let published = PublishedLegs::read(&whole_file()).expect("the file is readable");
+    let names: BTreeSet<ProcedureName> = published.procedures.keys().copied().collect();
+    let (mut kept, mut lower) = (0_usize, Vec::new());
+    for name in names {
+        for (runway, transition) in published.ways(name) {
+            let route = Route {
+                runway: runway.as_deref(),
+                transition: transition.as_deref(),
+            };
+            let (airport, ident) = (shown(&name.airport), shown(&name.ident));
+            // What the file has no place for is counted elsewhere.
+            let Ok(way) = published.of(&airport, kind(name), &ident, route) else {
+                continue;
+            };
+            let branches = [
+                published.branch(name, RUNWAY_PHASE, route.runway),
+                published.branch(name, COMMON_PHASE, None),
+                published.branch(name, ENROUTE_PHASE, route.transition),
+            ];
+            for PublishedLeg { leg, .. } in branches.into_iter().flatten().flatten() {
+                let (Some(fix), Some(least_ft)) = (leg.fix(), lowest_ft(&leg)) else {
+                    continue;
+                };
+                let there =
+                    |to: &&PublishedLeg| to.leg.fix().is_some_and(|at| at.ident == fix.ident);
+                let mut there = way.iter().filter(there).peekable();
+                if there.peek().is_none() {
+                    continue;
+                }
+                kept += 1;
+                if !there.any(|to| lowest_ft(&to.leg).is_some_and(|feet| feet >= least_ft)) {
+                    lower.push(format!(
+                        "{airport} {ident} {route:?} {} {least_ft}",
+                        fix.ident
+                    ));
+                }
+            }
+        }
+    }
+    tracing::info!("{kept} minimums kept");
+    assert_eq!(lower, Vec::<String>::new());
 }

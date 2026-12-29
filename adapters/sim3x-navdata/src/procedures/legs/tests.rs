@@ -206,6 +206,24 @@ fn a_procedure_turn_at_a_station_beside_the_runway_leads_to_the_final_approach_f
 }
 
 #[test]
+fn a_way_in_keeps_its_minimum_where_the_final_segment_has_a_lower_one() {
+    let to_naylu = |route| {
+        let legs = legs("KCOU", Approach, "R13", route);
+        let until = legs.iter().take_while(|leg| leg.role != FixRole::Final);
+        let last = until.last().expect("a leg before the final approach fix");
+        (
+            told(std::slice::from_ref(last)).swap_remove(0),
+            last.altitude,
+        )
+    };
+    let above = |leg: &str, feet| (leg.to_owned(), Some(AltitudeLimit::AtOrAbove(feet)));
+    assert_eq!(to_naylu(from("NAHWI")), above("TF NAYLU", 3_100.0));
+    // Before a way that begins with the hold no other leg has its minimum.
+    assert_eq!(to_naylu(from("NAYLU")), above("HF NAYLU", 3_100.0));
+    assert_eq!(to_naylu(Route::default()), above("IF NAYLU", 2_500.0));
+}
+
+#[test]
 fn a_hold_over_the_final_approach_fix_leads_down_the_final_approach() {
     // The beacon of the hold and the final approach fix are one place with two names.
     assert_eq!(

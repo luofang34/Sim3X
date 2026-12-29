@@ -5,6 +5,7 @@ use avionics_base::legs::{Code, Fix, Leg, Path};
 use avionics_base::navdata::{AltitudeLimit, FixRole};
 
 use super::coding::PublishedLeg;
+use crate::procedures::limits::both;
 
 /// Two fixes no farther apart than this are one place, nautical miles.
 const SAME_FIX_NM: f64 = 0.1;
@@ -170,16 +171,32 @@ fn push(legs: &mut Vec<PublishedLeg>, published: PublishedLeg) {
 
 /// Gives the last leg what `published`, which ends at the same fix, says of that fix.
 fn absorb(legs: &mut [PublishedLeg], published: &PublishedLeg) {
+    let is_passed_again = holds_where_the_leg_before_ends(legs);
     let Some(PublishedLeg { leg: last, .. }) = legs.last_mut() else {
         return;
     };
     let leg = &published.leg;
-    last.altitude = leg.altitude.or(last.altitude);
+    last.altitude = if is_passed_again {
+        // The minimum of the hold is that of the leg before too. Behind the hold the flight
+        // passes the fix again, by the limit of the leg that begins there.
+        leg.altitude.or(last.altitude)
+    } else {
+        both(last.altitude, leg.altitude)
+    };
     last.speed = leg.speed.or(last.speed);
     last.overfly |= leg.overfly;
     if last.role == FixRole::Enroute || leg.role != FixRole::Enroute {
         last.role = leg.role;
     }
+}
+
+/// The last leg is a hold at the fix that the one before it ends at.
+fn holds_where_the_leg_before_ends(legs: &[PublishedLeg]) -> bool {
+    let [.., before, hold] = legs else {
+        return false;
+    };
+    let ends = before.leg.ends_at().zip(hold.leg.fix());
+    matches!(hold.leg.path(), Path::Hold { .. }) && ends.is_some_and(|(at, fix)| is_at(at, fix))
 }
 
 /// Whether two fixes are one place. A station and the final approach fix over it can have

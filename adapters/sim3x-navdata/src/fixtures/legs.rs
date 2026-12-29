@@ -9,5 +9,6 @@
 /// Millville's LEEAH SIX is a departure, Philadelphia's BOJID FOUR an arrival. The first leg
 /// of Santa Ana's MUSEL EIGHT passes over the localizer that ends it. In the missed approaches
 /// of Medford's ILS 14 and Baltimore's ILS 15L a heading leads past the line it is to meet.
-/// These three are of cycle 2613.
+/// These three are of cycle 2613. Columbia's RNAV 13, of cycle 2608, has a higher minimum at
+/// NAYLU on both ways in, one of them a hold, than the final segment that begins there.
 pub(crate) const LEG_TEXT: &[u8] = include_bytes!("faacifp18_excerpt.txt");

@@ -111,7 +111,7 @@ fn ils() -> Vec<Branch> {
             vec![
                 Leg("BAINS", Some([39.6, -76.0]), ANY, Leg::PLAIN),
                 Leg("HADIN", HADIN, above(2_000), Leg::PLAIN),
-                Leg("HADIN", HADIN, at(1_900), Leg::INITIAL),
+                Leg("HADIN", HADIN, above(2_000), Leg::INITIAL),
             ],
         ),
         Branch(
