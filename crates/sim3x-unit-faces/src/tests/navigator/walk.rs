@@ -8,6 +8,7 @@ use sim3x_navigator::{
     RowKind, Screen, Touch, WaypointKind, WindowView,
 };
 
+use super::Shots;
 use super::airway::with_airway;
 use super::bench::Bench;
 use super::procedures;
@@ -233,8 +234,8 @@ fn kind_of_plan(page: &PlanPageView) -> String {
 }
 
 /// Each page once, with a unit that shows it.
-pub(super) fn pages() -> Vec<(String, Bench)> {
-    let mut found: Vec<(String, Bench)> = Vec::new();
+pub(super) fn pages() -> Shots {
+    let mut found: Shots = Vec::new();
     // One after the other, for all of them at once are more than the stack of a test holds.
     let starts: [fn() -> Bench; 9] = [
         Bench::starting,

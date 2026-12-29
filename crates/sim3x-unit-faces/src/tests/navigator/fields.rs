@@ -8,9 +8,9 @@ use sim3x_navigator::{
 
 use super::super::ink::Ink;
 use super::bench::Bench;
-use super::ink;
 use super::planning::press;
 use super::route::leg;
+use super::{Shots, ink};
 
 /// The values that stand on the page with the guidance, row by row.
 const CHOSEN: [&str; 6] = ["XTK", "TKE", "B/D APT", "NAV/COM", "VOR/LOC", "ACTV WPT"];
@@ -55,7 +55,7 @@ fn chosen(names: &[&str]) -> Bench {
     bench
 }
 
-pub(super) fn shots() -> Vec<(String, Bench)> {
+pub(super) fn shots() -> Shots {
     let both = [("chosen", &CHOSEN[..]), ("others", &OTHERS[..])];
     let shots = both.into_iter().flat_map(|(name, names)| {
         let keys = chosen(names);

@@ -12,7 +12,7 @@ use super::super::ink::Ink;
 use super::bench::Bench;
 use super::planning::press;
 use super::route::waypoint;
-use super::{ink, touched};
+use super::{Shots, ink, touched};
 
 fn text<const N: usize>(words: &str) -> Text<N> {
     Text::new(words).unwrap()
@@ -136,7 +136,7 @@ fn informed(kind: WaypointKind) -> Bench {
 }
 
 /// What the walk over the pages does not come to.
-pub(super) fn shots() -> Vec<(String, Bench)> {
+pub(super) fn shots() -> Shots {
     let mut lit = informed(WaypointKind::Airport);
     press_airport(&mut lit, AirportKey::Runways);
     press(&mut lit, Touch::Info(InfoTouch::Runway));

@@ -29,47 +29,61 @@ use crate::{NAVIGATOR, NavigatorFingers, UnitFaces};
 use bench::Bench;
 use walk::{pages, touches};
 
-/// The pictures of the album: every page, and what else the columns can show.
+/// Benches with something on their screens, and what the pictures of these are called.
+type Shots = Vec<(String, Bench)>;
+
+/// The pictures of the album: every page, and what else the columns can show. A bench is large: only
+/// those of one kind are there at once.
 pub(super) fn shots(faces: &mut UnitFaces) -> Vec<(String, UnitFrame)> {
-    let mut shown = pages();
-    shown.extend(planning::shots());
-    shown.extend(guidance::shots());
-    shown.extend(fields::shots());
-    shown.extend(info::shots());
-    shown.extend(hold::shots());
-    shown.extend(airway::shots());
-    shown.extend(preview::shots());
-    let mut talking = Bench::new();
-    talking.inputs.talks = true;
-    talking.inputs.faults.fan = true;
-    talking.wait(0.25);
-    shown.push(("sends".to_owned(), talking));
-    let mut loud = Bench::new();
-    loud.act(Action::Turn(Knob::Volume, 3));
-    shown.push(("volume".to_owned(), loud));
-    let mut failed = Bench::new();
-    failed.inputs.faults.com.is_silent = true;
-    failed.wait(0.25);
-    shown.push(("radio_failed".to_owned(), failed));
-    let mut held = Bench::new();
-    held.act(Action::Down(Key::VolumeKnob));
-    shown.push(("knob_held".to_owned(), held));
-    let mut refused = Bench::new();
-    refused
-        .unit
-        .act(Action::Touch(Touch::Home(HomeKey::Map)))
-        .ok();
-    shown.push(("not_available".to_owned(), refused));
-    let mut told = Bench::new();
-    told.inputs.faults.fan = true;
-    told.inputs.faults.clock_battery = true;
-    told.wait(0.25);
-    told.act(Action::Touch(Touch::Messages));
-    shown.push(("told".to_owned(), told));
-    let shown = shown.into_iter();
+    let kinds: [fn() -> Shots; 9] = [
+        pages,
+        planning::shots,
+        guidance::shots,
+        fields::shots,
+        info::shots,
+        hold::shots,
+        airway::shots,
+        preview::shots,
+        columns,
+    ];
+    let shown = kinds.into_iter().flat_map(|shots| shots());
     shown
         .map(|(name, bench)| (format!("navigator_{name}"), bench.picture(faces)))
         .collect()
+}
+
+/// What stands beside a page and under it.
+fn columns() -> Shots {
+    let shot = |name: &str, happens: fn(&mut Bench)| {
+        let mut bench = Bench::new();
+        happens(&mut bench);
+        (name.to_owned(), bench)
+    };
+    vec![
+        shot("sends", |bench| {
+            bench.inputs.talks = true;
+            bench.inputs.faults.fan = true;
+            bench.wait(0.25);
+        }),
+        shot("volume", |bench| bench.act(Action::Turn(Knob::Volume, 3))),
+        shot("radio_failed", |bench| {
+            bench.inputs.faults.com.is_silent = true;
+            bench.wait(0.25);
+        }),
+        shot("knob_held", |bench| {
+            bench.act(Action::Down(Key::VolumeKnob))
+        }),
+        shot("not_available", |bench| {
+            let map = Action::Touch(Touch::Home(HomeKey::Map));
+            bench.unit.act(map).ok();
+        }),
+        shot("told", |bench| {
+            bench.inputs.faults.fan = true;
+            bench.inputs.faults.clock_battery = true;
+            bench.wait(0.25);
+            bench.act(Action::Touch(Touch::Messages));
+        }),
+    ]
 }
 
 fn ink(bench: &Bench) -> Ink {
