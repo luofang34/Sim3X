@@ -2,7 +2,7 @@
 
 use super::*;
 
-fn direct(bench: &Bench) -> DirectView {
+pub(super) fn direct(bench: &Bench) -> DirectView {
     match page(bench) {
         PlanPageView::Direct(view) => view,
         page => panic!("{page:?}"),
@@ -10,7 +10,7 @@ fn direct(bench: &Bench) -> DirectView {
 }
 
 /// The identifier on the key with the waypoint, and the course that would be flown.
-fn chosen(bench: &Bench) -> (Option<String>, Option<Angle>) {
+pub(super) fn chosen(bench: &Bench) -> (Option<String>, Option<Angle>) {
     match direct(bench) {
         DirectView::Waypoint { chosen, course, .. } => {
             (chosen.map(|one| one.ident.as_str().to_owned()), course)
@@ -38,7 +38,7 @@ fn opened(plan: Plan) -> Bench {
 }
 
 /// The same with KFRG on the page, seven miles away on a true bearing of 30 degrees.
-fn with_waypoint() -> Bench {
+pub(super) fn with_waypoint() -> Bench {
     let mut bench = opened(plan(&["KA", "KB", "KC"], Some(1)));
     bench.direct(DirectTouch::Waypoint).unwrap();
     bench.look_up("KFRG", &[place("KFRG", "Republic")], None);
@@ -48,7 +48,7 @@ fn with_waypoint() -> Bench {
 }
 
 impl Bench {
-    fn direct(&mut self, touch: DirectTouch) -> Result<(), Refused> {
+    pub(super) fn direct(&mut self, touch: DirectTouch) -> Result<(), Refused> {
         self.plan(PlanTouch::Direct(touch))
     }
 }
@@ -60,7 +60,13 @@ fn a_waypoint_is_entered_and_flown_to() {
     assert_eq!(chosen(&bench), (None, None));
     assert_eq!(bench.unit.search(), None);
     let view = bench.view();
-    assert_eq!(view.right, Right::ActivateDirect(false));
+    assert_eq!(
+        view.right,
+        Right::ActivateDirect {
+            works: false,
+            holds: false
+        }
+    );
     assert_eq!(view.left.key, Some(LeftKey::RemoveDirect { works: false }));
     assert_eq!(view.left.back, Some(BackKey::Cancel));
     for touch in [
@@ -85,10 +91,19 @@ fn a_waypoint_is_entered_and_flown_to() {
     };
     assert_eq!((place, bearing), (Some(republic), Some(magnetic(41.0))));
     assert_eq!(chosen(&bench).1, Some(magnetic(41.0)), "straight there");
-    assert_eq!(bench.view().right, Right::ActivateDirect(true));
+    assert_eq!(
+        bench.view().right,
+        Right::ActivateDirect {
+            works: true,
+            holds: false
+        }
+    );
     bench.direct(DirectTouch::Activate).unwrap();
     let asked = bench.unit.take_request();
-    assert_eq!(asked, Some(PlanRequest::DirectTo(republic.waypoint, None)));
+    assert_eq!(
+        asked,
+        Some(PlanRequest::DirectTo(republic.waypoint, None, None))
+    );
     assert_eq!(idents(&bench), ["KA", "KB", "KC"], "the plan is shown");
     bench.touch(Touch::Back).unwrap();
     assert!(bench.is_home());
@@ -120,7 +135,7 @@ fn a_course_that_was_entered_is_counted_from_the_north_of_the_crew() {
         let course = Direction::new(true_deg).ok();
         assert_eq!(
             bench.unit.take_request(),
-            Some(PlanRequest::DirectTo(republic, course)),
+            Some(PlanRequest::DirectTo(republic, course, None)),
             "the knob activates it too"
         );
     }
@@ -244,13 +259,4 @@ fn a_turn_of_a_knob_opens_the_keypad_and_the_key_leads_back() {
     assert_eq!(chosen(&bench).0, None);
     bench.touch(Touch::Back).unwrap();
     assert!(bench.is_home());
-}
-
-// Sec. 5.8 is not built.
-#[test]
-fn a_hold_at_the_waypoint_is_not_available() {
-    let mut bench = with_waypoint();
-    assert_eq!(bench.direct(DirectTouch::Hold), REFUSED);
-    assert_eq!(bench.view().notice, Some(Notice::NotAvailable));
-    assert_eq!(chosen(&bench).0, Some("KFRG".to_owned()));
 }

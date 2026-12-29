@@ -4,6 +4,7 @@ mod direct;
 mod find;
 mod frame;
 mod guidance;
+mod hold;
 mod info;
 mod knobs;
 mod nearest;
@@ -21,6 +22,7 @@ pub use find::{
 };
 pub use frame::{BackKey, Ink, Left, LeftKey, MessageKey, Right};
 pub use guidance::{Annunciations, BeginView, GuidanceShown, GuidanceView, LegView, NeedleView};
+pub use hold::HoldView;
 pub use info::{
     AirportView, BesideView, InfoView, PointView, RunwayView, RunwaysView, ServiceView,
     ServicesView,

@@ -198,13 +198,14 @@ impl Navigator {
 
     /// Takes the airport that was entered. What was chosen at another is none here.
     pub(crate) fn choose_airport(&mut self, airport: Waypoint) -> Result<(), Refused> {
+        let airport = Text::new(airport.ident.as_str())?;
         self.back_to_plan();
         let Page::Procedures(ProcedurePage::Selection(selection)) = &mut self.session.pages.shown
         else {
             return Err(Refused::KeyInhibited);
         };
-        if selection.airport != Some(airport.ident) {
-            *selection = Selection::at(selection.kind, Some(airport.ident));
+        if selection.airport != Some(airport) {
+            *selection = Selection::at(selection.kind, Some(airport));
         }
         Ok(())
     }

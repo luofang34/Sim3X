@@ -3,8 +3,9 @@
 use sim_glass::{Canvas, PageCaps, Point, Rect, Rgba8, Theme, pt};
 use sim3x_navigator::{
     Annunciations, DirectTouch, Field, FieldFunction, FieldPage, Filter, Found, GuidanceTouch,
-    GuidanceView, Ink, KnobWords, LeftKey, MessageKey, PageView, ParallelTouch, PlanPageView,
-    PlanTouch, RadioWindow, Right, Side, SubKey, SystemKey, SystemPage, Touch, View, Written,
+    GuidanceView, HoldTouch, Ink, KnobWords, LeftKey, MessageKey, PageView, ParallelTouch,
+    PlanPageView, PlanTouch, RadioWindow, Right, Side, SubKey, SystemKey, SystemPage, Touch, View,
+    Written,
 };
 
 use super::keys::{Key, Look, Sign, Way};
@@ -150,17 +151,23 @@ fn at_the_right(view: &View) -> Vec<Key> {
         Right::Update(is_chosen) => {
             vec![Key::words(RIGHT_KEY, "Update", Touch::Update).working(is_chosen)]
         }
-        Right::ActivateDirect(has_waypoint) => {
+        Right::ActivateDirect { works, holds } => {
             let touch = Touch::Plan(PlanTouch::Direct(DirectTouch::Activate));
-            vec![
-                Key::new(RIGHT_KEY, Look::Signed(Sign::Direct, "Activate"), touch)
-                    .working(has_waypoint),
-            ]
+            let sign = if holds {
+                Sign::DirectHold
+            } else {
+                Sign::Direct
+            };
+            vec![Key::new(RIGHT_KEY, Look::Signed(sign, "Activate"), touch).working(works)]
         }
         Right::ActivateParallel(is_possible) => {
             let touch = Touch::Plan(PlanTouch::Parallel(ParallelTouch::Activate));
             let look = Look::Signed(Sign::Parallel, "Activate");
             vec![Key::new(RIGHT_KEY, look, touch).working(is_possible)]
+        }
+        Right::LoadHold(is_whole) => {
+            let touch = Touch::Plan(PlanTouch::Hold(HoldTouch::Load));
+            vec![Key::words(RIGHT_KEY, "Load Hold", touch).working(is_whole)]
         }
         Right::Map => {
             vec![Key::words(

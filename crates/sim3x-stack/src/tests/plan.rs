@@ -5,6 +5,7 @@ mod direct;
 mod facts;
 mod fields;
 mod guidance;
+mod holds;
 mod nearest;
 mod parallel;
 mod procedures;

@@ -129,7 +129,7 @@ impl Navigator {
     }
 
     fn procedure_list_view(&self, list: ProcedureList, scroll: Scroll) -> ProcedureListView {
-        let selection = match self.session.pages.beneath() {
+        let selection = match self.session.pages.under() {
             Some(Page::Procedures(ProcedurePage::Selection(selection))) => Some(selection),
             _ => None,
         };

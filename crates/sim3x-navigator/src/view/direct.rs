@@ -21,6 +21,9 @@ pub enum DirectView {
         bearing: Option<Angle>,
         /// The course that would be flown.
         course: Option<Angle>,
+        /// The course away from it on which the hold there lies: that of fig. 5-13, where the one
+        /// to it was entered.
+        hold: Option<Angle>,
     },
     /// A list to choose one from.
     List(DirectList),
@@ -95,13 +98,13 @@ impl Navigator {
                     place
                 });
                 let from = self.memory.settings.units.angle;
+                let angle = |direction| Angle { direction, from };
                 DirectView::Waypoint {
                     chosen: page.chosen,
                     place,
                     bearing: place.and_then(|place| self.angle(place.bearing?)),
-                    course: self
-                        .direct_course(page)
-                        .map(|direction| Angle { direction, from }),
+                    course: self.direct_course(page).map(angle),
+                    hold: page.hold.and_then(|hold| hold.outbound()).map(angle),
                 }
             }
             DirectTab::Plan => {

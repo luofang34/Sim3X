@@ -11,8 +11,9 @@ use crate::text::Text;
 use crate::view::{LINES_IN_VIEW, Notice};
 
 use super::{
-    AlongTrack, Around, DirectPage, DirectTouch, IDENT_PLACES, ParallelTouch, ParallelTrack, Place,
-    PlanKey, PlanPoint, PlanRequest, RowKind, Waypoint, WaypointKey, WaypointKind,
+    AlongTrack, Around, DirectPage, DirectTouch, HoldAt, HoldNumber, HoldPage, HoldTouch,
+    IDENT_PLACES, ParallelTouch, ParallelTrack, Place, PlanKey, PlanPoint, PlanRequest, RowKind,
+    Waypoint, WaypointKey, WaypointKind,
 };
 
 /// A page that has to do with the plan.
@@ -32,6 +33,8 @@ pub(crate) enum PlanPage {
     Several(IdentPage, Scroll),
     /// The page for a direct course.
     Direct(DirectPage),
+    /// A hold (fig. 4-30).
+    Hold(HoldAt, HoldPage),
     /// A course beside the plan, before it is flown.
     Parallel(ParallelTrack),
     /// The keypad for a number on one of these pages.
@@ -47,6 +50,15 @@ pub enum PlanNumber {
     Offset,
     /// How far a point lies from another along the plan (fig. 4-16).
     AlongTrack(AlongTrack),
+    /// One of a hold (fig. 4-30).
+    Hold(HoldAt, HoldNumber),
+}
+
+impl PlanNumber {
+    /// Whether its keypad has a point.
+    pub const fn has_point(self) -> bool {
+        matches!(self, Self::Hold(_, HoldNumber::Distance))
+    }
 }
 
 impl PlanNumber {
@@ -56,6 +68,7 @@ impl PlanNumber {
             Self::Course => "Course To",
             Self::Offset => "Offset",
             Self::AlongTrack(_) => "Along Track Offset",
+            Self::Hold(_, number) => number.as_str(),
         }
     }
 }
@@ -125,10 +138,13 @@ pub enum PlanTouch {
     Direct(DirectTouch),
     /// Something on the page for a course beside the plan.
     Parallel(ParallelTouch),
+    /// Something on the page for a hold.
+    Hold(HoldTouch),
 }
 
 impl PlanPage {
-    /// Whether its key at the bottom left throws something away (sec. 4.1, 4.2.1.1, 4.3.5 and 5.1).
+    /// Whether its key at the bottom left throws something away (sec. 4.1, 4.2.1.1, 4.3.5,
+    /// 5.1 and 5.8).
     pub(crate) const fn is_cancelled(self) -> bool {
         match self {
             // Fig. 4-16.
@@ -137,6 +153,7 @@ impl PlanPage {
             | Self::Ident(_)
             | Self::Direct(_)
             | Self::Parallel(_)
+            | Self::Hold(..)
             | Self::Number(..) => true,
             _ => false,
         }
@@ -202,6 +219,9 @@ impl Navigator {
             (PlanPage::Parallel(track), PlanTouch::Parallel(touch)) => {
                 self.touch_parallel(track, touch)
             }
+            (PlanPage::Hold(at, page), PlanTouch::Hold(touch)) => {
+                self.touch_hold((at, page), touch)
+            }
             _ => Err(Refused::KeyInhibited),
         }
     }
@@ -259,7 +279,8 @@ impl Navigator {
             WaypointKey::InsertAfter => self.open_ident(Purpose::After(point))?,
             WaypointKey::Info => self.show_info(waypoint.ok_or(Refused::KeyInhibited)?)?,
             WaypointKey::AlongTrack => self.open_along(point),
-            WaypointKey::LoadProcedure | WaypointKey::Hold | WaypointKey::LoadAirway => {
+            WaypointKey::Hold => self.open_hold(point),
+            WaypointKey::LoadProcedure | WaypointKey::LoadAirway => {
                 return self.not_available();
             }
         }
@@ -359,6 +380,7 @@ impl Navigator {
             PlanNumber::Course => self.enter_course(entry),
             PlanNumber::Offset => self.enter_offset(entry),
             PlanNumber::AlongTrack(along) => self.enter_along(along, entry),
+            PlanNumber::Hold(_, number) => self.enter_hold(number, entry),
         }
     }
 

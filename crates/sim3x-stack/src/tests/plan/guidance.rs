@@ -88,6 +88,24 @@ fn the_page_shows_the_leg_as_the_display_flies_it() {
     assert_eq!(shown.begin, BeginView::Leg(LegBegin::Direct));
 }
 
+/// A point along the plan is called there as in the list.
+#[test]
+fn a_leg_from_a_point_along_the_plan_tells_its_name_with_the_gap() {
+    let mut planning = guided();
+    for command in [
+        PlanCommand::Edit(PlanEdit::AlongTrack(1, 3)),
+        PlanCommand::ActivateLeg(3),
+    ] {
+        planning.display(command).unwrap();
+        planning.step();
+    }
+    planning.step();
+    let shown = planning.guidance().leg.unwrap();
+    assert_eq!(shown.to.as_str(), "ALPHA");
+    let from = LegBegin::At(Text::new("BRAVO +3").unwrap());
+    assert_eq!(shown.begin, BeginView::Leg(from));
+}
+
 /// The needle points to the course: to the right of an aircraft that has it on its right.
 #[test]
 fn the_needle_lies_on_the_side_of_the_course() {

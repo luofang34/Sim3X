@@ -8,7 +8,7 @@ use crate::nearest::{NearestKey, NearestPage};
 use crate::pages::Page;
 use crate::plan::{Beside, DirectTab, GuidancePage, PLAN_IN_VIEW, Places, PlanPage};
 use crate::procedures::ProcedurePage;
-use crate::scroll::ScrollKeys;
+use crate::scroll::{Scroll, ScrollKeys};
 use crate::system::{SystemKey, SystemPage};
 use crate::view::{CHOICES_IN_VIEW, LINES_IN_VIEW, MESSAGES_IN_VIEW};
 
@@ -120,12 +120,18 @@ pub enum Right {
     Update(bool),
     /// 'Up' and 'Down'.
     Scroll(ScrollKeys),
-    /// 'Activate' with the sign of a direct course, and whether there is a waypoint for it
-    /// (sec. 5.1).
-    ActivateDirect(bool),
+    /// 'Activate' with the sign of a direct course.
+    ActivateDirect {
+        /// There is a waypoint for it (sec. 5.1).
+        works: bool,
+        /// It ends in a hold (sec. 5.8).
+        holds: bool,
+    },
     /// 'Activate' with the sign of a course beside the plan, and whether that can be flown
     /// (sec. 4.3.5).
     ActivateParallel(bool),
+    /// 'Load Hold', and whether all of it is known (fig. 4-30).
+    LoadHold(bool),
     /// 'Map' (fig. 1-22).
     Map,
 }
@@ -179,7 +185,6 @@ impl Navigator {
             | Page::Find(_)
             | Page::Details(..)
             | Page::Settings(_)
-            | Page::Plan(PlanPage::Options(..) | PlanPage::Menu | PlanPage::Asks(_))
             | Page::Guidance(GuidancePage::Menu | GuidancePage::Fields) => Right::Empty,
             Page::Guidance(GuidancePage::Shown) => Right::Map,
             Page::Info(page) => match page {
@@ -189,25 +194,8 @@ impl Navigator {
                 }
                 _ => Right::Empty,
             },
-            Page::Plan(PlanPage::Direct(page)) => match page.tab {
-                DirectTab::Waypoint => Right::ActivateDirect(page.chosen.is_some()),
-                DirectTab::Plan | DirectTab::Nearest => {
-                    let rows = self.direct_rows(page.tab);
-                    Right::Scroll(page.scroll.keys(rows, LINES_IN_VIEW))
-                }
-            },
-            Page::Plan(PlanPage::Parallel(_)) => {
-                Right::ActivateParallel(self.beside_the_plan() == Beside::Possible)
-            }
-            Page::Plan(PlanPage::List(moved)) => {
-                let scroll = self.list_scroll(moved);
-                Right::Scroll(scroll.keys(self.plan_rows(), PLAN_IN_VIEW))
-            }
-            Page::Plan(PlanPage::Several(_, scroll))
-            | Page::Nearest(NearestPage::Waypoints(_, scroll)) => {
-                let found = self.places().map_or(0, Places::count);
-                Right::Scroll(scroll.keys(found, LINES_IN_VIEW))
-            }
+            Page::Plan(page) => self.right_of_plan(page),
+            Page::Nearest(NearestPage::Waypoints(_, scroll)) => self.keys_of_found(scroll),
             Page::Nearest(NearestPage::Menu(scroll)) => {
                 let rows = NearestKey::ALL.len().div_ceil(COLUMNS);
                 Right::Scroll(scroll.keys(rows, ROWS_IN_VIEW))
@@ -230,7 +218,6 @@ impl Navigator {
             | Page::Dial(_)
             | Page::Own(..)
             | Page::OwnName(..)
-            | Page::Plan(PlanPage::Ident(_) | PlanPage::Number(..))
             | Page::Guidance(GuidancePage::Course(_)) => Right::Enter,
             Page::Recent(..)
             | Page::NearestFrequencies(..)
@@ -253,5 +240,37 @@ impl Navigator {
                 Right::Scroll(scroll.keys(self.session.messages.count(), MESSAGES_IN_VIEW))
             }
         }
+    }
+
+    fn right_of_plan(&self, page: PlanPage) -> Right {
+        match page {
+            PlanPage::Options(..) | PlanPage::Menu | PlanPage::Asks(_) => Right::Empty,
+            PlanPage::Ident(_) | PlanPage::Number(..) => Right::Enter,
+            PlanPage::List(moved) => {
+                let scroll = self.list_scroll(moved);
+                Right::Scroll(scroll.keys(self.plan_rows(), PLAN_IN_VIEW))
+            }
+            PlanPage::Several(_, scroll) => self.keys_of_found(scroll),
+            PlanPage::Direct(page) => match page.tab {
+                DirectTab::Waypoint => Right::ActivateDirect {
+                    works: page.chosen.is_some(),
+                    holds: page.hold.is_some(),
+                },
+                DirectTab::Plan | DirectTab::Nearest => {
+                    let rows = self.direct_rows(page.tab);
+                    Right::Scroll(page.scroll.keys(rows, LINES_IN_VIEW))
+                }
+            },
+            PlanPage::Parallel(_) => {
+                Right::ActivateParallel(self.beside_the_plan() == Beside::Possible)
+            }
+            PlanPage::Hold(_, page) => Right::LoadHold(page.is_whole()),
+        }
+    }
+
+    /// 'Up' and 'Down' beside the waypoints that were found.
+    fn keys_of_found(&self, scroll: Scroll) -> Right {
+        let found = self.places().map_or(0, Places::count);
+        Right::Scroll(scroll.keys(found, LINES_IN_VIEW))
     }
 }

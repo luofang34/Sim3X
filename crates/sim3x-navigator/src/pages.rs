@@ -178,8 +178,8 @@ impl Pages {
         self.shown = page;
     }
 
-    /// The page on which the one that is shown stands.
-    pub(crate) const fn beneath(&self) -> Option<Page> {
+    /// The page to which the way back leads.
+    pub(crate) const fn under(&self) -> Option<Page> {
         let [last, ..] = self.before;
         last
     }

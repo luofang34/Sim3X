@@ -80,6 +80,8 @@ pub enum Message {
     NavService,
     /// The course beside the plan ends (190-01004-03 Rev. P, sec. 4.3.5).
     ParallelEnds,
+    /// The crew expected to be cleared on from its hold by now (190-01004-03 Rev. P, sec. 5.8).
+    HoldExpired,
 }
 
 /// Words with a place for the short name of the unit.
@@ -104,7 +106,7 @@ impl fmt::Display for Named {
 impl Message {
     /// Every message. Those that come in the same moment stand in the list in this order; that
     /// is assumed.
-    pub const ALL: [Self; 35] = [
+    pub const ALL: [Self; 36] = [
         Self::TalkKeyStuck,
         Self::Flag,
         Self::ComWeak,
@@ -140,6 +142,7 @@ impl Message {
         Self::NavFailed,
         Self::NavService,
         Self::ParallelEnds,
+        Self::HoldExpired,
     ];
 
     /// Its title, for a unit that is called `name` (NMS-005).
@@ -169,6 +172,7 @@ impl Message {
             Self::Variation => "MAGNETIC VARIATION",
             Self::NavFailed | Self::NavService => "VLOC RECEIVER",
             Self::ParallelEnds => "PARALLEL TRACK",
+            Self::HoldExpired => "HOLD EXPIRED",
         };
         Named { words, name }
     }
@@ -218,6 +222,7 @@ impl Message {
             Self::NavFailed => "The navigation receiver does not work.",
             Self::NavService => "Have the navigation receiver serviced.",
             Self::ParallelEnds => "Parallel offset terminating.",
+            Self::HoldExpired => "Holding EFC time has expired.",
         };
         Named { words, name }
     }
