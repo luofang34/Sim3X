@@ -352,3 +352,49 @@ fn the_field_can_hold_a_function_or_the_way_to_a_page() {
     assert_eq!(map.touch(Touch::Field), Err(Refused::KeyInhibited));
     assert_eq!(map.view().notice, Some(Notice::NotAvailable));
 }
+
+// NSY-036
+#[test]
+fn a_field_leads_to_the_same_page_as_the_keys_do() {
+    let utility = |key| {
+        let key = Touch::Utility(UtilityTouch::Key(key));
+        vec![Touch::Home(HomeKey::Utilities), key]
+    };
+    let procedure = |kind| {
+        let key = Touch::Procedures(ProcedureTouch::Kind(kind));
+        vec![Touch::Home(HomeKey::Procedures), key]
+    };
+    let airports = NearestKey::Waypoints(NearestList::Kind(WaypointKind::Airport));
+    let airports = Touch::Nearest(NearestTouch::Menu(airports));
+    let home = |key| vec![Touch::Home(key)];
+    let pages = [
+        (FieldPage::FlightPlan, home(HomeKey::FlightPlan)),
+        (FieldPage::Nearest, home(HomeKey::Nearest)),
+        (
+            FieldPage::NearestAirport,
+            vec![Touch::Home(HomeKey::Nearest), airports],
+        ),
+        (FieldPage::Procedures, home(HomeKey::Procedures)),
+        (FieldPage::Approach, procedure(ProcedureKind::Approach)),
+        (FieldPage::Arrival, procedure(ProcedureKind::Arrival)),
+        (FieldPage::Departure, procedure(ProcedureKind::Departure)),
+        (FieldPage::WaypointInfo, home(HomeKey::WaypointInfo)),
+        (FieldPage::Utilities, home(HomeKey::Utilities)),
+        (FieldPage::VerticalPlan, utility(UtilityKey::VerticalPlan)),
+        (FieldPage::FuelPlan, utility(UtilityKey::FuelPlan)),
+        (FieldPage::TripPlan, utility(UtilityKey::TripPlan)),
+    ];
+    for (page, keys) in pages {
+        let mut memory = memory();
+        memory.settings.field = Field::Page(page);
+        let mut by_keys = Bench::of(memory, setup());
+        let mut by_field = by_keys;
+        for key in keys {
+            by_keys.touch(key).unwrap();
+        }
+        assert_eq!(by_field.touch(Touch::Field), Ok(()), "{page:?}");
+        assert_eq!(by_field.page(), by_keys.page(), "{page:?}");
+        by_field.touch(Touch::Back).unwrap();
+        assert!(by_field.is_home(), "{page:?}");
+    }
+}
