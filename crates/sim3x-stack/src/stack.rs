@@ -16,7 +16,7 @@ use sim3x_transponder::Transponder;
 use sim3x_units::{Supply, SupplyLimits};
 
 use crate::broken::Broken;
-use crate::{Fitting, Kept, Told, navigator, second_radio, standby, transponder};
+use crate::{Fitting, Kept, Told, navigator, second_radio, settings, standby, transponder};
 
 /// A unit works on as few volts, and lives through as long a gap, as the display does. That is
 /// assumed: their installation manuals are not at hand.
@@ -199,6 +199,9 @@ impl Beside for Stack {
     }
 
     fn guide(&mut self, heard: &mut NavigatorView<'_>, sensed: &Navigator, told: Aboard<'_>) {
+        if let Some(own) = &self.navigator {
+            settings::told(&own.main.unit, heard);
+        }
         BuiltIn.guide(heard, sensed, told);
     }
 
@@ -209,8 +212,15 @@ impl Beside for Stack {
         here: Here,
     ) -> Result<(), Refusal> {
         BuiltIn.ask(heard, request, here)?;
-        if let (Some(own), PlanRequest::MovePoint(before, point)) = (&mut self.navigator, request) {
-            own.stored.plans_mut().move_point(before, point);
+        let Some(own) = &mut self.navigator else {
+            return Ok(());
+        };
+        match request {
+            PlanRequest::MovePoint(before, point) => {
+                own.stored.plans_mut().move_point(before, point);
+            }
+            PlanRequest::Scale(widest) => settings::choose_scale(&mut own.main.unit, widest),
+            _ => {}
         }
         Ok(())
     }

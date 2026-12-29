@@ -14,7 +14,7 @@ use crate::pages::{Page, Pages};
 use crate::plan::{GuidancePage, PlanPage, WaypointKind};
 use crate::procedures::{ProcedureKind, ProcedurePage};
 use crate::scroll::Scroll;
-use crate::settings::Keyboard;
+use crate::settings::{CourseScale, Keyboard};
 use crate::system::{Amount, Setting, Switch, SystemKey, SystemPage};
 use crate::units::{NavAngle, PositionFormat};
 use crate::view::Notice;
@@ -113,6 +113,11 @@ impl Navigator {
         }
         self.session.pages.back();
         Ok(())
+    }
+
+    /// The crew chooses the scale of the course indicator at another unit.
+    pub fn choose_scale(&mut self, scale: CourseScale) {
+        self.memory.settings.scale = scale;
     }
 
     fn switch(&mut self, switch: Switch) -> Result<(), Refused> {

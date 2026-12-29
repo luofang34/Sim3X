@@ -16,6 +16,7 @@ mod parallel;
 mod prediction;
 mod preview;
 mod procedures;
+mod settings;
 mod stretch;
 mod trip;
 
