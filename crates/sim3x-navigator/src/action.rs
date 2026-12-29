@@ -10,6 +10,7 @@ use crate::plan::{GuidanceTouch, PlanTouch};
 use crate::procedures::{ProcedureTouch, WindowKey};
 use crate::stations::Filter;
 use crate::system::{Amount, Setting, SubKey, Switch, SystemKey};
+use crate::user::UserTouch;
 
 /// A key of the frame, or a knob that can be pressed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -168,6 +169,8 @@ pub enum Touch {
     Procedures(ProcedureTouch),
     /// Something on a page of the utilities.
     Utility(UtilityTouch),
+    /// Something on a page with the waypoints of the crew.
+    User(UserTouch),
     /// A key of the window at the missed approach point.
     Window(WindowKey),
 }

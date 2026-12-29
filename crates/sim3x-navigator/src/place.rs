@@ -6,62 +6,124 @@ use sim3x_lines::{Latitude, Longitude};
 
 use crate::units::PositionFormat;
 
+/// The two parts of a position.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Axis {
+    /// How far to the north or to the south.
+    Latitude,
+    /// How far to the east or to the west.
+    Longitude,
+}
+
+impl Axis {
+    /// The letter of the half of the earth, the one that `is_minus` or the other.
+    pub(crate) const fn letter(self, is_minus: bool) -> char {
+        match (self, is_minus) {
+            (Self::Latitude, false) => 'N',
+            (Self::Latitude, true) => 'S',
+            (Self::Longitude, false) => 'E',
+            (Self::Longitude, true) => 'W',
+        }
+    }
+
+    /// The figures of its whole degrees.
+    const fn places(self) -> usize {
+        match self {
+            Self::Latitude => 2,
+            Self::Longitude => 3,
+        }
+    }
+
+    /// All of its figures. Behind the whole degrees there are four in every format.
+    pub(crate) const fn figures(self) -> usize {
+        self.places() + 4
+    }
+
+    /// The most that it can be, degrees.
+    pub(crate) const fn most_deg(self) -> f64 {
+        match self {
+            Self::Latitude => 90.0,
+            Self::Longitude => 180.0,
+        }
+    }
+}
+
 /// A latitude or a longitude as it is written.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WrittenAngle {
-    degrees: f64,
-    letters: [char; 2],
-    places: usize,
+    pub(crate) axis: Axis,
+    pub(crate) is_minus: bool,
+    /// Its figures in a row, without the signs between them.
+    pub(crate) figures: u32,
     format: PositionFormat,
 }
 
+/// How many of the last figures there are in a degree, and how many in a minute, as they stand in
+/// a row.
+const DEGREE: u32 = 10_000;
+const MINUTE: u32 = 100;
+
 impl WrittenAngle {
     pub(crate) fn latitude(latitude: Latitude, format: PositionFormat) -> Self {
-        Self {
-            degrees: latitude.get(),
-            letters: ['N', 'S'],
-            places: 2,
-            format,
-        }
+        Self::of(Axis::Latitude, latitude.get(), format)
     }
 
     pub(crate) fn longitude(longitude: Longitude, format: PositionFormat) -> Self {
+        Self::of(Axis::Longitude, longitude.get(), format)
+    }
+
+    /// The minutes have two decimals, as in a figure; that degrees have four is assumed. It is
+    /// rounded as a whole, so that no 60 stands anywhere.
+    pub(crate) fn of(axis: Axis, degrees: f64, format: PositionFormat) -> Self {
+        let [minutes, last] = parts(format);
+        let in_degree = minutes * last;
+        let all = (degrees.abs() * f64::from(in_degree) + 0.5) as u32;
+        let rest = all % in_degree;
+        let behind = rest / last * MINUTE + rest % last;
         Self {
-            degrees: longitude.get(),
-            letters: ['E', 'W'],
-            places: 3,
+            axis,
+            is_minus: degrees < 0.0,
+            figures: all / in_degree * DEGREE + behind,
             format,
         }
     }
+
+    /// The angle in degrees, if there is one that is written so.
+    pub fn degrees(&self) -> Option<f64> {
+        let [minutes, last] = parts(self.format);
+        let behind = self.figures % DEGREE;
+        let [minute, part] = [behind / MINUTE, behind % MINUTE];
+        if minute >= minutes || part >= last {
+            return None;
+        }
+        let behind = f64::from(minute * last + part) / f64::from(minutes * last);
+        let degrees = f64::from(self.figures / DEGREE) + behind;
+        let is_one = degrees <= self.axis.most_deg();
+        is_one.then_some(if self.is_minus { -degrees } else { degrees })
+    }
 }
 
-/// The minutes have two decimals, as in a figure; that degrees have four is assumed. It is
-/// rounded as a whole, so that no 60 stands anywhere. With a grid chosen it is written in
-/// degrees and minutes, as it is outside the region of a grid (NSY-042).
+/// How many of the parts there are in a degree that the two figures behind it count, and how many
+/// of those that the last two count in one of these. With a grid chosen it is written in degrees
+/// and minutes, as it is outside the region of a grid (NSY-042).
+const fn parts(format: PositionFormat) -> [u32; 2] {
+    match format {
+        PositionFormat::Degrees => [100, 100],
+        PositionFormat::Seconds => [60, 60],
+        _ => [60, 100],
+    }
+}
+
 impl fmt::Display for WrittenAngle {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let [plus, minus] = self.letters;
-        let (letter, places) = (if self.degrees < 0.0 { minus } else { plus }, self.places);
-        let in_parts = |parts: f64| (self.degrees.abs() * parts + 0.5) as u64;
+        let (letter, places) = (self.axis.letter(self.is_minus), self.axis.places());
+        let [whole, behind] = [self.figures / DEGREE, self.figures % DEGREE];
+        let [minutes, part] = [behind / MINUTE, behind % MINUTE];
+        write!(f, "{letter}{whole:0places$}")?;
         match self.format {
-            PositionFormat::Degrees => {
-                let parts = in_parts(10_000.0);
-                let [whole, part] = [parts / 10_000, parts % 10_000];
-                write!(f, "{letter}{whole:0places$}.{part:04}\u{b0}")
-            }
-            PositionFormat::Seconds => {
-                let parts = in_parts(3_600.0);
-                let [whole, minutes, seconds] = [parts / 3_600, parts / 60 % 60, parts % 60];
-                write!(
-                    f,
-                    "{letter}{whole:0places$}\u{b0}{minutes:02}'{seconds:02}\""
-                )
-            }
-            _ => {
-                let parts = in_parts(6_000.0);
-                let [whole, minutes, part] = [parts / 6_000, parts / 100 % 60, parts % 100];
-                write!(f, "{letter}{whole:0places$}\u{b0}{minutes:02}.{part:02}'")
-            }
+            PositionFormat::Degrees => write!(f, ".{behind:04}\u{b0}"),
+            PositionFormat::Seconds => write!(f, "\u{b0}{minutes:02}'{part:02}\""),
+            _ => write!(f, "\u{b0}{minutes:02}.{part:02}'"),
         }
     }
 }

@@ -15,6 +15,7 @@ use crate::plan::{CatalogPage, DirectTab, GuidancePage, PLAN_IN_VIEW, Places, Pl
 use crate::procedures::ProcedurePage;
 use crate::scroll::Scroll;
 use crate::system::SystemKey;
+use crate::user::UserPage;
 use crate::view::{LINES_IN_VIEW, MESSAGES_IN_VIEW, Notice};
 
 impl Navigator {
@@ -136,6 +137,7 @@ impl Navigator {
             Touch::Nearest(touch) => self.touch_nearest(touch),
             Touch::Procedures(touch) => self.touch_procedures(touch),
             Touch::Utility(touch) => self.touch_utility(touch),
+            Touch::User(touch) => self.touch_user(touch),
             _ => self.touch_system(touch),
         }
     }
@@ -259,7 +261,7 @@ impl Navigator {
         };
         let preview = self.preview_count();
         let (stored, stored_top) = (self.catalog_rows(), self.catalog_top());
-        let airspaces = self.airspaces().count();
+        let (airspaces, own) = (self.airspaces().count(), self.user_count());
         match &mut self.session.pages.shown {
             Page::Home(scroll) => how(scroll, HomeKey::ALL.len() / COLUMNS, ROWS_IN_VIEW),
             Page::System(scroll) => {
@@ -308,6 +310,7 @@ impl Navigator {
             Page::Procedures(ProcedurePage::List(_, scroll)) => {
                 how(scroll, procedures, LINES_IN_VIEW)
             }
+            Page::User(UserPage::List(scroll)) => how(scroll, own, LINES_IN_VIEW),
             _ => Err(Refused::KeyInhibited),
         }
     }
@@ -317,8 +320,10 @@ impl Navigator {
             Page::Fuel(_, entry) | Page::Amount(_, entry, _) => entry.digit(digit),
             Page::Plan(PlanPage::Number(_, entry))
             | Page::Guidance(GuidancePage::Course(entry))
+            | Page::User(UserPage::Number(_, entry))
             | Page::Procedures(ProcedurePage::Channel(_, entry)) => entry.digit(digit),
             Page::Utilities(page) => page.entry_mut().ok_or(Refused::KeyInhibited)?.digit(digit),
+            Page::User(UserPage::Coordinates(entry)) => entry.digit(digit),
             Page::Dial(dial) if dial.asks.is_none() => dial.entry.digit(digit),
             _ => Err(Refused::KeyInhibited),
         }
@@ -332,8 +337,10 @@ impl Navigator {
             Page::Dial(dial) if dial.asks.is_none() => dial.entry.erase(),
             Page::OwnName(_, entry) => entry.erase(),
             Page::Plan(PlanPage::Ident(page)) => page.entry.erase(),
+            Page::User(UserPage::Name(entry)) => entry.erase(),
             Page::Plan(PlanPage::Number(_, entry))
-            | Page::Guidance(GuidancePage::Course(entry)) => {
+            | Page::Guidance(GuidancePage::Course(entry))
+            | Page::User(UserPage::Number(_, entry)) => {
                 entry.erase();
             }
             Page::Utilities(page) => return page.erase(),
@@ -347,7 +354,8 @@ impl Navigator {
         match &mut self.session.pages.shown {
             Page::Fuel(_, entry)
             | Page::Amount(_, entry, _)
-            | Page::Plan(PlanPage::Number(_, entry)) => entry.point(),
+            | Page::Plan(PlanPage::Number(_, entry))
+            | Page::User(UserPage::Number(_, entry)) => entry.point(),
             Page::Utilities(page) => page.entry_mut().ok_or(Refused::KeyInhibited)?.point(),
             _ => Err(Refused::KeyInhibited),
         }
@@ -365,6 +373,7 @@ impl Navigator {
                 | Page::Plan(PlanPage::Ident(_) | PlanPage::Number(..))
                 | Page::Guidance(GuidancePage::Course(_))
                 | Page::Procedures(ProcedurePage::Channel(..))
+                | Page::User(UserPage::Name(_) | UserPage::Number(..) | UserPage::Coordinates(_))
         ) || matches!(self.session.pages.shown, Page::Utilities(page) if page.has_enter())
     }
 
@@ -381,6 +390,7 @@ impl Navigator {
             Page::Guidance(GuidancePage::Course(entry)) => self.hold_entered(&entry),
             Page::Procedures(ProcedurePage::Channel(..)) => self.enter_channel(),
             Page::Utilities(page) => self.enter_utility(page),
+            Page::User(page) => self.enter_user(page),
             _ => Err(Refused::KeyInhibited),
         }
     }

@@ -7,6 +7,7 @@ use crate::navigator::Navigator;
 use crate::pages::Page;
 use crate::plan::{DirectTab, GuidancePage, PlanPage};
 use crate::procedures::ProcedurePage;
+use crate::user::UserPage;
 
 /// What the knobs do at the moment (NUN-010): what turning does, and what a press does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,10 +47,14 @@ impl Navigator {
             | Page::Amount(..)
             | Page::Plan(PlanPage::Number(..))
             | Page::Guidance(GuidancePage::Course(_))
-            | Page::Procedures(ProcedurePage::Channel(..)) => ["Num Entry", "Psh Enter"],
+            | Page::Procedures(ProcedurePage::Channel(..))
+            | Page::User(UserPage::Number(..) | UserPage::Coordinates(_)) => {
+                ["Num Entry", "Psh Enter"]
+            }
             Page::Utilities(page) if page.entry().is_some() => ["Num Entry", "Psh Enter"],
             Page::OwnName(..)
             | Page::Plan(PlanPage::Ident(_))
+            | Page::User(UserPage::Name(_))
             | Page::Utilities(UtilityPage::Reminders(ReminderPage::Words(_))) => {
                 ["Text Entry", "Psh Enter"]
             }

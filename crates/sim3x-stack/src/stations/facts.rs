@@ -8,13 +8,14 @@ use sim3x_avionics::navdata::{
     NavaidMark, PointKind, Runway, RunwayLights, StationClass, Traffic as Turns, Usage,
 };
 use sim3x_avionics::regions;
-use sim3x_avionics::suite::fms::Navigation;
+use sim3x_avionics::suite::fms::Fms;
 use sim3x_navigator::{
     AirportFacts, Facts, Lights, Navigator, Place, RunwayFacts, Service, Side, Text, Traffic,
-    Waypoint, WaypointKind,
+    UserFacts, Waypoint, WaypointKind,
 };
 
 use super::kinds::{cut, notes};
+use super::own::{own_place, reference};
 use super::places::{bare, find, place, seen_from};
 use super::{Here, Stations, frequency};
 
@@ -25,11 +26,12 @@ const MARKS: usize = 20;
 
 impl Stations {
     /// All that `db` has of the waypoint that `unit` [asks about](Navigator::asks_about), whose
-    /// plan `flown` has, at `utc_s`, seconds since the beginning of 1970.
+    /// plan and the waypoints of the crew `fms` has, at `utc_s`, seconds since the beginning of
+    /// 1970.
     pub fn facts(
         &mut self,
         unit: &Navigator,
-        flown: &Navigation,
+        fms: &Fms,
         utc_s: Option<f64>,
         db: &dyn NavDb,
     ) -> Option<Facts> {
@@ -37,9 +39,10 @@ impl Stations {
             self.facts = None;
             return None;
         };
-        let known = self.facts.filter(|facts| facts.place.waypoint == asked);
-        let facts = known.unwrap_or_else(|| facts(asked, flown, utc_s, db));
-        self.facts = Some(facts);
+        self.follow_own(&fms.user_points);
+        let known = self.facts.filter(|(of, _)| *of == asked);
+        let (_, facts) = known.unwrap_or_else(|| (asked, facts(asked, fms, utc_s, db)));
+        self.facts = Some((asked, facts));
         Some(Facts {
             place: seen_from(Here::of(unit), facts.place),
             ..facts
@@ -48,7 +51,7 @@ impl Stations {
 }
 
 /// They without the way to the waypoint.
-fn facts(asked: Waypoint, flown: &Navigation, utc_s: Option<f64>, db: &dyn NavDb) -> Facts {
+fn facts(asked: Waypoint, fms: &Fms, utc_s: Option<f64>, db: &dyn NavDb) -> Facts {
     let at = LatLon::new(asked.latitude.get(), asked.longitude.get());
     let nothing = Facts {
         place: bare(asked),
@@ -60,8 +63,14 @@ fn facts(asked: Waypoint, flown: &Navigation, utc_s: Option<f64>, db: &dyn NavDb
         khz: None,
         nearest: nearest(asked.kind, at, db),
         airport: None,
+        user: None,
     };
-    let Some(point) = find(asked, &flown.plan, flown, db) else {
+    if asked.kind == WaypointKind::User
+        && let Some(facts) = of_own(asked, &fms.user_points, nothing, db)
+    {
+        return facts;
+    }
+    let Some(point) = find(asked, &fms.navigator.flown.plan, fms, db) else {
         return nothing;
     };
     let airport = match point.kind {
@@ -98,6 +107,22 @@ fn facts(asked: Waypoint, flown: &Navigation, utc_s: Option<f64>, db: &dyn NavDb
         airport: airport.map(|airport| of(&airport, utc_s)),
         ..nothing
     }
+}
+
+/// What is known of the waypoint of the crew that is called as the one that is `asked` about. It is
+/// known by its name, since the crew can have moved it.
+fn of_own(asked: Waypoint, own: &[NavPoint], nothing: Facts, db: &dyn NavDb) -> Option<Facts> {
+    let point = own.iter().find(|point| cut(&point.ident) == asked.ident)?;
+    Some(Facts {
+        place: own_place(point, db)?,
+        nearest: None,
+        user: Some(UserFacts {
+            is_airport: point.is_airport(),
+            elevation_ft: point.elevation_ft,
+            reference: reference(point.at, db),
+        }),
+        ..nothing
+    })
 }
 
 /// The range nearest to an intersection, and the airport nearest to anything else that is none

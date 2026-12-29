@@ -21,6 +21,7 @@ use super::prediction;
 use super::preview::preview;
 use super::procedures;
 use super::route::{leg, places, plan, stretch_of};
+use super::user;
 use crate::UnitFaces;
 
 /// A step, seconds. Sums of it are exact.
@@ -312,6 +313,7 @@ impl Bench {
                 listed,
                 ..catalog(from)
             });
+            self.inputs.user = self.unit.asks_user().map(user::answer);
             self.unit.take_request();
             self.unit.step(&self.inputs, 0.0);
         }

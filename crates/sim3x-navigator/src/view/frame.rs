@@ -12,6 +12,7 @@ use crate::plan::{Beside, CatalogPage, DirectTab, GuidancePage, PLAN_IN_VIEW, Pl
 use crate::procedures::ProcedurePage;
 use crate::scroll::{Scroll, ScrollKeys};
 use crate::system::{SystemKey, SystemPage};
+use crate::user::UserPage;
 use crate::view::{LINES_IN_VIEW, MESSAGES_IN_VIEW};
 
 /// The colour something stands in, by what it means.
@@ -57,6 +58,8 @@ pub enum LeftKey {
     Menu,
     /// Leads to other ways to look for a waypoint (sec. 4.1).
     FindWaypoint,
+    /// Leads to the next format of a latitude and a longitude (fig. 7-28).
+    Format,
     /// Ends the direct course, if one is flown (sec. 5.4).
     RemoveDirect {
         /// One is.
@@ -73,6 +76,7 @@ impl LeftKey {
             Self::Find | Self::FindWaypoint => "Find",
             Self::Menu => "Menu",
             Self::Delete => "Delete",
+            Self::Format => "FRMT",
             Self::RemoveDirect { .. } => "Remove",
         }
     }
@@ -146,6 +150,13 @@ pub enum Right {
     ComputeData,
     /// 'Edit Input Data' (fig. 14-40).
     EditData,
+    /// 'Create' (fig. 7-24), or 'Save' on the page on which a waypoint is changed.
+    StoreUser {
+        /// One more is made.
+        is_new: bool,
+        /// It is known where it lies.
+        works: bool,
+    },
     /// 'In' and 'Out' (fig. 4-70).
     Zoom {
         /// 'In' leads to a shorter scale.
@@ -168,6 +179,7 @@ impl Navigator {
             Page::Guidance(page) => matches!(page, GuidancePage::Course(_)),
             Page::Procedures(page) => page.is_cancelled(),
             Page::Utilities(page) => page.is_changed(),
+            Page::User(page) => page.is_cancelled(),
             _ => false,
         };
         Left {
@@ -180,7 +192,9 @@ impl Navigator {
                 Page::Own(_, draft) => draft.place.map(|_| LeftKey::Delete),
                 Page::Plan(PlanPage::List(_) | PlanPage::Catalog(CatalogPage::List(_)))
                 | Page::Guidance(GuidancePage::Shown)
+                | Page::User(UserPage::List(_))
                 | Page::Utilities(UtilityPage::Descent(DescentPage::Shown)) => Some(LeftKey::Menu),
+                Page::User(UserPage::Coordinates(_)) => Some(LeftKey::Format),
                 Page::Plan(PlanPage::Ident(_)) => Some(LeftKey::FindWaypoint),
                 Page::Plan(PlanPage::Direct(page)) if page.tab == DirectTab::Waypoint => {
                     Some(LeftKey::RemoveDirect {
@@ -247,6 +261,7 @@ impl Navigator {
             | Page::OwnName(..)
             | Page::Guidance(GuidancePage::Course(_))
             | Page::Procedures(ProcedurePage::Channel(..)) => Right::Enter,
+            Page::User(page) => self.right_of_user(page),
             Page::Recent(..)
             | Page::NearestFrequencies(..)
             | Page::Station(..)
@@ -295,6 +310,21 @@ impl Navigator {
         match self.settings_rows(page) {
             [0, 0] => Right::Empty,
             [rows, in_view] => Right::Scroll(scroll.keys(rows, in_view)),
+        }
+    }
+
+    fn right_of_user(&self, page: UserPage) -> Right {
+        match page {
+            UserPage::Menu | UserPage::Asks(_) | UserPage::Place => Right::Empty,
+            UserPage::List(scroll) => Right::Scroll(scroll.keys(self.user_count(), LINES_IN_VIEW)),
+            UserPage::Draft => Right::StoreUser {
+                is_new: self
+                    .session
+                    .own_waypoint
+                    .is_none_or(|draft| draft.was.is_none()),
+                works: self.can_store_user(),
+            },
+            UserPage::Name(_) | UserPage::Number(..) | UserPage::Coordinates(_) => Right::Enter,
         }
     }
 

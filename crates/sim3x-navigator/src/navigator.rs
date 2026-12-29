@@ -18,6 +18,7 @@ use crate::scroll::Scroll;
 use crate::setup::Setup;
 use crate::times::{HOME_HOLD_S, KEYS_LIT_S, TEST_S};
 use crate::tuner::Tuner;
+use crate::user::UserDraft;
 use crate::view::Notice;
 
 /// The navigator.
@@ -91,6 +92,8 @@ pub(crate) struct Session {
     pub(crate) trip_plan: TripPlan,
     /// The message that it writes for itself.
     pub(crate) draft: ReminderDraft,
+    /// The waypoint that the crew makes or changes.
+    pub(crate) own_waypoint: Option<UserDraft>,
 }
 
 impl Session {
@@ -128,6 +131,7 @@ impl Session {
             arrival: Arrival::default(),
             trip_plan: TripPlan::default(),
             draft: ReminderDraft::default(),
+            own_waypoint: None,
         }
     }
 }

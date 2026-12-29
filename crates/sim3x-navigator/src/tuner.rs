@@ -13,6 +13,7 @@ use crate::plan::{DirectTab, DirectTouch, GuidancePage, PlanPage, PlanTouch};
 use crate::procedures::ProcedurePage;
 use crate::speech::emergency;
 use crate::times::{EMERGENCY_HOLD_S, HIGHLIGHT_S, NAV_IN_USE_S, SWAP_HOLD_S, VOLUME_S};
+use crate::user::UserPage;
 
 /// A click of the volume knob, percent. Assumed.
 const VOLUME_STEP: i32 = 5;
@@ -166,6 +167,7 @@ impl Navigator {
             | Page::Amount(..)
             | Page::OwnName(..)
             | Page::Plan(PlanPage::Ident(_) | PlanPage::Number(..))
+            | Page::User(UserPage::Name(_) | UserPage::Number(..) | UserPage::Coordinates(_))
             | Page::Guidance(GuidancePage::Course(_))
             | Page::Procedures(ProcedurePage::Channel(..)) => Err(Refused::KeyInhibited),
             Page::Utilities(page) if page.is_typed_on() => Err(Refused::KeyInhibited),

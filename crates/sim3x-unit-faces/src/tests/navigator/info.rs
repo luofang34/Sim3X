@@ -12,6 +12,7 @@ use super::super::ink::Ink;
 use super::bench::Bench;
 use super::planning::press;
 use super::route::waypoint;
+use super::user;
 use super::{Shots, ink, touched};
 
 fn text<const N: usize>(words: &str) -> Text<N> {
@@ -39,6 +40,7 @@ pub(super) fn facts(asked: Waypoint) -> Facts {
         khz: None,
         nearest: None,
         airport: None,
+        user: None,
     };
     let near = |ident, kind| {
         let mut waypoint = waypoint(ident, kind);
@@ -51,6 +53,9 @@ pub(super) fn facts(asked: Waypoint) -> Facts {
             ..known.place
         })
     };
+    if is(WaypointKind::User) {
+        return user::facts(known);
+    }
     let nearest = match asked.kind {
         WaypointKind::Airport => None,
         WaypointKind::Intersection => near("LAL", WaypointKind::Vor),

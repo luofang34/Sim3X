@@ -134,6 +134,7 @@ pub(crate) fn step(
         sensors: given.sensors,
         safe: given.safe,
         legs: given.legs,
+        user: given.user,
         light: Light {
             sensor: light(sensed),
             dimmer: None,

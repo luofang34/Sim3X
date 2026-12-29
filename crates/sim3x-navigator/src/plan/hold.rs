@@ -7,7 +7,6 @@ use crate::choices::choices;
 use crate::navigator::Navigator;
 use crate::number::NumberEntry;
 use crate::pages::Page;
-use crate::units::NavAngle;
 
 use super::{DirectPage, Hand, PlanNumber, PlanPage, PlanPoint, PlanRequest, PointName};
 
@@ -257,18 +256,8 @@ impl Navigator {
         Ok(())
     }
 
-    /// The north from which the crew counts, as a hold has it.
-    fn north_of_holds(&self) -> Option<f64> {
-        let units = &self.memory.settings.units;
-        match units.angle {
-            NavAngle::Magnetic => None,
-            NavAngle::True => Some(0.0),
-            NavAngle::User => Some(f64::from(units.variation)),
-        }
-    }
-
     pub(super) fn hold_of(&self, page: &HoldPage) -> Option<Hold> {
-        page.hold(self.north_of_holds())
+        page.hold(self.north_elsewhere())
     }
 
     fn load_hold(&mut self, at: HoldAt, page: HoldPage) -> Result<(), Refused> {

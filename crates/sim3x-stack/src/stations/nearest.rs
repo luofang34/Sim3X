@@ -18,6 +18,7 @@ use sim3x_navigator::{
 
 use super::frequency;
 use super::kinds::{cut, point_kind};
+use super::own::{near, own_place};
 use super::places::place;
 
 /// How the guidance of an approach is written, the best first. The guide shows the first word and
@@ -38,19 +39,43 @@ const APPROACHES: [(ApproachGuidance, &str); 10] = [
 const BY_SIGHT: &str = "VFR";
 
 /// The airports nearest to `here` that the crew wants to see, each with its best approach and its
-/// longest runway.
-pub(super) fn airports(here: LatLon, wanted: NearestAirports, db: &dyn NavDb) -> Vec<Place> {
+/// longest runway. Those that the crew has made are among its `own` waypoints. Nobody knows their
+/// runways, so no limit leaves them out; that is assumed.
+pub(super) fn airports(
+    here: LatLon,
+    wanted: NearestAirports,
+    own: &[NavPoint],
+    db: &dyn NavDb,
+) -> Vec<Place> {
     let airports = db.nearest_airports(here, &criteria(wanted), FOUND);
-    let listed = airports.iter().filter_map(|airport| {
-        Some(Place {
+    let published = airports.iter().filter_map(|airport| {
+        let point = &airport.point;
+        let place = Place {
             listed: Listed::Landing {
-                approach: cut(best_approach(&db.procedures(&airport.point.ident))),
+                approach: cut(best_approach(&db.procedures(&point.ident))),
                 runway_ft: longest_ft(airport),
             },
-            ..place(&airport.point)?
-        })
+            ..place(point)?
+        };
+        Some((here.distance_nm(point.at), place))
     });
-    listed.collect()
+    let own = own
+        .iter()
+        .filter(|point| wanted.includes_own && point.is_airport());
+    let own = near(here, own).filter_map(|(away_nm, point)| {
+        let place = Place {
+            listed: Listed::Landing {
+                approach: cut(BY_SIGHT),
+                runway_ft: None,
+            },
+            ..own_place(point, db)?
+        };
+        Some((away_nm, place))
+    });
+    let mut listed: Vec<(f64, Place)> = published.chain(own).collect();
+    listed.sort_by(|(one, _), (other, _)| one.total_cmp(other));
+    let listed = listed.into_iter().take(FOUND);
+    listed.map(|(_, place)| place).collect()
 }
 
 /// What the crew wants to see of the nearest airports, in the terms of the database. No setting

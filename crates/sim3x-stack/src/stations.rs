@@ -7,6 +7,7 @@ mod heights;
 mod kinds;
 mod legs;
 mod nearest;
+mod own;
 mod places;
 mod procedures;
 mod second;
@@ -19,7 +20,7 @@ use sim3x_avionics::suite::fms::{FlightPlan, Navigation};
 use sim3x_lines::{ComChannel, Direction, Miles, NavChannel, StationIdent};
 use sim3x_navigator::{
     AirwayList, AirwayRow, Answer, ENTRIES, Entry, Facts, Filter, Found, Frequency, LegsAsked,
-    Navigator, Offer, Places, PreviewOf, Query, Side,
+    Navigator, Offer, Places, PreviewOf, Query, Side, UserAnswer, Waypoint,
 };
 
 use crate::preview::KeptMap;
@@ -29,6 +30,7 @@ use legs::Cleared;
 pub use second::SecondStations;
 
 pub(crate) use kinds::{cut, waypoint_kind};
+pub(crate) use own::place_of;
 pub(crate) use places::{find, waypoint};
 
 /// How many of the nearest airports are looked at for a list. Not every one has a frequency.
@@ -95,8 +97,12 @@ pub struct Stations {
     pub(crate) way: Option<(PreviewOf, Navigation)>,
     /// The map of the last picture.
     pub(crate) map: KeptMap,
-    /// What is known of the waypoint that was asked about last, without the way to it.
-    facts: Option<Facts>,
+    /// The waypoint that was asked about last, and what is known of it, without the way to it.
+    facts: Option<(Waypoint, Facts)>,
+    /// The waypoints of the crew as they were when they were last looked at, and what was told of
+    /// them, without the way to each.
+    own: Vec<NavPoint>,
+    user: Option<UserAnswer>,
     /// The safe heights.
     heights: Option<Heights>,
     /// That along the stretch of a trip.

@@ -52,6 +52,13 @@ pub(super) fn round(centre: Point, word: &str, touch: Touch) -> Key {
 }
 
 pub(super) fn digits() -> Vec<Key> {
+    let mut keys = figures();
+    keys.push(erase());
+    keys
+}
+
+/// Those with a figure alone.
+pub(super) fn figures() -> Vec<Key> {
     let rows = DIGITS.into_iter().zip(ROWS);
     let keys = rows.flat_map(|(digits, y)| {
         let row = digits.into_iter().zip(COLUMNS);
@@ -59,8 +66,12 @@ pub(super) fn digits() -> Vec<Key> {
             round(pt(x, y), &digit.to_string(), Touch::Digit(digit)).sized(PageCaps::KEY)
         })
     });
-    keys.chain([Key::words(ERASE, "BKSP", Touch::Erase)])
-        .collect()
+    keys.collect()
+}
+
+/// The key that takes a sign back.
+pub(super) fn erase() -> Key {
+    Key::words(ERASE, "BKSP", Touch::Erase)
 }
 
 pub(super) const fn upper(column: usize) -> Point {
@@ -220,7 +231,7 @@ fn named(canvas: &mut Canvas<'_>, title: &str) {
 
 /// The keyboard with the blank.
 pub(super) fn of_words(set: &KeySet) -> Vec<Key> {
-    let mut keys = vec![Key::words(ERASE, "BKSP", Touch::Erase)];
+    let mut keys = vec![erase()];
     keys.extend(letters(set));
     let [_, _, blank, _] = foot(true);
     keys.push(Key::words(blank, "Space", Touch::Sign(' ')));
@@ -286,11 +297,20 @@ pub(super) fn words<const N: usize>(
     entry: &NameEntry<N>,
     keys: &KeySet,
 ) {
+    named_field(canvas, name, entry);
+    slider(canvas, keys, true);
+}
+
+/// The field for a name, with its `label` under it.
+pub(super) fn named_field<const N: usize>(
+    canvas: &mut Canvas<'_>,
+    label: &str,
+    entry: &NameEntry<N>,
+) {
     entered::ground(canvas, NAME);
     entered::name(canvas, NAME, entry, "");
-    let label = bold(PageCaps::LABEL, Theme::WHITE).left();
-    canvas.text(NAME_LABEL, label, name);
-    slider(canvas, keys, true);
+    let style = bold(PageCaps::LABEL, Theme::WHITE).left();
+    canvas.text_fitted(NAME_LABEL, style, NAME.w, label);
 }
 
 /// The name of the set of keys between the two arrows.

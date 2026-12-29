@@ -1,17 +1,19 @@
 //! The pages with what is known of a waypoint (sec. 7).
 
 use sim_glass::{Canvas, PageCaps, Point, Rect, Theme, pt};
+use sim3x_lines::{Direction, Miles};
 use sim3x_navigator::{
-    AirportKey, AirportView, EntryLine, InfoKey, InfoTouch, InfoView, Lights, PointView,
+    AirportKey, AirportView, Angle, EntryLine, InfoKey, InfoTouch, InfoView, Lights, PointView,
     RunwayFacts, RunwayView, RunwaysView, Service, ServicesView, Touch, Traffic, WaypointKind,
 };
 
 use super::airspace;
-use super::entries::{self, ROWS, VALUES, frame, needle, parts, row, shown};
+use super::entries::{self, ROWS, VALUES, frame, needle, parts, row, rule, shown};
 use super::keys::{Key, Look};
 use super::measured::measured;
 use super::settings::{tiles, title};
 use super::signs::{body, symbol, waypoint};
+use super::user;
 use super::writing::{Writing, angle};
 use crate::faces::bold;
 
@@ -51,6 +53,7 @@ pub(super) fn keys(page: &InfoView, writing: &Writing) -> Vec<Key> {
             tiles(&rows, |key| (key.as_str(), touch(InfoTouch::Menu(key))))
         }
         InfoView::Point(page) => of_point(page, writing),
+        InfoView::User(page) => user::of_point(page),
         InfoView::Airport(_) => Vec::new(),
         InfoView::Runway(page) => of_runway(&page.runway, writing),
         InfoView::Runways(page) => of_runways(page),
@@ -143,6 +146,7 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, page: &InfoView, writing: &Writing) 
     match page {
         InfoView::Menu => title(canvas, InfoView::MENU),
         InfoView::Point(page) => point(canvas, page, writing),
+        InfoView::User(page) => user::point_page(canvas, page, writing),
         InfoView::Airport(page) => airport(canvas, page, writing),
         InfoView::Runway(page) => runway(canvas, page, writing),
         InfoView::Runways(_) => title(canvas, RunwaysView::TITLE),
@@ -188,7 +192,12 @@ fn point(canvas: &mut Canvas<'_>, page: &PointView, writing: &Writing) {
             canvas.text_fitted(pt(CHOSEN.x + 126.0, y), style, 78.0, page.what.as_str());
         }
     }
-    way(canvas, page, writing);
+    way(
+        canvas,
+        WAY,
+        (page.distance, page.bearing, page.ahead),
+        writing,
+    );
     if page.kind == WaypointKind::Airport {
         return;
     }
@@ -235,22 +244,28 @@ fn lines_under(page: &PointView) -> [String; 4] {
     [city.to_owned(), area.to_owned(), class, variation]
 }
 
-fn way(canvas: &mut Canvas<'_>, page: &PointView, writing: &Writing) {
+/// The way to a waypoint in `place`.
+pub(super) fn way(
+    canvas: &mut Canvas<'_>,
+    place: Rect,
+    (distance, bearing, ahead): (Option<Miles>, Option<Angle>, Option<Direction>),
+    writing: &Writing,
+) {
     let label = bold(PageCaps::LABEL, Theme::LABEL).left();
     let value = bold(PageCaps::ROW, Theme::WHITE).right();
     let rows = [
-        ("DIS:", writing.distance_or_dashes(page.distance)),
-        ("BRG:", angle(page.bearing)),
+        ("DIS:", writing.distance_or_dashes(distance)),
+        ("BRG:", angle(bearing)),
     ];
     for (nth, (name, written)) in rows.iter().enumerate() {
-        let row = WAY.cell([1, 2], [0, nth], 0.0);
+        let row = place.cell([1, 2], [0, nth], 0.0);
         let y = row.centre().y;
         canvas.text(pt(row.x + 4.0, y), label, name);
         measured(canvas, pt(row.right() - 4.0, y), value, 100.0, written);
     }
-    if let Some(ahead) = page.ahead {
-        let y = WAY.cell([1, 2], [0, 1], 0.0).centre().y;
-        needle(canvas, pt(WAY.x + 76.0, y), ahead.get() as f32);
+    if let Some(ahead) = ahead {
+        let y = place.cell([1, 2], [0, 1], 0.0).centre().y;
+        needle(canvas, pt(place.x + 76.0, y), ahead.get() as f32);
     }
 }
 
@@ -272,12 +287,6 @@ fn nearest(canvas: &mut Canvas<'_>, page: &PointView, writing: &Writing) {
     measured(canvas, pt(last.x + 4.0, y), style.left(), 84.0, &far);
     let bearing = angle(beside.bearing);
     canvas.text_fitted(pt(last.right() - 4.0, y), style.right(), 60.0, &bearing);
-}
-
-/// The line over `part`.
-fn rule(canvas: &mut Canvas<'_>, part: Rect) {
-    let ends = [pt(part.x, part.y), pt(part.right(), part.y)];
-    canvas.path(&ends, entries::EDGE, Theme::RULE);
 }
 
 fn two_lines(canvas: &mut Canvas<'_>, middle: Point, [upper, lower]: [String; 2]) {

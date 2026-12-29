@@ -1,7 +1,9 @@
 //! What the databases tell of a waypoint.
 
+use sim3x_lines::{Direction, Miles};
+
 use crate::frequency::Frequency;
-use crate::plan::Place;
+use crate::plan::{Place, Waypoint};
 use crate::text::Text;
 
 /// How many runways the unit is told of an airport.
@@ -32,6 +34,32 @@ pub struct Facts {
     pub nearest: Option<Place>,
     /// More of an airport.
     pub airport: Option<AirportFacts>,
+    /// More of a waypoint of the crew. None as well for one that is no longer in its store.
+    pub user: Option<UserFacts>,
+}
+
+/// What is known of a waypoint of the crew besides.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct UserFacts {
+    /// Aircraft land there.
+    pub is_airport: bool,
+    /// How high it lies, feet.
+    pub elevation_ft: Option<f64>,
+    /// The nearest range, from which its place can be told.
+    pub reference: Option<Reference>,
+}
+
+/// A waypoint from which the place of another is told.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Reference {
+    /// It.
+    pub waypoint: Waypoint,
+    /// The true bearing from it to the other.
+    pub bearing: Direction,
+    /// How far the other is.
+    pub distance: Miles,
+    /// How far to the east of the true north it has its own, degrees.
+    pub variation_deg: f64,
 }
 
 /// What is known of an airport besides.

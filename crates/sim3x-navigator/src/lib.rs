@@ -57,6 +57,7 @@ mod text;
 mod times;
 mod tuner;
 mod units;
+mod user;
 mod view;
 mod work;
 
@@ -95,4 +96,5 @@ pub use stations::{Answer, ENTRIES, Entry, Filter, Found, Offer, Query};
 pub use system::{Amount, Setting, SubKey, Switch, SystemKey, SystemPage};
 pub use text::Text;
 pub use units::*;
+pub use user::*;
 pub use view::*;

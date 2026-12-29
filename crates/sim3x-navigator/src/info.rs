@@ -9,7 +9,10 @@ use crate::pages::Page;
 use crate::plan::{Waypoint, WaypointKind};
 use crate::scroll::Scroll;
 
-pub use facts::{AirportFacts, Facts, Lights, RUNWAYS, RunwayFacts, SERVICES, Service, Traffic};
+pub use facts::{
+    AirportFacts, Facts, Lights, RUNWAYS, Reference, RunwayFacts, SERVICES, Service, Traffic,
+    UserFacts,
+};
 
 /// A page with what is known of a waypoint.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -191,11 +194,16 @@ impl Navigator {
         }
     }
 
-    /// What is known of it.
+    /// What is known of it. One of the crew is known by its name, since the crew can move it at
+    /// another display.
     pub(crate) fn facts(&self) -> Option<&Facts> {
         let asked = self.asks_about()?;
+        let named = |waypoint: &Waypoint| (waypoint.kind, waypoint.ident);
         let facts = self.inputs.facts.as_ref();
-        facts.filter(|facts| facts.place.waypoint == asked)
+        facts.filter(|facts| {
+            let told = &facts.place.waypoint;
+            *told == asked || (told.kind == WaypointKind::User && named(told) == named(&asked))
+        })
     }
 
     /// The same, if it is an airport.

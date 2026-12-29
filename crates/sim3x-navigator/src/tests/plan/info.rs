@@ -25,6 +25,7 @@ pub(super) fn facts(place: Place) -> Facts {
         khz: None,
         nearest: None,
         airport: None,
+        user: None,
     }
 }
 
@@ -148,10 +149,8 @@ fn a_waypoint_is_chosen_by_its_kind_and_then_by_its_identifier() {
     let mut bench = Bench::new();
     bench.touch(Touch::Home(HomeKey::WaypointInfo)).unwrap();
     assert_eq!(info(&bench), InfoView::Menu);
-    for key in [InfoKey::User, InfoKey::Create, InfoKey::Import] {
-        assert_eq!(bench.info(InfoTouch::Menu(key)), NOT_THERE);
-        assert_eq!(bench.view().notice, Some(Notice::NotAvailable), "{key:?}");
-    }
+    assert_eq!(bench.info(InfoTouch::Menu(InfoKey::Import)), NOT_THERE);
+    assert_eq!(bench.view().notice, Some(Notice::NotAvailable));
     let vor = InfoKey::Kind(WaypointKind::Vor);
     bench.info(InfoTouch::Menu(vor)).unwrap();
     assert_eq!(point_page(&bench).chosen, None);
@@ -382,15 +381,19 @@ fn a_point_of_the_plan_has_its_page_and_can_be_flown_to_from_there() {
 }
 
 #[test]
-fn a_waypoint_of_the_crew_has_no_page_yet() {
+fn a_waypoint_of_the_crew_in_the_plan_has_its_page() {
     let mut flown = plan(&["KA", "KB"], Some(1));
     let row = flown.rows[1].as_mut().unwrap();
     row.kind = RowKind::Waypoint(WaypointKind::User);
-    row.waypoint = Some(waypoint("MINE", WaypointKind::User).waypoint);
+    let mine = waypoint("MINE", WaypointKind::User).waypoint;
+    row.waypoint = Some(mine);
     let mut bench = planning(flown);
     bench.plan(PlanTouch::Point(1)).unwrap();
-    assert_eq!(bench.of_point(WaypointKey::Info), NOT_THERE);
-    assert_eq!(bench.view().notice, Some(Notice::NotAvailable));
+    bench.of_point(WaypointKey::Info).unwrap();
+    let InfoView::User(shown) = info(&bench) else {
+        panic!("{:?}", info(&bench));
+    };
+    assert_eq!(shown.chosen, Some(mine));
 }
 
 #[test]

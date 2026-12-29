@@ -37,6 +37,8 @@ pub(crate) enum Purpose {
     Stretch(StretchSide),
     /// Where satellites are wanted.
     Prediction,
+    /// The place of a waypoint that the crew makes, told from the first or the second one.
+    Reference(usize),
 }
 
 impl Purpose {
@@ -49,7 +51,8 @@ impl Purpose {
             | Self::Info(_)
             | Self::Procedures
             | Self::Stretch(_)
-            | Self::Prediction => Around::Aircraft,
+            | Self::Prediction
+            | Self::Reference(_) => Around::Aircraft,
         }
     }
 
@@ -64,7 +67,8 @@ impl Purpose {
             | Self::After(_)
             | Self::Direct
             | Self::Stretch(_)
-            | Self::Prediction => None,
+            | Self::Prediction
+            | Self::Reference(_) => None,
         }
     }
 }
@@ -104,6 +108,7 @@ impl Navigator {
             Purpose::Procedures => return self.choose_airport(waypoint),
             Purpose::Stretch(side) => return self.choose_stretch_end(side, waypoint),
             Purpose::Prediction => return self.choose_arrival(waypoint),
+            Purpose::Reference(nth) => return self.choose_reference(nth, waypoint),
         };
         self.request(request)
     }

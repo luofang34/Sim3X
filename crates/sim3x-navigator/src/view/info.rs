@@ -12,6 +12,7 @@ use crate::view::LINES_IN_VIEW;
 use crate::view::airspace::AirspaceView;
 use crate::view::angle::Angle;
 use crate::view::direct::DirectView;
+use crate::view::user::UserPointView;
 
 /// A page with what is known of a waypoint.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -21,6 +22,8 @@ pub enum InfoView {
     Menu,
     /// A waypoint.
     Point(PointView),
+    /// A waypoint of the crew.
+    User(UserPointView),
     /// An airport (fig. 7-5).
     Airport(AirportView),
     /// A runway (fig. 7-9).
@@ -166,7 +169,10 @@ impl Navigator {
     /// What the databases do not tell any more leads back to the page of the airport or of the
     /// airspace.
     pub(super) fn info_view(&self, page: InfoPage) -> InfoView {
-        let point = |kind, chosen| InfoView::Point(self.point_view(kind, chosen));
+        let point = |kind, chosen| match kind {
+            WaypointKind::User => InfoView::User(self.user_point_view(chosen)),
+            _ => InfoView::Point(self.point_view(kind, chosen)),
+        };
         let known = match page {
             InfoPage::Menu => Some(InfoView::Menu),
             InfoPage::Point(kind, chosen) => return point(kind, chosen),

@@ -19,7 +19,7 @@ const SIGN: Point = pt(106.0, 18.0);
 const TABS: Rect = Rect::new(76.0, 34.0, 106.0, 214.0);
 /// The frame round what belongs to the tab that is chosen, which grows out of that tab.
 const FRAME: Rect = Rect::new(180.0, 4.0, 296.0, 244.0);
-const EDGE: f32 = 5.0;
+pub(super) const EDGE: f32 = 5.0;
 /// The ground of the tab that is chosen, and that of the others.
 const CHOSEN: Rgba8 = Rgba8::rgb(224, 242, 251);
 const OTHER: Rgba8 = Rgba8::rgb(143, 166, 210);
@@ -103,17 +103,26 @@ pub(super) fn keys(page: &DirectView) -> Vec<Key> {
     keys
 }
 
+/// The frame round what belongs to a tab.
+pub(super) fn tab_frame(canvas: &mut Canvas<'_>, frame: Rect) {
+    canvas.rounded(frame, 8.0, Some(Theme::BLACK), Some((EDGE, CHOSEN)));
+}
+
+/// The tab that is chosen. No gap lies between it and the `frame` that grows out of it.
+pub(super) fn chosen_tab(canvas: &mut Canvas<'_>, place: Rect, frame: Rect) {
+    canvas.rounded(place, 6.0, Some(CHOSEN), None);
+    let from = place.centre().x;
+    let joint = Rect::new(from, place.y, frame.x + EDGE / 2.0 - from, place.h);
+    canvas.fill(joint, CHOSEN);
+}
+
 pub(super) fn draw(canvas: &mut Canvas<'_>, page: &DirectView, writing: &Writing) {
-    canvas.rounded(FRAME, 8.0, Some(Theme::BLACK), Some((EDGE, CHOSEN)));
+    tab_frame(canvas, FRAME);
     for (place, tab) in tabs() {
-        let is_chosen = tab == page.tab();
-        let ground = if is_chosen { CHOSEN } else { OTHER };
-        canvas.rounded(place, 6.0, Some(ground), None);
-        if is_chosen {
-            // No gap lies between it and the frame.
-            let from = place.centre().x;
-            let joint = Rect::new(from, place.y, FRAME.x + EDGE / 2.0 - from, place.h);
-            canvas.fill(joint, ground);
+        if tab == page.tab() {
+            chosen_tab(canvas, place, FRAME);
+        } else {
+            canvas.rounded(place, 6.0, Some(OTHER), None);
         }
         let style = bold(PageCaps::LABEL, Theme::BLACK);
         canvas.text_fitted(place.centre(), style, place.w - 10.0, tab.as_str());

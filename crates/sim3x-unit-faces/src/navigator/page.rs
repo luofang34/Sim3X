@@ -3,14 +3,14 @@
 use sim_glass::{Canvas, Rect, Theme};
 use sim3x_navigator::{
     DescentView, FuelView, GuidanceView, HomeView, InfoView, NearestView, PageView, ProceduresView,
-    TripPlanView, UtilitiesView, View,
+    TripPlanView, UserView, UtilitiesView, View,
 };
 
 use super::keys::Key;
 use super::slider::Listed;
 use super::writing::Writing;
 use super::{
-    entries, guidance, info, nearest, pads, plan, procedures, settings, sky, start, utilities,
+    entries, guidance, info, nearest, pads, plan, procedures, settings, sky, start, user, utilities,
 };
 
 /// The page.
@@ -44,6 +44,7 @@ pub(super) fn keys(view: &View) -> Vec<Key> {
         PageView::Nearest(page) => nearest::keys(page, writing),
         PageView::Procedures(page) => procedures::keys(page),
         PageView::Utilities(page) => utilities::keys(page, writing),
+        PageView::User(page) => user::keys(page, writing),
         PageView::Databases(_) | PageView::Messages(_) | PageView::GpsStatus(_) => Vec::new(),
     }
 }
@@ -83,6 +84,7 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, view: &View) {
         PageView::Nearest(page) => nearest::draw(canvas, page, writing),
         PageView::Procedures(page) => procedures::draw(canvas, page),
         PageView::Utilities(page) => utilities::draw(canvas, page, writing),
+        PageView::User(page) => user::draw(canvas, page, writing),
     }
 }
 
@@ -105,6 +107,14 @@ const fn ground(page: &PageView) -> sim_glass::Rgba8 {
     match page {
         PageView::Guidance(GuidanceView::Course(_))
         | PageView::Procedures(ProceduresView::List(_) | ProceduresView::Channel(_))
+        | PageView::User(
+            UserView::List(_)
+            | UserView::Draft(_)
+            | UserView::Place(_)
+            | UserView::Name(_)
+            | UserView::Number(..)
+            | UserView::Coordinates(..),
+        )
         | PageView::Utilities(
             UtilitiesView::Preset(_)
             | UtilitiesView::AirEntry(..)
@@ -116,7 +126,7 @@ const fn ground(page: &PageView) -> sim_glass::Rgba8 {
             | UtilitiesView::Time(_)
             | UtilitiesView::TripPlan(TripPlanView::GroundSpeed(_)),
         ) => Theme::BLACK,
-        PageView::Info(InfoView::Menu | InfoView::Point(_))
+        PageView::Info(InfoView::Menu | InfoView::Point(_) | InfoView::User(_))
         | PageView::Nearest(NearestView::Menu(_))
         | PageView::Databases(_)
         | PageView::Updates(_)
@@ -127,6 +137,7 @@ const fn ground(page: &PageView) -> sim_glass::Rgba8 {
         | PageView::Guidance(_)
         | PageView::Procedures(_)
         | PageView::Utilities(_)
+        | PageView::User(_)
         | PageView::GpsStatus(_) => Theme::BENEATH,
         PageView::Number(_)
         | PageView::Capacities(_)
