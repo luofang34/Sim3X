@@ -5,7 +5,7 @@ use crate::frequency::Side;
 use crate::home::{ReminderPage, UtilityPage};
 use crate::navigator::Navigator;
 use crate::pages::Page;
-use crate::plan::{DirectTab, GuidancePage, PlanPage};
+use crate::plan::{DirectTab, FindPage, GuidancePage, PlanPage};
 use crate::procedures::ProcedurePage;
 use crate::user::UserPage;
 
@@ -53,7 +53,7 @@ impl Navigator {
             }
             Page::Utilities(page) if page.entry().is_some() => ["Num Entry", "Psh Enter"],
             Page::OwnName(..)
-            | Page::Plan(PlanPage::Ident(_))
+            | Page::Plan(PlanPage::Ident(_) | PlanPage::Find(_, FindPage::Words(..)))
             | Page::User(UserPage::Name(_))
             | Page::Utilities(UtilityPage::Reminders(ReminderPage::Words(_))) => {
                 ["Text Entry", "Psh Enter"]

@@ -9,7 +9,10 @@ use crate::text::Text;
 
 use crate::settings::NearestAirports;
 
-use super::{DirectPage, DirectTab, IDENT_PLACES, IdentPage, PlanPage, Waypoint, WaypointKind};
+use super::{
+    DirectPage, DirectTab, FindPage, IDENT_PLACES, IdentPage, PlanPage, Sought, Waypoint,
+    WaypointKind,
+};
 
 /// How many waypoints an answer has at most (sec. 5.3).
 pub const FOUND: usize = 25;
@@ -32,6 +35,8 @@ pub enum Search {
     /// The airports nearest to the aircraft, not further than [`NEAREST_NM`], of those that the
     /// crew wants to see (sec. 15.4.3).
     NearestAirports(NearestAirports),
+    /// Those of a list from which the crew chooses.
+    Sought(Sought),
     /// The waypoints of a kind nearest to the aircraft, not further than [`NEAREST_NM`].
     Nearest(WaypointKind),
     /// The nearest airports with a frequency on which the weather is read out.
@@ -112,6 +117,12 @@ impl Navigator {
                 NearestPage::Menu(_) | NearestPage::Stations(..) | NearestPage::Airspaces(_) => {
                     None
                 }
+            };
+        }
+        if let Page::Plan(PlanPage::Find(purpose, page)) = self.session.pages.shown {
+            return match page {
+                FindPage::List(source, words, _) => Some(self.sought(purpose, (source, words))),
+                FindPage::Menu | FindPage::Words(..) => None,
             };
         }
         let page = self.ident_page()?;

@@ -9,7 +9,7 @@ use crate::elapsed::Lasting;
 use crate::frequency::{Frequency, Side};
 use crate::navigator::Navigator;
 use crate::pages::Page;
-use crate::plan::{DirectTab, DirectTouch, GuidancePage, PlanPage, PlanTouch};
+use crate::plan::{DirectTab, DirectTouch, FindPage, GuidancePage, PlanPage, PlanTouch};
 use crate::procedures::ProcedurePage;
 use crate::speech::emergency;
 use crate::times::{EMERGENCY_HOLD_S, HIGHLIGHT_S, NAV_IN_USE_S, SWAP_HOLD_S, VOLUME_S};
@@ -166,7 +166,9 @@ impl Navigator {
             | Page::Fuel(..)
             | Page::Amount(..)
             | Page::OwnName(..)
-            | Page::Plan(PlanPage::Ident(_) | PlanPage::Number(..))
+            | Page::Plan(
+                PlanPage::Ident(_) | PlanPage::Number(..) | PlanPage::Find(_, FindPage::Words(..)),
+            )
             | Page::User(UserPage::Name(_) | UserPage::Number(..) | UserPage::Coordinates(_))
             | Page::Guidance(GuidancePage::Course(_))
             | Page::Procedures(ProcedurePage::Channel(..)) => Err(Refused::KeyInhibited),

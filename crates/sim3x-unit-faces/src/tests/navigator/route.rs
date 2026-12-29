@@ -4,8 +4,8 @@ use sim3x_lines::{ComChannel, Direction, Height, Latitude, Longitude, Miles, Nav
 use sim3x_navigator::{
     ActiveRow, Apart, Beside, Day, DescentTarget, Destination, FOUND, Frequency, Guidance, Leg,
     LegBegin, LegPoint, Listed, PLAN_ROWS, Place, Places, Plan, PlanPart, PlanPoint, PlanRow,
-    RowKind, Search, Sequence, Stop, Stretch, StretchEnd, StretchFacts, SunTimes, Text, ToFrom,
-    Waypoint, WaypointKind,
+    RowKind, Search, Sequence, Sought, Stop, Stretch, StretchEnd, StretchFacts, SunTimes, Text,
+    ToFrom, Waypoint, WaypointKind, WaypointSource,
 };
 
 use super::procedures::procedures;
@@ -242,6 +242,29 @@ pub(super) fn places(search: Search) -> Places {
             }
             places
         }
+        Search::Sought(sought) => found_for(search, &sought),
+    }
+}
+
+/// Four waypoints for every list but that of a city, for which there is none.
+fn found_for(search: Search, sought: &Sought) -> Places {
+    let known = [
+        ("KPDX", "Portland Intl", WaypointKind::Airport),
+        ("BTG", "Battle Ground", WaypointKind::Vor),
+        ("DOCK", "UBG142 / 23", WaypointKind::User),
+        ("NOONS", "Oregon", WaypointKind::Intersection),
+    ];
+    let is_there = sought.source != WaypointSource::City;
+    let mut found = known.iter().enumerate().filter(|_| is_there);
+    let mut next = |_| {
+        let (nth, (ident, name, kind)) = found.next()?;
+        let waypoint = waypoint(ident, sought.kind.unwrap_or(*kind));
+        Some(place(waypoint, name, nth as u32))
+    };
+    Places {
+        search,
+        found: std::array::from_fn(&mut next),
+        predicted: None,
     }
 }
 

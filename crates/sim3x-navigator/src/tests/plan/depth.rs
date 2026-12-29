@@ -4,6 +4,17 @@ use super::catalog::changing;
 use super::user::{own, stored};
 use super::*;
 
+impl Bench {
+    /// From the keypad for an identifier to the list of the waypoints with a part of a name.
+    fn found_by_name(&mut self) {
+        self.plan(PlanTouch::Find).unwrap();
+        let by_name = PlanTouch::FindIn(WaypointSource::Name);
+        self.plan(by_name).unwrap();
+        self.touch(Touch::Sign('A')).unwrap();
+        self.touch(Touch::Enter).unwrap();
+    }
+}
+
 /// Every page that can be opened on the way to the last one leads back to the one before it.
 #[test]
 fn the_longest_way_down_leads_all_the_way_back() {
@@ -26,14 +37,11 @@ fn the_longest_way_down_leads_all_the_way_back() {
     bench.user(UserTouch::Place).unwrap();
     bench.told_of_user();
     bench.user(UserTouch::From(0)).unwrap();
-    let two = [place("KY", "One"), place("KY", "Another")];
-    bench.look_up("KY", &two, None);
-    bench.touch(Touch::Enter).unwrap();
+    bench.found_by_name();
     bench.press(Key::DirectTo).unwrap();
     let direct = PlanTouch::Direct(DirectTouch::Waypoint);
     bench.plan(direct).unwrap();
-    bench.look_up("KY", &two, None);
-    bench.touch(Touch::Enter).unwrap();
+    bench.found_by_name();
     for touch in [
         Touch::StandbyWindow,
         Touch::Find,
@@ -49,5 +57,5 @@ fn the_longest_way_down_leads_all_the_way_back() {
         back += 1;
     }
     assert!(bench.is_home(), "{:?}", bench.page());
-    assert_eq!(back, 18);
+    assert_eq!(back, 22);
 }

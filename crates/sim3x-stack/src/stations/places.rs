@@ -11,6 +11,7 @@ use sim3x_navigator::{Around, FOUND, Listed, Place, Places, Search, Text, Waypoi
 use super::kinds::{cut, named_kind, waypoint_kind};
 use super::nearest;
 use super::own::{self, own_place};
+use super::sought;
 use super::{Here, LIST_NM, NAMES_NM, Stations};
 use crate::Stack;
 
@@ -39,6 +40,10 @@ impl Stations {
             Search::NearestAirports(_) | Search::Nearest(_) | Search::NearestWeather => {
                 (from_here, LIST_NM)
             }
+            Search::Sought(sought) => {
+                self.follow_aboard(&sought::aboard(sought.source, plan, fms));
+                (from_here, sought::holds_for_nm(sought.source))
+            }
             Search::Chosen(_) => (None, f64::INFINITY),
         };
         let near = near.unwrap_or(ANYWHERE);
@@ -46,33 +51,7 @@ impl Stations {
             places.search == search && since.distance_nm(near) < holds_for_nm
         };
         if !self.places.as_ref().is_some_and(still_holds) {
-            let places = match search {
-                Search::Called { ident, kind, .. } => {
-                    let asked = (ident.as_str(), kind);
-                    called(search, asked, near, (&fms.user_points, db))
-                }
-                Search::NearestAirports(wanted) => {
-                    let own = &fms.user_points;
-                    let airports = from_here.map(|here| nearest::airports(here, wanted, own, db));
-                    answer(search, airports.into_iter().flatten())
-                }
-                Search::Nearest(WaypointKind::User) => {
-                    let points = from_here.map(|here| own::near(here, &fms.user_points));
-                    let points = points.into_iter().flatten();
-                    answer(search, points.filter_map(|(_, point)| own_place(point, db)))
-                }
-                Search::Nearest(kind) => {
-                    let points = from_here.map(|here| nearest::points(here, kind, db));
-                    answer(search, points.into_iter().flatten())
-                }
-                Search::NearestWeather => {
-                    let reports = from_here.map(|here| nearest::weather(here, db));
-                    answer(search, reports.into_iter().flatten())
-                }
-                Search::Chosen(waypoint) => {
-                    answer(search, core::iter::once(chosen(waypoint, fms, db)))
-                }
-            };
+            let places = self.look(search, (near, from_here), fms, db);
             self.places = Some((near, places));
         }
         let (_, mut places) = self.places?;
@@ -80,6 +59,45 @@ impl Stations {
             *place = place.map(|place| seen_from(here, place));
         }
         Some(places)
+    }
+
+    /// Asks the databases for what the navigator looks for, `near` a place.
+    fn look(
+        &self,
+        search: Search,
+        (near, from_here): (LatLon, Option<LatLon>),
+        fms: &Fms,
+        db: &dyn NavDb,
+    ) -> Places {
+        match search {
+            Search::Called { ident, kind, .. } => {
+                let asked = (ident.as_str(), kind);
+                called(search, asked, near, (&fms.user_points, db))
+            }
+            Search::NearestAirports(wanted) => {
+                let own = &fms.user_points;
+                let airports = from_here.map(|here| nearest::airports(here, wanted, own, db));
+                answer(search, airports.into_iter().flatten())
+            }
+            Search::Nearest(WaypointKind::User) => {
+                let points = from_here.map(|here| own::near(here, &fms.user_points));
+                let points = points.into_iter().flatten();
+                answer(search, points.filter_map(|(_, point)| own_place(point, db)))
+            }
+            Search::Nearest(kind) => {
+                let points = from_here.map(|here| nearest::points(here, kind, db));
+                answer(search, points.into_iter().flatten())
+            }
+            Search::NearestWeather => {
+                let reports = from_here.map(|here| nearest::weather(here, db));
+                answer(search, reports.into_iter().flatten())
+            }
+            Search::Sought(sought) => {
+                let points = (&*self.aboard, &*fms.user_points);
+                answer(search, sought::places(&sought, near, points, db))
+            }
+            Search::Chosen(waypoint) => answer(search, core::iter::once(chosen(waypoint, fms, db))),
+        }
     }
 }
 
@@ -138,7 +156,7 @@ fn called(
 }
 
 /// `point` with what the pages tell of it besides its identifier.
-fn described(point: &NavPoint, db: &dyn NavDb) -> Option<Place> {
+pub(super) fn described(point: &NavPoint, db: &dyn NavDb) -> Option<Place> {
     match point.kind {
         PointKind::User => own_place(point, db),
         _ => place(point),

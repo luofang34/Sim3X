@@ -11,6 +11,7 @@ mod own;
 mod places;
 mod procedures;
 mod second;
+mod sought;
 
 use alloc::vec::Vec;
 
@@ -102,6 +103,8 @@ pub struct Stations {
     /// The waypoints of the crew as they were when they were last looked at, and what was told of
     /// them, without the way to each.
     own: Vec<NavPoint>,
+    /// The points of the plan or the recent ones, as they were when a list was last made of them.
+    aboard: Vec<NavPoint>,
     user: Option<UserAnswer>,
     /// The safe heights.
     heights: Option<Heights>,

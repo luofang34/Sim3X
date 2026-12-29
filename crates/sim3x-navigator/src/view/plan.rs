@@ -20,6 +20,7 @@ use crate::view::direct::DirectView;
 use crate::view::hold::HoldView;
 use crate::view::parallel::ParallelView;
 use crate::view::preview::PreviewView;
+use crate::view::sought::SoughtView;
 
 /// A page that has to do with the plan.
 #[expect(
@@ -40,6 +41,8 @@ pub enum PlanPageView {
     Ident(IdentView),
     /// The waypoints that have it.
     Several(SeveralView),
+    /// One that finds a waypoint without its identifier.
+    Find(SoughtView),
     /// The page for a direct course.
     Direct(DirectView),
     /// The page for a course beside the plan.
@@ -287,6 +290,7 @@ impl Navigator {
             PlanPage::List(moved) | PlanPage::Stored(_, moved) => {
                 PlanPageView::List(self.plan_list(self.list_scroll(moved)))
             }
+            PlanPage::Find(_, page) => PlanPageView::Find(self.sought_view(page)),
             PlanPage::Direct(page) => PlanPageView::Direct(self.direct_view(page)),
             PlanPage::Parallel(track) => PlanPageView::Parallel(self.parallel_view(track)),
             PlanPage::Hold(at, page) => PlanPageView::Hold(HoldView { at, page }),

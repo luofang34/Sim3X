@@ -4,6 +4,7 @@ use crate::home::{COLUMNS, ROWS_IN_VIEW};
 use crate::navigator::Navigator;
 use crate::nearest::{NearestKey, NearestList, NearestPage};
 use crate::plan::{Place, WaypointKind};
+use crate::scroll::Scroll;
 use crate::stations::Filter;
 use crate::view::LINES_IN_VIEW;
 use crate::view::airspace::AirspacesView;
@@ -108,6 +109,17 @@ impl NearestStations {
 }
 
 impl Navigator {
+    /// The waypoints in view of those that were found.
+    pub(super) fn place_lines(&self, scroll: Scroll) -> [Option<PlaceLine>; LINES_IN_VIEW] {
+        let mut places = self.places_from(scroll);
+        let mut line = |_| {
+            let place = places.next()?;
+            let bearing = place.bearing.and_then(|bearing| self.angle(bearing));
+            Some(PlaceLine { place, bearing })
+        };
+        core::array::from_fn(&mut line)
+    }
+
     pub(super) fn nearest_view(&self, page: NearestPage) -> NearestView {
         match page {
             NearestPage::Menu(scroll) => {
@@ -118,13 +130,7 @@ impl Navigator {
                 NearestView::Menu(core::array::from_fn(&mut row))
             }
             NearestPage::Waypoints(list, scroll) => {
-                let mut places = self.places_from(scroll);
-                let mut line = |_| {
-                    let place = places.next()?;
-                    let bearing = place.bearing.and_then(|bearing| self.angle(bearing));
-                    Some(PlaceLine { place, bearing })
-                };
-                let lines = core::array::from_fn(&mut line);
+                let lines = self.place_lines(scroll);
                 NearestView::Waypoints(NearestWaypoints { list, lines })
             }
             NearestPage::Stations(filter, _) => NearestView::Stations(NearestStations {

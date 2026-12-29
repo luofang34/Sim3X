@@ -10,6 +10,7 @@ mod catalog;
 mod columns;
 mod course;
 mod direct;
+mod finding;
 mod guidance;
 mod hold;
 mod ident;
@@ -44,6 +45,8 @@ pub use columns::{ColumnTouch, LegAltitude, LegMore, LegsAsked, PlanColumn};
 pub use course::{CourseBy, LegCourse};
 pub(crate) use direct::DirectPage;
 pub use direct::{DirectTab, DirectTouch};
+pub(crate) use finding::FindPage;
+pub use finding::{Sought, WORD_PLACES, WaypointSource};
 pub(crate) use guidance::GuidancePage;
 pub use guidance::{
     CourseSource, Destination, Guidance, GuidanceTouch, Leg, LegBegin, LegPoint, Sequence, Stop,
