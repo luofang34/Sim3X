@@ -26,7 +26,7 @@ const REFERENCES: [(char, f64); 3] = [('Y', 74.0), ('G', 68.0), ('X', 62.0)];
 /// display with keys and screens of their own. The second radio has a line to the display, on whose
 /// bar it stands. The bar has no box for it right after power comes, while the radio still starts.
 /// That the navigator has a line to the standby display is assumed. Otherwise the units are set up as
-/// they come, but for what [`transponder`] says.
+/// they come, but for the transponder.
 #[must_use]
 pub fn n642sp() -> Fitting {
     Fitting {
