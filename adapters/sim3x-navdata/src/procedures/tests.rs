@@ -278,3 +278,41 @@ fn service_levels_of_another_cycle_are_refused() {
         Err(NavDataError::ServiceLevels { .. })
     ));
 }
+
+/// The list has one departure for two runways with the same fixes. Whoever asks for a runway
+/// gets the legs of that one.
+#[test]
+fn a_route_can_be_loaded_for_every_runway_that_it_is_published_for() {
+    let procedures = wilmington(None);
+    let told = procedures.routes("KILG");
+    let told: Vec<_> = told
+        .iter()
+        .map(|route| (route.ident.as_str(), route.kind, route.runways.join(" ")))
+        .collect();
+    assert_eq!(
+        told,
+        [
+            (
+                "JOINN1",
+                ProcedureKind::Departure,
+                "RW01 RW09 RW32".to_owned()
+            ),
+            ("ARLFT2", ProcedureKind::Arrival, "RW27".to_owned()),
+        ]
+    );
+    assert_eq!(procedures.routes("KILG")[0].transitions, ["PSB"]);
+    let head = |key: &str| procedures.head_of("KILG", key);
+    for listed in procedures.heads("KILG") {
+        assert_eq!(head(&listed.key), Some(listed));
+    }
+    let own = head("JOINN1.RW32").expect("it is for that runway");
+    assert_eq!(
+        (own.title.as_str(), own.runway.as_deref()),
+        ("JOINN1 RW 32", Some("32"))
+    );
+    assert_eq!(flown("JOINN1.RW32", None)[0].0, "NORTH");
+    for none in ["JOINN1", "JOINN1.RW14", "I01.RW01"] {
+        assert_eq!(head(none), None, "{none}");
+        assert!(flown(none, None).is_empty(), "{none}");
+    }
+}

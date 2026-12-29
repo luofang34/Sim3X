@@ -41,11 +41,8 @@ impl FlightPlan {
         how: Loading,
         db: &dyn NavDb,
     ) -> Result<ProcedureKind, Refusal> {
-        let heads = db.procedures(&airport);
-        let head = heads
-            .iter()
-            .find(|head| head.key == key)
-            .ok_or(Refusal::NoSuchProcedure)?;
+        let head = db.procedure_head(&airport, &key);
+        let head = head.ok_or(Refusal::NoSuchProcedure)?;
         let mut legs = db.procedure(&airport, &key, transition.as_deref());
         if how.final_only {
             legs = final_course(&legs).to_vec();
@@ -54,7 +51,7 @@ impl FlightPlan {
             return Err(Refusal::ProcedureNotFlyable);
         }
         self.load(
-            LoadedProcedure::of(&airport, head, transition, db),
+            LoadedProcedure::of(&airport, &head, transition, db),
             legs,
             how,
         );
@@ -127,9 +124,8 @@ impl Navigation {
         here: Here,
         db: &dyn NavDb,
     ) -> Result<bool, Refusal> {
-        let heads = db.procedures(airport);
-        let mut chosen = heads.iter().filter(|head| head.key == *key);
-        let is_approach = chosen.any(|head| head.kind == ProcedureKind::Approach);
+        let head = db.procedure_head(airport, key);
+        let is_approach = head.is_some_and(|head| head.kind == ProcedureKind::Approach);
         let flown = self.active_index();
         let Some(flown) = flown.filter(|_| is_approach && self.on_missed()) else {
             return Ok(false);

@@ -1,5 +1,7 @@
 //! The other records of a navigation database that have text or lists.
 
+use alloc::borrow::ToOwned;
+use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
@@ -97,7 +99,8 @@ impl Edition {
 /// A procedure in the database.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ProcedureHead {
-    /// The database's own name for it, unique at its airport.
+    /// The database's own name for it, unique at its airport. That of a departure or an arrival
+    /// for one runway is [made of both](PublishedRoute::key).
     pub key: String,
     /// What a pilot calls it: `ILS 04R`.
     pub title: String,
@@ -109,6 +112,57 @@ pub struct ProcedureHead {
     pub guidance: ApproachGuidance,
     /// Its transitions, by name.
     pub transitions: Vec<String>,
+}
+
+/// A departure or an arrival, under the one name that it has for all its runways.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PublishedRoute {
+    /// What it is called.
+    pub ident: String,
+    /// What it is.
+    pub kind: ProcedureKind,
+    /// The runways that it has legs of its own for, as they are published: `RW25`, and `RW10B`
+    /// for both runways 10. None where it is the same for all.
+    pub runways: Vec<String>,
+    /// Its transitions, by name.
+    pub transitions: Vec<String>,
+}
+
+impl PublishedRoute {
+    /// The [key](ProcedureHead::key) of the route `ident` for `runway`.
+    #[must_use]
+    pub fn key(ident: &str, runway: Option<&str>) -> String {
+        runway.map_or_else(|| ident.to_owned(), |runway| format!("{ident}.{runway}"))
+    }
+
+    /// The name of the route and the runway that `key` is made of.
+    #[must_use]
+    pub fn parts(key: &str) -> (&str, Option<&str>) {
+        key.split_once('.')
+            .map_or((key, None), |(ident, runway)| (ident, Some(runway)))
+    }
+
+    /// The routes that `heads` have parts of.
+    #[must_use]
+    pub fn of_heads(heads: &[ProcedureHead]) -> Vec<Self> {
+        let mut routes: Vec<Self> = Vec::new();
+        let is_route = |head: &&ProcedureHead| head.kind != ProcedureKind::Approach;
+        for head in heads.iter().filter(is_route) {
+            let (ident, runway) = Self::parts(&head.key);
+            let runway = runway.map(ToOwned::to_owned);
+            let same = |route: &&mut Self| route.ident == ident && route.kind == head.kind;
+            match routes.iter_mut().find(same) {
+                Some(route) => route.runways.extend(runway),
+                None => routes.push(Self {
+                    ident: ident.to_owned(),
+                    kind: head.kind,
+                    runways: runway.into_iter().collect(),
+                    transitions: head.transitions.clone(),
+                }),
+            }
+        }
+        routes
+    }
 }
 
 /// By what a receiver finds an approach that satellites guide along, as its chart has it.
