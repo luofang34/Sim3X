@@ -11,6 +11,7 @@ use super::airway;
 use super::entries::{EDGE, ROWS, TITLE, frame, row, shown, title};
 use super::keys::Key;
 use super::pads;
+use super::preview;
 use super::signs::{bare, body, direct, head, symbol, waypoint};
 use super::writing::{Writing, angle, in_lines};
 use crate::faces::bold;
@@ -56,6 +57,7 @@ pub(super) fn keys(page: &PlanPageView) -> Vec<Key> {
         PlanPageView::AirwayOptions(page) => airway::of_options(page),
         PlanPageView::Airway(page) => airway::keys(page),
         PlanPageView::AirwayList(page) => airway::of_list(page),
+        PlanPageView::Preview(_) => Vec::new(),
         PlanPageView::Number(number, _) => pads::keys_of_plan(*number),
     }
 }
@@ -77,6 +79,7 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, page: &PlanPageView, writing: &Writi
         PlanPageView::AirwayOptions(_) => airway::options(canvas),
         PlanPageView::Airway(page) => airway::draw(canvas, page),
         PlanPageView::AirwayList(page) => airway::list(canvas, page),
+        PlanPageView::Preview(page) => preview::draw(canvas, page),
         PlanPageView::Number(number, entry) => pads::of_plan(canvas, *number, entry),
     }
 }

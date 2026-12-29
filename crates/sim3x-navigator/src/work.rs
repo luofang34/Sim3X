@@ -12,7 +12,7 @@ use crate::navigator::Navigator;
 use crate::nearest::{NearestKey, NearestPage};
 use crate::number::NumberEntry;
 use crate::pages::{Page, Pages, Pending};
-use crate::plan::{DirectTab, GuidancePage, PLAN_IN_VIEW, Places, PlanPage};
+use crate::plan::{DirectTab, GuidancePage, PLAN_IN_VIEW, PREVIEW_IN_VIEW, Places, PlanPage};
 use crate::procedures::ProcedurePage;
 use crate::scroll::Scroll;
 use crate::system::SystemKey;
@@ -234,6 +234,7 @@ impl Navigator {
         };
         let procedures = self.procedure_rows();
         let airways = self.airway_count();
+        let preview = self.preview_count();
         let info = match self.session.pages.shown {
             Page::Info(page) => self.info_rows(page),
             _ => [0; 2],
@@ -258,6 +259,7 @@ impl Navigator {
             Page::Plan(PlanPage::Several(_, scroll))
             | Page::Nearest(NearestPage::Waypoints(_, scroll)) => how(scroll, found, LINES_IN_VIEW),
             Page::Plan(PlanPage::AirwayList(.., scroll)) => how(scroll, airways, LINES_IN_VIEW),
+            Page::Plan(PlanPage::Preview(page)) => how(&mut page.scroll, preview, PREVIEW_IN_VIEW),
             Page::Nearest(NearestPage::Menu(scroll)) => how(
                 scroll,
                 NearestKey::ALL.len().div_ceil(COLUMNS),

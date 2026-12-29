@@ -1,0 +1,210 @@
+//! The picture of the plan and of an airway (190-01004-03 Rev. P, sec. 4.2.2 and 4.3.9).
+
+use super::*;
+
+/// The whole of `asked`, a way over so many points, on a map whose scale is so long.
+fn picture(asked: PreviewAsked, count: usize, miles: f64) -> Preview {
+    let point = |nth: usize| PreviewRow {
+        ident: text(&format!("P{nth}")),
+        kind: RowKind::Waypoint(WaypointKind::Intersection),
+        is_active: nth == 1,
+    };
+    let mut rows = (asked.from..count).map(point);
+    Preview {
+        of: asked.of,
+        count,
+        from: asked.from,
+        rows: std::array::from_fn(|_| rows.next()),
+        map: PreviewMap {
+            range: MapRange::of_at_least(miles),
+            marks: [None; PREVIEW_MARKS],
+            corners: [None; PREVIEW_CORNERS],
+            aircraft: None,
+        },
+    }
+}
+
+fn shown(bench: &Bench) -> PreviewView {
+    match page(bench) {
+        PlanPageView::Preview(page) => page,
+        page => panic!("{page:?}"),
+    }
+}
+
+fn rows(bench: &Bench) -> Vec<String> {
+    let lines = shown(bench).lines.into_iter().flatten();
+    lines.map(|row| row.ident.as_str().to_owned()).collect()
+}
+
+/// The picture of a plan over `count` points, told on a scale of 40 miles unless the crew has
+/// chosen another.
+fn of_plan(count: usize) -> Bench {
+    let mut bench = planning(plan(&["KA", "KB", "KC"], Some(1)));
+    bench.plan(PlanTouch::Menu).unwrap();
+    bench.plan(PlanTouch::Key(PlanKey::Preview)).unwrap();
+    bench.look(count);
+    bench
+}
+
+impl Bench {
+    fn look(&mut self, count: usize) {
+        self.inputs.preview = self.unit.preview().map(|asked| {
+            let miles = asked.range.map_or(40.0, MapRange::nautical_miles);
+            picture(asked, count, miles)
+        });
+        self.wait(STEP_S);
+    }
+
+    fn zoom(&mut self, touch: PreviewTouch) -> Result<(), Refused> {
+        self.plan(PlanTouch::Preview(touch))
+    }
+}
+
+// Fig. 4-70.
+#[test]
+fn the_picture_of_the_plan_is_told_by_whoever_has_it() {
+    let mut bench = planning(plan(&["KA", "KB", "KC"], Some(1)));
+    assert_eq!(bench.unit.preview(), None);
+    bench.plan(PlanTouch::Menu).unwrap();
+    bench.plan(PlanTouch::Key(PlanKey::Preview)).unwrap();
+    let asked = PreviewAsked {
+        of: PreviewOf::Plan,
+        range: None,
+        from: 0,
+    };
+    assert_eq!(bench.unit.preview(), Some(asked));
+    let nothing = shown(&bench);
+    assert!(nothing.map.is_none() && nothing.lines == [None; 8]);
+    let dead = Right::Zoom {
+        closer: false,
+        farther: false,
+    };
+    assert_eq!(bench.view().right, dead);
+    assert_eq!(bench.zoom(PreviewTouch::In), REFUSED);
+    bench.look(3);
+    assert_eq!(rows(&bench), ["P0", "P1", "P2"]);
+    assert_eq!(shown(&bench).map.unwrap().range.as_str(), "40 NM");
+    // Not to the menu, from which it was opened (sec. 4.3.9.1).
+    assert_eq!(bench.view().left.back, Some(BackKey::Back));
+    bench.touch(Touch::Back).unwrap();
+    assert_eq!(idents(&bench), ["KA", "KB", "KC"]);
+}
+
+#[test]
+fn a_plan_of_one_point_has_no_picture() {
+    let mut bench = planning(plan(&["KA"], None));
+    bench.plan(PlanTouch::Menu).unwrap();
+    assert_eq!(bench.plan(PlanTouch::Key(PlanKey::Preview)), REFUSED);
+}
+
+// Table 8-2 has the lengths of the scale.
+#[test]
+fn the_scale_becomes_shorter_and_longer_step_by_step() {
+    let mut bench = of_plan(3);
+    let mut seen = vec!["40 NM"];
+    while bench.zoom(PreviewTouch::In).is_ok() {
+        bench.look(3);
+        seen.push(shown(&bench).map.unwrap().range.as_str());
+    }
+    assert_eq!(seen[1..4], ["25 NM", "15 NM", "10 NM"]);
+    assert_eq!(seen.last(), Some(&"250 FT"));
+    let ends = |closer, farther| Right::Zoom { closer, farther };
+    assert_eq!(bench.view().right, ends(false, true));
+    while bench.zoom(PreviewTouch::Out).is_ok() {
+        bench.look(3);
+    }
+    assert_eq!(shown(&bench).map.unwrap().range.as_str(), "400 NM");
+    assert_eq!(bench.view().right, ends(true, false));
+}
+
+#[test]
+fn the_scale_that_is_needed_is_the_next_longer_one() {
+    let needed = |miles| MapRange::of_at_least(miles).as_str();
+    assert_eq!(needed(0.0), "250 FT");
+    assert_eq!(needed(25.0), "25 NM");
+    assert_eq!(needed(25.1), "40 NM");
+    assert_eq!(needed(9_000.0), "400 NM");
+    let miles: Vec<f64> = MapRange::all().map(MapRange::nautical_miles).collect();
+    assert!(miles.is_sorted());
+}
+
+/// The keys at the right turn the scale, so a finger moves the list.
+#[test]
+fn the_points_of_a_long_plan_are_told_as_they_come_into_view() {
+    let mut bench = of_plan(40);
+    assert_eq!(rows(&bench).len(), 8);
+    bench.touch(Touch::Drag(20)).unwrap();
+    let from = bench.unit.preview().unwrap().from;
+    assert!(from < 20 && from + PREVIEW_ROWS > 27, "{from}");
+    bench.look(40);
+    let rows = rows(&bench);
+    assert_eq!([&rows[0], &rows[7]], ["P20", "P27"]);
+}
+
+/// The page with V165 from UBG to OLM.
+fn airway() -> Bench {
+    let entry = place("UBG", "").waypoint;
+    let mut plan = plan(&["KA", "UBG", "KC"], Some(1));
+    if let Some(row) = &mut plan.rows[1] {
+        row.kind = RowKind::Waypoint(WaypointKind::Vor);
+        row.waypoint = Some(entry);
+    }
+    let mut bench = planning(plan);
+    bench.plan(PlanTouch::Point(1)).unwrap();
+    bench.offer(AirwayRow::Airway(text("V165")));
+    bench.of_point(WaypointKey::LoadAirway).unwrap();
+    for row in [
+        AirwayRow::Airway(text("V165")),
+        AirwayRow::Exit(place("OLM", "")),
+    ] {
+        bench.offer(row);
+        bench.plan(PlanTouch::Airway(AirwayTouch::Row(0))).unwrap();
+    }
+    bench
+}
+
+impl Bench {
+    /// The databases have `row` alone in the list that is open.
+    fn offer(&mut self, row: AirwayRow) {
+        self.inputs.airways = self.unit.airway_list().map(|(list, from)| Airways {
+            list,
+            count: 1,
+            from,
+            rows: std::array::from_fn(|nth| (nth == 0).then_some(row)),
+        });
+        self.wait(STEP_S);
+    }
+}
+
+// Fig. 4-26.
+#[test]
+fn an_airway_is_looked_at_and_loaded_from_its_picture() {
+    let mut bench = airway();
+    let preview = PlanTouch::Airway(AirwayTouch::Preview);
+    bench.plan(preview).unwrap();
+    let asked = bench.unit.preview().unwrap();
+    let PreviewOf::Airway {
+        airway,
+        entry,
+        exit,
+    } = asked.of
+    else {
+        panic!("{asked:?}");
+    };
+    let named = [airway.as_str(), entry.ident.as_str(), exit.as_str()];
+    assert_eq!(named, ["V165", "UBG", "OLM"]);
+    bench.look(9);
+    assert_eq!(shown(&bench).of, asked.of);
+    assert_eq!(rows(&bench).len(), 8);
+    assert_eq!(bench.view().right, Right::LoadAirway);
+    assert_eq!(bench.zoom(PreviewTouch::Out), REFUSED);
+    assert_eq!(bench.view().left.back, Some(BackKey::Back));
+    bench.touch(Touch::Back).unwrap();
+    assert!(matches!(page(&bench), PlanPageView::Airway(_)));
+    bench.plan(preview).unwrap();
+    bench.plan(PlanTouch::Airway(AirwayTouch::Load)).unwrap();
+    let request =
+        PlanRequest::LoadAirway(AirwayAt::Behind(point(1, "UBG")), text("V165"), text("OLM"));
+    assert_eq!(bench.unit.take_request(), Some(request));
+    assert_eq!(idents(&bench), ["KA", "UBG", "KC"]);
+}

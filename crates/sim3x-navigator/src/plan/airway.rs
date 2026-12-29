@@ -10,8 +10,8 @@ use crate::text::Text;
 use crate::view::LINES_IN_VIEW;
 
 use super::{
-    Place, PlanPage, PlanPoint, PlanQuestion, PlanRequest, PlanRow, PointName, Waypoint,
-    WaypointKey,
+    Place, PlanPage, PlanPoint, PlanQuestion, PlanRequest, PlanRow, PointName, PreviewPage,
+    Waypoint, WaypointKey,
 };
 
 /// The name of an airway.
@@ -246,10 +246,18 @@ impl Navigator {
                 self.open_airway_list(page, choice);
                 Ok(())
             }
-            (PlanPage::Airway(_), AirwayTouch::Preview) => self.not_available(),
-            (PlanPage::Airway(page), AirwayTouch::Load) => {
-                self.request(page.request().ok_or(Refused::KeyInhibited)?)
+            (PlanPage::Airway(page), AirwayTouch::Preview) => {
+                page.request().ok_or(Refused::KeyInhibited)?;
+                self.open_preview(Some(page));
+                Ok(())
             }
+            (
+                PlanPage::Airway(page)
+                | PlanPage::Preview(PreviewPage {
+                    airway: Some(page), ..
+                }),
+                AirwayTouch::Load,
+            ) => self.request(page.request().ok_or(Refused::KeyInhibited)?),
             (PlanPage::AirwayList(page, _, scroll), AirwayTouch::Row(line)) => {
                 let row = self.airway_row(scroll, line);
                 self.take_airway_row(page, row.ok_or(Refused::KeyInhibited)?);

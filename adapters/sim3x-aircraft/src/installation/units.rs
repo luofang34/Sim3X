@@ -123,6 +123,7 @@ impl Installation {
             (navigator.answer, navigator.found) = self.stations.answer(unit, &flown.plan, db);
             navigator.places = self.stations.places(unit, flown, db);
             navigator.airways = self.stations.airways(unit, db);
+            navigator.preview = self.stations.preview(unit, &self.suite, db);
             navigator.safe = self.stations.safe_heights(unit, flown, db);
             navigator.facts = self.stations.facts(unit, flown, clock_utc_s, db);
             navigator.procedure_answer = self.stations.procedures(unit, db);

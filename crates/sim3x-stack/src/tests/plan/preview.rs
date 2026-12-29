@@ -1,0 +1,182 @@
+//! The pictures of the plan and of an airway (190-01004-03 Rev. P, sec. 4.2.2 and 4.3.9.1).
+
+use std::string::String;
+
+use sim3x_avionics::navdata::Ident;
+use sim3x_navigator::{AirwayTouch, MapRange, Preview, PreviewCorner, PreviewMark, PreviewTouch};
+
+use super::*;
+
+impl Planning {
+    fn look(&mut self) -> Preview {
+        self.plan(PlanTouch::Menu);
+        self.plan(PlanTouch::Key(PlanKey::Preview));
+        self.preview()
+    }
+
+    fn preview(&self) -> Preview {
+        self.bench.told.navigator.preview.unwrap()
+    }
+}
+
+fn marks(preview: &Preview) -> Vec<PreviewMark> {
+    preview.map.marks.into_iter().flatten().collect()
+}
+
+fn corners(preview: &Preview) -> Vec<PreviewCorner> {
+    preview.map.corners.into_iter().flatten().collect()
+}
+
+fn mark(preview: &Preview, ident: &str) -> PreviewMark {
+    let all = marks(preview);
+    let found = all.iter().find(|mark| mark.point.ident.as_str() == ident);
+    *found.unwrap()
+}
+
+/// How far two places on the map are apart, nautical miles.
+fn far(preview: &Preview, [from, to]: [[f32; 2]; 2]) -> f64 {
+    let lengths = (from[0] - to[0]).hypot(from[1] - to[1]);
+    f64::from(lengths) * preview.map.range.nautical_miles()
+}
+
+/// ALPHA lies 30 miles west of the airport and BRAVO 20; KFAR is 60 miles north.
+#[test]
+fn all_of_the_plan_is_on_the_map_with_north_at_its_top() {
+    let mut planning = Planning::with(&["ALPHA", "KTST", "KFAR"]);
+    let preview = planning.look();
+    let idents: Vec<_> = preview.rows.iter().flatten().collect();
+    assert_eq!(idents.len(), 3);
+    let [alpha, field, north] = ["ALPHA", "KTST", "KFAR"].map(|ident| mark(&preview, ident).at);
+    assert!(alpha[0] < field[0] && (alpha[1] - field[1]).abs() < 0.05);
+    assert!(north[1] > field[1] && (north[0] - field[0]).abs() < 0.05);
+    assert!((far(&preview, [alpha, field]) - 30.0).abs() < 0.2);
+    assert!((far(&preview, [north, field]) - 60.0).abs() < 0.2);
+    // The middle of the way is that of the map, which has no shorter scale for all of it.
+    assert!((alpha[0] + field[0]).abs() < 0.05 && (north[1] + field[1]).abs() < 0.05);
+    let [wide, high] = preview.of.window();
+    let half = |mark: &PreviewMark| mark.at[0].abs() < wide / 2.0 && mark.at[1].abs() < high / 2.0;
+    assert!(marks(&preview).iter().all(half));
+    assert_eq!(preview.map.range.as_str(), "25 NM");
+}
+
+#[test]
+fn the_leg_that_is_flown_stands_out_and_the_aircraft_is_there() {
+    let mut planning = Planning::with(&["ALPHA", "KTST", "KFAR"]);
+    planning.display(PlanCommand::ActivateLeg(2)).unwrap();
+    planning.step();
+    let preview = planning.look();
+    let active: Vec<_> = preview
+        .rows
+        .iter()
+        .flatten()
+        .map(|row| row.is_active)
+        .collect();
+    assert_eq!(active, [false, false, true]);
+    assert_eq!(marks(&preview)[0].point.ident.as_str(), "KFAR");
+    let flown: Vec<_> = corners(&preview)
+        .into_iter()
+        .filter(|to| to.is_active)
+        .collect();
+    let far_field = mark(&preview, "KFAR").at;
+    assert!(far(&preview, [flown.last().unwrap().at, far_field]) < 1.0);
+    let others = corners(&preview).into_iter().filter(|to| !to.is_active);
+    assert!(others.count() >= 2);
+    let (at, track) = preview.map.aircraft.unwrap();
+    let fix = planning.bench.readings.navigator.fix.unwrap();
+    assert!((track.unwrap().get() - fix.track_deg).abs() < 1e-6);
+    let field = mark(&preview, "KTST").at;
+    let apart = fix.at.distance_nm(planning.named("KTST").at);
+    assert!((far(&preview, [at, field]) - apart).abs() < 0.3);
+}
+
+/// What cannot be seen on a map with a shorter scale takes no room. Here the middle of the way
+/// lies on its second leg.
+#[test]
+fn a_shorter_scale_leaves_out_what_lies_beside_the_map() {
+    let mut planning = Planning::with(&["ALPHA", "BRAVO", "KTST"]);
+    let whole = planning.look();
+    assert_eq!(whole.map.range.as_str(), "10 NM");
+    // Table 8-2.
+    for range in ["7.5 NM", "5 NM", "4 NM", "2.5 NM", "1.5 NM", "1 NM"] {
+        planning.plan(PlanTouch::Preview(PreviewTouch::In));
+        assert_eq!(planning.preview().map.range.as_str(), range);
+    }
+    let near = planning.preview();
+    assert_eq!(near.rows, whole.rows);
+    assert!(marks(&near).len() < marks(&whole).len());
+    let [wide, high] = near.of.window();
+    let is_seen = |[from, to]: [[f32; 2]; 2]| {
+        from[0].min(to[0]) <= wide / 2.0
+            && from[0].max(to[0]) >= -wide / 2.0
+            && from[1].min(to[1]) <= high / 2.0
+            && from[1].max(to[1]) >= -high / 2.0
+    };
+    let all = corners(&near);
+    assert!(all.len() >= 2 && all.len() < corners(&whole).len());
+    let mut pieces = all.iter().zip(&all[1..]).filter(|(_, to)| !to.begins);
+    assert!(pieces.all(|(from, to)| is_seen([from.at, to.at])));
+}
+
+// Fig. 4-26.
+#[test]
+fn an_airway_is_seen_before_it_is_in_the_plan() {
+    let mut planning = Planning::over(&["KTST", "CHARL", "KFAR"]);
+    planning.show(1);
+    planning.plan(PlanTouch::Waypoint(WaypointKey::LoadAirway));
+    planning.take("V1");
+    planning.take("TSV");
+    planning.airway(AirwayTouch::Preview);
+    let preview = planning.preview();
+    let rows = preview.rows.iter().flatten();
+    let rows: Vec<String> = rows.map(|row| row.ident.as_str().to_owned()).collect();
+    assert_eq!(rows, ["CHARL", "BRAVO", "TSV"]);
+    assert_eq!(corners(&preview).len(), 4, "two lines");
+    assert!(corners(&preview).iter().all(|corner| !corner.is_active));
+    assert_eq!(preview.map.aircraft, None);
+    assert_eq!(planning.idents(), ["KTST", "CHARL", "KFAR"]);
+    planning.airway(AirwayTouch::Load);
+    assert_eq!(planning.idents(), ["KTST", "CHARL", "BRAVO", "TSV", "KFAR"]);
+}
+
+/// A hold and the bends between the legs are drawn as they are flown.
+#[test]
+fn a_hold_is_drawn_round_its_waypoint() {
+    let mut planning = Planning::with(&["KTST", "BRAVO", "ALPHA"]);
+    let straight = corners(&planning.look()).len();
+    let hold = CrewHold {
+        inbound_deg: 270.0,
+        turn: Side::Right,
+        length: Length::Distance(6.0),
+        cleared_s: None,
+    };
+    let hold = PlanCommand::Edit(PlanEdit::Hold(1, hold));
+    planning.display(hold).unwrap();
+    planning.step();
+    let preview = planning.preview();
+    assert!(
+        corners(&preview).len() > straight + 6,
+        "{:?}",
+        corners(&preview)
+    );
+    let marks = marks(&preview);
+    let at_bravo = marks
+        .iter()
+        .filter(|mark| mark.point.ident.as_str() == "BRAVO");
+    assert_eq!(at_bravo.count(), 1);
+}
+
+/// It is longer than the longest scale can show.
+#[test]
+fn the_longest_scale_is_taken_for_a_plan_round_the_world() {
+    let mut planning = Planning::with(&["KTST", "KFAR"]);
+    let far = NavPoint {
+        ident: Ident::new("AWAY").unwrap(),
+        at: planning.at().moved(40.0, 8_000.0),
+        ..planning.named("KFAR")
+    };
+    let add = PlanCommand::Edit(PlanEdit::Insert(2, far.into()));
+    planning.display(add).unwrap();
+    planning.step();
+    let longest = MapRange::all().last();
+    assert_eq!(Some(planning.look().map.range), longest);
+}

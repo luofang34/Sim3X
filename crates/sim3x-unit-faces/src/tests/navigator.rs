@@ -12,6 +12,7 @@ mod info;
 mod nearest;
 mod parallel;
 mod planning;
+mod preview;
 mod procedures;
 mod route;
 mod walk;
@@ -37,6 +38,7 @@ pub(super) fn shots(faces: &mut UnitFaces) -> Vec<(String, UnitFrame)> {
     shown.extend(info::shots());
     shown.extend(hold::shots());
     shown.extend(airway::shots());
+    shown.extend(preview::shots());
     let mut talking = Bench::new();
     talking.inputs.talks = true;
     talking.inputs.faults.fan = true;

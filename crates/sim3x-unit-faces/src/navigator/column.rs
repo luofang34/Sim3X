@@ -2,10 +2,10 @@
 
 use sim_glass::{Canvas, PageCaps, Point, Rect, Rgba8, Theme, pt};
 use sim3x_navigator::{
-    Annunciations, DirectTouch, Field, FieldFunction, FieldPage, Filter, Found, GuidanceTouch,
-    GuidanceView, HoldTouch, Ink, KnobWords, LeftKey, MessageKey, PageView, ParallelTouch,
-    PlanPageView, PlanTouch, ProceduresView, RadioWindow, Right, Side, SubKey, SystemKey,
-    SystemPage, Touch, View, Written,
+    AirwayTouch, Annunciations, DirectTouch, Field, FieldFunction, FieldPage, Filter, Found,
+    GuidanceTouch, GuidanceView, HoldTouch, Ink, KnobWords, LeftKey, MessageKey, PageView,
+    ParallelTouch, PlanPageView, PlanTouch, PreviewTouch, ProceduresView, RadioWindow, Right, Side,
+    SubKey, SystemKey, SystemPage, Touch, View, Written,
 };
 
 use super::keys::{Key, Look, Sign, Way};
@@ -169,6 +169,20 @@ fn at_the_right(view: &View) -> Vec<Key> {
         Right::LoadHold(is_whole) => {
             let touch = Touch::Plan(PlanTouch::Hold(HoldTouch::Load));
             vec![Key::words(RIGHT_KEY, "Load Hold", touch).working(is_whole)]
+        }
+        Right::LoadAirway => {
+            let touch = Touch::Plan(PlanTouch::Airway(AirwayTouch::Load));
+            vec![Key::words(RIGHT_KEY, "Load", touch)]
+        }
+        Right::Zoom { closer, farther } => {
+            let key = |column, words, touch| {
+                let place = RIGHT_KEY.cell([2, 1], [column, 0], 2.0);
+                Key::words(place, words, Touch::Plan(PlanTouch::Preview(touch)))
+            };
+            vec![
+                key(0, "In", PreviewTouch::In).working(closer),
+                key(1, "Out", PreviewTouch::Out).working(farther),
+            ]
         }
         Right::Map => {
             vec![Key::words(

@@ -13,11 +13,11 @@ use alloc::vec::Vec;
 
 use sim3x_avionics::earth::{LatLon, wrap_180, wrap_360};
 use sim3x_avionics::navdata::{Airport, AirportFrequency, Ident, NavDb, NavPoint, PointKind};
-use sim3x_avionics::suite::fms::FlightPlan;
+use sim3x_avionics::suite::fms::{FlightPlan, Navigation};
 use sim3x_lines::{ComChannel, Direction, Miles, NavChannel, StationIdent};
 use sim3x_navigator::{
     AirwayList, AirwayRow, Answer, ENTRIES, Entry, Facts, Filter, Found, Frequency, Navigator,
-    Offer, Places, Query, Side,
+    Offer, Places, PreviewOf, Query, Side,
 };
 
 use heights::Heights;
@@ -48,13 +48,13 @@ const SITES: [(PointKind, &str); 3] = [
 
 /// Where the navigator is, and which way it goes over the ground.
 #[derive(Debug, Clone, Copy, PartialEq)]
-struct Here {
-    at: LatLon,
-    track_deg: Option<f64>,
+pub(crate) struct Here {
+    pub(crate) at: LatLon,
+    pub(crate) track_deg: Option<f64>,
 }
 
 impl Here {
-    fn of(unit: &Navigator) -> Option<Self> {
+    pub(crate) fn of(unit: &Navigator) -> Option<Self> {
         let report = unit.position()?;
         Some(Self {
             at: LatLon::new(report.latitude.get(), report.longitude.get()),
@@ -87,6 +87,8 @@ pub struct Stations {
     places: Option<(LatLon, Places)>,
     /// The list for an airway that was asked for last.
     airways: Option<(AirwayList, Vec<AirwayRow>)>,
+    /// The way along an airway of which a picture was asked for last.
+    pub(crate) way: Option<(PreviewOf, Navigation)>,
     /// What is known of the waypoint that was asked about last, without the way to it.
     facts: Option<Facts>,
     /// The safe heights.

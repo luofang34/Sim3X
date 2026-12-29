@@ -25,6 +25,10 @@ use crate::view::{Ink, MESSAGES_IN_VIEW};
 
 /// A page, with what stands on it. Something that is not known is none, and no figure stands
 /// for it.
+#[expect(
+    clippy::large_enum_variant,
+    reason = "the unit is one value that is copied whole, without a heap"
+)]
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum PageView {
     /// Software and databases.
