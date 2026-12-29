@@ -285,3 +285,23 @@ fn a_stored_plan_is_looked_at_while_another_is_flown() {
     planning.step();
     assert_eq!(seen(&planning), ["KTST", "PIER"]);
 }
+
+#[test]
+fn a_stored_plan_is_drawn_as_it_would_be_flown() {
+    let mut planning = Planning::with(&["KTST", "BRAVO", "ALPHA"]);
+    let hold = CrewHold {
+        inbound_deg: 270.0,
+        turn: Side::Right,
+        length: Length::Distance(6.0),
+        cleared_s: None,
+    };
+    let hold = PlanCommand::Edit(PlanEdit::Hold(1, hold));
+    planning.display(hold).unwrap();
+    planning.step();
+    planning.store();
+    planning.stored(CatalogTouch::Plan(0));
+    planning.stored(CatalogTouch::Route(RouteKey::Preview));
+    let preview = planning.bench.told.navigator.preview.unwrap();
+    let corners = preview.map.corners.iter().flatten();
+    assert!(corners.count() > 9, "round the hold: {:?}", preview.map);
+}

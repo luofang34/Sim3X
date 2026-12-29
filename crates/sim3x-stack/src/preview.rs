@@ -45,7 +45,8 @@ impl Stations {
                 let plan = own.stored.plans().plan(number).ok()?;
                 let is_it = |way: &Navigation| way.plan == *plan;
                 if !matches!(&self.way, Some((of, way)) if *of == asked.of && is_it(way)) {
-                    let mut way = Navigation::default();
+                    // Its lines are those of the unit that would fly it, round holds and arcs.
+                    let mut way = suite.fms.navigator.flown.emptied();
                     way.plan = plan.clone();
                     self.way = Some((asked.of, way));
                 }

@@ -81,7 +81,8 @@ impl Navigation {
     }
 
     /// The same without a plan and with nothing to fly to.
-    pub(super) fn emptied(&self) -> Self {
+    #[must_use]
+    pub fn emptied(&self) -> Self {
         Self {
             source: self.source,
             flies_procedures: self.flies_procedures,
