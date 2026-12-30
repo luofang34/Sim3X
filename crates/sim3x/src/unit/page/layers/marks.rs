@@ -9,6 +9,7 @@ use sim3x_chart::points::{self, IN_A_SCENE, Points, Strip};
 use sim3x_chart::route::ActiveLeg;
 use sim3x_chart::{Letters, Room};
 use sim3x_flight_chart as flight;
+use sim3x_flight_chart::Wanted as _;
 
 use super::super::super::View;
 use super::super::super::detail::Shows;

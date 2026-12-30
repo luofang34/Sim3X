@@ -9,18 +9,17 @@ use sim3x_avionics::navdata::{
     Airport, AirportCriteria, Airspace, DirectoryEntry, NEAREST_NM, NavDb, NavPoint, PointKind,
     ProcedureHead, TerminalChart,
 };
+use sim3x_flight_chart::Around;
 
 use super::act::{Entry, Nearest, Page, Popup};
 use super::detail::Shows;
 use super::state::State;
 
 mod ahead;
-mod around;
 mod landmark;
 mod relief;
 
 pub(crate) use ahead::Ahead;
-pub(crate) use around::Around;
 pub(crate) use relief::{Relief, SIDE as RELIEF_SIDE};
 
 /// Seconds a list of what is near holds.
@@ -64,7 +63,7 @@ pub(crate) struct Cache {
     /// The airspaces near, for their page.
     pub(crate) airspaces: Vec<Airspace>,
     /// What is on the map.
-    pub(crate) around: Around,
+    pub(crate) around: Around<Shows>,
     /// The heights beneath it.
     pub(crate) relief: Relief,
     /// The heights round the aircraft, while it is warned of them.
@@ -116,7 +115,8 @@ impl Cache {
         self.look_up(suite, state, db);
         if let Some(sight) = state.sight(suite, self) {
             let shows = Shows::of(suite, state, sight.scale_nm);
-            self.around.refresh(sight, shows, db, now_s);
+            let within = (sight.centre, sight.reach_nm);
+            self.around.refresh(within, shows, db, now_s);
             let shaded = matches!(state.page, Page::Terrain) || suite.settings.map.layers.terrain;
             if shaded && (state.split || super::popup::with_map(state).is_some()) {
                 self.relief.refresh(sight.centre, sight.reach_nm, db, now_s);

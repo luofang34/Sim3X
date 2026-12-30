@@ -19,6 +19,7 @@ use sim3x_chart::airspace::{self, Airspace, Laid};
 use sim3x_chart::airways::{self, Airway};
 use sim3x_chart::surface::{self, Part};
 use sim3x_chart::{lost, may_show, traced, tracks};
+use sim3x_flight_chart::Wanted as _;
 
 use super::super::View;
 use super::super::detail::Shows;
