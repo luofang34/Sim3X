@@ -11,8 +11,10 @@ use super::*;
 ///
 /// Where they are others, the lines that this prints under `--nocapture`, one for each airport,
 /// name the first difference between two versions.
-const LISTED: [(&str, [usize; 2], u64); 1] =
-    [("2608", [17_090, 4_012], 16_882_610_070_507_355_546)];
+const LISTED: [(&str, [usize; 2], u64); 2] = [
+    ("2608", [17_090, 4_012], 16_882_610_070_507_355_546),
+    ("2613", [17_071, 4_101], 6_276_899_627_269_789_247),
+];
 
 /// The sum that FNV-1a makes of `text`, begun with that of what came before.
 fn sum(before: u64, text: &str) -> u64 {
