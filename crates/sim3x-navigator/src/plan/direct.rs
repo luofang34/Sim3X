@@ -9,7 +9,10 @@ use crate::number::NumberEntry;
 use crate::pages::{Page, Pages};
 use crate::scroll::Scroll;
 
-use super::{HoldAt, HoldPage, PLAN_IN_VIEW, PlanNumber, PlanPage, PlanRequest, Purpose, Waypoint};
+use super::{
+    HoldAt, HoldPage, PLAN_IN_VIEW, PlanNumber, PlanPage, PlanRequest, PreviewPage, PreviewWay,
+    Purpose, Waypoint,
+};
 
 choices!(
     /// A tab at the left edge of the page.
@@ -78,6 +81,10 @@ impl Navigator {
             Page::Plan(
                 PlanPage::Direct(_)
                     | PlanPage::Hold(HoldAt::Direct(_), _)
+                    | PlanPage::Preview(PreviewPage {
+                        way: PreviewWay::Hold(HoldAt::Direct(_), _),
+                        ..
+                    })
                     | PlanPage::Number(
                         PlanNumber::Course | PlanNumber::Hold(HoldAt::Direct(_), _),
                         _

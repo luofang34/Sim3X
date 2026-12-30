@@ -58,7 +58,7 @@ pub(crate) enum PlanPage {
 }
 
 /// A number that the crew enters on a page with the plan.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum PlanNumber {
     /// The direct course (fig. 5-2).
     Course,
@@ -227,6 +227,9 @@ impl Navigator {
             }
             (PlanPage::Hold(at, page), PlanTouch::Hold(touch)) => {
                 self.touch_hold((at, page), touch)
+            }
+            (PlanPage::Preview(page), PlanTouch::Hold(HoldTouch::Load)) => {
+                self.load_previewed_hold(page.way)
             }
             (_, PlanTouch::Airway(touch)) => self.touch_airway(shown, touch),
             (PlanPage::Columns, PlanTouch::Column(touch)) => self.touch_columns(touch),

@@ -11,10 +11,10 @@ use sim3x_navigator::{
 use super::super::ink::Ink;
 use super::airway::from_ubg;
 use super::bench::Bench;
-use super::picture;
 use super::planning::{planning, press, press_word};
 use super::route::text;
 use super::{Shots, ink};
+use super::{hold, picture};
 use crate::navigator::{AIRWAY, PLACE, PLAN};
 
 /// The points of a way from the south to the north with where they lie, nautical miles from its
@@ -40,6 +40,9 @@ pub(super) fn ends_first<T>(mut points: Vec<T>) -> Vec<T> {
 pub(super) fn preview(asked: PreviewAsked) -> Preview {
     if let PreviewOf::Procedure(way) = asked.of {
         return picture::preview(asked, way.key.as_str());
+    }
+    if let PreviewOf::Hold(at, _) = asked.of {
+        return hold::preview(asked, at.name());
     }
     let is_plan = asked.of == PreviewOf::Plan;
     let range = asked.range.unwrap_or(MapRange::of_at_least(40.0));

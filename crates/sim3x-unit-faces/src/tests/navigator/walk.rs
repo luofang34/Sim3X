@@ -380,6 +380,7 @@ fn kind_of_plan(page: &PlanPageView) -> String {
             PreviewOf::Plan => "preview",
             PreviewOf::Stored(_) => "preview_stored",
             PreviewOf::Airway { .. } => "preview_airway",
+            PreviewOf::Hold(..) => "preview_hold",
             PreviewOf::Procedure(_) => match page.procedure.map(|shown| shown.kind) {
                 Some(ProcedureKind::Approach) => "preview_approach",
                 Some(ProcedureKind::Arrival) => "preview_arrival",

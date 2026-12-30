@@ -5,15 +5,19 @@ use super::steering::{at_navigator, plan};
 use super::{eastbound, idents};
 use crate::command::Command;
 use crate::demo::{Flier, World, point};
+use crate::earth::AlongAcross;
 use crate::legs::{Length, Side};
 use crate::navdata::{FixRole, PointKind};
 use crate::refusal::{PlanRefusal, Refusal};
 use crate::suite::afcs::AfcsKey;
 use crate::suite::fms::{
-    CrewHold, NavigatorCommand, NavigatorMessage, PlanCommand, PlanEdit, PlanSource, StoredCommand,
+    CrewHold, NavigatorCommand, NavigatorMessage, PlanCommand, PlanEdit, PlanLeg, PlanSource,
+    StoredCommand,
 };
 use alloc::borrow::ToOwned;
 use alloc::boxed::Box;
+use alloc::vec;
+use alloc::vec::Vec;
 
 /// Inbound toward the east: magnetic north lies eleven degrees west of true north.
 const INBOUND_DEG: f64 = 101.0;
@@ -281,4 +285,33 @@ fn the_time_of_the_clearance_is_told_while_the_hold_is_ahead_or_flown() {
     assert!(flier.fly_until(400.0, |f| f.suite.fms.active_index() == Some(3)));
     flier.fly(0.1);
     assert_eq!(tells(&flier), (false, false));
+}
+
+/// Nobody flies it, and the plan stays as it is.
+#[test]
+fn the_way_round_a_hold_that_nobody_has_made() {
+    let flier = eastbound();
+    let fms = &flier.suite.fms;
+    let bravo = fms.plan.legs[1].ends_at().unwrap();
+    let way = |how| fms.round_hold(bravo.clone(), how, &flier.world);
+    let round = way(hold(Side::Left, Length::Distance(4.0))).unwrap();
+    let holds: Vec<_> = round.plan.legs.iter().map(PlanLeg::is_crew_hold).collect();
+    assert_eq!((holds, round.active_index()), (vec![false, true], None));
+    assert_eq!(idents(&flier), ["ALPHA", "BRAVO", "CHARL"]);
+
+    // The aircraft comes from the west and turns to the left, so it lies there and to the north.
+    let lines = flier.suite.lines_along(&round);
+    let pieces = lines.iter().flat_map(|line| &line.strokes);
+    let pieces = pieces.flat_map(|stroke| &stroke.pieces);
+    let places = pieces.flat_map(|piece| [piece.start(), piece.place(piece.length_nm() / 2.0)]);
+    let places: Vec<_> = places.map(|at| at.about(bravo.at, 90.0)).collect();
+    let most = |far: fn(&AlongAcross) -> f64| places.iter().map(far).fold(0.0, f64::max);
+    let (west, north) = (most(|at| -at.along_nm), most(|at| -at.across_nm));
+    let south = most(|at| at.across_nm);
+    assert!((4.0..6.0).contains(&west), "{west}");
+    assert!((0.5..4.0).contains(&north), "{north}");
+    assert!(south < 0.1, "{south}");
+
+    let never = hold(Side::Left, Length::Time(0.0));
+    assert_eq!(way(never).unwrap_err(), Refusal::ValueOutOfRange);
 }
