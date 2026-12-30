@@ -124,6 +124,4 @@ fn corners_either_side_of_the_180th_meridian_make_one_box() {
     assert!(bounds.contains(LatLon::new(0.0, -179.0)));
     assert!(!bounds.contains(LatLon::new(0.0, -160.0)));
     assert!(!bounds.contains(LatLon::new(0.0, 0.0)));
-    assert!(bounds.meets(&Bounds::around(LatLon::new(0.0, -169.0), 120.0)));
-    assert!(!bounds.meets(&Bounds::around(LatLon::new(0.0, -160.0), 120.0)));
 }

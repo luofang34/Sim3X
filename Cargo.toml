@@ -49,22 +49,22 @@ publish = false
 [workspace.dependencies]
 # What this deck shares with others, all of it at one `rev`. The simulator below is the one
 # that this revision pins.
-avionics-afcs = { git = "https://github.com/luofang34/avionics-core", rev = "1871f52ba8bdab14bd5a8ab8bf406985d8f965c4" }
-avionics-base = { git = "https://github.com/luofang34/avionics-core", rev = "1871f52ba8bdab14bd5a8ab8bf406985d8f965c4" }
-avionics-memory = { git = "https://github.com/luofang34/avionics-core", rev = "1871f52ba8bdab14bd5a8ab8bf406985d8f965c4" }
-avionics-navpacks = { git = "https://github.com/luofang34/avionics-core", rev = "1871f52ba8bdab14bd5a8ab8bf406985d8f965c4" }
-avionics-plan = { git = "https://github.com/luofang34/avionics-core", rev = "1871f52ba8bdab14bd5a8ab8bf406985d8f965c4" }
-avionics-scales = { git = "https://github.com/luofang34/avionics-core", rev = "1871f52ba8bdab14bd5a8ab8bf406985d8f965c4" }
-avionics-screens = { git = "https://github.com/luofang34/avionics-core", rev = "1871f52ba8bdab14bd5a8ab8bf406985d8f965c4" }
-avionics-simulate = { git = "https://github.com/luofang34/avionics-core", rev = "1871f52ba8bdab14bd5a8ab8bf406985d8f965c4" }
-avionics-systems = { git = "https://github.com/luofang34/avionics-core", rev = "1871f52ba8bdab14bd5a8ab8bf406985d8f965c4" }
-cockpit-link = { git = "https://github.com/luofang34/avionics-core", rev = "1871f52ba8bdab14bd5a8ab8bf406985d8f965c4" }
-glass-instruments = { git = "https://github.com/luofang34/avionics-core", rev = "1871f52ba8bdab14bd5a8ab8bf406985d8f965c4" }
-sim-glass = { git = "https://github.com/luofang34/avionics-core", rev = "1871f52ba8bdab14bd5a8ab8bf406985d8f965c4" }
-sim-glass-link = { git = "https://github.com/luofang34/avionics-core", rev = "1871f52ba8bdab14bd5a8ab8bf406985d8f965c4" }
-sim-glass-maps = { git = "https://github.com/luofang34/avionics-core", rev = "1871f52ba8bdab14bd5a8ab8bf406985d8f965c4" }
-sim-glass-screen = { git = "https://github.com/luofang34/avionics-core", rev = "1871f52ba8bdab14bd5a8ab8bf406985d8f965c4" }
-sim-glass-view = { git = "https://github.com/luofang34/avionics-core", rev = "1871f52ba8bdab14bd5a8ab8bf406985d8f965c4" }
+avionics-afcs = { git = "https://github.com/luofang34/avionics-core", rev = "601d59bd5ad8a528e1ee6c3d3870d962ea65611b" }
+avionics-base = { git = "https://github.com/luofang34/avionics-core", rev = "601d59bd5ad8a528e1ee6c3d3870d962ea65611b" }
+avionics-memory = { git = "https://github.com/luofang34/avionics-core", rev = "601d59bd5ad8a528e1ee6c3d3870d962ea65611b" }
+avionics-navpacks = { git = "https://github.com/luofang34/avionics-core", rev = "601d59bd5ad8a528e1ee6c3d3870d962ea65611b" }
+avionics-plan = { git = "https://github.com/luofang34/avionics-core", rev = "601d59bd5ad8a528e1ee6c3d3870d962ea65611b" }
+avionics-scales = { git = "https://github.com/luofang34/avionics-core", rev = "601d59bd5ad8a528e1ee6c3d3870d962ea65611b" }
+avionics-screens = { git = "https://github.com/luofang34/avionics-core", rev = "601d59bd5ad8a528e1ee6c3d3870d962ea65611b" }
+avionics-simulate = { git = "https://github.com/luofang34/avionics-core", rev = "601d59bd5ad8a528e1ee6c3d3870d962ea65611b" }
+avionics-systems = { git = "https://github.com/luofang34/avionics-core", rev = "601d59bd5ad8a528e1ee6c3d3870d962ea65611b" }
+cockpit-link = { git = "https://github.com/luofang34/avionics-core", rev = "601d59bd5ad8a528e1ee6c3d3870d962ea65611b" }
+glass-instruments = { git = "https://github.com/luofang34/avionics-core", rev = "601d59bd5ad8a528e1ee6c3d3870d962ea65611b" }
+sim-glass = { git = "https://github.com/luofang34/avionics-core", rev = "601d59bd5ad8a528e1ee6c3d3870d962ea65611b" }
+sim-glass-link = { git = "https://github.com/luofang34/avionics-core", rev = "601d59bd5ad8a528e1ee6c3d3870d962ea65611b" }
+sim-glass-maps = { git = "https://github.com/luofang34/avionics-core", rev = "601d59bd5ad8a528e1ee6c3d3870d962ea65611b" }
+sim-glass-screen = { git = "https://github.com/luofang34/avionics-core", rev = "601d59bd5ad8a528e1ee6c3d3870d962ea65611b" }
+sim-glass-view = { git = "https://github.com/luofang34/avionics-core", rev = "601d59bd5ad8a528e1ee6c3d3870d962ea65611b" }
 
 sim-air-link = { path = "adapters/sim-air-link" }
 sim-glass-heights = { path = "adapters/sim-glass-heights" }
