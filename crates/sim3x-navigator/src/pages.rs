@@ -3,7 +3,6 @@
 use sim3x_lines::StationIdent;
 
 use crate::database::DATABASES;
-use crate::dial::FrequencyEntry;
 use crate::frequency::{Frequency, Side};
 use crate::fuel::FuelField;
 use crate::home::UtilityPage;
@@ -13,6 +12,7 @@ use crate::nearest::NearestPage;
 use crate::number::NumberEntry;
 use crate::plan::{GuidancePage, PlanPage};
 use crate::procedures::ProcedurePage;
+use crate::radios::dial::FrequencyEntry;
 use crate::scroll::Scroll;
 use crate::stations::Filter;
 use crate::system::{Amount, Setting, SystemPage};
@@ -25,19 +25,10 @@ const DEPTH: usize = 22;
 /// A page, with what was done on it.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum Page {
-    /// The first start page.
-    Copyright,
+    /// One of those with which it starts.
+    Start(StartPage),
     /// The screen that takes no touch while it is cleaned.
     Cleaning,
-    /// The start page with software and databases.
-    Databases,
-    /// The question which databases to take from the card.
-    Updates {
-        /// Those that are taken.
-        chosen: [bool; DATABASES],
-    },
-    /// The start page with the test values for the instruments, and the fuel.
-    SelfTest,
     /// A keypad for a value of the fuel.
     Fuel(FuelField, NumberEntry),
     /// The capacities behind the keys 'Full' and 'Tabs'.
@@ -90,6 +81,22 @@ pub(crate) enum Page {
     User(UserPage),
 }
 
+/// A page with which the unit starts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum StartPage {
+    /// The first.
+    Copyright,
+    /// The one with software and databases.
+    Databases,
+    /// The question which databases to take from the card.
+    Updates {
+        /// Those that are taken.
+        chosen: [bool; DATABASES],
+    },
+    /// The one with the test values for the instruments, and the fuel.
+    SelfTest,
+}
+
 impl Page {
     /// A page of the system, from its top.
     pub(crate) const fn system(page: SystemPage) -> Self {
@@ -109,11 +116,8 @@ impl Page {
             | Self::Own(side, _)
             | Self::OwnName(side, _) => Some(side),
             Self::NearestFrequencies(filter, _) => Some(filter.side()),
-            Self::Copyright
+            Self::Start(_)
             | Self::Cleaning
-            | Self::Databases
-            | Self::Updates { .. }
-            | Self::SelfTest
             | Self::Fuel(..)
             | Self::Capacities
             | Self::Home(_)

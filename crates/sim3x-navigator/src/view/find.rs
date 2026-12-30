@@ -3,13 +3,13 @@
 use sim3x_lines::StationIdent;
 
 use crate::action::FindKey;
-use crate::dial::FrequencyEntry;
 use crate::frequency::{Frequency, Side};
 use crate::keyboard::KeySet;
 use crate::name::{NAME_PLACES, NameEntry};
 use crate::navigator::Navigator;
 use crate::pages::{Page, Purpose};
 use crate::radios::OwnFrequency;
+use crate::radios::dial::FrequencyEntry;
 use crate::stations::{Entry, Filter, Offer};
 use crate::text::Text;
 use crate::view::LINES_IN_VIEW;

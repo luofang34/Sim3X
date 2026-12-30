@@ -2,8 +2,8 @@
 
 use sim3x_lines::{ComSpacing, Refused};
 
-use crate::channels::{Ring, turned};
 use crate::frequency::{Frequency, Side};
+use crate::radios::channels::{Ring, turned};
 
 /// Figures of a frequency in kilohertz.
 const FIGURES: u8 = 6;

@@ -9,7 +9,7 @@ use crate::home::{COLUMNS, HomeKey, REMINDER_PLACES, ROWS_IN_VIEW};
 use crate::message::{Message, Told};
 use crate::navigator::Navigator;
 use crate::number::NumberEntry;
-use crate::pages::Page;
+use crate::pages::{Page, StartPage};
 use crate::text::Text;
 use crate::view::find::{
     DetailsView, DialView, FindView, NameView, NearestFrequenciesView, OwnView, OwnsView, PlanView,
@@ -248,13 +248,13 @@ impl Navigator {
     /// The page that is shown, unless it is the start picture.
     pub(super) fn page_view(&self) -> Option<PageView> {
         Some(match self.shown() {
-            Page::Copyright | Page::Cleaning => return None,
-            Page::Databases => PageView::Databases(DatabasesView {
+            Page::Start(StartPage::Copyright) | Page::Cleaning => return None,
+            Page::Start(StartPage::Databases) => PageView::Databases(DatabasesView {
                 software: self.setup.product.software,
                 receiver_software: self.setup.product.receiver_software,
                 lines: self.database_lines(),
             }),
-            Page::Updates { chosen } => {
+            Page::Start(StartPage::Updates { chosen }) => {
                 let mut lines = [None; DATABASES];
                 let offered = self.updates().into_iter().zip(chosen);
                 for (line, (database, is_chosen)) in lines.iter_mut().zip(offered) {
@@ -265,7 +265,7 @@ impl Navigator {
                 }
                 PageView::Updates(UpdatesView { lines })
             }
-            Page::SelfTest => PageView::SelfTest(self.self_test()),
+            Page::Start(StartPage::SelfTest) => PageView::SelfTest(self.self_test()),
             Page::Fuel(field, entry) => PageView::Number(NumberView {
                 field,
                 entry,

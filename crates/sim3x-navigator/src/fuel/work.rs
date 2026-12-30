@@ -4,7 +4,7 @@ use sim3x_lines::Refused;
 
 use crate::navigator::Navigator;
 use crate::number::NumberEntry;
-use crate::pages::Page;
+use crate::pages::{Page, StartPage};
 
 use super::FuelField;
 
@@ -25,7 +25,7 @@ impl Navigator {
     /// A key that opens the keypad for `field`. Each stands on one page only.
     pub(crate) fn open_fuel(&mut self, field: FuelField) -> Result<(), Refused> {
         let place = match field {
-            FuelField::OnBoard | FuelField::Flow => Page::SelfTest,
+            FuelField::OnBoard | FuelField::Flow => Page::Start(StartPage::SelfTest),
             FuelField::Full | FuelField::Tabs => Page::Capacities,
         };
         if self.session.pages.shown != place {

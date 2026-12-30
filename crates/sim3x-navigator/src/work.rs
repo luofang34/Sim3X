@@ -10,7 +10,7 @@ use crate::home::{COLUMNS, HomeKey, ROWS_IN_VIEW, UtilityPage};
 use crate::info::InfoPage;
 use crate::navigator::Navigator;
 use crate::nearest::{NearestKey, NearestPage};
-use crate::pages::{Page, Pages, Pending};
+use crate::pages::{Page, Pages, Pending, StartPage};
 use crate::plan::{CatalogPage, DirectTab, FindPage, GuidancePage, PLAN_IN_VIEW, Places, PlanPage};
 use crate::procedures::ProcedurePage;
 use crate::scroll::Scroll;
@@ -189,15 +189,17 @@ impl Navigator {
     /// The copyright page waits for a touch; that it does not go on by itself is assumed
     /// (NPW-005, NPW-006).
     fn leave_copyright(&mut self) -> Result<(), Refused> {
-        if self.session.pages.shown != Page::Copyright {
+        if self.session.pages.shown != Page::Start(StartPage::Copyright) {
             return Err(Refused::KeyInhibited);
         }
-        self.session.pages = Pages::first(Page::Databases);
+        self.session.pages = Pages::first(Page::Start(StartPage::Databases));
         // The crew is asked before it sees the list; that everything is chosen at first is
         // assumed (NPW-012).
         let chosen = self.updates().map(|update| update.is_some());
         if chosen.contains(&true) {
-            self.session.pages.open(Page::Updates { chosen });
+            self.session
+                .pages
+                .open(Page::Start(StartPage::Updates { chosen }));
         }
         Ok(())
     }
@@ -205,8 +207,8 @@ impl Navigator {
     /// 'Continue' (NPW-011, NPW-026).
     fn go_on(&mut self) -> Result<(), Refused> {
         let next = match self.session.pages.shown {
-            Page::Databases => Page::SelfTest,
-            Page::SelfTest => {
+            Page::Start(StartPage::Databases) => Page::Start(StartPage::SelfTest),
+            Page::Start(StartPage::SelfTest) => {
                 self.session.is_started = true;
                 Page::Home(Scroll::default())
             }
@@ -423,7 +425,7 @@ impl Navigator {
     fn choose(&mut self, place: usize) -> Result<(), Refused> {
         let is_offered = self.updates().get(place).is_some_and(Option::is_some);
         match &mut self.session.pages.shown {
-            Page::Updates { chosen } if is_offered => {
+            Page::Start(StartPage::Updates { chosen }) if is_offered => {
                 let choice = chosen.get_mut(place).ok_or(Refused::KeyInhibited)?;
                 *choice = !*choice;
                 Ok(())
@@ -434,7 +436,7 @@ impl Navigator {
 
     /// 'Update' takes what is chosen from the card. That it takes no time is assumed.
     fn update(&mut self) -> Result<(), Refused> {
-        let Page::Updates { chosen } = self.session.pages.shown else {
+        let Page::Start(StartPage::Updates { chosen }) = self.session.pages.shown else {
             return Err(Refused::KeyInhibited);
         };
         let offered = self.updates();

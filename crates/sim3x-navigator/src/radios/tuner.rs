@@ -4,13 +4,13 @@ use sim3x_lines::{ComRequest, NavRequest, Radio, RadioRequest, RadioState, Refus
 use sim3x_tuning::Decoder;
 
 use crate::action::{Key, Knob};
-use crate::channels::{Ring, turned};
 use crate::elapsed::Lasting;
 use crate::frequency::{Frequency, Side};
 use crate::navigator::Navigator;
 use crate::pages::Page;
 use crate::plan::{DirectTab, DirectTouch, FindPage, GuidancePage, PlanPage, PlanTouch};
 use crate::procedures::ProcedurePage;
+use crate::radios::channels::{Ring, turned};
 use crate::speech::emergency;
 use crate::times::{EMERGENCY_HOLD_S, HIGHLIGHT_S, NAV_IN_USE_S, SWAP_HOLD_S, VOLUME_S};
 use crate::user::UserPage;
