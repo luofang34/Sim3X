@@ -123,6 +123,7 @@ impl Installation {
             plan: self.stack.plan(&self.suite),
             catalog: self.stack.catalog(&self.suite),
             leg: self.stack.leg(&self.suite),
+            shared_plans: self.stack.shared_plans(&self.suite),
             course_source: self.stack.course_source(&self.suite),
             variation_deg: Some(self.suite.flight.variation_deg),
             sensors: self.stack.sensors(&self.suite),

@@ -95,6 +95,11 @@ pub struct NavigatorUnit {
     pub lends_position: bool,
     /// The widest full scale its crew lets it use.
     pub widest: WidestScale,
+    /// It changes the needle of the display to the localizer of an approach by itself. Its crew can
+    /// keep that to the key for the source.
+    pub captures_localizer: bool,
+    /// It flies the plans that the display shares. Its crew can switch that off.
+    pub takes_plans: bool,
     /// What keeps it from giving a vertical path.
     pub(in crate::suite) no_descent: Option<VnavLimit>,
     /// The nearest airport.
@@ -117,6 +122,8 @@ impl NavigatorUnit {
             advice: Advice::default(),
             lends_position: false,
             widest,
+            captures_localizer: true,
+            takes_plans: true,
             no_descent: None,
             airport: None,
             at: None,

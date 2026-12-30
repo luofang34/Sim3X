@@ -45,10 +45,12 @@ pub fn n642sp() -> Fitting {
 
 /// How the navigator of N642SP is set up: it has the key that switches the needle of the display
 /// between satellites and the receiver (190-02472-00 Rev. G, "Changing the Navigation Source").
+/// That its crew has let it take the plans of the display is assumed, for the display shares them.
 fn navigator() -> sim3x_navigator::Setup {
     sim3x_navigator::Setup {
         product: NAVIGATOR,
         has_course_key: true,
+        takes_plans: Some(true),
         ..sim3x_navigator::Setup::default()
     }
 }

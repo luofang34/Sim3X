@@ -188,6 +188,8 @@ pub enum PlanRefusal {
     NavigatorLost,
     /// The external navigator has no power.
     NavigatorOff,
+    /// The crew has switched off at the external navigator that it takes plans.
+    NavigatorDeclines,
     /// The external navigator chooses its deviation scale itself.
     NavigatorScale,
     /// The emergency glide has put the plan aside until it is cancelled.

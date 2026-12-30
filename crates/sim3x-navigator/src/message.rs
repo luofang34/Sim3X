@@ -104,6 +104,11 @@ pub enum Message {
     AirspaceAhead,
     /// It is near one (190-01004-03 Rev. P, sec. 12.8).
     AirspaceNear,
+    /// The display has shared a plan, and the crew does not let the unit fly those
+    /// (190-01004-03 Rev. P, sec. 16).
+    PlansOff,
+    /// The display that shares its plans is gone (190-01004-03 Rev. P, sec. 16).
+    PlansLost,
 }
 
 /// Words with a place for the short name of the unit.
@@ -127,7 +132,7 @@ impl fmt::Display for Named {
 
 impl Message {
     /// Every message.
-    pub const ALL: [Self; 46] = [
+    pub const ALL: [Self; 48] = [
         Self::TalkKeyStuck,
         Self::Flag,
         Self::ComWeak,
@@ -174,6 +179,8 @@ impl Message {
         Self::AirspaceAheadAndNear,
         Self::AirspaceAhead,
         Self::AirspaceNear,
+        Self::PlansOff,
+        Self::PlansLost,
     ];
 
     /// Its title, for a unit that is called `name` (NMS-005).
@@ -213,6 +220,7 @@ impl Message {
             | Self::AirspaceAheadAndNear
             | Self::AirspaceAhead
             | Self::AirspaceNear => "AIRSPACE ALERT",
+            Self::PlansOff | Self::PlansLost => "FLIGHT PLAN IMPORT",
         };
         Named { words, name }
     }
@@ -275,6 +283,10 @@ impl Message {
             }
             Self::AirspaceAhead => "An airspace is entered within 10 minutes.",
             Self::AirspaceNear => "An airspace is less than 2 NM away.",
+            Self::PlansOff => {
+                "The display shares a plan. Turn External FPL XFILL on in the System Setup."
+            }
+            Self::PlansLost => "The display does not answer. No plan comes from there.",
         };
         Named { words, name }
     }

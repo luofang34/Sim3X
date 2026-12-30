@@ -32,7 +32,7 @@ const OTHERS: [&str; 4] = ["OAT (static)", "OAT (total)", "Wind", "OFF"];
 fn chosen(names: &[&str]) -> Bench {
     let mut bench = Bench::new();
     let channel = NavChannel::new(110_300).unwrap();
-    bench.inputs.nav_received = Some(NavSignal {
+    bench.inputs.received.nav = Some(NavSignal {
         channel,
         ident: StationIdent::new("ISLE").ok(),
         guidance: Signal::Vor {

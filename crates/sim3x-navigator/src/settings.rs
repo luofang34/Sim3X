@@ -24,6 +24,17 @@ choices!(
     }
 );
 
+choices!(
+    /// How the needle of the display comes from the course of the satellites to the localizer of
+    /// an approach (sec. 15.4.1).
+    LocalizerCapture {
+        /// By itself, on the way to the final fix.
+        Auto => "Auto Switch",
+        /// With the key for the source.
+        Manual => "Manual",
+    }
+);
+
 impl CourseScale {
     /// The widest scale that any phase of flight may use, nautical miles. None on 'Auto'. How
     /// it goes with the phases is a matter of the plan (NSY-010 to NSY-015).
@@ -154,6 +165,13 @@ impl Alerts {
 pub struct Settings {
     /// The scale of the course indicator.
     pub scale: CourseScale,
+    /// How the needle comes to the localizer of an approach.
+    #[serde(default)]
+    pub localizer: LocalizerCapture,
+    /// It flies the plans that the display shares. None until the crew has chosen: then it is as
+    /// the [setup](crate::Setup::takes_plans) has it.
+    #[serde(default)]
+    pub takes_plans: Option<bool>,
     /// How the time is written.
     pub time_format: TimeFormat,
     /// Local time is so many minutes ahead of UTC.
@@ -192,8 +210,10 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            scale: CourseScale::Auto,
-            time_format: TimeFormat::Utc,
+            scale: CourseScale::default(),
+            localizer: LocalizerCapture::default(),
+            takes_plans: None,
+            time_format: TimeFormat::default(),
             offset_min: 0,
             nearest: NearestAirports {
                 surface: SurfaceLimit::Any,

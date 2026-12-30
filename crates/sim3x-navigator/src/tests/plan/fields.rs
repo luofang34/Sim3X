@@ -100,7 +100,7 @@ fn it_tells_the_station_of_its_receiver_and_the_radial_or_the_course() {
         ..signal
     };
     for (signal, deg) in [(signal, 90.0), (range, 45.0)] {
-        bench.inputs.nav_received = Some(signal);
+        bench.inputs.received.nav = Some(signal);
         bench.wait(60.0);
         let known = Received {
             station: Some(ident("IABC")),

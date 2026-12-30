@@ -16,6 +16,7 @@ mod parallel;
 mod prediction;
 mod preview;
 mod procedures;
+mod settings;
 mod stretch;
 mod trip;
 
@@ -106,6 +107,7 @@ impl Planning {
         bench.told.navigator.plan = plan;
         bench.told.navigator.catalog = bench.stack.catalog(&bench.suite);
         bench.told.navigator.leg = bench.stack.leg(&bench.suite);
+        bench.told.navigator.shared_plans = bench.stack.shared_plans(&bench.suite);
         bench.told.navigator.course_source = bench.stack.course_source(&bench.suite);
         bench.told.navigator.sensors = bench.stack.sensors(&bench.suite);
         bench.told.navigator.variation_deg = Some(bench.suite.flight.variation_deg);

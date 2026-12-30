@@ -260,6 +260,10 @@ pub enum Switch {
     Provider(Provider),
     /// 'Restore Defaults' of the field at the right.
     UsualField,
+    /// 'ILS CDI Capture'.
+    LocalizerCapture,
+    /// 'External FPL XFILL'.
+    TakesPlans,
 }
 
 impl Switch {
@@ -267,11 +271,12 @@ impl Switch {
         match self {
             Self::IncludeOwnAirports => SystemPage::Sub(SubKey::NearestAirport),
             Self::Spacing | Self::StationNames => SystemPage::Sub(SubKey::Radios),
-            Self::Keyboard => SystemPage::Main(SystemKey::Setup),
+            Self::Keyboard | Self::TakesPlans => SystemPage::Main(SystemKey::Setup),
             Self::Arrival => SystemPage::Main(SystemKey::Alerts),
             Self::Airspace(_) => SystemPage::Sub(SubKey::AirspaceOptions),
             Self::Provider(_) => SystemPage::Sub(SubKey::Providers),
             Self::UsualField => SystemPage::Main(SystemKey::UserFields),
+            Self::LocalizerCapture => SystemPage::Sub(SubKey::Course),
         }
     }
 }

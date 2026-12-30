@@ -5,8 +5,8 @@ use sim3x_avionics::sensed::{NavSignal, Satellite, Standby};
 use sim3x_lines::SupplyInput;
 use sim3x_navigator::{
     Airspaces, Airways, Answer, Catalog, CourseSource, Facts, Found, Leg, LegMore, LegsAsked,
-    Places, Plan, Preview, ProcedureAnswer, SATELLITES, SafeHeights, Sensors, Sight, SkyAsked,
-    SkyTold,
+    Places, Plan, Preview, ProcedureAnswer, SATELLITES, SafeHeights, Sensors, SharedPlans, Sight,
+    SkyAsked, SkyTold,
 };
 use sim3x_second_radio::KnownStation;
 
@@ -108,6 +108,9 @@ pub struct ToNavigator {
     pub leg: Option<Leg>,
     /// The answer to [`Navigator::asks_legs`](sim3x_navigator::Navigator::asks_legs).
     pub legs: [Option<LegMore>; LegsAsked::COUNT],
+    /// What the display has for it of its own plan, which
+    /// [`Stack::shared_plans`](crate::Stack::shared_plans) gives.
+    pub shared_plans: SharedPlans,
     /// What the needle of the display follows of it, which
     /// [`Stack::course_source`](crate::Stack::course_source) gives.
     pub course_source: Option<CourseSource>,

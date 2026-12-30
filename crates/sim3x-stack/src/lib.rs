@@ -29,6 +29,7 @@ mod plan;
 mod preview;
 mod procedures;
 mod second_radio;
+mod settings;
 mod stack;
 mod standby;
 mod stations;

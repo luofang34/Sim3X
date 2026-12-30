@@ -409,3 +409,18 @@ pub(super) fn beside_localizer(sensed: &mut Sensed) {
         *right_deg = 2.4;
     }
 }
+
+/// Nothing leads the needle there by itself, so there is no localizer to wait for.
+#[test]
+fn a_localizer_that_the_crew_has_to_choose_is_not_armed_before() {
+    for (captures, modes) in [
+        (true, "AP | [LOC] GPS | ALT [GS]"),
+        (false, "AP | GPS | ALT"),
+    ] {
+        let mut flier = inbound();
+        flier.suite.fms.navigator.captures_localizer = captures;
+        approach_from_afar(&mut flier);
+        flier.fly(0.1);
+        assert_eq!(status_box(&flier), modes);
+    }
+}

@@ -14,7 +14,7 @@ use crate::pages::{Page, Pages};
 use crate::plan::{GuidancePage, PlanPage, WaypointKind};
 use crate::procedures::{ProcedureKind, ProcedurePage};
 use crate::scroll::Scroll;
-use crate::settings::Keyboard;
+use crate::settings::{CourseScale, Keyboard, LocalizerCapture};
 use crate::system::{Amount, Setting, Switch, SystemKey, SystemPage};
 use crate::units::{NavAngle, PositionFormat};
 use crate::view::Notice;
@@ -115,8 +115,20 @@ impl Navigator {
         Ok(())
     }
 
+    /// The crew chooses the scale of the course indicator at another unit.
+    pub fn choose_scale(&mut self, scale: CourseScale) {
+        self.memory.settings.scale = scale;
+    }
+
+    /// It flies the plans that the display in the same panel shares.
+    pub fn takes_plans(&self) -> bool {
+        let new = self.setup.takes_plans;
+        new.is_some_and(|new| self.memory.settings.takes_plans.unwrap_or(new))
+    }
+
     fn switch(&mut self, switch: Switch) -> Result<(), Refused> {
         self.stand_on(Page::system(switch.stands_on()))?;
+        let takes_plans = self.takes_plans();
         let settings = &mut self.memory.settings;
         let place = match switch {
             Switch::IncludeOwnAirports => Some(&mut settings.nearest.includes_own),
@@ -130,6 +142,18 @@ impl Navigator {
                     ComSpacing::Wide => ComSpacing::Narrow,
                     ComSpacing::Narrow => ComSpacing::Wide,
                 };
+                None
+            }
+            Switch::LocalizerCapture => {
+                settings.localizer = match settings.localizer {
+                    LocalizerCapture::Auto => LocalizerCapture::Manual,
+                    LocalizerCapture::Manual => LocalizerCapture::Auto,
+                };
+                None
+            }
+            Switch::TakesPlans => {
+                self.setup.takes_plans.ok_or(Refused::KeyInhibited)?;
+                settings.takes_plans = Some(!takes_plans);
                 None
             }
             Switch::UsualField => {

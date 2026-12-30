@@ -130,6 +130,10 @@ pub struct NavigatorView<'a> {
     pub advice: &'a mut Advice,
     /// The widest full scale its crew lets it use.
     pub widest: &'a mut WidestScale,
+    /// Whether it changes the needle to the localizer of an approach by itself.
+    pub captures_localizer: &'a mut bool,
+    /// Whether it flies the plans that the display shares.
+    pub takes_plans: &'a mut bool,
     /// Where it finds itself.
     pub at: &'a mut Option<LatLon>,
     /// Where it last did.
@@ -149,6 +153,8 @@ impl NavigatorUnit {
             unread: &mut self.unread,
             advice: &mut self.advice,
             widest: &mut self.widest,
+            captures_localizer: &mut self.captures_localizer,
+            takes_plans: &mut self.takes_plans,
             at: &mut self.at,
             last_known: &mut self.last_known,
         }

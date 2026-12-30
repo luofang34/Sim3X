@@ -86,6 +86,31 @@ fn nothing_is_shared_while_the_switch_is_off_and_all_of_it_once_it_is_on() {
     assert_eq!(theirs(&flier), ["ALPHA", "BRAVO", "CHARL", "DELTA"]);
 }
 
+/// Navigator's guide, "GTN-G3X Touch Crossfilling": both have to have it on.
+#[test]
+fn a_navigator_that_takes_no_plans_keeps_its_own_until_it_does() {
+    let mut flier = alone();
+    flier.suite.fms.navigator.takes_plans = false;
+    assert!(!flier.suite.fms.offers_plan(), "it has the same one");
+    flier.send(plan(insert("DELTA", 270.0, 10.0)));
+    flier.fly(6.0);
+    assert_eq!(theirs(&flier), ["ALPHA", "BRAVO", "CHARL"]);
+    assert!(flier.suite.fms.offers_plan());
+    let declined = Err(Refusal::Plan(PlanRefusal::NavigatorDeclines));
+    assert_eq!(flier.ask(plan(PlanCommand::Send)), declined);
+    assert_eq!(theirs(&flier).len(), 3);
+    flier.navigator = silent;
+    flier.fly(0.1);
+    assert!(!flier.suite.fms.offers_plan(), "nothing reaches it");
+    flier.navigator = |_| {};
+    flier.fly(6.0);
+    flier.suite.fms.navigator.takes_plans = true;
+    flier.fly(0.1);
+    assert_eq!(theirs(&flier), ["ALPHA", "BRAVO", "CHARL", "DELTA"]);
+    assert!(!flier.suite.fms.offers_plan());
+    assert_eq!(flier.ask(plan(PlanCommand::Send)), Ok(()));
+}
+
 #[test]
 fn a_change_made_while_the_line_is_broken_is_shared_once_it_is_whole() {
     let mut flier = alone();

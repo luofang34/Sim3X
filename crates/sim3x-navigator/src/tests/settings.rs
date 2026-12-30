@@ -69,7 +69,7 @@ fn the_scale_of_the_course_indicator_is_chosen_from_four() {
     choose(&mut bench, Setting::Scale, 0).unwrap();
     assert_eq!(settings(&bench).scale.widest_nm(), Some(0.3));
     let line = Line::Choice(Setting::Scale, "CDI Scale", "0.30 NM");
-    assert_eq!(lines(&bench), [line]);
+    assert_eq!(lines(&bench)[0], line);
     let widest = [Some(0.3), Some(1.0), Some(2.0), None];
     assert!(
         CourseScale::ALL
@@ -77,6 +77,19 @@ fn the_scale_of_the_course_indicator_is_chosen_from_four() {
             .map(|scale| scale.widest_nm())
             .eq(widest)
     );
+}
+
+// Fig. 15-21.
+#[test]
+fn a_touch_changes_how_the_needle_comes_to_a_localizer() {
+    let mut bench = on(SETUP, Some(SubKey::Course));
+    let key = Switch::LocalizerCapture;
+    for words in ["Auto Switch", "Manual", "Auto Switch"] {
+        let line = Line::Next(key, "ILS CDI Capture", words);
+        assert_eq!(lines(&bench)[1..], [line]);
+        bench.touch(Touch::Switch(key)).unwrap();
+    }
+    assert_eq!(settings(&bench).localizer, LocalizerCapture::Manual);
 }
 
 // Fig. 15-22 and 15-26. In the figures of all the lists whose chosen value is neither the first nor

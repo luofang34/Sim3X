@@ -83,7 +83,7 @@ impl Navigator {
         let tuned = self.com_tuned()?;
         let is_sending = self.transmission().is_some();
         let hears =
-            |channel: ComChannel| !is_sending && self.inputs.com_heard.contains(&Some(channel));
+            |channel: ComChannel| !is_sending && self.inputs.received.com.contains(&Some(channel));
         // While somebody speaks on the active channel the standby waits (NCM-010).
         let heard = if hears(tuned) {
             Some(Heard::Active)
