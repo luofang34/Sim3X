@@ -7,10 +7,10 @@ use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::sensed::GpsFix;
 use sim3x_avionics::suite::logs::trail::Trail;
 use sim3x_avionics::suite::settings::{TrackColour, TrackVector};
+use sim3x_chart::tracks::{self, Ahead, Track};
 
 use super::super::super::View;
 use super::super::super::detail::Shows;
-use super::tracks::{self, Ahead, Track};
 
 fn colour(track: TrackColour) -> Rgba8 {
     let [red, green, blue] = track.rgb();

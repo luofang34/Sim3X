@@ -1,18 +1,19 @@
 #!/usr/bin/env bash
-# The display letters only with the heights of one table (`lettering.rs` of `sim-glass`):
+# The display and its maps letter only with the heights of one table (`lettering.rs` of `sim-glass`):
 # a number in place of a height is a second table. `waiting` names the files that still have
 # such numbers. A file that has none any more must come off the list, so it only gets shorter.
-# Usage: scripts/check-lettering.sh [folder of the display's sources]
+# Usage: scripts/check-lettering.sh [folder of sources]
 set -euo pipefail
 export LC_ALL=C
 
 scripts="$(cd "$(dirname "$0")" && pwd)"
 waiting="${LETTERING_WAITING-$(sed -n '/^# waiting:$/,$s/^#   //p' "$scripts/check-lettering.sh")}"
-cd "${1:-$scripts/../crates/sim3x/src/unit}"
+cd "${1:-$scripts/../crates}"
+if [ "$#" -gt 0 ]; then folders=(.); else folders=(sim3x/src/unit sim3x-chart/src); fi
 
 # Finding nothing is no failure, not being able to look is one.
 none() { [ "$1" -eq 1 ]; }
-numbered="$({ grep -rlE '\b(flight|outside|unboxed|bold|plain|narrow|sized)\([0-9]' --include='*.rs' . || none $?; } |
+numbered="$({ grep -rlE '\b(flight|outside|unboxed|bold|plain|narrow|sized)\([0-9]' --include='*.rs' "${folders[@]}" || none $?; } |
     sed 's|^\./||' | { grep -vE '(^|/)tests(\.rs|/)' || none $?; } | sort)"
 
 failures=0

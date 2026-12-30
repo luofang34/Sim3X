@@ -10,26 +10,26 @@ const CHAIN_POINTS: usize = 480;
 
 /// A pattern along a line, pixels.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct Pattern {
+pub struct Pattern {
     /// Length of what is drawn.
-    pub(crate) mark: f32,
+    pub mark: f32,
     /// From the start of one mark to the start of the next.
-    pub(crate) step: f32,
+    pub step: f32,
 }
 
 impl Pattern {
     /// Dashes, as most dashed lines have them.
-    pub(crate) const DASHES: Self = Self {
+    pub const DASHES: Self = Self {
         mark: 9.0,
         step: 16.2,
     };
     /// Those of the ring round where the reserve of fuel is left.
-    pub(crate) const RESERVE: Self = Self {
+    pub const RESERVE: Self = Self {
         mark: 4.0,
         step: 9.0,
     };
     /// Dots.
-    pub(crate) const DOTS: Self = Self {
+    pub const DOTS: Self = Self {
         mark: 3.6,
         step: 6.6,
     };
@@ -89,7 +89,7 @@ pub(crate) fn visible_length(window: Rect, points: &[Point]) -> f32 {
 }
 
 /// The middle of what shows in `window` of a chain of lines, if any of it does.
-pub(crate) fn visible_middle(window: Rect, points: &[Point]) -> Option<Point> {
+pub fn visible_middle(window: Rect, points: &[Point]) -> Option<Point> {
     let mut left = visible_length(window, points) / 2.0;
     let seen = sides(points).filter_map(|side| Some((side, side.seen(window)?)));
     for (side, [enters, leaves]) in seen {
@@ -103,7 +103,7 @@ pub(crate) fn visible_middle(window: Rect, points: &[Point]) -> Option<Point> {
 
 /// Draws what shows in `window` of a chain of lines in `pattern`. A line's ends stand out by
 /// half its width, which a mark leaves room for.
-pub(crate) fn patterned(
+pub fn patterned(
     c: &mut Canvas<'_>,
     window: Rect,
     points: &[Point],

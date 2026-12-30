@@ -7,8 +7,8 @@ use sim_glass::{MapProjection, PageCaps, Point, Rect, pt};
 
 use avionics_base::navdata::{AirportMark, AirportSize, PointKind, Site, Usage};
 
-use super::super::super::symbols::Ground;
-use super::Room;
+use crate::Room;
+use crate::symbols::Ground;
 
 /// Letters a line of a name has at most, unless a single word has more.
 const LETTERS: usize = 11;
@@ -31,14 +31,14 @@ pub(super) const PLACE_CAP: f32 = PageCaps::UNIT;
 
 /// How the points of a map are lettered.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct Letters {
+pub struct Letters {
     /// What they stand on.
-    pub(crate) ground: Ground,
+    pub ground: Ground,
     /// How large the crew wants those beside airports and visual reporting points, of the size
     /// that they have by themselves.
-    pub(crate) airports: f32,
+    pub airports: f32,
     /// The same of those beside all other points.
-    pub(crate) others: f32,
+    pub others: f32,
 }
 
 impl Letters {

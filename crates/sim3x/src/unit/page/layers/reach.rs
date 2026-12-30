@@ -4,8 +4,7 @@ use sim_glass::{Canvas, MapProjection, Theme};
 
 use sim3x_avionics::Suite;
 use sim3x_avionics::earth::LatLon;
-
-use super::rings::{arc, chevrons, reserve, ring};
+use sim3x_chart::rings::{arc, chevrons, reserve, ring};
 
 /// Points of a ring.
 const RING_POINTS: u8 = 48;

@@ -13,7 +13,7 @@ const ROWS: usize = 24;
 
 /// Plates, each in every cell it reaches into.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct Plates {
+pub struct Plates {
     cells: Vec<Vec<Rect>>,
 }
 
@@ -32,7 +32,7 @@ fn reached(plate: &Rect) -> impl Iterator<Item = usize> + use<> {
 
 impl Plates {
     /// Adds a plate.
-    pub(crate) fn push(&mut self, plate: Rect) {
+    pub fn push(&mut self, plate: Rect) {
         self.cells.resize(COLUMNS * ROWS, Vec::new());
         for cell in reached(&plate) {
             if let Some(cell) = self.cells.get_mut(cell) {
@@ -49,7 +49,7 @@ impl Plates {
     }
 
     /// Whether nothing stands where `plate` would.
-    pub(crate) fn leave_free(&self, plate: Rect) -> bool {
+    pub fn leave_free(&self, plate: Rect) -> bool {
         self.beneath(plate).next().is_none()
     }
 

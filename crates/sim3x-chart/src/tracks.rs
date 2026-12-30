@@ -5,9 +5,9 @@ use sim_glass::{Canvas, MapProjection, Point, Rgba8, Theme, pt};
 
 use avionics_base::earth::LatLon;
 
-use super::super::super::symbols;
-use super::super::chart_frame::{Pattern, patterned, visible_length};
-use super::{may_show, traced};
+use crate::lines::{Pattern, patterned, visible_length};
+use crate::symbols;
+use crate::{may_show, traced};
 
 /// Points of one line. A line goes on where the one before it ended.
 const LINE_POINTS: usize = 256;
@@ -31,24 +31,24 @@ const PROXIMITY: Rgba8 = Rgba8::rgb(255, 40, 40);
 
 /// Where something flew.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct Track<I> {
+pub struct Track<I> {
     /// How many places it has.
-    pub(crate) len: usize,
+    pub len: usize,
     /// The places, in the order it came to them.
-    pub(crate) places: I,
+    pub places: I,
     /// What it is drawn in.
-    pub(crate) ink: Rgba8,
+    pub ink: Rgba8,
 }
 
 /// Where the aircraft will be if it goes on as it does.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct Ahead {
+pub struct Ahead {
     /// Its true track, degrees.
-    pub(crate) track_deg: f64,
+    pub track_deg: f64,
     /// How far the line goes, nautical miles.
-    pub(crate) long_nm: f64,
+    pub long_nm: f64,
     /// From one tick on it to the next.
-    pub(crate) tick_nm: f64,
+    pub tick_nm: f64,
 }
 
 /// Draws a chain of lines, however many it has.
@@ -103,11 +103,7 @@ fn path(
 }
 
 /// The path of a flight, and a pin at each end of it.
-pub(crate) fn flight(
-    c: &mut Canvas<'_>,
-    map: &MapProjection,
-    places: impl Iterator<Item = LatLon>,
-) {
+pub fn flight(c: &mut Canvas<'_>, map: &MapProjection, places: impl Iterator<Item = LatLon>) {
     let places: Vec<LatLon> = places.collect();
     let mut marks = MARKS;
     was_flown(c, map, &traced(map, &places), Theme::WHITE, &mut marks);
@@ -147,7 +143,7 @@ fn pin(c: &mut Canvas<'_>, at: Point) {
 
 /// The tracks, the later ones over those before them, and the line from where the last of them
 /// ended to where the aircraft is `now`, which can lie far from there on a straight track.
-pub(crate) fn tracks<I: Iterator<Item = LatLon>>(
+pub fn tracks<I: Iterator<Item = LatLon>>(
     c: &mut Canvas<'_>,
     map: &MapProjection,
     tracks: Vec<Track<I>>,
@@ -170,7 +166,7 @@ pub(crate) fn tracks<I: Iterator<Item = LatLon>>(
 
 /// The aircraft at `at`, its nose toward `nose_deg` true, and beneath it the line `ahead` of it,
 /// with a tick at each whole minute or mile.
-pub(crate) fn aircraft(
+pub fn aircraft(
     c: &mut Canvas<'_>,
     map: &MapProjection,
     (at, nose_deg): (LatLon, f64),
@@ -215,7 +211,7 @@ fn vector(c: &mut Canvas<'_>, map: &MapProjection, from: LatLon, ahead: Ahead) {
 
 /// The circles around the proximity waypoints, each by its middle and its radius in nautical
 /// miles. They show whether or not they alarm.
-pub(crate) fn proximity(
+pub fn proximity(
     c: &mut Canvas<'_>,
     map: &MapProjection,
     circles: impl Iterator<Item = (LatLon, f64)>,

@@ -35,7 +35,6 @@ mod state;
 pub(crate) mod style;
 mod symbols;
 mod updating;
-mod user_symbols;
 
 #[cfg(test)]
 mod tests;

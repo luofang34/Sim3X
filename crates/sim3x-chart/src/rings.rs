@@ -4,8 +4,8 @@ use sim_glass::{Canvas, MapProjection, Point, Rgba8, Theme, polar};
 
 use avionics_base::earth::LatLon;
 
-use super::super::chart_frame::{Pattern, patterned};
-use super::traced;
+use crate::lines::{Pattern, patterned};
+use crate::traced;
 
 /// Width of a line, and with its dark edges, pixels.
 const LINE: [f32; 2] = [2.0, 4.0];
@@ -15,12 +15,12 @@ const RESERVE: [f32; 2] = [1.0, 3.0];
 const ARC_DEG: i8 = 30;
 
 /// A closed ring of places in `colour`.
-pub(crate) fn ring(c: &mut Canvas<'_>, map: &MapProjection, places: &[LatLon], colour: Rgba8) {
+pub fn ring(c: &mut Canvas<'_>, map: &MapProjection, places: &[LatLon], colour: Rgba8) {
     edged(c, &traced(map, places), colour);
 }
 
 /// The same in fine dashes, round where a reserve is left.
-pub(crate) fn reserve(c: &mut Canvas<'_>, map: &MapProjection, places: &[LatLon], colour: Rgba8) {
+pub fn reserve(c: &mut Canvas<'_>, map: &MapProjection, places: &[LatLon], colour: Rgba8) {
     let [dash, dark] = RESERVE;
     let ring = traced(map, places);
     c.path(&ring, dark, Theme::BLACK);
@@ -35,7 +35,7 @@ fn edged(c: &mut Canvas<'_>, points: &[Point], colour: Rgba8) {
 }
 
 /// Chevrons from the aircraft to an airport.
-pub(crate) fn chevrons(c: &mut Canvas<'_>, map: &MapProjection, ends: [LatLon; 2]) {
+pub fn chevrons(c: &mut Canvas<'_>, map: &MapProjection, ends: [LatLon; 2]) {
     /// From one tip to the next, and how far from the aircraft they are counted, pixels.
     const APART: f32 = 16.0;
     const BEGIN: f32 = 11.0;
@@ -69,12 +69,7 @@ pub(crate) fn chevrons(c: &mut Canvas<'_>, map: &MapProjection, ends: [LatLon; 2
 }
 
 /// The arc across the track of an aircraft at `from` toward `track_deg` true, `nm` ahead of it.
-pub(crate) fn arc(
-    c: &mut Canvas<'_>,
-    map: &MapProjection,
-    (from, track_deg): (LatLon, f64),
-    nm: f64,
-) {
+pub fn arc(c: &mut Canvas<'_>, map: &MapProjection, (from, track_deg): (LatLon, f64), nm: f64) {
     let places = (-ARC_DEG..=ARC_DEG)
         .step_by(3)
         .map(|aside| from.moved(track_deg + f64::from(aside), nm));

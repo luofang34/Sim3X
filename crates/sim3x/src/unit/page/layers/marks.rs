@@ -7,6 +7,10 @@ use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::legs::Segment;
 use sim3x_avionics::navdata::{NavDb, NavPoint, PointKind, Runway};
 use sim3x_avionics::suite::fms;
+use sim3x_chart::airports::{self, Runways};
+use sim3x_chart::points::{self, IN_A_SCENE, Points, Strip};
+use sim3x_chart::route::{Leg, Mark, Phase, Stroke};
+use sim3x_chart::{Letters, Room};
 
 use super::super::super::View;
 use super::super::super::detail::Shows;
@@ -14,11 +18,6 @@ use super::super::super::painter::{Painter, SCREEN};
 use super::super::super::symbols::{self, Ground};
 use super::super::chart_frame::scale_nm;
 use super::super::terrain;
-use super::airports::{self, Runways};
-use super::names::Letters;
-use super::points::{self, IN_A_SCENE, Points, Strip};
-use super::room::Room;
-use super::route::{Leg, Mark, Phase, Stroke};
 
 fn letters(shows: &Shows) -> Letters {
     Letters {

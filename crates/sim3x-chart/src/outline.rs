@@ -8,7 +8,7 @@ use avionics_base::earth::LatLon;
 const CLOSE_PX: f32 = 2.5;
 
 /// Chain of places on the screen, without those too close together to tell apart.
-pub(super) fn traced(map: &MapProjection, outline: &[LatLon]) -> Vec<Point> {
+pub fn traced(map: &MapProjection, outline: &[LatLon]) -> Vec<Point> {
     let mut points: Vec<Point> = Vec::new();
     for at in outline {
         let next = map.project(at.lat_deg, at.lon_deg);
@@ -23,7 +23,7 @@ pub(super) fn traced(map: &MapProjection, outline: &[LatLon]) -> Vec<Point> {
 }
 
 /// Whether any of `points` may show in `rect`.
-pub(super) fn may_show(points: &[Point], rect: Rect) -> bool {
+pub fn may_show(points: &[Point], rect: Rect) -> bool {
     let span = |get: fn(&Point) -> f32| {
         points
             .iter()

@@ -1,45 +1,31 @@
 //! What is drawn over the ground of a map.
 
-mod airports;
-mod airspace;
-mod airways;
 mod aloft;
 mod cells;
 pub(crate) mod flown;
-mod lost;
 mod marks;
-mod names;
-mod outline;
 mod pilots;
-mod points;
 mod reach;
 mod relief;
 mod reports;
-mod rings;
-mod room;
-mod route;
 mod sky;
-mod surface;
-mod tracks;
 mod view_ahead;
 
 use sim_glass::{Canvas, MapProjection, PageCaps, Rect, Theme};
 
 use sim3x_avionics::Suite;
 use sim3x_avionics::earth::LatLon;
+use sim3x_chart::airspace::{self, Airspace, Laid};
+use sim3x_chart::airways::{self, Airway};
+use sim3x_chart::surface::{self, Part};
+use sim3x_chart::{lost, may_show, traced, tracks};
 
 use super::super::View;
 use super::super::detail::Shows;
 use super::super::style::bold;
-use airspace::{Airspace, Laid};
-use airways::Airway;
-use outline::{may_show, traced};
-use surface::Part;
 
-pub(crate) use airspace::{airspace_altitudes, altitude_places, draw_airspaces, in_scenes};
 pub(crate) use aloft::{barb, temperatures, winds};
 pub(crate) use cells::Shading;
-pub(crate) use lost::{crossed, map as crossed_map};
 pub(crate) use marks::{
     diagrams, extensions, name_airports, plan, planned, points, room, room_before_names,
     room_beside,
@@ -50,9 +36,13 @@ pub(crate) use relief::{Bands, relief};
 pub(crate) use reports::{
     bolt, conditions, flag, flight_conditions, metars, report_place, strikes,
 };
-pub(crate) use room::{Plates, Room};
+pub(crate) use sim3x_chart::airspace::{
+    airspace_altitudes, altitude_places, draw_airspaces, in_scenes,
+};
+pub(crate) use sim3x_chart::lost::{crossed, map as crossed_map};
 #[cfg(test)]
-pub(crate) use route::{ARROW_PX, FLOWN_GREY, LEG_PX};
+pub(crate) use sim3x_chart::route::{ARROW_PX, FLOWN_GREY, LEG_PX};
+pub(crate) use sim3x_chart::{Plates, Room};
 pub(crate) use sky::{
     LARGE_DROPS, NOT_COVERED, advisories, advisory_line, chosen_advisory, cloud_colour, ice_colour,
     radar, rain_colour, top_ft, turbulence_colour, weather_cells,

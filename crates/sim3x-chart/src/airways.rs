@@ -5,24 +5,24 @@ use sim_glass::{Canvas, MapProjection, PageCaps, Point, Rect, Rgba8, Theme, pt};
 use avionics_base::earth::LatLon;
 use avionics_base::navdata::AirwayLevel;
 
-use super::super::super::style::narrow;
-use super::super::super::symbols::Ground;
-use super::{Room, may_show};
+use crate::style::narrow;
+use crate::symbols::Ground;
+use crate::{Room, may_show};
 
 /// A leg of an airway, lent for one picture.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct Airway<'a> {
+pub struct Airway<'a> {
     /// The airway, `V16`.
-    pub(crate) route: &'a str,
+    pub route: &'a str,
     /// The part of the sky it is in.
-    pub(crate) level: AirwayLevel,
+    pub level: AirwayLevel,
     /// Where the leg begins and where it ends.
-    pub(crate) ends: [LatLon; 2],
+    pub ends: [LatLon; 2],
 }
 
 /// The airways, the low ones grey and the high ones green. With `named`, their names stand on
 /// them where there is `room`.
-pub(crate) fn airways<'a>(
+pub fn airways<'a>(
     c: &mut Canvas<'_>,
     map: &MapProjection,
     airways: impl Iterator<Item = Airway<'a>>,

@@ -8,15 +8,15 @@ use sim_glass::{Faces, MapProjection, Point, Rect, pt};
 
 use avionics_base::navdata::{AirportMark, NavPoint};
 
-use super::names::{self, Letters, Name};
-use super::points::{self, Points};
+use crate::names::{self, Letters, Name};
+use crate::points::{self, Points};
 
-pub(crate) use plates::Plates;
+pub use plates::Plates;
 
 /// The room that the symbols of a map, their names and the numbers of runways leave for
 /// other lettering, and the names of airports.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct Room {
+pub struct Room {
     inside: Rect,
     taken: Plates,
     /// The names of the plan. They are drawn over all others, so none may stand beneath one.
@@ -93,7 +93,7 @@ pub(super) fn overlap(a: &Rect, b: &Rect) -> bool {
 impl Room {
     /// Gives the other identifiers that are covered and the names of the airports `named` their
     /// places.
-    pub(crate) fn name_airports<'a>(
+    pub fn name_airports<'a>(
         &mut self,
         map: &MapProjection,
         named: impl Iterator<Item = &'a AirportMark>,
@@ -107,7 +107,7 @@ impl Room {
     /// identifiers with them, and what stands on `plates`. The names of the plan have found their
     /// places. Where the map lies beneath a box that has `covered` a part of it, symbols may stand
     /// there, but no lettering; the names of the plan are then measured in letters of the faces.
-    pub(crate) fn before_names<'a>(
+    pub fn before_names<'a>(
         map: &MapProjection,
         flown: impl Iterator<Item = &'a NavPoint>,
         (points, letters): (&Points<'_>, &Letters),
@@ -269,12 +269,12 @@ impl Room {
     }
 
     /// Whether the whole of `plate` is on the map and nothing stands there.
-    pub(crate) fn is_free(&self, plate: Rect) -> bool {
+    pub fn is_free(&self, plate: Rect) -> bool {
         self.holds(plate) && self.taken.leave_free(plate)
     }
 
     /// Takes `plate`, unless something stands there.
-    pub(crate) fn take(&mut self, plate: Rect) -> bool {
+    pub fn take(&mut self, plate: Rect) -> bool {
         let free = self.is_free(plate);
         if free {
             self.taken.push(plate);

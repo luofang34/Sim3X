@@ -10,11 +10,11 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-avionics-base = { workspace = true }
 indicate-instrument-scene = { workspace = true }
 serde = { workspace = true }
 sim-glass = { workspace = true }
 sim3x-avionics = { workspace = true }
+sim3x-chart = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

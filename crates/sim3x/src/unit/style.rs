@@ -30,11 +30,6 @@ pub(crate) const fn plain(size: f32, colour: Rgba8) -> Text {
     Text::new(FaceId::Regular, size, colour)
 }
 
-/// Names that must fit narrow places.
-pub(crate) const fn narrow(size: f32, colour: Rgba8) -> Text {
-    Text::new(FaceId::Condensed, size, colour)
-}
-
 /// Pounds in a kilogram.
 pub(crate) const LB_PER_KG: f64 = 2.204_622_6;
 

@@ -5,8 +5,8 @@ use sim_glass::{Canvas, MapProjection, PageCaps, Point, Rect, Rgba8, Theme};
 use avionics_base::earth::LatLon;
 use avionics_base::navdata::SurfaceKind;
 
-use super::super::super::style::bold;
-use super::{Room, may_show, traced};
+use crate::style::bold;
+use crate::{Room, may_show, traced};
 
 const HOT_SPOT: Rgba8 = Rgba8::rgb(226, 58, 214);
 const HOLD_LINE: Rgba8 = Rgba8::rgb(250, 214, 30);
@@ -17,18 +17,18 @@ const MOST: usize = 240;
 
 /// A part of the ground of an airport, lent for one picture.
 #[derive(Debug, PartialEq)]
-pub(crate) struct Part<'a, O> {
+pub struct Part<'a, O> {
     /// What it is.
-    pub(crate) kind: SurfaceKind,
+    pub kind: SurfaceKind,
     /// The letters of a taxiway, the name of a building; empty where it has none.
-    pub(crate) name: &'a str,
+    pub name: &'a str,
     /// Its outlines, or its lines.
-    pub(crate) outlines: &'a [O],
+    pub outlines: &'a [O],
 }
 
 /// What a chart marks of the `parts` of the ground of the airports near. The host draws the
 /// pavement itself beneath the map.
-pub(crate) fn surface<O: AsRef<[LatLon]>>(
+pub fn surface<O: AsRef<[LatLon]>>(
     c: &mut Canvas<'_>,
     map: &MapProjection,
     parts: &[Part<'_, O>],

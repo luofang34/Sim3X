@@ -5,11 +5,11 @@ use sim_glass::{Canvas, Faces, MapProjection, PageCaps, Point, Rect, Rgba8, Them
 use avionics_base::earth::{LatLon, METRES_PER_NM};
 use avionics_base::navdata::{AirportMark, NavPoint, NavaidKind, NavaidMark, PointKind};
 
-use super::super::super::style::{bold, plain};
-use super::super::super::symbols::{self, Ground};
-use super::names::{self, Letters, Name};
-use super::route::{Leg, route};
-use super::{Room, may_show};
+use crate::names::{self, Letters, Name};
+use crate::route::{Leg, route};
+use crate::style::{bold, plain};
+use crate::symbols::{self, Ground};
+use crate::{Room, may_show};
 
 /// Half the size of an airport with services, pixels; other symbols go by it.
 pub(super) const AIRPORT_PX: f32 = 11.5;
@@ -23,27 +23,27 @@ const PLANNED_PX: f32 = 10.5;
 const PLATE_TALL: f32 = 20.0;
 /// Points drawn into one scene: each may have four lines of nine runs, one for its letters
 /// and eight for their edge.
-pub(crate) const IN_A_SCENE: usize = 40;
+pub const IN_A_SCENE: usize = 40;
 
 /// Radius of the spot where only the crew ends a leg, pixels.
 const OPEN_END_PX: f32 = 2.0;
 
 /// The points round a map that have symbols of their own, lent for one picture.
 #[derive(Debug, Clone, Copy, Default)]
-pub(crate) struct Points<'a> {
+pub struct Points<'a> {
     /// The airports.
-    pub(crate) airports: &'a [AirportMark],
+    pub airports: &'a [AirportMark],
     /// The navaids.
-    pub(crate) navaids: &'a [NavaidMark],
+    pub navaids: &'a [NavaidMark],
     /// The fixes and the visual reporting points.
-    pub(crate) fixes: &'a [NavPoint],
+    pub fixes: &'a [NavPoint],
     /// The waypoints that the crew has stored.
-    pub(crate) stored: &'a [NavPoint],
+    pub stored: &'a [NavPoint],
 }
 
 /// How a map shows the runways of an airport.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) enum Strip {
+pub enum Strip {
     /// They are drawn to scale, in place of a symbol.
     Drawn,
     /// The symbol has a stroke for the longest of them, whose true course may not be known.
@@ -101,7 +101,7 @@ enum Mark<'a> {
 
 /// A point where it is drawn.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct Placed<'a> {
+pub struct Placed<'a> {
     at: Point,
     /// Half the size of its symbol, pixels.
     half: f32,
@@ -126,7 +126,7 @@ fn foot(at: Point, half: f32, mark: Mark<'_>, cap: f32) -> Point {
 
 impl Placed<'_> {
     /// Draws its symbol and its letters.
-    pub(crate) fn draw(&self, c: &mut Canvas<'_>, ground: Ground) {
+    pub fn draw(&self, c: &mut Canvas<'_>, ground: Ground) {
         let Self { at, half, .. } = *self;
         match self.mark {
             Mark::Airport(mark, stroke) => symbols::airport(c, (at, half), mark, stroke, ground),
@@ -199,7 +199,7 @@ fn rose(
 /// The points where they stand on `map`, the airports with the names `room` has, and their
 /// runways as `strip` says of each. None stands on another, or on one of the `planned` places,
 /// which are lettered with the plan.
-pub(crate) fn placed<'a>(
+pub fn placed<'a>(
     map: &MapProjection,
     points: &Points<'a>,
     (letters, room): (&Letters, &'a Room),
@@ -260,7 +260,7 @@ pub(crate) fn placed<'a>(
 
 /// The compass roses round those of the `navaids` that bearings are taken from. The magnetic
 /// north of each lies as `variation_deg` tells of its place.
-pub(crate) fn roses(
+pub fn roses(
     c: &mut Canvas<'_>,
     map: &MapProjection,
     navaids: &[NavaidMark],
@@ -274,12 +274,12 @@ pub(crate) fn roses(
 
 /// Where the symbol of a point of a plan is drawn: its middle and half its size, and how true
 /// north lies there, radians clockwise from up.
-pub(crate) type Placing = ((Point, f32), f32);
+pub type Placing = ((Point, f32), f32);
 
 /// The flight plan along its `legs`, with the names of its `points`, which are lettered where
 /// `room` has a place; with each point comes whether it is the one flown to. What stands at a
 /// point is drawn by `symbol`.
-pub(crate) fn plan<'a>(
+pub fn plan<'a>(
     c: &mut Canvas<'_>,
     map: &MapProjection,
     legs: &[Leg<'_>],
@@ -309,7 +309,7 @@ pub(crate) fn plan<'a>(
 }
 
 /// The symbol of a point of a plan on `map`, which `symbol` draws, with its name on a plate.
-pub(crate) fn planned(
+pub fn planned(
     c: &mut Canvas<'_>,
     map: &MapProjection,
     point: &NavPoint,

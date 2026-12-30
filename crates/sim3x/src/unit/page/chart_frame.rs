@@ -3,7 +3,6 @@
 
 mod arc;
 mod keys;
-mod strokes;
 
 use sim_glass::{
     Canvas, MapContent, MapProjection, MapView, PageCaps, Point, Rect, Rgba8, TopDownView, Ui, pt,
@@ -25,9 +24,7 @@ use super::traffic;
 
 pub(crate) use arc::compass_arc;
 pub(crate) use keys::{INSET_KEYS_W, frame as frame_keys, inset_keys, zoom_buttons};
-pub(crate) use strokes::{
-    Across, Pattern, TEES_PX, across, patterned, tees, toothed, visible_length, visible_middle,
-};
+pub(crate) use sim3x_chart::lines::{Pattern, patterned, visible_middle};
 
 /// How far down the map the aircraft stands when the way ahead is up, as a part of its
 /// height.

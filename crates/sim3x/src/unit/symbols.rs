@@ -1,9 +1,6 @@
 //! Map symbols.
 
-mod aircraft;
 mod answers;
-mod chart;
-mod edged;
 mod known;
 mod menu;
 mod pages;
@@ -14,10 +11,12 @@ mod tools;
 
 use sim_glass::{Canvas, Point, Rgba8, pt};
 
-pub(crate) use aircraft::{aircraft, ownship};
+pub(crate) use sim3x_chart::symbols::{
+    EDGE_PX, Ground, aircraft, airport, edge, edge_colour, letters, line, navaid, ownship, place,
+    square, stroke, triangle, user_symbol,
+};
+
 pub(crate) use answers::answer;
-pub(crate) use chart::{Ground, airport, navaid, place, square, stroke, triangle};
-pub(crate) use edged::{EDGE_PX, edge, edge_colour, letters, line};
 pub(crate) use known::{known, known_turned, main_course};
 pub(crate) use pages::page;
 pub(crate) use spot::Spot;

@@ -6911,12 +6911,12 @@ dependencies = [
 name = "sim3x"
 version = "0.1.0"
 dependencies = [
- "avionics-base",
  "indicate-instrument-scene",
  "postcard",
  "serde",
  "sim-glass",
  "sim3x-avionics",
+ "sim3x-chart",
  "thiserror 2.0.21",
 ]
 
@@ -6982,6 +6982,14 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tracing",
+]
+
+[[package]]
+name = "sim3x-chart"
+version = "0.1.0"
+dependencies = [
+ "avionics-base",
+ "sim-glass",
 ]
 
 [[package]]

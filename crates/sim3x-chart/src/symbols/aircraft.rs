@@ -3,7 +3,7 @@
 use sim_glass::{Canvas, Point, Rgba8, Theme, pt};
 
 /// The aircraft, its nose toward `clockwise_rad`.
-pub(crate) fn ownship(c: &mut Canvas<'_>, at: Point, clockwise_rad: f32, size: f32) {
+pub fn ownship(c: &mut Canvas<'_>, at: Point, clockwise_rad: f32, size: f32) {
     aircraft(c, (at, size), clockwise_rad, Theme::WHITE);
 }
 
@@ -26,12 +26,7 @@ const AIRCRAFT: [(f32, f32); 12] = [
 const LINED_PX: f32 = 18.0;
 
 /// The aircraft in a colour of its own.
-pub(crate) fn aircraft(
-    c: &mut Canvas<'_>,
-    (at, size): (Point, f32),
-    clockwise_rad: f32,
-    colour: Rgba8,
-) {
+pub fn aircraft(c: &mut Canvas<'_>, (at, size): (Point, f32), clockwise_rad: f32, colour: Rgba8) {
     let side = |mirror: f32| AIRCRAFT.map(|(x, y)| pt(mirror * x * size, y * size));
     let mut outline = side(1.0).to_vec();
     outline.push(pt(0.0, 0.78 * size));

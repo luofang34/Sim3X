@@ -7,10 +7,10 @@ use sim_glass::{Canvas, MapProjection, PageCaps, Point, Rect, Rgba8, Theme, pt};
 use avionics_base::earth::LatLon;
 use avionics_base::navdata::AirspaceClass;
 
-use super::super::super::style::bold;
-use super::super::super::symbols::Ground;
-use super::super::chart_frame::{Across, TEES_PX, across, patterned, tees, toothed};
-use super::{Room, may_show, traced};
+use crate::lines::{Across, TEES_PX, across, patterned, tees, toothed};
+use crate::style::bold;
+use crate::symbols::Ground;
+use crate::{Room, may_show, traced};
 use line::{Edge, SWELLING, line_of};
 
 /// Bytes of lines put into one scene, well below what it holds.
@@ -27,20 +27,20 @@ const RIM_PX: f32 = 1.6;
 
 /// An airspace, lent for one picture.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct Airspace<'a> {
+pub struct Airspace<'a> {
     /// What kind it is.
-    pub(crate) class: AirspaceClass,
+    pub class: AirspaceClass,
     /// Floor above mean sea level, feet; zero at the surface.
-    pub(crate) floor_ft: f64,
+    pub floor_ft: f64,
     /// Ceiling above mean sea level, feet.
-    pub(crate) ceiling_ft: f64,
+    pub ceiling_ft: f64,
     /// Its outline, not closed.
-    pub(crate) outline: &'a [LatLon],
+    pub outline: &'a [LatLon],
 }
 
 /// An airspace as it falls on a map.
 #[derive(Debug, Clone)]
-pub(crate) struct Laid<'a> {
+pub struct Laid<'a> {
     space: Airspace<'a>,
     /// Its outline, closed.
     points: Vec<Point>,
@@ -151,7 +151,7 @@ impl Laid<'_> {
 
 /// Those of the airspaces `spaces` that may show on `map`, those that concern an aircraft at
 /// `altitude_ft` last; without that they all do.
-pub(crate) fn airspaces<'a>(
+pub fn airspaces<'a>(
     map: &MapProjection,
     spaces: impl Iterator<Item = Airspace<'a>>,
     altitude_ft: Option<f64>,
@@ -177,7 +177,7 @@ pub(crate) fn airspaces<'a>(
 }
 
 /// Parts of `laid` that each fit in a scene.
-pub(crate) fn in_scenes<'l, 'a>(laid: &'l [Laid<'a>]) -> Vec<&'l [Laid<'a>]> {
+pub fn in_scenes<'l, 'a>(laid: &'l [Laid<'a>]) -> Vec<&'l [Laid<'a>]> {
     let mut parts = Vec::new();
     let mut rest = laid;
     while !rest.is_empty() {
@@ -195,12 +195,7 @@ pub(crate) fn in_scenes<'l, 'a>(laid: &'l [Laid<'a>]) -> Vec<&'l [Laid<'a>]> {
 }
 
 /// Draws the airspaces `laid` on `map`.
-pub(crate) fn draw_airspaces(
-    c: &mut Canvas<'_>,
-    map: &MapProjection,
-    laid: &[Laid<'_>],
-    ground: Ground,
-) {
+pub fn draw_airspaces(c: &mut Canvas<'_>, map: &MapProjection, laid: &[Laid<'_>], ground: Ground) {
     for space in laid {
         space.draw(c, map.rect, ground);
     }
@@ -208,7 +203,7 @@ pub(crate) fn draw_airspaces(
 
 /// Where the floors and ceilings of the airspaces `laid` stand, each where there is `room`;
 /// those that concern the aircraft choose first.
-pub(crate) fn altitude_places<'l, 'a>(
+pub fn altitude_places<'l, 'a>(
     laid: &'l [Laid<'a>],
     room: &mut Room,
 ) -> Vec<(Point, &'l Laid<'a>)> {
@@ -222,11 +217,7 @@ pub(crate) fn altitude_places<'l, 'a>(
 }
 
 /// Letters floors and ceilings at the places they were given.
-pub(crate) fn airspace_altitudes(
-    c: &mut Canvas<'_>,
-    places: &[(Point, &Laid<'_>)],
-    ground: Ground,
-) {
+pub fn airspace_altitudes(c: &mut Canvas<'_>, places: &[(Point, &Laid<'_>)], ground: Ground) {
     for (at, space) in places {
         limits(c, *at, space, ground);
     }

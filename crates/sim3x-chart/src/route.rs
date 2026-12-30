@@ -13,10 +13,10 @@ use sim_glass::{Canvas, MapProjection, Point, Rgba8, Theme, polar, pt};
 use avionics_base::earth::{LatLon, METRES_PER_NM};
 use avionics_base::legs::Segment;
 
-use super::super::super::symbols;
+use crate::symbols;
 
 /// Width of the leg being flown and of those behind it in the plan, pixels.
-pub(crate) const LEG_PX: [f32; 2] = [7.0, 3.7];
+pub const LEG_PX: [f32; 2] = [7.0, 3.7];
 /// Width of a leg that lies behind the aircraft, and of the missed approach before it is
 /// begun.
 const THIN_PX: [f32; 2] = [2.3, 1.4];
@@ -28,14 +28,14 @@ const DOTS_PX: [f32; 2] = [4.0, 9.0];
 /// The same of a hold that lies behind the aircraft.
 const FLOWN_DOTS_PX: [f32; 2] = [2.3, 6.5];
 /// Along an arrow and across its base.
-pub(crate) const ARROW_PX: [f32; 2] = [12.0, 7.2];
+pub const ARROW_PX: [f32; 2] = [12.0, 7.2];
 /// From one arrow to the next, and along a heading.
 const ARROW_STEP_PX: [f32; 2] = [14.3, 32.0];
 /// The line beneath the arrows.
 const SPINE_PX: f32 = 3.0;
 
 /// A leg that lies behind the aircraft.
-pub(crate) const FLOWN_GREY: Rgba8 = Rgba8::rgb(190, 194, 188);
+pub const FLOWN_GREY: Rgba8 = Rgba8::rgb(190, 194, 188);
 /// The dark edge round a dot and an arrow. A whole pixel of a line's edge lies on either side
 /// wherever that runs; these are never as long as to need it, and stand too close together
 /// for so wide a one.
@@ -46,7 +46,7 @@ const ROUND_DEG: f64 = 5.0;
 
 /// What a stroke is made of.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Mark {
+pub enum Mark {
     /// A line.
     Line,
     /// Dots, round a hold that is not flown round now.
@@ -61,7 +61,7 @@ pub(crate) enum Mark {
 
 /// How far the flight has come with a stroke.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Phase {
+pub enum Phase {
     /// It lies behind.
     Flown,
     /// It is flown now.
@@ -74,24 +74,24 @@ pub(crate) enum Phase {
 
 /// A part of a leg that is drawn in one way.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct Stroke<'a> {
+pub struct Stroke<'a> {
     /// What it is made of.
-    pub(crate) mark: Mark,
+    pub mark: Mark,
     /// How far the flight has come with it.
-    pub(crate) phase: Phase,
+    pub phase: Phase,
     /// Its pieces, each beginning where the one before it ends.
-    pub(crate) pieces: &'a [Segment],
+    pub pieces: &'a [Segment],
 }
 
 /// A leg of the plan, lent for one picture.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct Leg<'a> {
+pub struct Leg<'a> {
     /// What it is drawn with.
-    pub(crate) strokes: Vec<Stroke<'a>>,
+    pub strokes: Vec<Stroke<'a>>,
     /// Where it ends, and what stands there, if only the crew ends it.
-    pub(crate) open_end: Option<(LatLon, &'a str)>,
+    pub open_end: Option<(LatLon, &'a str)>,
     /// It is the leg being flown.
-    pub(crate) is_active: bool,
+    pub is_active: bool,
 }
 
 /// The pieces of a stroke as a chain of points on `map`.

@@ -5,10 +5,10 @@ use sim_glass::{Canvas, MapProjection, PageCaps, Point, Rect, Rgba8, Theme, pola
 use avionics_base::earth::FEET_PER_METRE;
 use avionics_base::navdata::{Runway, RunwayEnd, Surface};
 
-use super::super::super::style::{bold, narrow};
-use super::super::super::symbols::Ground;
-use super::super::chart_frame::{Pattern, patterned};
-use super::room::overlap;
+use crate::lines::{Pattern, patterned};
+use crate::room::overlap;
+use crate::style::{bold, narrow};
+use crate::symbols::Ground;
 
 /// Across the disc a runway's number stands on, pixels.
 const NUMBER_PX: f32 = 20.0;
@@ -26,24 +26,19 @@ const FARTHER: [f64; 6] = [1.0, 0.8, 1.2, 0.6, 0.4, 0.2];
 
 /// The runways that a map shows, lent for one picture.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct Runways<'a> {
+pub struct Runways<'a> {
     /// Those of the airports near, where the map is close enough to draw them to scale.
-    pub(crate) near: Vec<Runway<'a>>,
+    pub near: Vec<Runway<'a>>,
     /// The ends whose centre lines are extended.
-    pub(crate) extended: Vec<RunwayEnd<'a>>,
+    pub extended: Vec<RunwayEnd<'a>>,
     /// They have their numbers.
-    pub(crate) numbered: bool,
+    pub numbered: bool,
     /// The range of the map, nautical miles.
-    pub(crate) range_nm: f64,
+    pub range_nm: f64,
 }
 
 /// The runways of the airports near, to scale.
-pub(crate) fn diagrams(
-    c: &mut Canvas<'_>,
-    map: &MapProjection,
-    runways: &Runways<'_>,
-    ground: Ground,
-) {
+pub fn diagrams(c: &mut Canvas<'_>, map: &MapProjection, runways: &Runways<'_>, ground: Ground) {
     for runway in &runways.near {
         pavement(c, runway, map);
     }
@@ -125,7 +120,7 @@ fn numbers_far<'a>(runways: &Runways<'a>, map: &MapProjection) -> Vec<(Point, &'
 }
 
 /// The places of all runway numbers on a map.
-pub(crate) fn number_places(runways: &Runways<'_>, map: &MapProjection) -> Vec<Rect> {
+pub fn number_places(runways: &Runways<'_>, map: &MapProjection) -> Vec<Rect> {
     let near = numbers(runways, map);
     let all = near.into_iter().chain(numbers_far(runways, map));
     let places = all.map(|(at, _)| Rect::centred(at, NUMBER_PX, NUMBER_PX));
@@ -134,12 +129,7 @@ pub(crate) fn number_places(runways: &Runways<'_>, map: &MapProjection) -> Vec<R
 
 /// The extended centre lines of runways, each with its number. No more of a line is drawn than
 /// lies in `window`.
-pub(crate) fn extensions(
-    c: &mut Canvas<'_>,
-    map: &MapProjection,
-    runways: &Runways<'_>,
-    window: Rect,
-) {
+pub fn extensions(c: &mut Canvas<'_>, map: &MapProjection, runways: &Runways<'_>, window: Rect) {
     const GREEN: Rgba8 = Rgba8::rgb(108, 204, 92);
     const DARK_GREEN: Rgba8 = Rgba8::rgb(28, 58, 28);
     for end in &runways.extended {
