@@ -31,13 +31,22 @@ impl Recorded {
         let (_, Some(runway)) = PublishedRoute::parts(key) else {
             return true;
         };
-        let runway = format!("{airport} {runway}");
+        let runway = format!("{airport} {}", as_recorded(runway));
         // `RW04B` is for both runways 04.
         match runway.strip_suffix('B') {
             Some(both) => self.0.iter().any(|recorded| recorded.starts_with(both)),
             None => self.0.contains(&runway),
         }
     }
+}
+
+/// The name that the record of a runway has, with two figures for the number: a way for `RW7` is
+/// for `RW07`.
+fn as_recorded(runway: &str) -> String {
+    let end = runway.strip_prefix("RW");
+    let is_short = |end: &&str| end.chars().take_while(char::is_ascii_digit).count() == 1;
+    end.filter(is_short)
+        .map_or_else(|| runway.to_owned(), |end| format!("RW0{end}"))
 }
 
 /// The fixes of the `published` legs as the pack has them, once where legs behind each other end at
