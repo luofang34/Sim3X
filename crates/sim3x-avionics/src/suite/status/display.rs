@@ -7,6 +7,7 @@ use crate::navdata::NavDb;
 use crate::suite::Suite;
 use crate::suite::afcs::AfcsKey;
 use crate::suite::beside::Beside;
+use crate::suite::configuration::Configuration;
 use crate::suite::emergency_glide::GlideCommand;
 use crate::suite::fms::{CardCommand, PlanCommand};
 use crate::suite::updates::DatabaseCommand;
@@ -26,24 +27,39 @@ pub enum DisplayPower {
     Starting {
         /// Seconds it still takes.
         left_s: f64,
+        /// It begins with its configuration mode then.
+        configures: bool,
     },
+    /// It shows its configuration mode and no flight. All else goes on as beside a dark one.
+    Configuring(Configuration),
 }
 
 impl DisplayPower {
-    /// Whether it shows anything and answers the crew.
+    /// Whether it shows the flight and answers the crew.
     #[must_use]
     pub const fn is_on(self) -> bool {
         matches!(self, Self::On)
     }
 
-    fn next(self, powered: bool, dt_s: f64) -> Self {
+    /// Whether it shows nothing.
+    #[must_use]
+    pub const fn is_dark(self) -> bool {
+        matches!(self, Self::Off | Self::Starting { .. })
+    }
+
+    /// What is set up in its configuration mode, while it shows that.
+    #[must_use]
+    pub const fn configuration(self) -> Option<Configuration> {
         match self {
-            _ if !powered => Self::Off,
-            Self::Off => Self::Starting { left_s: START_S },
-            Self::Starting { left_s } if left_s > dt_s => Self::Starting {
-                left_s: left_s - dt_s,
-            },
-            Self::On | Self::Starting { .. } => Self::On,
+            Self::Configuring(set_up) => Some(set_up),
+            _ => None,
+        }
+    }
+
+    const fn from_the_start() -> Self {
+        Self::Starting {
+            left_s: START_S,
+            configures: false,
         }
     }
 }
@@ -57,7 +73,7 @@ impl Suite {
         beside: &mut dyn Beside,
     ) {
         let before = self.status.display;
-        let now = before.next(!self.sensed.display_unpowered, dt_s);
+        let now = self.display_after(before, dt_s);
         if before.is_on() && !now.is_on() {
             self.darken(now);
         } else if now.is_on() && !before.is_on() {
@@ -67,9 +83,35 @@ impl Suite {
         }
     }
 
+    fn display_after(&self, before: DisplayPower, dt_s: f64) -> DisplayPower {
+        match before {
+            _ if self.sensed.display_unpowered => DisplayPower::Off,
+            DisplayPower::Off => DisplayPower::from_the_start(),
+            DisplayPower::Starting { left_s, configures } if left_s > dt_s => {
+                let left_s = left_s - dt_s;
+                DisplayPower::Starting { left_s, configures }
+            }
+            DisplayPower::Starting {
+                configures: true, ..
+            } => DisplayPower::Configuring(self.configuration()),
+            DisplayPower::Starting { .. } => DisplayPower::On,
+            DisplayPower::On | DisplayPower::Configuring(_) => before,
+        }
+    }
+
     /// Starts the display again, as its three keys do.
     pub(in crate::suite) fn restart_display(&mut self) {
-        self.darken(DisplayPower::Starting { left_s: START_S });
+        self.darken(DisplayPower::from_the_start());
+    }
+
+    /// Has the display begin with its configuration mode: at once if it has started, else when it
+    /// has.
+    pub(in crate::suite) fn enter_configuration(&mut self) {
+        match &mut self.status.display {
+            DisplayPower::On => self.darken(DisplayPower::Configuring(self.configuration())),
+            DisplayPower::Starting { configures, .. } => *configures = true,
+            DisplayPower::Off | DisplayPower::Configuring(_) => {}
+        }
     }
 
     /// What the display was doing with its card goes with it. So does the flight director, which
@@ -112,6 +154,8 @@ impl Suite {
             | Command::Alert(AlertCommand::Acknowledge)
             | Command::Check(CheckCommand::Card(_))
             | Command::EmergencyGlide(GlideCommand::Switch | GlideCommand::NavigatorKey) => true,
+            Command::Configure(_) => !matches!(self.status.display, DisplayPower::Off),
+            Command::RestartDisplay => matches!(self.status.display, DisplayPower::Configuring(_)),
             Command::Plan(PlanCommand::Card(told)) => matches!(
                 told,
                 CardCommand::Inserted(_)

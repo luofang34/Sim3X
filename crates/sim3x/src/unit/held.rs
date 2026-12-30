@@ -2,12 +2,14 @@
 
 use std::time::Duration;
 
-use sim_glass::{Gesture, TouchTracker};
+use sim_glass::{Gesture, TouchTracker, UnitInput};
 
 use sim3x_avionics::Suite;
 use sim3x_avionics::aircraft::GlideControl;
 use sim3x_avionics::command::Command;
 use sim3x_avionics::navdata::NavDb;
+use sim3x_avionics::suite::DisplayPower;
+use sim3x_avionics::suite::configuration::ConfigurationCommand;
 use sim3x_avionics::suite::emergency_glide::GlideCommand;
 
 use crate::face::HOLD_FOR_HELP;
@@ -15,12 +17,25 @@ use crate::face::HOLD_FOR_HELP;
 use super::act::{Act, PlanWindow, Popup};
 use super::{DisplayUnit, Key};
 
+/// What `input` does to a display that shows nothing. The key that is held as power comes on
+/// has it begin with its configuration mode (190-01115-01 Rev. BA, sec. 31.2). It may come at
+/// any moment of the start, for a single hand has to close the switch first.
+pub(super) fn while_dark(input: &UnitInput<Key>, suite: &Suite) -> Option<Command> {
+    let starts = matches!(suite.status.display, DisplayPower::Starting { .. });
+    let asked = starts && *input == UnitInput::HoldKey(Key::Menu);
+    asked.then_some(Command::Configure(ConfigurationCommand::Enter))
+}
+
 impl DisplayUnit {
     pub(super) fn hold(&mut self, key: Key, suite: &Suite, db: &dyn NavDb, out: &mut Vec<Command>) {
         let state = &mut self.state;
         match key {
+            Key::Menu if state.starting && !self.configuring => {
+                out.push(Command::Configure(ConfigurationCommand::Enter));
+            }
             Key::Menu => self.screenshot = suite.settings.display.screenshots,
             // The start-up page is left with its button and with any key, held or not.
+            _ if self.configuring => self.key(key, suite, db, out),
             Key::Back if !state.starting => state.toggle_split(),
             Key::Nearest if !state.starting => {
                 state.popups.clear();

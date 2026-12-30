@@ -6,7 +6,7 @@ use sim_glass::{Canvas, Point, Rgba8, Theme};
 
 use super::super::act::Setup;
 use super::spot::Spot;
-use super::{menu, setup};
+use super::{configuration, menu, setup};
 
 const BRASS: Rgba8 = Rgba8::rgb(226, 162, 44);
 const POST: Rgba8 = Rgba8::rgb(168, 122, 102);
@@ -61,6 +61,10 @@ pub(crate) enum Sign {
     Lamps,
     /// A cloth on a screen.
     Cloth,
+    /// A scope with its trace: the pages of the configuration mode.
+    Scope,
+    /// An arrow that turns back.
+    Return,
     /// A wrench before what a page of the setup is about.
     Setup(Setup),
 }
@@ -97,6 +101,8 @@ impl Sign {
             Self::Envelope => [56.0, 36.0],
             Self::Lamps => [52.0, 41.0],
             Self::Cloth => [66.0, 44.0],
+            Self::Scope => [60.0, 60.0],
+            Self::Return => [48.0, 33.0],
         };
         let share = BEFORE_TITLE / high;
         [[wide * share, share], [wide, 1.0]]
@@ -146,6 +152,8 @@ fn draw(c: &mut Canvas<'_>, spot: Spot, sign: Sign) {
         Sign::Envelope => menu::envelope(c, spot),
         Sign::Lamps => menu::lamps(c, spot),
         Sign::Cloth => menu::cloth(c, spot),
+        Sign::Scope => configuration::scope(c, spot),
+        Sign::Return => configuration::back(c, spot),
         Sign::Setup(page) => setup::draw(c, spot, page),
     }
 }

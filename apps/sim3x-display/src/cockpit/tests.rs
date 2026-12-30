@@ -167,6 +167,21 @@ fn it_is_heard_for_as_long_as_a_cockpit_shows_it() {
     }
 }
 
+/// Goes on until the start-up page is gone, for on that page MENU leads to the configuration
+/// mode.
+fn pass_startup(unit: &mut Unit) {
+    unit.easel.panel().pass_startup();
+    let end = Instant::now() + Duration::from_secs(30);
+    let is_passed = |unit: &mut Unit| {
+        let (suite, _) = unit.session.shown().unwrap();
+        unit.easel.panel().is_flown_by(suite)
+    };
+    while !is_passed(unit) {
+        assert!(Instant::now() < end, "the start-up page stays");
+        unit.step_blocking().unwrap();
+    }
+}
+
 /// Has MENU pressed and let go while the panel does nothing, and goes on for two seconds.
 /// Whether there is a picture of the screen then, which is what holding that key asks for.
 fn is_photographed(held: Duration) -> bool {
@@ -174,6 +189,7 @@ fn is_photographed(held: Duration) -> bool {
     let mut unit = unit(folder.path());
     let screen = Screen::open(unit.server.address(), SIZE).unwrap();
     picture(&mut unit, &screen);
+    pass_startup(&mut unit);
     screen.say(Said::Control(Control::Menu, Worked::Pressed));
     std::thread::sleep(held);
     screen.say(Said::Control(Control::Menu, Worked::Released));

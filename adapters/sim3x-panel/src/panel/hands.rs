@@ -5,6 +5,7 @@ use std::time::Duration;
 use sim_glass::{Point, TouchPhase, pt};
 use sim3x::face::{FACE_PX, Handle, Move, SCREEN, Worked};
 use sim3x_avionics::command::Command;
+use sim3x_avionics::suite::DisplayPower;
 use sim3x_avionics::suite::afcs::AfcsKey;
 use sim3x_avionics::suite::emergency_glide::GlideCommand;
 use web_time::Instant;
@@ -119,7 +120,10 @@ impl Panel {
     }
 
     fn held_until(&mut self, now: Duration, shown: Shown<'_>) -> Vec<CrewAction> {
-        let worked = self.face.held(now);
+        // A key that is held as power comes counts from then on: a display without it takes
+        // nothing, and nobody would hear of the key again.
+        let is_off = shown.0.status.display == DisplayPower::Off;
+        let worked = if is_off { None } else { self.face.held(now) };
         let mut asked = self.work(worked, now, shown);
         let on_screen = self.display.held(now);
         asked.extend(on_screen.map(CrewAction::Command));

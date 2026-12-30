@@ -105,8 +105,28 @@ pub(crate) fn status(ui: &mut Ui<'_, '_, Act>, suite: &Suite, area: Rect, hints:
     }
 }
 
+/// The bar with what the knobs do and nothing else, the left one first.
+pub(crate) fn hints_only(c: &mut Canvas<'_>, bar: Rect, [left, right]: [[&str; 2]; 2]) {
+    edged(c, bar);
+    let y = bar.centre().y + LOWER;
+    knob_hint(c, pt(bar.x + MARGIN, y), Align::Left, left);
+    knob_hint(c, pt(bar.right() - MARGIN, y), Align::Right, right);
+}
+
 /// The bar's shading, its edges and the lines between its fields.
 fn ground(c: &mut Canvas<'_>, bar: Rect) {
+    edged(c, bar);
+    let places = places(bar);
+    let ends = places.iter().map(|place| place.x);
+    for x in ends.chain([messages_field(bar).right()]) {
+        let upright = |x: f32, wide: f32| Rect::new(x, bar.y + 1.0, wide, bar.h - 2.0);
+        c.fill(upright(x - 1.0, 3.0), BESIDE);
+        c.fill(upright(x, 1.0), LINE);
+    }
+}
+
+/// Its shading and its edges.
+fn edged(c: &mut Canvas<'_>, bar: Rect) {
     let [top, foot] = GROUND;
     c.shade(bar, top, foot);
     let row = |y: f32| Rect::new(bar.x, y, bar.w, 1.0);
@@ -115,13 +135,6 @@ fn ground(c: &mut Canvas<'_>, bar: Rect) {
     c.fill(row(bar.y), LINE);
     c.fill(row(bar.y + 1.0), BESIDE);
     c.fill(row(bar.bottom() - 1.0), LINE);
-    let places = places(bar);
-    let ends = places.iter().map(|place| place.x);
-    for x in ends.chain([messages_field(bar).right()]) {
-        let upright = |x: f32, wide: f32| Rect::new(x, bar.y + 1.0, wide, bar.h - 2.0);
-        c.fill(upright(x - 1.0, 3.0), BESIDE);
-        c.fill(upright(x, 1.0), LINE);
-    }
 }
 
 /// A field with its name at the left and what it says at the right.

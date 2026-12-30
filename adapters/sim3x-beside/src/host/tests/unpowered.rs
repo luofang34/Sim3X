@@ -1,7 +1,9 @@
 //! An aircraft whose bus goes dead, with readings that stand still and look sound.
 
 use sim3x_avionics::command::{RadioCommand, TunerId};
+use sim3x_avionics::suite::DisplayPower;
 use sim3x_avionics::suite::afcs::AutopilotStatus;
+use sim3x_avionics::suite::configuration::ConfigurationCommand;
 use sim3x_avionics::suite::updates::{DatabaseCommand, DatabaseSlot};
 
 use super::*;
@@ -47,6 +49,20 @@ fn the_servos_let_go_at_once_and_the_panel_goes_dark() {
     assert_eq!(bench.host.suite().selections.baro_inhg, standard);
     assert_eq!(bench.fake.0.borrow().baro_inhg.len(), sent);
     assert_eq!(bench.controls(), [true, false]);
+}
+
+/// It shows no flight then, and has to lose its power all the same.
+#[test]
+fn a_display_in_its_configuration_mode_goes_dark_with_the_others() {
+    let mut bench = Bench::engaged();
+    bench.command(Command::Configure(ConfigurationCommand::Enter));
+    bench.fly_at(28.0, 0.5);
+    let display = |bench: &Bench| bench.host.suite().status.display;
+    assert!(display(&bench).configuration().is_some());
+    bench.fly_at(0.0, 1.0);
+    assert_eq!(display(&bench), DisplayPower::Off);
+    bench.fly_at(24.0, 1.0);
+    assert_eq!(display(&bench), DisplayPower::On, "for the flight");
 }
 
 #[test]

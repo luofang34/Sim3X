@@ -1,6 +1,7 @@
 //! Map symbols.
 
 mod answers;
+mod configuration;
 mod known;
 mod menu;
 mod pages;

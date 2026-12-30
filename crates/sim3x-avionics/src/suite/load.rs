@@ -22,6 +22,8 @@ pub struct Load {
     pub fuel_gal: Option<f64>,
     /// The graph shows moments instead of arms.
     pub by_moment: bool,
+    /// The aircraft with nothing aboard, where it was set up as other than its papers have it.
+    pub empty: Option<Balance>,
 }
 
 /// Something the pilot does to the load.
@@ -90,12 +92,19 @@ impl Load {
         Some(self.stations_lb.get(index).copied().unwrap_or_default())
     }
 
+    /// The aircraft of `layout` with nothing aboard, as it is set up.
+    #[must_use]
+    pub fn empty_aircraft(&self, layout: &MassLayout) -> Balance {
+        self.empty.unwrap_or(layout.empty_aircraft())
+    }
+
     /// Works the balance out with `computed_gal` in the fuel computer, if all that is aboard
     /// is known.
     #[must_use]
     pub fn balance(&self, aircraft: &Aircraft, computed_gal: Option<f64>) -> Option<Balance> {
         let layout = &aircraft.mass;
-        let empty = (layout.empty_lb, layout.empty_lb * layout.empty_arm_in);
+        let empty = self.empty_aircraft(layout);
+        let empty = (empty.weight_lb, empty.moment());
         let mut stations = layout.stations.iter().enumerate();
         let (weight_lb, moment) =
             stations.try_fold(empty, |(weight, moment), (index, station)| {

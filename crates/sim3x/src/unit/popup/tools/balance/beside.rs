@@ -44,13 +44,10 @@ pub(super) fn stations(
         let ([wide, tall], [aside, down]) = (BUTTON, FROM);
         let button = Rect::new(cell.right() - aside - wide, cell.y + down, wide, tall);
         let Some(index) = line.checked_sub(1) else {
-            told(
-                ui,
-                cell,
-                Theme::WHITE,
-                &placed(layout.empty_arm_in, Some(layout.empty_lb)),
-            );
-            let weight = scale.weight(Some(layout.empty_lb));
+            let empty = suite.load.empty_aircraft(layout);
+            let lines = placed(empty.arm_in, Some(empty.weight_lb));
+            told(ui, cell, Theme::WHITE, &lines);
+            let weight = scale.weight(Some(empty.weight_lb));
             let style = bold(PageCaps::ROW, Theme::WHITE);
             for (side, words) in [(-0.5, "Aircraft Empty"), (0.5, weight.as_str())] {
                 let at = pt(button.centre().x, cell.centre().y + side * LINE);

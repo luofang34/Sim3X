@@ -4,6 +4,7 @@ use sim3x_avionics::command::{Command, RadioCommand, Select, Setting, TunerId, V
 use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::navdata::{AltitudeLimit, Ident, NavDb, NavPoint};
 use sim3x_avionics::suite::Suite;
+use sim3x_avionics::suite::configuration::ConfigurationCommand;
 use sim3x_avionics::suite::engine::EngineCommand;
 use sim3x_avionics::suite::fms::{FlightPlan, PlanCommand, PlanEdit, Transition, UserCommand};
 use sim3x_avionics::suite::load::LoadCommand;
@@ -172,6 +173,30 @@ fn edited(edit: PlanEdit) -> Act {
     Act::All(vec![Act::Edit(edit), Act::Close])
 }
 
+/// `weight` as it is typed, in pounds.
+fn pounds(weight: f64, suite: &Suite) -> f64 {
+    if suite.settings.units.kilograms {
+        weight * LB_PER_KG
+    } else {
+        weight
+    }
+}
+
+/// What is typed of the empty aircraft in the configuration mode.
+fn empty(what: NumberFor, value: f64, suite: &Suite) -> Result<Act, &'static str> {
+    let mass = &suite.aircraft.mass;
+    let (can_be, command) = if what == NumberFor::EmptyArm {
+        let there = mass.empty_arms_in().contains(&value);
+        (there, ConfigurationCommand::EmptyArm(value))
+    } else {
+        let lb = pounds(value, suite);
+        let there = mass.empty_weights_lb().contains(&lb);
+        (there, ConfigurationCommand::EmptyWeight(lb))
+    };
+    let act = Act::SendClose(Command::Configure(command));
+    can_be.then_some(act).ok_or("Outside the loading envelope")
+}
+
 fn measured(
     what: NumberFor,
     (typed, worked): (&str, Worked),
@@ -192,14 +217,8 @@ fn measured(
             }
             engine(EngineCommand::CalibrateFlow(value))
         }
-        NumberFor::Station(index) => {
-            let pounds = if suite.settings.units.kilograms {
-                value * LB_PER_KG
-            } else {
-                value
-            };
-            load(LoadCommand::Station(index, pounds))
-        }
+        NumberFor::Station(index) => load(LoadCommand::Station(index, pounds(value, suite))),
+        NumberFor::EmptyWeight | NumberFor::EmptyArm => empty(what, value, suite),
         NumberFor::LoadedFuel => load(LoadCommand::Fuel(value)),
         NumberFor::ProximityRadius(index) => {
             if !(0.1..=99.9).contains(&value) {

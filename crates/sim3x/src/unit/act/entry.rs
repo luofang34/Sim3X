@@ -33,6 +33,10 @@ pub(crate) enum NumberFor {
     PlanSpeed,
     /// The shortest runway of an airport among the nearest.
     RunwayLength,
+    /// The weight of the empty aircraft, in the configuration mode.
+    EmptyWeight,
+    /// Its arm.
+    EmptyArm,
 }
 
 /// What a waypoint found on a keypad is for.

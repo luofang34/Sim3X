@@ -9,6 +9,7 @@ mod bezel;
 mod card;
 mod checklists;
 mod choosing;
+mod configuring;
 mod crew;
 mod dark;
 mod databases;

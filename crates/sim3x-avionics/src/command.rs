@@ -14,6 +14,7 @@ mod vertical;
 use serde::{Deserialize, Serialize};
 
 use crate::suite::afcs::AfcsKey;
+use crate::suite::configuration::ConfigurationCommand;
 use crate::suite::emergency_glide::GlideCommand;
 use crate::suite::engine::EngineCommand;
 use crate::suite::fms::{NavigatorCommand, PlanCommand};
@@ -75,4 +76,6 @@ pub enum Command {
     Databases(DatabaseCommand),
     /// Starts the display again: three of its keys pressed together.
     RestartDisplay,
+    /// Works the configuration mode of the display.
+    Configure(ConfigurationCommand),
 }
