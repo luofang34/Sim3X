@@ -80,6 +80,9 @@ pub(super) const C172S: Installation = Installation {
             jump_ft: None,
             lost_when_fast_ft: Some(200.0),
             ends_with_display: false,
+            arms_next: false,
+            ends_when_changed: false,
+            is_armed_while_barred: false,
         },
         go_around: GoAround {
             pitch_deg: 7.0,
@@ -87,6 +90,9 @@ pub(super) const C172S: Installation = Installation {
             is_one_mode: false,
         },
         disconnects_with_flight_display: false,
+        airspeed_never_leads_away: false,
+        radial_ends_with_signal: false,
+        approach_ends_with_vectors: false,
     },
     alerts: AlertTimes {
         flash: Duration::from_secs(5),

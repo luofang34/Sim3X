@@ -114,12 +114,13 @@ fn airspeed_chosen_while_standing_is_the_one_to_climb_at() {
         press(flier, &[AfcsKey::Airspeed]);
         flier.suite.afcs.reference().unwrap().number()
     };
-    let on_ground = cruise().suite.aircraft.autopilot.ranges.airspeed_on_ground;
-    let AirspeedOnGround::Fixed(climb_kt) = on_ground else {
-        panic!("{on_ground:?}");
+    let ranges = cruise().suite.aircraft.autopilot.ranges;
+    let AirspeedOnGround::Fixed(climb_kt) = ranges.airspeed_on_ground else {
+        panic!("{ranges:?}");
     };
     assert_eq!(chosen(&mut on_the_ground(0.0)), climb_kt, "p. 311");
-    assert_eq!(chosen(&mut on_the_ground(40.0)), 40.0, "rolling");
+    let least_kt = ranges.airspeed_kt.least;
+    assert_eq!(chosen(&mut on_the_ground(40.0)), least_kt, "rolling");
     let mut flying = cruise();
     let ias = flying.suite.sensed.air.unwrap().ias_kt;
     assert!((chosen(&mut flying) - ias).abs() <= 0.5);
