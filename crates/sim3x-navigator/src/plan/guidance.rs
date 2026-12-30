@@ -9,6 +9,7 @@ use sim3x_lines::{Direction, Miles, Refused, Seconds};
 use crate::choices::choices;
 use crate::field::{Field, NAVIGATION_FIELDS};
 use crate::home::HomeKey;
+use crate::map::MapPage;
 use crate::navigator::Navigator;
 use crate::number::{COURSE_PLACES, NumberEntry};
 use crate::output::ToFrom;
@@ -239,7 +240,7 @@ impl Navigator {
                 Ok(())
             }
             (GuidancePage::Shown, GuidanceTouch::Map) => {
-                self.session.pages.open(Page::Map);
+                self.session.pages.open(Page::Map(MapPage::Shown));
                 Ok(())
             }
             (GuidancePage::Shown, GuidanceTouch::Menu) => self.open_beside(GuidancePage::Menu),

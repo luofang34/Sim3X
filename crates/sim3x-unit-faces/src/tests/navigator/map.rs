@@ -6,9 +6,8 @@ use avionics_base::memory::Ident;
 use avionics_base::navdata::{NavPoint, PointKind};
 use sim_glass::{MapContent, MapProjection, Rect, Theme, UnitFrame};
 use sim3x_chart::route::{Leg, Mark, Phase, Stroke};
-use sim3x_chart::symbols::Known;
 use sim3x_lines::{Direction, GroundSpeed};
-use sim3x_navigator::{Action, HomeKey, MapTouch, Touch, Zoom};
+use sim3x_navigator::{Action, HomeKey, MapSetup, MapTouch, MapView, Touch, Zoom};
 
 use super::super::ink::{Ink, Shape, lies_in};
 use super::bench::Bench;
@@ -16,6 +15,11 @@ use super::preview::on_screen;
 use super::{Shots, faces, ink, touches};
 use crate::OnMap;
 use crate::navigator::{ACTIVE, MAP};
+
+mod corners;
+mod menu;
+pub(super) mod near;
+mod rings;
 
 /// Where the bench is.
 const HERE: LatLon = LatLon::new(44.907, -122.995);
@@ -70,8 +74,7 @@ impl Around {
                 .iter()
                 .map(|point| (is_flown_to(point), point))
                 .collect(),
-            known: &|_| Known::Place,
-            is_lost: false,
+            ..OnMap::default()
         }
     }
 }
@@ -81,13 +84,33 @@ fn is_flown_to(point: &NavPoint) -> bool {
     point.ident == *ident
 }
 
-/// A unit on the page, in an aircraft that has no compass.
+/// A unit on the page, in an aircraft that has no compass and flies nowhere: the crew has set the
+/// range.
 fn mapping() -> Bench {
-    let mut bench = Bench::new();
+    mapping_with(|_| {})
+}
+
+/// The same with this `change` to how the map is set up.
+fn mapping_with(change: impl FnOnce(&mut MapSetup)) -> Bench {
+    let mut bench = Bench::set_up(|settings| change(&mut settings.map));
     bench.inputs.heading = None;
+    bench.inputs.leg = None;
     bench.act(Action::Touch(Touch::Home(HomeKey::Map)));
+    bench = zoomed(bench, Zoom::Out, 1);
     bench.wait(0.25);
     bench
+}
+
+/// What tells one page behind the menu from another.
+pub(super) fn kind(page: &MapView) -> String {
+    let name = match page {
+        MapView::Shown(_) => return "map".to_owned(),
+        MapView::Corners(_) => "corners",
+        MapView::Menu(_) => "menu",
+        MapView::Overlays(_) => "overlays",
+        MapView::Setup(page) => return format!("map_setup_{}", page.tab.as_str().to_lowercase()),
+    };
+    format!("map_{name}")
 }
 
 /// The same while the aircraft flies along `track` with so many `knots`.
@@ -130,6 +153,8 @@ pub(super) fn shots() -> Shots {
         ("turned", turned),
         ("stands", stands),
         ("lost", lost()),
+        ("around", near::surrounded(|_| {})),
+        ("airspaces", zoomed(near::surrounded(|_| {}), Zoom::Out, 2)),
     ];
     let shots = shots.map(|(name, bench)| (format!("map_{name}"), bench));
     shots.into()
@@ -265,7 +290,8 @@ fn an_aircraft_whose_nose_nobody_knows_is_a_disc() {
 fn the_arrow_points_to_the_north_and_the_words_say_what_is_up() {
     let arrow = |bench: &Bench| {
         let page = ink(bench);
-        let letter = page.word("N");
+        // The ring round the aircraft has one too.
+        let letter = page.words.iter().rfind(|word| word.text == "N").unwrap();
         let mut under = page.fills.iter().filter(|fill| {
             fill.colour == Theme::WHITE && fill.nth < letter.nth && lies_in(letter.over, fill.over)
         });

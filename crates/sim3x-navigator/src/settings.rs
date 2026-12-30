@@ -6,6 +6,7 @@ use sim3x_lines::ComSpacing;
 use crate::choices::choices;
 use crate::clock::TimeFormat;
 use crate::field::{Field, FieldPlace, NAVIGATION_FIELDS};
+use crate::map::MapSetup;
 use crate::plan::PlanColumn;
 use crate::satellites::Provider;
 use crate::units::Units;
@@ -197,6 +198,9 @@ pub struct Settings {
     /// The figures beside the points of the plan (sec. 4.3.6).
     #[serde(default = "plan_columns")]
     pub plan_columns: [PlanColumn; 2],
+    /// The map (sec. 8.1).
+    #[serde(default)]
+    pub map: MapSetup,
     /// How loud the click of a key is, percent (NSY-043). What a new unit has is assumed.
     pub click: u8,
     /// How much lighter the picture is than the light in the cockpit asks for, percent
@@ -228,6 +232,7 @@ impl Default for Settings {
             field: Field::default(),
             navigation_fields: NAVIGATION_FIELDS,
             plan_columns: PlanColumn::USUAL,
+            map: MapSetup::default(),
             click: 50,
             light_offset: 0,
             providers: [true; 4],
@@ -251,6 +256,7 @@ impl Settings {
         match place {
             FieldPlace::Side => Some(self.field),
             FieldPlace::Navigation(place) => self.navigation_fields.get(place).copied(),
+            FieldPlace::Corner(place) => self.map.corners.get(place).copied(),
         }
     }
 
@@ -258,6 +264,7 @@ impl Settings {
         match place {
             FieldPlace::Side => Some(&mut self.field),
             FieldPlace::Navigation(place) => self.navigation_fields.get_mut(place),
+            FieldPlace::Corner(place) => self.map.corners.get_mut(place),
         }
     }
 

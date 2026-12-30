@@ -57,7 +57,7 @@ pub use info::{
     ServicesView,
 };
 pub use knobs::KnobWords;
-pub use map::{MapLooks, MapPageView};
+pub use map::{MapLooks, MapPageView, MapSetupLine, MapSetupView, MapView, OverlaysView};
 pub use nearest::{NearestStations, NearestView, NearestWaypoints, PlaceLine};
 pub use page::{
     CapacitiesView, DatabaseLine, DatabasesView, FuelKey, HomeView, MessageLine, MessagesView,

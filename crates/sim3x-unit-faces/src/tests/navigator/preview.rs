@@ -148,10 +148,7 @@ pub(super) fn on_map(page: &Ink, map: Rect) -> Vec<String> {
 fn in_list(page: &Ink) -> Ink {
     let words = page.words.iter();
     let words = words.filter(|word| word.over.x < PLAN[1].x && word.over.x > PLAN[0].x);
-    Ink {
-        words: words.cloned().collect(),
-        ..Ink::default()
-    }
+    Ink::of_words(words.cloned().collect())
 }
 
 // Fig. 4-70.

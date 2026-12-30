@@ -14,6 +14,10 @@ pub(super) struct Word {
     pub(super) text: String,
     pub(super) over: Rect,
     pub(super) colour: Rgba8,
+    /// The picture of the frame that it is in.
+    scene: usize,
+    /// It is lettered with an edge.
+    has_edge: bool,
 }
 
 impl Word {
@@ -53,6 +57,14 @@ pub(super) struct Ink {
     pub(super) words: Vec<Word>,
     pub(super) fills: Vec<Shape>,
     pub(super) strokes: Vec<Shape>,
+    /// How many pictures the frame has.
+    scenes: usize,
+    /// Whether the frame has a map beneath its scenes.
+    has_map: bool,
+    /// Monotonic draw order counter, unaffected when an edge copy is removed.
+    drawn: usize,
+    /// Draw index of the most recent fill, separating rimmed pairs from overwritten text.
+    last_fill: usize,
 }
 
 /// The paint a scene draws with, and where.
@@ -141,6 +153,14 @@ fn over(points: &[[f32; 2]]) -> Rect {
 }
 
 impl Ink {
+    /// The ink holding only `words`, for assertions restricted to a region of a frame.
+    pub(super) fn of_words(words: Vec<Word>) -> Self {
+        Self {
+            words,
+            ..Self::default()
+        }
+    }
+
     /// The ink of every scene of `frame`.
     pub(super) fn of(frame: &UnitFrame) -> Self {
         Self::as_lettered(frame).with_dashes()
@@ -149,9 +169,13 @@ impl Ink {
     /// The same, in which each dash of an empty field is a word.
     pub(super) fn as_lettered(frame: &UnitFrame) -> Self {
         let faces = Faces::load().unwrap();
-        let mut ink = Self::default();
+        let mut ink = Self {
+            has_map: frame.sheets.iter().any(|sheet| !sheet.maps.is_empty()),
+            ..Self::default()
+        };
         for slot in frame.sheets.iter().flat_map(|sheet| &sheet.scenes) {
             ink.read(&faces, &slot.scene, [slot.rect.x, slot.rect.y]);
+            ink.scenes += 1;
         }
         ink
     }
@@ -206,27 +230,7 @@ impl Ink {
                     size,
                     anchor,
                     text,
-                } => {
-                    let face = faces.table().face(pen.face.0);
-                    let wide = face.advance_width(size, text).unwrap();
-                    let left = match anchor.h {
-                        HAlign::Left => x,
-                        HAlign::Center => x - wide / 2.0,
-                        HAlign::Right => x - wide,
-                    };
-                    let over = pen.seen(Rect::new(left, y - size / 2.0, wide, size));
-                    // A word with an edge is lettered twice, the edge first.
-                    let is_edge =
-                        |before: &mut Word| before.text == text && Some(before.over) == over;
-                    self.words.pop_if(is_edge);
-                    let nth = self.next();
-                    self.words.extend(over.map(|over| Word {
-                        nth,
-                        text: text.to_owned(),
-                        over,
-                        colour: pen.fill,
-                    }));
-                }
+                } => self.record_text(faces, pen, (x, y, size, anchor.h), text),
                 Cmd::Line { x1, y1, x2, y2 } => {
                     self.stroke(&[[x1, y1], [x2, y2]], pen);
                 }
@@ -270,9 +274,52 @@ impl Ink {
         }
     }
 
+    fn record_text(
+        &mut self,
+        faces: &Faces,
+        pen: Pen,
+        (x, y, size, align): (f32, f32, f32, HAlign),
+        text: &str,
+    ) {
+        let face = faces.table().face(pen.face.0);
+        let wide = face.advance_width(size, text).unwrap();
+        let left = match align {
+            HAlign::Left => x,
+            HAlign::Center => x - wide / 2.0,
+            HAlign::Right => x - wide,
+        };
+        let over = pen.seen(Rect::new(left, y - size / 2.0, wide, size));
+        // A word with an edge is lettered twice, the edge first. For celled runs
+        // (such as dashes), all edge glyphs precede all fill glyphs.
+        let is_edge = |before: &Word| {
+            before.scene == self.scenes
+                && before.nth >= self.last_fill
+                && before.text == text
+                && Some(before.over) == over
+                && before.colour != pen.fill
+        };
+        let edge_nth = self
+            .words
+            .iter()
+            .rposition(is_edge)
+            .map(|at| self.words.remove(at).nth);
+        let has_edge = edge_nth.is_some();
+        let nth = edge_nth.unwrap_or_else(|| self.next());
+        self.words.extend(over.map(|over| Word {
+            nth,
+            text: text.to_owned(),
+            over,
+            colour: pen.fill,
+            scene: self.scenes,
+            has_edge,
+        }));
+    }
+
     /// The number of what is drawn next.
-    fn next(&self) -> usize {
-        self.words.len() + self.fills.len() + self.strokes.len()
+    fn next(&mut self) -> usize {
+        let nth = self.drawn;
+        self.drawn += 1;
+        nth
     }
 
     fn shape(&mut self, mode: PaintMode, points: &[[f32; 2]], pen: Pen) {
@@ -282,6 +329,9 @@ impl Ink {
             return self.strokes.extend(shape);
         }
         let shape = self.shown(points, points, pen, pen.fill);
+        if let Some(fill) = &shape {
+            self.last_fill = fill.nth;
+        }
         self.fills.extend(shape);
     }
 
@@ -292,7 +342,7 @@ impl Ink {
 
     /// The shape with these corners, which is drawn as far as to `reach`.
     fn shown(
-        &self,
+        &mut self,
         points: &[[f32; 2]],
         reach: &[[f32; 2]],
         pen: Pen,
@@ -320,6 +370,16 @@ impl Ink {
                 && fill.colour.a == u8::MAX
                 && lies_in(common, fill.over)
         })
+    }
+
+    /// Whether `under` is a name of a map that passes beneath `above`, lettering of the unit itself
+    /// which stands still there and has an edge to be told from such names (fig. 8-45). That is in
+    /// the last two pictures of a page with a map: around the aircraft, and around the map.
+    pub(super) fn passes_beneath(&self, under: &Word, above: &Word) -> bool {
+        self.has_map
+            && above.has_edge
+            && under.scene < above.scene
+            && above.scene + 2 >= self.scenes
     }
 
     /// The one word `text`.

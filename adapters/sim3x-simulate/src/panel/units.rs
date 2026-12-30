@@ -1,5 +1,6 @@
 //! The screens of the units beside the display, which the crew sees in the drawn cockpit alone.
 
+mod around;
 mod ground;
 
 use avionics_screens::{CockpitDisplay, Fitting};
@@ -9,58 +10,72 @@ use sim_glass_screen::Offer;
 use sim3x_avionics::navdata::NavPoint;
 use sim3x_avionics::suite::light;
 use sim3x_navigator::Action;
-use sim3x_unit_faces::{NavigatorFingers, OnMap, UnitFaces};
+use sim3x_unit_faces::{MapSight, NavigatorFingers, OnMap, UnitFaces};
 use simulate_app::{CockpitScreen, PanelFrame};
 use tracing::{debug, error};
 
 use crate::controls::{NAVIGATOR, SECOND_RADIO, STANDBY_DISPLAY, TRANSPONDER};
 use crate::flight_deck::FlightDeck;
 use crate::panel::maps;
+use around::Surroundings;
 use ground::Ground;
 
-/// What a unit is asked for its screen: the deck that it is in, and whether the ground beneath its
-/// map cannot be drawn.
-type Asked<'a> = (&'a FlightDeck, bool);
+/// What a unit needs for its screen.
+struct Asked<'a> {
+    /// The deck that it is in.
+    deck: &'a FlightDeck,
+    /// The ground beneath its map cannot be drawn.
+    is_lost: bool,
+    /// What lies around on that map.
+    around: &'a mut Surroundings,
+}
+
 /// What stands on the screen of a unit: nothing in an aircraft that has no such unit.
 type Shows = fn(&mut UnitFaces, Asked<'_>) -> Result<Option<UnitFrame>, GlassError>;
 
 /// Those that Sim3X has a picture for, by what aircraft call their screens.
 const SHOWN: [(&str, Shows); 4] = [
     (NAVIGATOR, navigator),
-    (SECOND_RADIO, |faces, (deck, _)| {
-        let radio = deck.units().second_radio();
+    (SECOND_RADIO, |faces, asked| {
+        let radio = asked.deck.units().second_radio();
         radio.map_or(Ok(None), |it| faces.of_second_radio(it))
     }),
-    (TRANSPONDER, |faces, (deck, _)| {
-        let transponder = deck.units().transponder();
+    (TRANSPONDER, |faces, asked| {
+        let transponder = asked.deck.units().transponder();
         transponder.map_or(Ok(None), |it| faces.of_transponder(it))
     }),
-    (STANDBY_DISPLAY, |faces, (deck, _)| {
-        let standby = deck.units().standby();
+    (STANDBY_DISPLAY, |faces, asked| {
+        let standby = asked.deck.units().standby();
         standby.map_or(Ok(None), |it| faces.of_standby(it))
     }),
 ];
 
-/// The screen of the navigator. On its map lies the plan that it flies, which the suite and its
-/// database know as they do for the display.
-fn navigator(
-    faces: &mut UnitFaces,
-    (deck, is_lost): Asked<'_>,
-) -> Result<Option<UnitFrame>, GlassError> {
+/// The screen of the navigator. On its map lies the plan that it flies and what is around, which
+/// the suite and its database know as they do for the display.
+fn navigator(faces: &mut UnitFaces, asked: Asked<'_>) -> Result<Option<UnitFrame>, GlassError> {
+    let deck = asked.deck;
     let Some(navigator) = deck.units().navigator() else {
         return Ok(None);
     };
-    let suite = deck.suite();
+    let Some(sight) = MapSight::of(navigator) else {
+        return faces.of_navigator(navigator, &OnMap::default());
+    };
+    let (suite, db) = (deck.suite(), deck.database());
+    asked.around.refresh(&sight, db);
+    let around = &*asked.around;
     let flown = &suite.fms.navigator.flown;
-    let lines = navigator.shows_map().then(|| suite.lines_along(flown));
-    let known = |point: &NavPoint| sim3x_flight_chart::known(deck.database(), point);
-    let on_map = lines.as_ref().map(|lines| OnMap {
-        legs: sim3x_flight_chart::legs(lines),
+    let lines = suite.lines_along(flown);
+    let known = |point: &NavPoint| sim3x_flight_chart::known(db, point);
+    let main_course = |ident: &str| around.main_course(ident);
+    let on_map = OnMap {
+        legs: sim3x_flight_chart::legs(&lines),
         points: sim3x_flight_chart::points(flown).collect(),
         known: &known,
-        is_lost,
-    });
-    faces.of_navigator(navigator, &on_map.unwrap_or_default())
+        near: around.near(suite, &sight.shows, &main_course),
+        levels_off: sim3x_flight_chart::levels_off(suite),
+        is_lost: asked.is_lost,
+    };
+    faces.of_navigator(navigator, &on_map)
 }
 
 /// The screen of one unit.
@@ -69,6 +84,7 @@ struct UnitScreen {
     name: &'static str,
     shows: Shows,
     ground: Ground,
+    around: Surroundings,
     /// Its last picture could not be drawn, which the log has been told.
     is_faulty: bool,
 }
@@ -89,6 +105,7 @@ impl Default for UnitScreens {
                 name,
                 shows,
                 ground: Ground::default(),
+                around: Surroundings::default(),
                 is_faulty: false,
             }),
             on_navigator: NavigatorFingers::default(),
@@ -186,7 +203,12 @@ impl UnitScreens {
 impl UnitScreen {
     /// What its unit in the `deck` shows now.
     fn shown(&mut self, faces: &mut UnitFaces, deck: &FlightDeck) -> Option<UnitFrame> {
-        let shown = (self.shows)(faces, (deck, self.ground.is_lost()));
+        let asked = Asked {
+            deck,
+            is_lost: self.ground.is_lost(),
+            around: &mut self.around,
+        };
+        let shown = (self.shows)(faces, asked);
         let was_faulty = std::mem::replace(&mut self.is_faulty, shown.is_err());
         shown.unwrap_or_else(|error| {
             if !was_faulty {

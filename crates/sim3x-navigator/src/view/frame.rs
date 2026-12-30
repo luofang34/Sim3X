@@ -5,6 +5,7 @@ use crate::home::{
     COLUMNS, DescentPage, FuelPage, HomeKey, ROWS_IN_VIEW, TripPlanPage, UtilityPage,
 };
 use crate::info::InfoPage;
+use crate::map::MapPage;
 use crate::navigator::Navigator;
 use crate::nearest::{NearestKey, NearestPage};
 use crate::pages::{Page, StartPage};
@@ -196,7 +197,7 @@ impl Navigator {
                 Page::Own(_, draft) => draft.place.map(|_| LeftKey::Delete),
                 Page::Plan(PlanPage::List(_) | PlanPage::Catalog(CatalogPage::List(_)))
                 | Page::Guidance(GuidancePage::Shown)
-                | Page::Map
+                | Page::Map(MapPage::Shown)
                 | Page::User(UserPage::List(_))
                 | Page::Utilities(UtilityPage::Descent(DescentPage::Shown)) => Some(LeftKey::Menu),
                 Page::User(UserPage::Coordinates(_)) => Some(LeftKey::Format),
@@ -228,7 +229,7 @@ impl Navigator {
             | Page::Details(..)
             | Page::Guidance(GuidancePage::Menu | GuidancePage::Fields) => Right::Empty,
             Page::Guidance(GuidancePage::Shown) => Right::Map,
-            Page::Map => self.right_of_map(),
+            Page::Map(page) => self.right_of_map(page),
             Page::Settings(page, scroll) => self.right_of_settings(page, scroll),
             Page::Info(page) => match page {
                 InfoPage::Runways(.., scroll) | InfoPage::Services(_, scroll) => {
