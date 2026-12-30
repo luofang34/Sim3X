@@ -134,6 +134,9 @@ fn airport() -> AirportFacts {
         },
         name: text("N2 Valecenter"),
     });
+    let mut notams = [None; sim3x_navigator::NOTAMS];
+    notams[0] = Some(text("RWY 12/30 CLSD FOR PAINTING 1400-1800Z"));
+    notams[1] = Some(text("TWY A LGT OUT OF SERVICE BTN A1 AND A3"));
     AirportFacts {
         elevation_ft: Some(4_154.0),
         fuel: Some(text("Avgas/Jet")),
@@ -141,6 +144,11 @@ fn airport() -> AirportFacts {
         runways,
         services,
         vrps,
+        weather: sim3x_navigator::AirportWeather {
+            metar: Some(text("KPIE 121653Z 27008KT 10SM FEW050 24/14 A3002")),
+            forecast: Some(text("TAF KPIE 121720Z 1218/1318 28010KT P6SM SCT060")),
+        },
+        notams,
     }
 }
 
@@ -165,6 +173,10 @@ pub(super) fn shots() -> Shots {
     let airport = informed(WaypointKind::Airport);
     let mut vrps = informed(WaypointKind::Airport);
     press_airport(&mut vrps, AirportKey::Vrps);
+    let mut weather = informed(WaypointKind::Airport);
+    press_airport(&mut weather, AirportKey::Weather);
+    let mut notices = informed(WaypointKind::Airport);
+    press_airport(&mut notices, AirportKey::Notices);
     let mut lit = informed(WaypointKind::Airport);
     press_airport(&mut lit, AirportKey::Runways);
     press(&mut lit, Touch::Info(InfoTouch::Runway));
@@ -182,6 +194,8 @@ pub(super) fn shots() -> Shots {
     [
         ("airport_keys", airport),
         ("nearest_vrps", vrps),
+        ("weather", weather),
+        ("notices", notices),
         ("runway_without_lights", lit),
         ("unknown", unknown),
     ]
@@ -396,4 +410,19 @@ fn nearest_vrps_show_title_ident_name_and_touch_target() {
         touched(&screen, [at.x, at.y]),
         Some(Touch::Info(InfoTouch::Vrp(1)))
     );
+}
+
+#[test]
+fn airport_weather_and_notams_pages_display_reports() {
+    let mut bench = informed(WaypointKind::Airport);
+    press_airport(&mut bench, AirportKey::Weather);
+    let page = ink(&bench);
+    says_all(&page, &["KPIE Weather", "METAR", "TAF"]);
+    assert!(page.words.iter().any(|w| w.text.contains("27008KT")));
+    assert!(page.words.iter().any(|w| w.text.contains("TAF KPIE")));
+    let mut bench = informed(WaypointKind::Airport);
+    press_airport(&mut bench, AirportKey::Notices);
+    let page = ink(&bench);
+    says_all(&page, &["KPIE NOTAMs"]);
+    assert!(page.words.iter().any(|w| w.text.contains("RWY 12/30 CLSD")));
 }

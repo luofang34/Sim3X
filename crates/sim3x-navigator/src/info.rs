@@ -10,8 +10,8 @@ use crate::plan::{Waypoint, WaypointKind};
 use crate::scroll::Scroll;
 
 pub use facts::{
-    AirportFacts, Facts, Lights, RUNWAYS, Reference, RunwayFacts, SERVICES, Service, Traffic,
-    UserFacts, VRPS, VrpEntry,
+    AirportFacts, AirportWeather, Facts, Lights, NOTAMS, RUNWAYS, Reference, RunwayFacts, SERVICES,
+    Service, Traffic, UserFacts, VRPS, VrpEntry,
 };
 
 /// A page with what is known of a waypoint.
@@ -33,6 +33,10 @@ pub(crate) enum InfoPage {
     Service(Subject, usize),
     /// The visual reporting points near an airport (sec. 7.2.9).
     Vrps(Waypoint, Scroll),
+    /// Weather reports (METAR / TAF) for an airport.
+    Weather(Waypoint),
+    /// Notices (NOTAMs) for an airport.
+    Notices(Waypoint, Scroll),
     /// The page of an airspace (sec. 12.8).
     Airspace(AirspaceSector),
 }
@@ -60,16 +64,19 @@ impl InfoPage {
             | Self::Runways(waypoint, ..)
             | Self::Services(Subject::Airport(waypoint), _)
             | Self::Service(Subject::Airport(waypoint), _)
-            | Self::Vrps(waypoint, _) => Some(waypoint),
+            | Self::Vrps(waypoint, _)
+            | Self::Weather(waypoint)
+            | Self::Notices(waypoint, _) => Some(waypoint),
         }
     }
 
     /// The scroll state of a list page.
     pub(crate) const fn scroll_mut(&mut self) -> Option<&mut Scroll> {
         match self {
-            Self::Runways(.., scroll) | Self::Services(_, scroll) | Self::Vrps(_, scroll) => {
-                Some(scroll)
-            }
+            Self::Runways(.., scroll)
+            | Self::Services(_, scroll)
+            | Self::Vrps(_, scroll)
+            | Self::Notices(_, scroll) => Some(scroll),
             _ => None,
         }
     }

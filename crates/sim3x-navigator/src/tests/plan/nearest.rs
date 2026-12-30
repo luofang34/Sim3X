@@ -96,7 +96,7 @@ fn the_home_page_leads_to_the_keys_of_what_can_be_nearest() {
     let second = ["NDB", "User WPT", "Airspace", "ARTCC"];
     assert_eq!(menu(&bench), [first, second]);
     bench.touch(Touch::Down).unwrap();
-    assert_eq!(menu(&bench), [second, ["FSS", "WX FREQ", "", ""]]);
+    assert_eq!(menu(&bench), [second, ["FSS", "WX FREQ", "Heliport", ""]]);
     assert_eq!(bench.touch(Touch::Down), NOT_THERE);
     assert_eq!((bench.unit.search(), bench.unit.query()), (None, None));
     let on_a_list = bench.near(NearestTouch::Waypoint(0));

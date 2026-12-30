@@ -52,6 +52,7 @@ impl NearestWaypoints {
             NearestList::Kind(WaypointKind::Visual) => "Nearest VRP",
             NearestList::Kind(WaypointKind::Ndb) => "Nearest NDB",
             NearestList::Kind(WaypointKind::User) => "Nearest User WPT",
+            NearestList::Heliports => "Nearest Heliport",
             NearestList::Weather => "Nearest Weather",
         }
     }
@@ -59,7 +60,7 @@ impl NearestWaypoints {
     /// What stands over that which it tells besides the way.
     pub const fn told(&self) -> &'static str {
         match self.list {
-            NearestList::Kind(WaypointKind::Airport) => "APPR / RWY",
+            NearestList::Kind(WaypointKind::Airport) | NearestList::Heliports => "APPR / RWY",
             NearestList::Kind(WaypointKind::Vor | WaypointKind::Ndb) | NearestList::Weather => {
                 NearestView::FREQUENCY
             }

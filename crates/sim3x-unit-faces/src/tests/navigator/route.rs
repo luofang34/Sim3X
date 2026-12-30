@@ -233,7 +233,9 @@ pub(super) fn places(search: Search) -> Places {
             called(search, ident.as_str(), kind)
         }
         Search::Chosen(waypoint) => only(place(waypoint, "Aurora State", 0)),
-        Search::NearestAirports(_) => nearest(search, WaypointKind::Airport),
+        Search::NearestAirports(_) | Search::NearestHeliports(_) => {
+            nearest(search, WaypointKind::Airport)
+        }
         Search::Nearest(kind) => nearest(search, kind),
         Search::NearestWeather => {
             let mut places = nearest(search, WaypointKind::Airport);

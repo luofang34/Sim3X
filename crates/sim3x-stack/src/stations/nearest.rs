@@ -8,7 +8,7 @@ use alloc::vec::Vec;
 use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::navdata::{
     Airport, AirportCriteria, ApproachGuidance, NavDb, NavPoint, PointKind, ProcedureHead,
-    ProcedureKind, WantedSurface,
+    ProcedureKind, Site, WantedSurface,
 };
 use sim3x_avionics::regions;
 use sim3x_navigator::{
@@ -76,6 +76,29 @@ pub(super) fn airports(
     listed.sort_by(|(one, _), (other, _)| one.total_cmp(other));
     let listed = listed.into_iter().take(FOUND);
     listed.map(|(_, place)| place).collect()
+}
+
+/// The heliports nearest to `here` matching the surface/length filter.
+pub(super) fn heliports(here: LatLon, wanted: NearestAirports, db: &dyn NavDb) -> Vec<Place> {
+    let mut pads = criteria(wanted);
+    pads.heliports = true;
+    pads.runway_ft = 0.0;
+    let found = db.nearest_airports(here, &pads, FOUND.saturating_mul(8));
+    found
+        .iter()
+        .filter(|airport| airport.site == Site::Heliport)
+        .filter_map(|airport| {
+            let point = &airport.point;
+            Some(Place {
+                listed: Listed::Landing {
+                    approach: cut(best_approach(&db.procedures(&point.ident))),
+                    runway_ft: longest_ft(airport),
+                },
+                ..place(point)?
+            })
+        })
+        .take(FOUND)
+        .collect()
 }
 
 /// What the crew wants to see of the nearest airports, in the terms of the database. No setting

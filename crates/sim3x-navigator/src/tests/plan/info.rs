@@ -93,6 +93,8 @@ pub(super) fn airport() -> AirportFacts {
         runways,
         services,
         vrps,
+        weather: AirportWeather::default(),
+        notams: [None; NOTAMS],
     }
 }
 
@@ -273,10 +275,12 @@ fn an_airport_has_its_keys_and_a_page_with_more() {
     let keys = point_page(&bench).keys.map(Option::unwrap);
     assert_eq!(keys.map(|(key, _)| key), AirportKey::ALL);
     assert!(keys.into_iter().all(|(_, works)| works));
-    for key in [AirportKey::Weather, AirportKey::Notices] {
-        assert_eq!(bench.of_airport(key), NOT_THERE);
-        assert_eq!(bench.view().notice, Some(Notice::NotAvailable), "{key:?}");
-    }
+    bench.of_airport(AirportKey::Weather).unwrap();
+    assert!(matches!(info(&bench), InfoView::Weather(_)));
+    bench.touch(Touch::Back).unwrap();
+    bench.of_airport(AirportKey::Notices).unwrap();
+    assert!(matches!(info(&bench), InfoView::Notices(_)));
+    bench.touch(Touch::Back).unwrap();
     bench.of_airport(AirportKey::Preview).unwrap();
     assert_eq!(
         bench.unit.preview().map(|asked| asked.of),
