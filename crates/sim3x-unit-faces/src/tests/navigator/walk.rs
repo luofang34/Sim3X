@@ -158,6 +158,7 @@ fn kind_of_info(page: &InfoView) -> String {
         }
         InfoView::Runway(_) => "runway",
         InfoView::Runways(_) => "runways",
+        InfoView::Vrps(_) => "vrps",
         InfoView::Services(_) => "frequencies",
         InfoView::Service(_) => "frequency",
         InfoView::Airspace(_) => "airspace",

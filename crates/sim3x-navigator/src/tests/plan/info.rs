@@ -70,12 +70,29 @@ pub(super) fn airport() -> AirportFacts {
     for (place, service) in services.iter_mut().zip(four) {
         *place = Some(service);
     }
+    let mut vrps = [None; VRPS];
+    let four_vrps = [
+        place("PZTES", "Tessera Ad"),
+        place("PZN2", "N2 Valecenter"),
+        place("PZVEN", "Ven Ndb L"),
+        place("PZST", "Station"),
+    ];
+    for (slot, vrp) in vrps.iter_mut().zip(four_vrps) {
+        *slot = Some(VrpEntry {
+            waypoint: Waypoint {
+                kind: WaypointKind::Visual,
+                ..vrp.waypoint
+            },
+            name: vrp.name,
+        });
+    }
     AirportFacts {
         elevation_ft: Some(4_154.0),
         fuel: Some(text("Avgas/Jet")),
         ahead_min: Some(-420),
         runways,
         services,
+        vrps,
     }
 }
 
@@ -219,7 +236,7 @@ fn a_range_has_its_frequency_on_a_key_and_the_nearest_airport_beside_it() {
     assert_eq!(shown.nearest_title(), "Nearest Airport");
     let written = shown.position.unwrap().map(|part| part.to_string());
     assert_eq!(written, ["N41\u{b0}00.00'", "W077\u{b0}00.00'"]);
-    assert_eq!(shown.keys, [None; 7]);
+    assert_eq!(shown.keys, [None; AirportKey::ALL.len()]);
 
     assert_eq!(bench.window().side, Side::Com);
     bench.info(InfoTouch::Frequency).unwrap();
@@ -279,7 +296,12 @@ fn a_key_to_what_nobody_has_told_is_dead() {
     let dead: Vec<AirportKey> = dead
         .filter_map(|(key, works)| (!works).then_some(key))
         .collect();
-    let keys = [AirportKey::Info, AirportKey::Runways, AirportKey::Services];
+    let keys = [
+        AirportKey::Info,
+        AirportKey::Runways,
+        AirportKey::Vrps,
+        AirportKey::Services,
+    ];
     assert_eq!(dead, keys);
     for key in keys {
         assert_eq!(bench.of_airport(key), NOT_THERE);
@@ -406,4 +428,30 @@ fn an_answer_about_another_waypoint_is_not_shown() {
     let shown = point_page(&bench);
     assert_eq!(shown.chosen.unwrap().ident, text("KTWF"));
     assert_eq!((shown.name, shown.khz), (Text::EMPTY, None));
+}
+
+// Sec. 7.2.9, fig. 7-16.
+#[test]
+fn nearest_vrps_list_scrolls_and_opens_the_selected_vrp() {
+    let mut bench = at_airport();
+    bench.of_airport(AirportKey::Vrps).unwrap();
+    let idents = |bench: &Bench| match info(bench) {
+        InfoView::Vrps(view) => view
+            .lines
+            .into_iter()
+            .flatten()
+            .map(|vrp| vrp.waypoint.ident)
+            .collect::<Vec<_>>(),
+        page => panic!("{page:?}"),
+    };
+    assert_eq!(idents(&bench), ["PZTES", "PZN2", "PZVEN"].map(text));
+    assert_eq!(bench.info(InfoTouch::Vrp(3)), NOT_THERE, "out of view");
+    bench.touch(Touch::Down).unwrap();
+    assert_eq!(idents(&bench), ["PZN2", "PZVEN", "PZST"].map(text));
+    bench.info(InfoTouch::Vrp(1)).unwrap();
+    let shown = point_page(&bench);
+    assert_eq!(shown.kind, WaypointKind::Visual);
+    assert_eq!(shown.chosen.unwrap().ident, text("PZVEN"));
+    bench.touch(Touch::Back).unwrap();
+    assert!(matches!(info(&bench), InfoView::Vrps(_)));
 }

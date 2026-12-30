@@ -124,7 +124,7 @@ fn window(page: &PageView) -> Window {
         },
         PageView::Owns(_) => Window::of(entries::OWN),
         PageView::Choice(page) => Window::of(entries::values_of(page)),
-        PageView::Info(InfoView::Runways(_)) => Window::of(VALUES),
+        PageView::Info(InfoView::Runways(_) | InfoView::Vrps(_)) => Window::of(VALUES),
         PageView::Settings(page) => settings::window(page.page),
         PageView::User(_) => Window::of(user::LIST),
         PageView::Map(_) => Window::of(map::LIST),

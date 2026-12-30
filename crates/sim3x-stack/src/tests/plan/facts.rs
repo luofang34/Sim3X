@@ -253,6 +253,37 @@ fn the_databases_are_asked_when_the_page_is_opened() {
     assert_eq!(planning.point().city.as_str(), "");
 }
 
+// Sec. 7.2.9, fig. 7-16.
+#[test]
+fn nearest_vrps_for_an_airport_come_from_the_database_nearest_first() {
+    let mut planning = Planning::abroad();
+    let airport = planning.named("KCOL");
+    let near = NavPoint::new(
+        sim3x_avionics::navdata::Ident::new("VRP1").unwrap(),
+        PointKind::VisualPoint,
+        airport.at.moved(90.0, 2.0),
+    );
+    let far = NavPoint::new(
+        sim3x_avionics::navdata::Ident::new("VRP2").unwrap(),
+        PointKind::VisualPoint,
+        airport.at.moved(270.0, 6.0),
+    );
+    planning.world.more.extend([far, near]);
+    planning.look_up("KCOL", WaypointKind::Airport);
+    planning.info(InfoTouch::Airport(sim3x_navigator::AirportKey::Vrps));
+    let InfoView::Vrps(list) = planning.told() else {
+        panic!("{:?}", planning.told());
+    };
+    let idents: Vec<_> = list
+        .lines
+        .into_iter()
+        .flatten()
+        .map(|vrp| vrp.waypoint.ident.as_str().to_owned())
+        .collect();
+    assert_eq!(list.airport.as_str(), "KCOL");
+    assert_eq!(&idents[..2], ["VRP1", "VRP2"]);
+}
+
 #[test]
 fn the_way_to_a_waypoint_goes_along_with_the_aircraft() {
     let mut planning = Planning::abroad();

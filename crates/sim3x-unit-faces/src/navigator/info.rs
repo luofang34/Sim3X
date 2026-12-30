@@ -4,7 +4,8 @@ use sim_glass::{Canvas, PageCaps, Point, Rect, Theme, pt};
 use sim3x_lines::{Direction, Miles};
 use sim3x_navigator::{
     AirportKey, AirportView, Angle, EntryLine, InfoKey, InfoTouch, InfoView, Lights, PointView,
-    RunwayFacts, RunwayView, RunwaysView, Service, ServicesView, Touch, Traffic, WaypointKind,
+    RunwayFacts, RunwayView, RunwaysView, Service, ServicesView, Touch, Traffic, VrpsView,
+    WaypointKind,
 };
 
 use super::airspace;
@@ -28,10 +29,11 @@ const KEYS: Rect = Rect::new(76.0, 176.0, 210.0, 70.0);
 const WAY: Rect = Rect::new(300.0, 6.0, 166.0, 58.0);
 const POSITION: Rect = Rect::new(300.0, 74.0, 166.0, 52.0);
 const NEAREST: Rect = Rect::new(300.0, 136.0, 166.0, 104.0);
-/// The keys of an airport: three in the upper row and four in the lower.
-const UPPER: Rect = Rect::new(120.0, 76.0, 308.0, 78.0);
+/// The keys of an airport: four in the upper row and four in the lower.
+/// Exact placement of `VRPs` is assumed: fig. 7-4 shows seven keys.
+const UPPER: Rect = Rect::new(76.0, 76.0, 396.0, 78.0);
 const LOWER: Rect = Rect::new(76.0, 166.0, 396.0, 78.0);
-const UPPER_KEYS: usize = 3;
+const UPPER_KEYS: usize = 4;
 /// More of an airport: what it is over the line, and its figures under it.
 const AIRPORT: Rect = Rect::new(84.0, 30.0, 380.0, 122.0);
 const FIGURES: Rect = Rect::new(84.0, 160.0, 210.0, 84.0);
@@ -58,6 +60,7 @@ pub(super) fn keys(page: &InfoView, writing: &Writing) -> Vec<Key> {
         InfoView::Runway(page) => of_runway(&page.runway, writing),
         InfoView::Runways(page) => of_runways(page),
         InfoView::Services(page) => of_services(page, writing),
+        InfoView::Vrps(page) => of_vrps(page),
         InfoView::Airspace(page) => airspace::of_one(page),
         InfoView::Service(page) => {
             let touch = touch(InfoTouch::Detailed);
@@ -142,6 +145,18 @@ fn of_services(page: &ServicesView, writing: &Writing) -> Vec<Key> {
     keys
 }
 
+fn of_vrps(page: &VrpsView) -> Vec<Key> {
+    shown(&page.lines)
+        .map(|(nth, _)| {
+            Key::new(
+                row(VALUES, page.lines.len(), nth),
+                Look::Bare,
+                touch(InfoTouch::Vrp(nth)),
+            )
+        })
+        .collect()
+}
+
 pub(super) fn draw(canvas: &mut Canvas<'_>, page: &InfoView, writing: &Writing) {
     match page {
         InfoView::Menu => title(canvas, InfoView::MENU),
@@ -151,6 +166,7 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, page: &InfoView, writing: &Writing) 
         InfoView::Runway(page) => runway(canvas, page, writing),
         InfoView::Runways(_) => title(canvas, RunwaysView::TITLE),
         InfoView::Services(page) => services(canvas, page),
+        InfoView::Vrps(page) => title(canvas, &format!("{} - Nearest VRPs", page.airport.as_str())),
         InfoView::Airspace(page) => airspace::one(canvas, page, writing),
         InfoView::Service(page) => {
             let Service { name, details, .. } = &page.service;
@@ -161,8 +177,27 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, page: &InfoView, writing: &Writing) 
 }
 
 /// The sign that stands on the key of a frequency on which aircraft tell each other where they are
-/// (sec. 7.2.5).
+/// (sec. 7.2.5), and the ident, name, and symbol on each nearest-VRP row (sec. 7.2.9, fig. 7-16).
 pub(super) fn over(canvas: &mut Canvas<'_>, page: &InfoView) {
+    if let InfoView::Vrps(page) = page {
+        for (nth, vrp) in shown(&page.lines) {
+            let cell = row(VALUES, page.lines.len(), nth);
+            let words = [vrp.waypoint.ident.as_str(), vrp.name.as_str()];
+            let colours = [Theme::WHITE, Theme::WHITE];
+            let left = cell.x + 8.0;
+            let room = cell.w - 46.0;
+            let ident_style = bold(PageCaps::ROW, colours[0]).left();
+            let name_style = bold(PageCaps::LABEL, colours[1]).left();
+            let y_top = cell.y + cell.h * 0.34;
+            let y_bot = cell.y + cell.h * 0.72;
+            canvas.text_fitted(pt(left, y_top), ident_style, room, words[0]);
+            if !words[1].is_empty() {
+                canvas.text_fitted(pt(left, y_bot), name_style, room, words[1]);
+            }
+            symbol(canvas, pt(cell.right() - 20.0, y_top), vrp.waypoint.kind);
+        }
+        return;
+    }
     let InfoView::Services(page) = page else {
         return;
     };

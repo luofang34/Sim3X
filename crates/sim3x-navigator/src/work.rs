@@ -7,7 +7,6 @@ use crate::database::{DATABASES, Databases, install, updates};
 use crate::day::Day;
 use crate::fuel::FuelField;
 use crate::home::{COLUMNS, HomeKey, ROWS_IN_VIEW, UtilityPage};
-use crate::info::InfoPage;
 use crate::map::MapPage;
 use crate::navigator::Navigator;
 use crate::nearest::{NearestKey, NearestPage};
@@ -241,6 +240,17 @@ impl Navigator {
         Ok(())
     }
 
+    /// Total rows and visible rows for sub-pages with dynamic row counts.
+    fn paged_rows(&self) -> [usize; 2] {
+        match self.session.pages.shown {
+            Page::Utilities(page) => self.utility_rows(page),
+            Page::Info(page) => self.info_rows(page),
+            Page::Settings(page, _) => self.settings_rows(page),
+            Page::Map(MapPage::Setup(tab, _)) => Self::map_rows(tab),
+            _ => [0; 2],
+        }
+    }
+
     /// Moves the list that is shown, if there is one.
     fn scroll(
         &mut self,
@@ -248,24 +258,18 @@ impl Navigator {
     ) -> Result<(), Refused> {
         let messages = self.session.messages.count();
         let list = self.list().map_or(0, |(_, rows)| rows);
-        let plan = self.plan_rows();
-        let top = self.plan_top();
+        let (plan, top) = (self.plan_rows(), self.plan_top());
         let found = self.places().map_or(0, Places::count);
         let direct = match self.session.pages.shown {
             Page::Plan(PlanPage::Direct(page)) => self.direct_rows(page.tab),
             _ => 0,
         };
-        let procedures = self.procedure_rows();
-        let airways = self.airway_count();
-        let [rows, in_view] = match self.session.pages.shown {
-            Page::Utilities(page) => self.utility_rows(page),
-            Page::Info(page) => self.info_rows(page),
-            Page::Settings(page, _) => self.settings_rows(page),
-            Page::Map(MapPage::Setup(tab, _)) => Self::map_rows(tab),
-            _ => [0; 2],
-        };
-        let preview = self.preview_count();
-        let (stored, stored_top) = (self.catalog_rows(), self.catalog_top());
+        let (procedures, airways) = (self.procedure_rows(), self.airway_count());
+        let [rows, in_view] = self.paged_rows();
+        let (preview, (stored, stored_top)) = (
+            self.preview_count(),
+            (self.catalog_rows(), self.catalog_top()),
+        );
         let (airspaces, own) = (self.airspaces().count(), self.user_count());
         match &mut self.session.pages.shown {
             Page::Home(scroll) => how(scroll, HomeKey::ALL.len() / COLUMNS, ROWS_IN_VIEW),
@@ -303,16 +307,16 @@ impl Navigator {
                 how(moved.get_or_insert(stored_top), stored, PLAN_IN_VIEW)
             }
             Page::Nearest(NearestPage::Airspaces(scroll)) => how(scroll, airspaces, LINES_IN_VIEW),
-            Page::Nearest(NearestPage::Menu(scroll)) => how(
-                scroll,
-                NearestKey::ALL.len().div_ceil(COLUMNS),
-                ROWS_IN_VIEW,
+            Page::Nearest(NearestPage::Menu(scroll)) => {
+                let menu_rows = NearestKey::ALL.len().div_ceil(COLUMNS);
+                how(scroll, menu_rows, ROWS_IN_VIEW)
+            }
+            Page::Info(info) if in_view > 0 => how(
+                info.scroll_mut().ok_or(Refused::KeyInhibited)?,
+                rows,
+                in_view,
             ),
-            Page::Info(InfoPage::Runways(.., scroll) | InfoPage::Services(_, scroll))
-            | Page::Settings(_, scroll)
-            | Page::Map(MapPage::Setup(_, scroll))
-                if in_view > 0 =>
-            {
+            Page::Settings(_, scroll) | Page::Map(MapPage::Setup(_, scroll)) if in_view > 0 => {
                 how(scroll, rows, in_view)
             }
             Page::Procedures(ProcedurePage::List(_, scroll)) => {

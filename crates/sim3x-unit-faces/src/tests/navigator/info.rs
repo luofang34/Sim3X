@@ -4,8 +4,8 @@ use sim_glass::{Rect, Theme};
 use sim3x_lines::{ComChannel, Direction, Latitude, Longitude, Miles, NavChannel};
 use sim3x_navigator::{
     AirportFacts, AirportKey, Facts, Frequency, HomeKey, InfoKey, InfoTouch, InfoView, Lights,
-    Listed, Place, RUNWAYS, RunwayFacts, SERVICES, Service, Text, Touch, Traffic, Waypoint,
-    WaypointKind,
+    Listed, Place, RUNWAYS, RunwayFacts, SERVICES, Service, Text, Touch, Traffic, VRPS, VrpEntry,
+    Waypoint, WaypointKind,
 };
 
 use super::super::ink::Ink;
@@ -115,12 +115,32 @@ fn airport() -> AirportFacts {
     services[2] = service("Departure", com(126_700), Some("MON-SUN: 06:00-21:00"));
     let localizer = NavChannel::new(108_500).unwrap();
     services[3] = service("ILS 26", Frequency::Nav(localizer), None);
+    let mut vrps = [None; VRPS];
+    vrps[0] = Some(VrpEntry {
+        waypoint: Waypoint {
+            kind: WaypointKind::Visual,
+            ident: text("PZTES"),
+            latitude: Latitude::new(45.5).unwrap(),
+            longitude: Longitude::new(12.3).unwrap(),
+        },
+        name: text("Tessera Ad"),
+    });
+    vrps[1] = Some(VrpEntry {
+        waypoint: Waypoint {
+            kind: WaypointKind::Visual,
+            ident: text("PZN2"),
+            latitude: Latitude::new(45.6).unwrap(),
+            longitude: Longitude::new(12.4).unwrap(),
+        },
+        name: text("N2 Valecenter"),
+    });
     AirportFacts {
         elevation_ft: Some(4_154.0),
         fuel: Some(text("Avgas/Jet")),
         ahead_min: Some(-420),
         runways,
         services,
+        vrps,
     }
 }
 
@@ -142,6 +162,9 @@ fn informed(kind: WaypointKind) -> Bench {
 
 /// What the walk over the pages does not come to.
 pub(super) fn shots() -> Shots {
+    let airport = informed(WaypointKind::Airport);
+    let mut vrps = informed(WaypointKind::Airport);
+    press_airport(&mut vrps, AirportKey::Vrps);
     let mut lit = informed(WaypointKind::Airport);
     press_airport(&mut lit, AirportKey::Runways);
     press(&mut lit, Touch::Info(InfoTouch::Runway));
@@ -156,11 +179,16 @@ pub(super) fn shots() -> Shots {
         ("ndb", WaypointKind::Ndb),
     ];
     let shown = kinds.map(|(name, kind)| (name, informed(kind)));
-    [("runway_without_lights", lit), ("unknown", unknown)]
-        .into_iter()
-        .chain(shown)
-        .map(|(name, bench)| (format!("info_{name}"), bench))
-        .collect()
+    [
+        ("airport_keys", airport),
+        ("nearest_vrps", vrps),
+        ("runway_without_lights", lit),
+        ("unknown", unknown),
+    ]
+    .into_iter()
+    .chain(shown)
+    .map(|(name, bench)| (format!("info_{name}"), bench))
+    .collect()
 }
 
 fn press_airport(bench: &mut Bench, key: AirportKey) {
@@ -344,4 +372,28 @@ fn the_procedures_of_an_airport_say_what_they_are() {
     let (kind, name) = (page.word("Departure").over, page.word("SNAKO1").over);
     assert!(kind.y < name.y && kind.h < name.h);
     assert!(kind.right() < name.x, "{kind:?} {name:?}");
+}
+
+// Sec. 7.2.9, fig. 7-16.
+#[test]
+fn nearest_vrps_show_title_ident_name_and_touch_target() {
+    let mut bench = informed(WaypointKind::Airport);
+    press_airport(&mut bench, AirportKey::Vrps);
+    let page = ink(&bench);
+    says_all(
+        &page,
+        &[
+            "KPIE - Nearest VRPs",
+            "PZTES",
+            "Tessera Ad",
+            "PZN2",
+            "N2 Valecenter",
+        ],
+    );
+    let at = page.word("PZN2").over.centre();
+    let screen = bench.unit.screen().unwrap();
+    assert_eq!(
+        touched(&screen, [at.x, at.y]),
+        Some(Touch::Info(InfoTouch::Vrp(1)))
+    );
 }
