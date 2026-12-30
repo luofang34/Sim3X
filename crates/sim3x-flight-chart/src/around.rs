@@ -4,9 +4,12 @@ use std::collections::BTreeMap;
 
 use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::navdata::{
-    Airport, AirportMark, Airspace, AirspaceClass, AirwayLeg, AirwayLevel, Ident, NavDb, NavPoint,
-    NavaidMark, Obstacle, PointKind, Surface, SurfaceKind, SurfacePart,
+    Airport, AirportMark, Airspace, AirwayLeg, AirwayLevel, Ident, NavDb, NavPoint, NavaidMark,
+    Obstacle, PointKind, RunwayEnd, Surface, SurfaceKind, SurfacePart,
 };
+use sim3x_chart::airspace;
+use sim3x_chart::airways::Airway;
+use sim3x_chart::points::Points;
 
 use crate::known::main_course;
 
@@ -37,8 +40,8 @@ pub trait Wanted: PartialEq {
     fn place(&self, kind: PointKind) -> bool;
     /// Whether airways of this level are shown.
     fn airways(&self, level: AirwayLevel) -> bool;
-    /// Whether airspaces of this class are shown.
-    fn airspace(&self, class: AirspaceClass) -> bool;
+    /// Whether this airspace is shown.
+    fn airspace(&self, space: &Airspace) -> bool;
     /// Whether obstacles are shown.
     fn obstacles(&self) -> bool;
     /// Whether an airport's taxiways, aprons and buildings are shown.
@@ -120,11 +123,10 @@ impl<S: Wanted + Copy> Around<S> {
             .filter(|level| shows.airways(*level))
             .flat_map(|level| db.airway_legs(centre, reach, level, AIRWAY_LEGS))
             .collect();
-        self.points(corners, &shows, db);
+        self.ask_points(corners, &shows, db);
         self.airspaces = db.airspaces(centre, reach);
-        self.airspaces.retain(|space| {
-            shows.airspace(space.class) && spans(&space.outline) > reach_nm * VISIBLE
-        });
+        self.airspaces
+            .retain(|space| shows.airspace(space) && spans(&space.outline) > reach_nm * VISIBLE);
         self.obstacles = if shows.obstacles() {
             db.obstacles(centre, reach)
         } else {
@@ -137,7 +139,7 @@ impl<S: Wanted + Copy> Around<S> {
         };
     }
 
-    fn points(&mut self, corners: [LatLon; 2], shows: &S, db: &dyn NavDb) {
+    fn ask_points(&mut self, corners: [LatLon; 2], shows: &S, db: &dyn NavDb) {
         self.marks = if shows.airports() {
             db.airport_marks(corners, AIRPORTS)
         } else {
@@ -188,7 +190,46 @@ impl<S: Wanted + Copy> Around<S> {
     }
 }
 
+/// The same, lent as it is drawn.
 impl<S> Around<S> {
+    /// The points, with those `stored` by the crew.
+    #[must_use]
+    pub fn points<'a>(&'a self, stored: &'a [NavPoint]) -> Points<'a> {
+        Points {
+            airports: &self.marks,
+            navaids: &self.navaids,
+            fixes: &self.fixes,
+            stored,
+        }
+    }
+
+    /// The legs of the airways.
+    pub fn legs(&self) -> impl Iterator<Item = Airway<'_>> {
+        self.airways.iter().map(|leg| Airway {
+            route: &leg.route,
+            level: leg.level,
+            ends: leg.ends.each_ref().map(|end| end.at),
+        })
+    }
+
+    /// The airspaces.
+    pub fn spaces(&self) -> impl Iterator<Item = airspace::Airspace<'_>> {
+        self.airspaces.iter().map(|space| airspace::Airspace {
+            class: space.class,
+            floor_ft: space.floor_ft,
+            ceiling_ft: space.ceiling_ft,
+            outline: &space.outline,
+        })
+    }
+
+    /// The ends of the runways of this `airport`, if they are known.
+    pub fn runway_ends(&self, airport: Option<&NavPoint>) -> impl Iterator<Item = RunwayEnd<'_>> {
+        let is_it = |known: &&Airport| airport.is_some_and(|it| it.ident == known.point.ident);
+        let found = self.airports.iter().find(is_it).into_iter();
+        let runways = found.flat_map(|airport| &airport.runways);
+        runways.flat_map(|runway| runway.lent().ends)
+    }
+
     /// The true course of the longest runway of the airport `ident` on the map, where one is
     /// marked with a stroke.
     #[must_use]

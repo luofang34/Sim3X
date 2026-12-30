@@ -5,7 +5,10 @@ use sim_glass::{Canvas, MapProjection, Theme};
 use sim3x_avionics::Suite;
 use sim3x_avionics::earth::LatLon;
 use sim3x_chart::rings::{arc, chevrons, reserve, ring};
+use sim3x_flight_chart::levels_off;
 
+/// How far the arc across the track reaches to each side, degrees about the aircraft.
+const ARC_DEG: i16 = 30;
 /// Points of a ring.
 const RING_POINTS: u8 = 48;
 /// The heights above the ground between which the ring of the glide fades into view, feet.
@@ -68,8 +71,8 @@ pub(crate) fn rings(c: &mut Canvas<'_>, suite: &Suite, map: &MapProjection) {
     {
         chevrons(c, map, [fix.at, best.at]);
     }
-    if setup.altitude_arc {
-        altitude_arc(c, suite, map);
+    if let Some(there) = levels_off(suite).filter(|_| setup.altitude_arc) {
+        arc(c, map, there, ARC_DEG);
     }
 }
 
@@ -86,20 +89,4 @@ fn fuel(c: &mut Canvas<'_>, suite: &Suite, map: &MapProjection, reserve_h: f64) 
     if !short && let Some(places) = reach(suite, fix.at, endurance - reserve_h) {
         reserve(c, map, &places, colour);
     }
-}
-
-/// The arc along the track on which the selected altitude is reached.
-fn altitude_arc(c: &mut Canvas<'_>, suite: &Suite, map: &MapProjection) {
-    let altitudes = suite.selections.altitude_ft.zip(suite.flight.altitude_ft);
-    let (Some(fix), Some((selected, altitude)), Some(air)) =
-        (suite.sensed.gps, altitudes, suite.sensed.air)
-    else {
-        return;
-    };
-    let to_go = selected - altitude;
-    if air.vs_fpm.abs() < 100.0 || to_go.abs() < 100.0 || (to_go > 0.0) != (air.vs_fpm > 0.0) {
-        return;
-    }
-    let nm = to_go / air.vs_fpm / 60.0 * fix.ground_speed_kt;
-    arc(c, map, (fix.at, fix.track_deg), nm);
 }

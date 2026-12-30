@@ -5,7 +5,8 @@ use sim_glass::{MapDetail, MapProjection};
 
 use sim3x_avionics::Suite;
 use sim3x_avionics::navdata::{
-    AirportMark, AirportSize, AirspaceClass, AirwayLevel, NavaidKind, NavaidMark, PointKind,
+    AirportMark, AirportSize, Airspace, AirspaceClass, AirwayLevel, NavaidKind, NavaidMark,
+    PointKind,
 };
 use sim3x_avionics::suite::settings::{MapSetup, MapType, Shown, TextSize};
 use sim3x_flight_chart::Wanted;
@@ -252,7 +253,8 @@ impl Wanted for Shows {
         self.setup.navaids.airways.show(level) && self.shows(Shown::Auto, AIRWAYS)
     }
 
-    fn airspace(&self, class: AirspaceClass) -> bool {
+    fn airspace(&self, space: &Airspace) -> bool {
+        let class = space.class;
         let until = match class {
             AirspaceClass::Prohibited => PROHIBITED,
             AirspaceClass::D
