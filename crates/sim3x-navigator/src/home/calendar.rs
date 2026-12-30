@@ -177,7 +177,7 @@ impl Navigator {
                 let row = f64::from(hours * 100 + minutes);
                 UtilityPage::Time(TimePage {
                     of,
-                    entry: NumberEntry::of_clock(row),
+                    entry: NumberEntry::of_time(Some(row), 2),
                     is_after_noon,
                 })
             }
@@ -192,7 +192,7 @@ impl Navigator {
                 let first = self.values_of(part, page.day);
                 let nth = part.of(page.day).saturating_sub(first[0]) as usize;
                 // The one that is chosen stands in the middle.
-                let scroll = Scroll::at(nth.saturating_sub(LINES_IN_VIEW / 2));
+                let scroll = Scroll::round(Some(nth));
                 self.open_utility(UtilityPage::Date(DatePage {
                     list: Some((part, scroll)),
                     ..page

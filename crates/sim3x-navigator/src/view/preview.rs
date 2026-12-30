@@ -5,7 +5,7 @@ use crate::plan::{
     PREVIEW_IN_VIEW, PreviewMap, PreviewOf, PreviewPage, PreviewRow, PreviewTouch, PreviewWay,
 };
 use crate::text::Text;
-use crate::view::Right;
+use crate::view::{Right, ScrollKeys};
 
 use super::course::CourseView;
 
@@ -16,6 +16,8 @@ pub struct PreviewView {
     pub of: PreviewOf,
     /// The rows of the list in view.
     pub lines: [Option<PreviewLine>; PREVIEW_IN_VIEW],
+    /// How far that list is moved, which only a finger does.
+    pub scroll: ScrollKeys,
     /// The map beside it, once that is known.
     pub map: Option<PreviewMap>,
 }
@@ -40,10 +42,10 @@ impl Navigator {
     pub(super) fn preview_view(&self, page: PreviewPage) -> PreviewView {
         let shown = self.previewed();
         let in_view = page.rows_in_view();
-        let first = page.scroll.first(self.preview_count(), in_view);
+        let scroll = page.scroll.keys(self.preview_count(), in_view);
         let line = |line: usize| {
             let line = Some(line).filter(|line| *line < in_view)?;
-            let nth = first.checked_add(line)?.checked_sub(shown?.from)?;
+            let nth = scroll.first.checked_add(line)?.checked_sub(shown?.from)?;
             let mut row = shown?.rows.get(nth).copied().flatten()?;
             if row.course.is_some_and(|course| course.is_all) {
                 row.ident = Text::EMPTY;
@@ -56,6 +58,7 @@ impl Navigator {
         PreviewView {
             of: page.of().unwrap_or(PreviewOf::Plan),
             lines: core::array::from_fn(line),
+            scroll,
             map: shown.map(|preview| preview.map),
         }
     }

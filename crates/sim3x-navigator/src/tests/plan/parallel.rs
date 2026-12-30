@@ -65,10 +65,14 @@ fn it_lies_one_to_99_miles_beside_the_plan() {
         (&[0][..], Err(Refused::ValueOutOfRange)),
         (&[1], Ok(())),
         (&[9, 9], Ok(())),
-        (&[1, 0, 0], Err(Refused::ValueOutOfRange)),
     ] {
         assert_eq!(opened().enter_miles(digits), wanted, "{digits:?}");
     }
+    let mut bench = opened();
+    bench.enter_miles(&[1, 0]).unwrap();
+    bench.parallel(ParallelTouch::Miles).unwrap();
+    bench.digits(&[1, 0]);
+    assert_eq!(bench.touch(Touch::Digit(0)), Err(Refused::ValueOutOfRange));
 }
 
 // The note says so of legs and distances along which none can be flown.

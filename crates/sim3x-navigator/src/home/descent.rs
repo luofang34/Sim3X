@@ -148,7 +148,7 @@ impl Navigator {
         match (page, touch) {
             (DescentPage::Shown, DescentTouch::Number(number)) => {
                 let value = self.descent_number(number);
-                let entry = NumberEntry::limited(Some(value.abs()), self.descent_figures(number));
+                let entry = NumberEntry::new(Some(value.abs()), self.descent_figures(number));
                 self.open_descent(DescentPage::Number(number, entry, value < 0.0));
             }
             (DescentPage::Shown, DescentTouch::Reference) if self.can_be_above_waypoint() => {

@@ -120,6 +120,14 @@ impl FuelField {
             Self::Tabs => "Fuel Tab Capacity",
         }
     }
+
+    /// The places of its keypad (fig. 1-13, 1-15, 14-30 and 14-31).
+    pub(crate) const fn places(self) -> [u32; 2] {
+        match self {
+            Self::OnBoard | Self::Full | Self::Tabs => [4, 0],
+            Self::Flow => [3, 1],
+        }
+    }
 }
 
 /// The values, litres, and litres in an hour for the flow. That they stay over power off is

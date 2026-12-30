@@ -2,10 +2,8 @@
 
 use sim3x_lines::Refused;
 
-/// Whole numbers have at most five figures. Assumed: the figures show up to four.
-const TOO_LARGE: u32 = 100_000;
-/// Hours, minutes and seconds have two figures each.
-const NO_TIME: u32 = 1_000_000;
+/// The places of a direction, and of the miles along a track (fig. 4-16 and 5-2).
+pub(crate) const COURSE_PLACES: [u32; 2] = [3, 0];
 
 /// A number that is being entered.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -13,16 +11,16 @@ pub struct NumberEntry {
     /// What was there before the first figure.
     before: Option<f64>,
     typed: Option<Typed>,
-    /// The least whole number with too many figures.
-    too_large: u32,
-    /// How many figures can follow the point.
-    places: u32,
+    places: [u32; 2],
+    is_time: bool,
 }
 
+/// What the crew entered.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Typed {
-    /// None once every figure is erased.
-    whole: Option<u32>,
+    whole: u32,
+    /// How many figures `whole` is made of, a zero before it with them.
+    count: u32,
     part: Part,
 }
 
@@ -35,70 +33,94 @@ enum Part {
     Figures(u32, u32),
 }
 
+impl Typed {
+    const NOTHING: Self = Self {
+        whole: 0,
+        count: 0,
+        part: Part::None,
+    };
+}
+
 impl NumberEntry {
-    pub(crate) const fn new(before: Option<f64>) -> Self {
+    /// One with so many `places` at most before the point and after it.
+    pub(crate) const fn new(before: Option<f64>, places: [u32; 2]) -> Self {
         Self {
             before,
             typed: None,
-            too_large: TOO_LARGE,
-            places: 1,
+            places,
+            is_time: false,
         }
     }
 
-    /// One with so many figures at most before the point and after it.
-    pub(crate) const fn limited(before: Option<f64>, [whole, places]: [u32; 2]) -> Self {
+    /// The figures of a time in a row, two for each of its parts: of hours, minutes and seconds,
+    /// or of two of them.
+    pub(crate) const fn of_time(before: Option<f64>, parts: u32) -> Self {
         Self {
-            before,
-            typed: None,
-            too_large: 10_u32.pow(whole),
-            places,
+            is_time: true,
+            ..Self::new(before, [parts * 2, 0])
         }
+    }
+
+    /// How many figures it has room for before the point, and after it.
+    pub const fn places(&self) -> [u32; 2] {
+        self.places
     }
 
     /// Whether figures can follow a point.
     pub const fn has_point(&self) -> bool {
-        self.places > 0
+        let [_, after] = self.places;
+        after > 0
     }
 
-    /// A time, with the figures of its hours, minutes and seconds in a row.
-    pub(crate) const fn of_time(before: f64) -> Self {
-        Self {
-            too_large: NO_TIME,
-            places: 0,
-            ..Self::new(Some(before))
+    /// Whether it is a time, whose places stand in pairs.
+    pub const fn is_time(&self) -> bool {
+        self.is_time
+    }
+
+    /// How many of its places the crew has filled, before the point and after it. None while the
+    /// number that was there before waits as a whole to be replaced. Nought is no such number, but
+    /// for a time (fig. 4-16; that it is so on the other keypads is assumed).
+    pub fn filled(&self) -> Option<[u32; 2]> {
+        match (self.typed, self.before) {
+            (None, Some(before)) if before > 0.0 || self.is_time => None,
+            (None, _) => Some([0; 2]),
+            (Some(Typed { count, part, .. }), _) => Some(match part {
+                Part::None | Part::Point => [count, 0],
+                Part::Figures(after, _) => [count, after],
+            }),
         }
-    }
-
-    /// The same with the hours and the minutes alone.
-    pub(crate) const fn of_clock(before: f64) -> Self {
-        Self::limited(Some(before), [4, 0])
     }
 
     /// The number that would be taken now.
     pub fn value(&self) -> Option<f64> {
-        let Some(Typed { whole, part }) = self.typed else {
+        let Some(Typed { whole, count, part }) = self.typed else {
             return self.before;
         };
         let after = match part {
+            Part::None if count == 0 => return None,
             Part::None | Part::Point => 0.0,
             Part::Figures(count, row) => f64::from(row) / f64::from(10_u32.pow(count)),
         };
-        whole.map(|whole| f64::from(whole) + after)
+        Some(f64::from(whole) + after)
     }
 
-    /// Whether something was entered or erased: before that the whole number is highlighted.
+    /// Whether something was entered or erased.
     pub const fn is_changed(&self) -> bool {
         self.typed.is_some()
     }
 
     /// Another number is put there at once, as if it had been typed.
     pub(crate) fn fill(&mut self, value: f64) {
-        let tenths = (value * 10.0 + 0.5) as u32;
+        let [_, after] = self.places;
+        let one = 10_u32.pow(after);
+        let row = (value * f64::from(one) + 0.5) as u32;
+        let whole = row / one;
         self.typed = Some(Typed {
-            whole: Some(tenths / 10),
-            part: match tenths % 10 {
+            whole,
+            count: whole.checked_ilog10().unwrap_or(0) + 1,
+            part: match row % one {
                 0 => Part::None,
-                tenth => Part::Figures(1, tenth),
+                part => Part::Figures(after, part),
             },
         });
     }
@@ -108,27 +130,28 @@ impl NumberEntry {
         if digit > 9 {
             return Err(Refused::ValueOutOfRange);
         }
-        let typed = self.typed.unwrap_or(Typed {
-            whole: None,
-            part: Part::None,
-        });
+        let [before, after] = self.places;
+        let typed = self.typed.unwrap_or(Typed::NOTHING);
+        let digit = u32::from(digit);
         let next = match typed.part {
             Part::None => {
-                let whole = typed.whole.unwrap_or(0) * 10 + u32::from(digit);
-                if whole >= self.too_large {
+                let whole = typed.whole * 10 + digit;
+                if whole >= 10_u32.pow(before) {
                     return Err(Refused::ValueOutOfRange);
                 }
                 Typed {
-                    whole: Some(whole),
+                    whole,
+                    // More zeros than there are places change nothing.
+                    count: before.min(typed.count + 1),
                     part: Part::None,
                 }
             }
             Part::Point => Typed {
-                part: Part::Figures(1, u32::from(digit)),
+                part: Part::Figures(1, digit),
                 ..typed
             },
-            Part::Figures(count, row) if count < self.places => Typed {
-                part: Part::Figures(count.saturating_add(1), row * 10 + u32::from(digit)),
+            Part::Figures(count, row) if count < after => Typed {
+                part: Part::Figures(count.saturating_add(1), row * 10 + digit),
                 ..typed
             },
             Part::Figures(..) => return Err(Refused::ValueOutOfRange),
@@ -138,49 +161,37 @@ impl NumberEntry {
     }
 
     pub(crate) fn point(&mut self) -> Result<(), Refused> {
-        let whole = self.typed.and_then(|typed| typed.whole);
-        match self.typed.map_or(Part::None, |typed| typed.part) {
-            Part::None => {
-                self.typed = Some(Typed {
-                    whole: Some(whole.unwrap_or(0)),
-                    part: Part::Point,
-                });
-                Ok(())
-            }
-            Part::Point | Part::Figures(..) => Err(Refused::KeyInhibited),
+        let typed = self.typed.unwrap_or(Typed::NOTHING);
+        if !self.has_point() || typed.part != Part::None {
+            return Err(Refused::KeyInhibited);
         }
+        self.typed = Some(Typed {
+            part: Part::Point,
+            ..typed
+        });
+        Ok(())
     }
 
-    /// Takes the last sign back. A number that is still highlighted goes as a whole; that is
-    /// assumed.
+    /// Takes the last sign back. A number that was there before goes as a whole; that is assumed.
     pub(crate) fn erase(&mut self) {
-        let next = match self.typed {
-            Some(Typed {
-                whole,
-                part: Part::Figures(count, row),
-            }) => Typed {
-                whole,
+        let typed = self.typed.unwrap_or(Typed::NOTHING);
+        self.typed = Some(match typed.part {
+            Part::Figures(count, row) => Typed {
                 part: match count {
                     0 | 1 => Part::Point,
                     _ => Part::Figures(count.saturating_sub(1), row / 10),
                 },
+                ..typed
             },
-            Some(Typed {
-                whole,
-                part: Part::Point,
-            }) => Typed {
-                whole,
+            Part::Point => Typed {
+                part: Part::None,
+                ..typed
+            },
+            Part::None => Typed {
+                whole: typed.whole / 10,
+                count: typed.count.saturating_sub(1),
                 part: Part::None,
             },
-            Some(Typed { whole, .. }) => Typed {
-                whole: whole.filter(|whole| *whole > 9).map(|whole| whole / 10),
-                part: Part::None,
-            },
-            None => Typed {
-                whole: None,
-                part: Part::None,
-            },
-        };
-        self.typed = Some(next);
+        });
     }
 }

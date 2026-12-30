@@ -148,8 +148,9 @@ fn along_the_plan_it_begins_with_all_of_it() {
     let shown = PageView::Utilities(UtilitiesView::Stretch(list));
     assert_eq!(bench.page(), shown);
     let nowhere = ScrollKeys {
-        up: false,
-        down: false,
+        first: 0,
+        in_view: 3,
+        rows: 1,
     };
     assert_eq!(bench.view().right, Right::Scroll(nowhere));
     assert_eq!(stretch(&mut bench, StretchTouch::Line(1)), REFUSED);

@@ -7,7 +7,8 @@ use sim3x_navigator::{
     WhenTouch,
 };
 
-use super::entries::{self, EDGE, ROWS, frame, row, shown};
+use super::entered::Around;
+use super::entries::{EDGE, ROWS, frame, row, shown};
 use super::keys::{Key, Look};
 use super::measured::measured;
 use super::pads;
@@ -19,9 +20,7 @@ use crate::faces::bold;
 /// messages under it (fig. 14-49).
 const HEADS: f32 = 37.0;
 const CREATE: Rect = Rect::new(80.0, 48.0, 388.0, 42.0);
-const LINES: Rect = Rect::new(80.0, 94.0, 388.0, 154.0);
-/// How far apart they are.
-pub(super) const LINE_PITCH: f32 = (LINES.h + entries::GAP) / 3.0;
+pub(super) const LINES: Rect = Rect::new(80.0, 94.0, 388.0, 154.0);
 /// The room for the time that is left at the end of a line, and what is left at either end.
 const REMAINING: f32 = 104.0;
 const MARGIN: f32 = 10.0;
@@ -179,16 +178,7 @@ fn of_line(canvas: &mut Canvas<'_>, place: Rect, line: &ReminderLine) {
     measured(canvas, at, style.right(), REMAINING, &left);
 }
 
-/// The keypad for a time that goes by, whose number has the figures of the hours, the minutes and
-/// the seconds in a row.
+/// The keypad for a time that goes by.
 pub(super) fn duration(canvas: &mut Canvas<'_>, name: &str, number: &NumberEntry) {
-    let written = number.value().map_or_else(
-        || NO_TIME.to_owned(),
-        |row| {
-            let row = row as u32;
-            let [hours, minutes, seconds] = [row / 10_000, row / 100 % 100, row % 100];
-            format!("{hours:02}:{minutes:02}:{seconds:02}")
-        },
-    );
-    pads::entry(canvas, name, &written, number.is_changed());
+    pads::entry(canvas, name, number, Around::unit(""));
 }

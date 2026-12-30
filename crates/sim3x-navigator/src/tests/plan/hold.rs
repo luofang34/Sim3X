@@ -123,9 +123,7 @@ fn a_number_that_is_none_is_refused_and_the_keypad_stays() {
         (HoldNumber::Course, &[3, 6, 1][..]),
         (HoldNumber::Time, &[0]),
         (HoldNumber::Time, &[1, 6, 0]),
-        (HoldNumber::Time, &[1, 0, 0, 0, 0]),
         (HoldNumber::Distance, &[0]),
-        (HoldNumber::Distance, &[1, 0, 0]),
         (HoldNumber::Cleared, &[2, 4, 0, 0]),
         (HoldNumber::Cleared, &[1, 2, 6, 0]),
     ] {
@@ -139,6 +137,21 @@ fn a_number_that_is_none_is_refused_and_the_keypad_stays() {
         assert!(matches!(page(&bench), PlanPageView::Number(..)));
         bench.touch(Touch::Back).unwrap();
         assert_eq!(hold(&bench), before);
+    }
+    for (number, places) in [
+        (HoldNumber::Course, 3),
+        (HoldNumber::Time, 4),
+        (HoldNumber::Distance, 2),
+        (HoldNumber::Cleared, 4),
+    ] {
+        let mut bench = opened();
+        if number == HoldNumber::Distance {
+            bench.hold(HoldTouch::Legs).unwrap();
+        }
+        bench.hold(HoldTouch::Number(number)).unwrap();
+        bench.digits(&[1, 0, 0, 0][..places]);
+        let one_more = bench.touch(Touch::Digit(0));
+        assert_eq!(one_more, Err(Refused::ValueOutOfRange), "{number:?}");
     }
 }
 

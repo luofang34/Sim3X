@@ -30,7 +30,7 @@ impl Plan {
     /// Where the list stands until the crew moves it: with the leg that is flown in view, and
     /// the point where it begins. That is assumed.
     fn top(&self) -> Scroll {
-        Scroll::at(self.active.map_or(0, |row| row.line.saturating_sub(1)))
+        Scroll::round(self.active.map(|row| row.line))
     }
 
     /// The first row to be told of a list that the crew has `moved`.

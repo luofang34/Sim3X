@@ -8,6 +8,7 @@ use sim3x_navigator::{
 };
 
 use super::bench::Bench;
+use super::entered::shows;
 use super::planning::{does, press, then};
 use super::walk::touches;
 use super::{Shots, ink};
@@ -199,7 +200,7 @@ fn a_time_is_written_with_what_it_is_counted_from() {
     does(&bench, &words);
     assert!(!ink(&bench).says("AM/PM"));
     let typed = then(bench, &[Touch::Digit(1), Touch::Digit(6), Touch::Digit(3)]);
-    assert!(ink(&typed).says("01:63 UTC"));
+    shows(&typed, "01:63 UTC", "dtttltttt");
     let bench = twelve();
     does(
         &bench,

@@ -8,6 +8,7 @@ use sim3x_navigator::{
 };
 
 use super::bench::Bench;
+use super::entered::shows;
 use super::planning::press;
 use super::{Shots, ink, touched};
 
@@ -185,12 +186,15 @@ fn each_number_has_its_keypad_and_the_waypoints_a_list() {
     let sign = |bench: &Bench| ink(bench).says("+/-");
     let altitude = [Touch::OtherSide, Touch::Digit(7)];
     let altitude = typing(DescentNumber::Altitude, &altitude);
-    assert!(sign(&altitude) && ink(&altitude).says("-7 FT"));
+    assert!(sign(&altitude));
+    shows(&altitude, "-00007 FT", "tddddlttt");
     assert_eq!(ink(&altitude).word("Enter").colour, Theme::WHITE);
     let rate = typing(DescentNumber::Rate, &[Touch::Digit(9)]);
-    assert!(!sign(&rate) && ink(&rate).says("9 FPM"));
+    assert!(!sign(&rate));
+    shows(&rate, "0009 FPM", "dddltttt");
     let offset = typing(DescentNumber::Offset, &[Touch::Digit(2)]);
-    assert!(!sign(&offset) && ink(&offset).says("2 NM"));
+    assert!(!sign(&offset));
+    shows(&offset, "02 NM", "dlttt");
     let list = on(begun(), DescentTouch::Target);
     let list = ink(&list);
     assert!(list.says("Select VNAV Target") && list.says("KTTD"));

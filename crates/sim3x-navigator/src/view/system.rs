@@ -14,12 +14,12 @@ use crate::satellites::{Provider, Quality, SATELLITES, Satellite, Solution};
 use crate::settings::Airspace;
 use crate::system::{Amount, Setting, SubKey, Switch, SystemKey, SystemPage};
 use crate::units::{AltitudeUnit, NavAngle};
+use crate::view::LINES_IN_VIEW;
 use crate::view::page::{DatabaseLine, PageView};
 
-/// Values of a list in view at once. Assumed.
-pub(crate) const CHOICES_IN_VIEW: usize = 4;
-/// The same of the list for a column beside the points of the plan (fig. 4-55).
-const COLUMNS_IN_VIEW: usize = 3;
+/// Values of a list in view at once: as many as other rows (fig. 4-55, 15-22 and 15-43), and all
+/// four of the list of the surfaces, whose rows are lower (fig. 15-26).
+const CHOICES_IN_VIEW: usize = 4;
 /// Lines that a page has at most.
 const LINES: usize = 8;
 
@@ -85,8 +85,8 @@ impl Setting {
     /// How many values of its list are in view at once.
     pub const fn in_view(self) -> usize {
         match self {
-            Self::PlanColumn(_) => COLUMNS_IN_VIEW,
-            _ => CHOICES_IN_VIEW,
+            Self::Surface => CHOICES_IN_VIEW,
+            _ => LINES_IN_VIEW,
         }
     }
 }

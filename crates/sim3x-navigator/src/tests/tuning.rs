@@ -219,6 +219,25 @@ fn on_the_keypads_of_the_utilities_no_radio_is_tuned() {
     }
 }
 
+#[test]
+fn the_keypad_tells_which_figures_the_crew_has_typed() {
+    let filled = |bench: &Bench| dial(bench).entry.filled();
+    let mut bench = Bench::new();
+    bench.touch(Touch::StandbyWindow).unwrap();
+    assert_eq!(filled(&bench), None);
+    // The 1 that was left out counts as typed.
+    for (digit, count) in [(2, 2), (7, 3), (2, 4), (5, 5)] {
+        bench.digits(&[digit]);
+        assert_eq!(filled(&bench), Some(count), "{digit}");
+    }
+    for count in [4, 3, 2, 0] {
+        bench.touch(Touch::Erase).unwrap();
+        assert_eq!(filled(&bench), Some(count));
+    }
+    bench.digits(&[1]);
+    assert_eq!(filled(&bench), Some(1));
+}
+
 // NTN-020, NTN-021
 #[test]
 fn the_leading_one_and_zeros_at_the_end_may_be_left_out() {

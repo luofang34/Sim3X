@@ -10,6 +10,7 @@ use sim3x_navigator::{
 use super::entries::shown;
 use super::measured::{leg_end, measured};
 use super::signs::symbol;
+use super::slider::Window;
 use super::writing::course;
 use crate::faces::bold;
 
@@ -33,16 +34,40 @@ const ACTIVE: f32 = 3.5;
 const BESIDE: f32 = 11.0;
 const PLATE: f32 = 17.0;
 
+/// The list and the map.
+const fn parts(of: &PreviewOf) -> [Rect; 2] {
+    match of {
+        PreviewOf::Plan | PreviewOf::Stored(_) => PLAN,
+        PreviewOf::Airway { .. } => AIRWAY,
+    }
+}
+
+/// The window of the list, whose slider stands between it and the map. No figure has a list that is
+/// too long for it: that is assumed.
+pub(super) fn window(page: &PreviewView) -> Window {
+    let [list, _] = parts(&page.of);
+    let mut rows = list.inset(3.0);
+    if let PreviewOf::Airway { .. } = page.of {
+        rows = rows.split_top(SEQUENCE).1;
+    }
+    Window {
+        rows,
+        gap: 0.0,
+        beside: 3.5,
+    }
+}
+
 pub(super) fn draw(canvas: &mut Canvas<'_>, page: &PreviewView) {
-    let ([list, map], title) = match &page.of {
-        PreviewOf::Plan | PreviewOf::Stored(_) => (PLAN, PreviewView::TITLE.to_owned()),
+    let [list, map] = parts(&page.of);
+    let title = match &page.of {
+        PreviewOf::Plan | PreviewOf::Stored(_) => PreviewView::TITLE.to_owned(),
         PreviewOf::Airway {
             airway,
             entry,
             exit,
         } => {
             let parts = [entry.ident.as_str(), airway.as_str(), exit.as_str()];
-            (AIRWAY, parts.join("."))
+            parts.join(".")
         }
     };
     let style = bold(PageCaps::ROW, Theme::WHITE);
@@ -57,15 +82,14 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, page: &PreviewView) {
 
 fn rows(canvas: &mut Canvas<'_>, page: &PreviewView, list: Rect) {
     canvas.rounded(list, 5.0, Some(Theme::BLACK), Some((1.5, Theme::EDGE)));
-    let mut inside = list.inset(3.0);
     if let PreviewOf::Airway { .. } = page.of {
-        let (head, below) = inside.split_top(SEQUENCE);
+        let (head, _) = list.inset(3.0).split_top(SEQUENCE);
         let style = bold(PageCaps::LABEL, Theme::WHITE);
         canvas.text_fitted(head.centre(), style, head.w, PreviewView::SEQUENCE);
-        inside = below;
     }
     for (nth, PreviewLine { row, course: flown }) in shown(&page.lines) {
-        let place = inside.cell([1, page.of.rows_in_view()], [0, nth], 0.0);
+        let rows = window(page).rows;
+        let place = rows.cell([1, page.of.rows_in_view()], [0, nth], 0.0);
         let (at, room) = (pt(place.x + 5.0, place.centre().y), place.w - 34.0);
         if let Some(flown) = &flown {
             // Smaller than the name of a waypoint, so that there is a gap between the two lines.

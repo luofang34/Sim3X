@@ -7,6 +7,7 @@ use sim3x_navigator::{
     UtilitiesView, UtilityTouch, WhenTouch,
 };
 
+use super::entered::Around;
 use super::keys::{Key, Look};
 use super::pads;
 use super::planning::{self, GRID, cell, named, only_for_planning};
@@ -79,13 +80,8 @@ pub(super) fn keys(page: &TripPlanView, writing: &Writing) -> Vec<Key> {
 
 pub(super) fn draw(canvas: &mut Canvas<'_>, page: &TripPlanView, writing: &Writing) {
     if let TripPlanView::GroundSpeed(entry) = page {
-        let value = writing.of_speed(entry.value());
-        return pads::entry(
-            canvas,
-            TripPlanView::GROUND_SPEED,
-            &value,
-            entry.is_changed(),
-        );
+        let around = Around::unit(writing.speed_unit());
+        return pads::entry(canvas, TripPlanView::GROUND_SPEED, entry, around);
     }
     title(
         canvas,

@@ -10,7 +10,7 @@ use crate::choices::choices;
 use crate::field::{Field, NAVIGATION_FIELDS};
 use crate::home::HomeKey;
 use crate::navigator::Navigator;
-use crate::number::NumberEntry;
+use crate::number::{COURSE_PLACES, NumberEntry};
 use crate::output::ToFrom;
 use crate::pages::{Page, Pages};
 use crate::procedures::ApproachFix;
@@ -293,7 +293,7 @@ impl Navigator {
             HoldKey::Hold(track) => {
                 self.ask_for(PlanRequest::Hold(track))?;
                 let shown = self.angle(track).map(|angle| angle.direction.get());
-                self.open_beside(GuidancePage::Course(NumberEntry::new(shown)))
+                self.open_beside(GuidancePage::Course(NumberEntry::new(shown, COURSE_PLACES)))
             }
             HoldKey::Release => self.ask_for(PlanRequest::Release),
             HoldKey::Suspend => self.ask_for(PlanRequest::Suspend),

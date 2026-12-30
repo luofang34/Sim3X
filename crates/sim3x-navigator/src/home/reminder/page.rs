@@ -169,7 +169,8 @@ impl Navigator {
             }
             ReminderTouch::Kind => ReminderPage::Kinds,
             ReminderTouch::Timer if reminder.has_timer() => {
-                ReminderPage::Timer(NumberEntry::of_time(reminder.timer.in_a_row()))
+                let timer = reminder.timer.in_a_row();
+                ReminderPage::Timer(NumberEntry::of_time(Some(timer), 3))
             }
             _ => return Err(Refused::KeyInhibited),
         };

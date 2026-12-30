@@ -3,14 +3,14 @@
 use sim_glass::{Canvas, Rect, Theme};
 use sim3x_navigator::{
     DescentView, FuelView, GuidanceView, HomeView, InfoView, NearestView, PageView, ProceduresView,
-    Right, TripPlanView, UtilitiesView, View,
+    TripPlanView, UtilitiesView, View,
 };
 
 use super::keys::Key;
+use super::slider::Listed;
 use super::writing::Writing;
 use super::{
-    entries, guidance, info, nearest, pads, plan, prediction, procedures, reminders, settings, sky,
-    start, utilities,
+    entries, guidance, info, nearest, pads, plan, procedures, settings, sky, start, utilities,
 };
 
 /// The page.
@@ -45,51 +45,6 @@ pub(super) fn keys(view: &View) -> Vec<Key> {
         PageView::Procedures(page) => procedures::keys(page),
         PageView::Utilities(page) => utilities::keys(page, writing),
         PageView::Databases(_) | PageView::Messages(_) | PageView::GpsStatus(_) => Vec::new(),
-    }
-}
-
-/// How far apart the rows are that a finger moves on the page, pixels: none on one whose rows stay
-/// where they are.
-pub(super) fn pitch(view: &View) -> Option<f32> {
-    let Right::Scroll(_) = view.right else {
-        return None;
-    };
-    match &view.page {
-        PageView::Utilities(UtilitiesView::Descent(_) | UtilitiesView::Stretch(_)) => {
-            Some(entries::ROW_PITCH)
-        }
-        PageView::Utilities(UtilitiesView::Date(_)) => Some(prediction::LIST_PITCH),
-        PageView::Utilities(UtilitiesView::Reminders(_)) => Some(reminders::LINE_PITCH),
-        PageView::Home(_)
-        | PageView::System(_)
-        | PageView::Nearest(NearestView::Menu(_))
-        | PageView::Utilities(_) => Some(settings::TILE_PITCH),
-        PageView::Owns(_) => Some(entries::OWN_PITCH),
-        PageView::Choice(page) => Some(entries::choice_pitch(page)),
-        PageView::Info(InfoView::Runways(_)) => Some(entries::VALUE_PITCH),
-        PageView::Settings(page) => settings::pitch(page.page),
-        PageView::Planning(_)
-        | PageView::Info(_)
-        | PageView::Nearest(_)
-        | PageView::Procedures(_)
-        | PageView::Messages(_)
-        | PageView::Recent(_)
-        | PageView::NearestFrequencies(_)
-        | PageView::Station(_)
-        | PageView::Plan(_) => Some(entries::ROW_PITCH),
-        PageView::Databases(_)
-        | PageView::Guidance(_)
-        | PageView::Updates(_)
-        | PageView::SelfTest(_)
-        | PageView::Number(_)
-        | PageView::Capacities(_)
-        | PageView::Dial(_)
-        | PageView::Find(_)
-        | PageView::Details(_)
-        | PageView::Own(_)
-        | PageView::OwnName(_)
-        | PageView::GpsStatus(_)
-        | PageView::Amount(_) => None,
     }
 }
 
@@ -133,6 +88,9 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, view: &View) {
 
 /// Draws what stands on the keys and is more than they say themselves.
 pub(super) fn over(canvas: &mut Canvas<'_>, view: &View) {
+    if let Some(list) = Listed::on(view) {
+        list.draw(canvas);
+    }
     match &view.page {
         PageView::Updates(page) => start::updates(canvas, page),
         PageView::Info(page) => info::over(canvas, page),

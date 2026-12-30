@@ -18,7 +18,7 @@ const HOUR: &str = "HR";
 const TALL: f32 = 0.8;
 
 /// The sign for a figure or a letter that is not known.
-const DASH: char = '_';
+pub(super) const DASH: char = '_';
 /// How long a dash is, of the room for one.
 const SHORT: f32 = 0.82;
 
@@ -74,6 +74,13 @@ fn lettered(
 pub(super) fn of_dashes(canvas: &mut Canvas<'_>, style: Text) -> Text {
     let wide = canvas.width(style, DASH.encode_utf8(&mut [0; 4]));
     style.sized(style.size * SHORT).in_cells(wide)
+}
+
+/// What stands `behind` figures of this `style`: what belongs to them, and a unit in its own.
+pub(super) fn split_unit(style: Text, behind: &str) -> [(Text, &str); 2] {
+    let at = unit_in(behind).map_or(behind.len(), |(before, _)| before);
+    let (figures, unit) = behind.split_at(at);
+    [(style, figures), (style.sized(below(style.size)), unit)]
 }
 
 /// `words` cut where dashes begin and end, each part with whether it is of them.

@@ -7,6 +7,7 @@ use sim3x_navigator::{
 };
 
 use super::bench::Bench;
+use super::entered::shows;
 use super::planning::{planning, press, press_word};
 use super::route::waypoint;
 use super::{PageView, ink, touched};
@@ -50,7 +51,7 @@ fn a_waypoint_of_the_plan_is_chosen_with_a_course_and_flown_to() {
     for digit in [2, 0, 4] {
         press(&mut bench, Touch::Digit(digit));
     }
-    assert_eq!(ink(&bench).word("204\u{b0}").colour, Theme::CYAN);
+    shows(&bench, "204\u{b0}", "ttlt");
     press(&mut bench, Touch::Enter);
     assert_eq!(ink(&bench).word("204\u{b0}").colour, Theme::CYAN);
     press_direct(&mut bench, "Activate", DirectTouch::Activate);

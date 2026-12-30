@@ -439,7 +439,7 @@ impl Navigator {
             UtilityTouch::Run if timer.can_run(*set) => timer.run(),
             UtilityTouch::Return => timer.begin_again(),
             UtilityTouch::Preset => {
-                let entry = NumberEntry::of_time(set.preset.in_a_row());
+                let entry = NumberEntry::of_time(Some(set.preset.in_a_row()), 3);
                 self.open_utility(UtilityPage::Preset(entry));
             }
             _ => return Err(Refused::KeyInhibited),
