@@ -22,10 +22,6 @@ use sim3x_navigator::{
 
 use crate::stations::cut;
 
-/// What the databases put behind the kind of an approach by satellites. The unit has a sign of its
-/// own for it, behind the name (fig. 6-17).
-const BY_SATELLITES: &str = " (GPS)";
-
 /// What the navigator is to be told of the procedures in `plan` while nobody flies it.
 pub(crate) fn of(plan: &FlightPlan) -> Procedures {
     let of = |kind| plan.procedure(kind_of(kind));
@@ -78,7 +74,7 @@ fn loaded(loaded: &Loaded) -> LoadedProcedure {
     LoadedProcedure {
         airport: cut(&loaded.airport),
         name: if is_approach {
-            name(&loaded.title)
+            cut(&loaded.title)
         } else {
             way(loaded)
         },
@@ -99,12 +95,6 @@ fn way(loaded: &Loaded) -> Text<24> {
     let parts = [first, Some(ident), last].into_iter().flatten();
     let parts: Vec<&str> = parts.collect();
     cut(&parts.join("."))
-}
-
-/// What the unit calls the procedure that the databases call `title`.
-pub(crate) fn name(title: &str) -> Text<24> {
-    let written: String = title.replacen(BY_SATELLITES, "", 1);
-    cut(&written)
 }
 
 /// How well satellites lead along an approach with that `guidance` (sec. 6.1). None if a radio aid

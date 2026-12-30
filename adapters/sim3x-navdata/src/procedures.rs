@@ -5,10 +5,10 @@ mod steps;
 #[cfg(test)]
 mod tests;
 mod text;
-mod title;
 
 use std::collections::HashMap;
 
+use avionics_navpacks::ApproachName;
 use flightdeck_map::cifp::{
     CifpDatabase, CifpLegSummary, CifpProcedureSummary, CifpTransitionSummary,
 };
@@ -308,7 +308,7 @@ fn head(
     let own = own.map(|branch| PublishedRoute::key(ident, Some(&branch.ident)));
     let also = own.filter(|key| *key != variant.key).collect();
     if kind == ProcedureKind::Approach {
-        let name = title::approach(ident, summary.route_type);
+        let name = ApproachName::of(ident, summary.route_type);
         let guidance = guidance.get(ident).copied().unwrap_or(name.guidance);
         return ProcedureHead {
             key: variant.key,
