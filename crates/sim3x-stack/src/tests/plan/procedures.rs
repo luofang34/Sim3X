@@ -132,7 +132,13 @@ fn the_page_offers_the_airports_of_the_plan() {
     };
     assert_eq!(view.airport.unwrap().as_str(), "KTST");
     planning.select(SelectionKey::Procedure);
-    assert_eq!(planning.named_in_list(), ["ILS 09", "RNAV 09"]);
+    assert_eq!(planning.named_in_list(), ["ILS 09", "RNAV 09", "VISUAL 09"]);
+    planning.touch(Touch::Down);
+    assert_eq!(
+        planning.named_in_list(),
+        ["RNAV 09", "VISUAL 09", "VISUAL 27"]
+    );
+    planning.touch(Touch::Up);
     planning.procedure(ProcedureTouch::Choose(0));
     planning.select(SelectionKey::Transition);
     assert_eq!(planning.named_in_list(), ["Vectors", "ALPHA"]);
@@ -306,4 +312,25 @@ fn a_hold_of_the_approach_is_flown_or_skipped_as_the_crew_says() {
     assert_eq!(planning.view().window, None);
     assert!(planning.flown().hold_ahead().is_none());
     planning.fly_until(|planning| planning.flies_to() == "RW09");
+}
+
+/// Sec. 6.13: a synthesized visual approach is listed under PROC - Approach and loads into the
+/// flight plan as a straight-in final leg to the threshold.
+#[test]
+fn a_visual_approach_is_listed_and_loaded_from_proc() {
+    let mut planning = Planning::to_the_field();
+    planning.procedure(ProcedureTouch::Kind(ProcedureKind::Approach));
+    planning.select(SelectionKey::Procedure);
+    let names = planning.named_in_list();
+    let line = names.iter().position(|name| name == "VISUAL 09").unwrap();
+    planning.procedure(ProcedureTouch::Choose(line));
+    planning.select(SelectionKey::LoadAndActivate);
+    assert_eq!(planning.idents(), ["BRAVO", "KTST", "VFF09", "RW09"]);
+    assert!(planning.flown().on_vectors());
+    assert!(
+        planning
+            .flown()
+            .final_path
+            .is_some_and(|p| p.descent.is_some())
+    );
 }
