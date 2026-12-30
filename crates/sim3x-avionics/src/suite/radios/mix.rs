@@ -219,6 +219,7 @@ impl Radios {
         let held = talks && kind == AudioPanelKind::OwnKeys;
         for heard in &mut hears {
             heard.from_deg = None;
+            heard.volume *= audio.volumes.speaker;
             heard.muted = heard.muted.or(held.then_some(MutedBy::TalkKey));
         }
         hears.extend(address.into_iter().flatten().map(|speaking| Heard {
@@ -363,7 +364,7 @@ impl Radios {
         if audio.marker_heard {
             hears.push(Heard {
                 muted: audio.marker_muted.map(|_| MutedBy::Crew),
-                ..heard(AudioSource::Marker, MARKER_VOLUME)
+                ..heard(AudioSource::Marker, audio.volumes.marker)
             });
         }
     }
@@ -403,12 +404,9 @@ impl Radios {
 /// The pilot and the copilot, as far as they speak to the passengers.
 type Address = [Option<Seat>; 2];
 
-/// How loud whoever speaks to the passengers is over the speaker, which has no volume of its own on
-/// the panel.
+/// How loud whoever speaks to the passengers is over the speaker, whose own volume is that of what
+/// is selected ("Adjusting Speaker Volume").
 const ADDRESS_VOLUME: f32 = 1.0;
-
-/// The marker beacon has no volume of its own on the panel.
-const MARKER_VOLUME: f32 = 0.7;
 
 /// Where `speaking` sits, degrees right of straight ahead of `listener`.
 const fn direction(listener: Seat, speaking: Seat) -> f32 {

@@ -3,6 +3,7 @@
 mod command;
 mod intercom;
 mod keys;
+mod knob;
 mod lamps;
 mod mix;
 mod panel;
@@ -19,6 +20,7 @@ use alloc::vec::Vec;
 use serde::{Deserialize, Serialize};
 
 pub use keys::{AudioKey, HeldKeys};
+pub use knob::{AudioKnob, Cursor, Distribution, PanelVolumes};
 pub use lamps::{AUDIO_LAMPS, AudioLamp, AudioLamps};
 pub use mix::{AudioMix, AudioSource, Headset, Heard, MutedBy, Seat};
 pub use panel::{AudioPanel, Isolation};
@@ -112,6 +114,7 @@ impl Radios {
         self.audio.follow_marker(sensed.marker);
         if sensed.audio_panel_works() {
             self.audio.hold_keys(dt_s);
+            self.audio.rest_knob(dt_s);
         } else {
             self.audio.lose_power();
         }

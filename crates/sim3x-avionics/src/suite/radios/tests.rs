@@ -3,6 +3,7 @@
 mod address;
 mod intercom;
 mod keys;
+mod knob;
 mod lamps;
 mod mix;
 mod speaker;

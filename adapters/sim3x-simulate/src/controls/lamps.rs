@@ -7,7 +7,7 @@ use sim3x_avionics::command::TunerId;
 use sim3x_avionics::suite::afcs::AfcsKey;
 use sim3x_avionics::suite::lamps::Lamps;
 use sim3x_avionics::suite::mode_lamps::{MODE_LAMPS, ModeLamps};
-use sim3x_avionics::suite::radios::{AUDIO_LAMPS, AudioLamp, AudioLamps, Seat};
+use sim3x_avionics::suite::radios::{AUDIO_LAMPS, AudioLamp, AudioLamps, AudioPanel, Seat};
 
 use super::MODE_CONTROLLER;
 use super::audio::AUDIO_PANEL;
@@ -29,8 +29,8 @@ const MODE_CONTROLLER_LAMPS: [FittedLamp<AfcsKey>; MODE_LAMPS.len()] = [
 
 const AUDIO_PANEL_LAMPS: [FittedLamp<AudioLamp>; AUDIO_LAMPS.len()] = {
     use AudioLamp::{
-        Auxiliary, Intercom, Marker, MarkerAudio, Microphone, Music, Radio, Recording, Speaker,
-        Squelch, Telephone,
+        Auxiliary, Intercom, Marker, MarkerAudio, Microphone, Music, Radio, Recording, Scale,
+        Speaker, Squelch, Telephone,
     };
     use TunerId::{Com, Nav};
     [
@@ -66,11 +66,25 @@ const AUDIO_PANEL_LAMPS: [FittedLamp<AudioLamp>; AUDIO_LAMPS.len()] = {
         FittedLamp::called(Marker(0), "marker_outer", "Outer marker lamp"),
         FittedLamp::called(Marker(1), "marker_middle", "Middle marker lamp"),
         FittedLamp::called(Marker(2), "marker_inner", "Inner marker lamp"),
+        FittedLamp::called(Scale(0), "scale_1", "Volume scale, bar 1"),
+        FittedLamp::called(Scale(1), "scale_2", "Volume scale, bar 2"),
+        FittedLamp::called(Scale(2), "scale_3", "Volume scale, bar 3"),
+        FittedLamp::called(Scale(3), "scale_4", "Volume scale, bar 4"),
+        FittedLamp::called(Scale(4), "scale_5", "Volume scale, bar 5"),
+        FittedLamp::called(Scale(5), "scale_6", "Volume scale, bar 6"),
+        FittedLamp::called(Scale(6), "scale_7", "Volume scale, bar 7"),
+        FittedLamp::called(Scale(7), "scale_8", "Volume scale, bar 8"),
     ]
 };
 
-/// How they are lit, in the order in which they are [`named`]. Dark before the first step.
-pub(crate) type Lit = [LampLight; MODE_LAMPS.len() + AUDIO_LAMPS.len()];
+/// How many there are.
+const LAMPS: usize = MODE_LAMPS.len() + AUDIO_LAMPS.len();
+
+/// How they are lit, in the order in which they are [`named`].
+pub(crate) type Lit = [LampLight; LAMPS];
+
+/// They before the first step.
+pub(crate) const DARK: Lit = [LampLight::white(0.0); LAMPS];
 
 /// All of them. The model of an aircraft knows which it has and where.
 pub(crate) fn named() -> Vec<PanelLamp> {
@@ -81,15 +95,32 @@ pub(crate) fn named() -> Vec<PanelLamp> {
     of_controller.chain(of_panel).collect()
 }
 
-/// The same lamps with the light that the avionics give them. What colour is seen is that of the
-/// lens, which the model of the aircraft has: those of the keys are white, as nothing is
-/// distributed, for which they turn blue (190-01134-12, "Blue-Select Mode").
-pub(crate) fn lit(controller: &ModeLamps, panel: &AudioLamps) -> Lit {
-    let mut lit = Lit::default();
-    let shares = shares(&MODE_CONTROLLER_LAMPS, controller);
-    let shares = shares.chain(self::shares(&AUDIO_PANEL_LAMPS, panel));
-    for (light, share) in lit.iter_mut().zip(shares) {
-        *light = LampLight::white(share.into());
+/// The blue of the lamps above the keys, as linear red, green and blue. How blue it is, is judged
+/// by the figure in 190-01134-12, "Blue-Select Mode".
+const BLUE: [f32; 3] = [0.15, 0.25, 1.0];
+
+/// The same lamps with the light that the avionics give them, those of the panel as it is set in
+/// `audio`. Most are white: what colour is seen of them is that of the lens, which the model of the
+/// aircraft has.
+pub(crate) fn lit(controller: &ModeLamps, panel: &AudioLamps, audio: &AudioPanel) -> Lit {
+    let mut lit = DARK;
+    let of_controller = shares(&MODE_CONTROLLER_LAMPS, controller);
+    let of_controller = of_controller.map(|share| LampLight::white(share.into()));
+    let lamps = AUDIO_PANEL_LAMPS.iter().map(FittedLamp::lamp);
+    let of_panel = shares(&AUDIO_PANEL_LAMPS, panel).zip(lamps);
+    let of_panel = of_panel.map(|(share, lamp)| {
+        let white = LampLight::white(share.into());
+        if audio.is_blue(lamp) {
+            LampLight {
+                colour: BLUE,
+                ..white
+            }
+        } else {
+            white
+        }
+    });
+    for (light, shines) in lit.iter_mut().zip(of_controller.chain(of_panel)) {
+        *light = shines;
     }
     lit
 }
