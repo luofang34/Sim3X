@@ -34,22 +34,32 @@ pub struct Airspace {
 impl Airspace {
     /// Its sides, each with its two ends.
     pub(crate) fn sides(&self) -> impl Iterator<Item = (LatLon, LatLon)> + '_ {
-        let ends = self.outline.iter().copied();
-        ends.clone().zip(ends.cycle().skip(1))
+        sides(&self.outline)
     }
 
-    /// Whether `at` is within its outline, by the crossings of a line going east.
+    /// Whether `at` is within its outline.
     #[must_use]
     pub fn is_over(&self, at: LatLon) -> bool {
-        self.sides().fold(false, |inside, (a, b)| {
-            let spans = (a.lat_deg > at.lat_deg) != (b.lat_deg > at.lat_deg);
-            let crosses = spans && {
-                let share = (at.lat_deg - a.lat_deg) / (b.lat_deg - a.lat_deg);
-                at.lon_deg < a.lon_deg + share * (b.lon_deg - a.lon_deg)
-            };
-            inside != crosses
-        })
+        surrounds(&self.outline, at)
     }
+}
+
+fn sides(outline: &[LatLon]) -> impl Iterator<Item = (LatLon, LatLon)> + '_ {
+    let ends = outline.iter().copied();
+    ends.clone().zip(ends.cycle().skip(1))
+}
+
+/// Whether `at` is within the closed `outline`, by the crossings of a line going east.
+#[must_use]
+pub fn surrounds(outline: &[LatLon], at: LatLon) -> bool {
+    sides(outline).fold(false, |inside, (a, b)| {
+        let spans = (a.lat_deg > at.lat_deg) != (b.lat_deg > at.lat_deg);
+        let crosses = spans && {
+            let share = (at.lat_deg - a.lat_deg) / (b.lat_deg - a.lat_deg);
+            at.lon_deg < a.lon_deg + share * (b.lon_deg - a.lon_deg)
+        };
+        inside != crosses
+    })
 }
 
 /// A leg of an airway.
@@ -260,6 +270,15 @@ pub struct SurfacePart {
     /// The closed outlines of an area, those of its holes among them; or the points along
     /// a line; or one place.
     pub outlines: Vec<Vec<LatLon>>,
+}
+
+impl SurfacePart {
+    /// Whether `at` is within it, if it is an area. A place in a hole lies inside two outlines.
+    #[must_use]
+    pub fn is_under(&self, at: LatLon) -> bool {
+        let around = self.outlines.iter().filter(|line| surrounds(line, at));
+        around.count() % 2 == 1
+    }
 }
 
 /// How places on the earth fall on a chart that is drawn to scale.

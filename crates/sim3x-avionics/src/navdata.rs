@@ -28,7 +28,7 @@ pub use around::{Around, Wanted, main_course};
 pub use questions::{EmptyNavDb, NavDb};
 pub use records::{
     Airspace, AirwayLeg, ChartScale, DirectoryEntry, Edition, ProcedureHead, PublishedRoute,
-    SatelliteChannel, StationFacts, SurfacePart, TerminalChart, Voice,
+    SatelliteChannel, StationFacts, SurfacePart, TerminalChart, Voice, surrounds,
 };
 
 /// `text` as the name of a point. A longer one is cut: it is only read by people, and a point

@@ -33,17 +33,6 @@ pub(super) enum Feature<'a> {
     Airspace(&'a Airspace),
 }
 
-/// Whether `at` lies inside `outline`.
-pub(crate) fn inside(outline: &[LatLon], at: LatLon) -> bool {
-    let next = outline.iter().cycle().skip(1);
-    outline.iter().zip(next).fold(false, |inside, (a, b)| {
-        let spans = (a.lat_deg > at.lat_deg) != (b.lat_deg > at.lat_deg);
-        let part = (at.lat_deg - a.lat_deg) / (b.lat_deg - a.lat_deg);
-        let crosses = spans && at.lon_deg < a.lon_deg + part * (b.lon_deg - a.lon_deg);
-        inside != crosses
-    })
-}
-
 /// How far `at` is from the line between `ends`.
 pub(super) fn from_line(at: Point, [a, b]: [Point; 2]) -> f32 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
@@ -82,7 +71,7 @@ pub(super) fn found<'a>(view: &View<'a>, map: &MapProjection, at: LatLon) -> Vec
         from_line(pointer, ends) < LINE_PX
     };
     let airways = around.airways.iter().filter(on_airway);
-    let spaces = around.airspaces.iter().filter(|s| inside(&s.outline, at));
+    let spaces = around.airspaces.iter().filter(|space| space.is_over(at));
     let mut found: Vec<Feature<'_>> = traffic
         .map(Feature::Traffic)
         .chain(points(view, apart))

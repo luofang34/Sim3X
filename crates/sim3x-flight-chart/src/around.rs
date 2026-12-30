@@ -1,10 +1,12 @@
 //! What a database knows around a map, lent as it is drawn.
 
+use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::navdata::{self, Around, NavPoint};
-use sim3x_chart::airports::RunwayEnd;
+use sim3x_chart::airports::{Runway, RunwayEnd};
 use sim3x_chart::airspace::Airspace;
 use sim3x_chart::airways::Airway;
 use sim3x_chart::points::Points;
+use sim3x_chart::surface::Part;
 
 /// The points `around`, with those `stored` by the crew.
 #[must_use]
@@ -24,6 +26,21 @@ pub fn airways<S>(around: &Around<S>) -> impl Iterator<Item = Airway<'_>> {
         level: leg.level,
         ends: leg.ends.each_ref().map(|end| end.at),
     })
+}
+
+/// The ground of the airports `around`, where it is known.
+pub fn grounds<S>(around: &Around<S>) -> impl Iterator<Item = Part<'_, Vec<LatLon>>> {
+    around.surface.iter().map(|part| Part {
+        kind: part.kind,
+        name: &part.name,
+        outlines: &part.outlines,
+    })
+}
+
+/// The runways of the airports `around` that are known whole.
+pub fn runways<S>(around: &Around<S>) -> impl Iterator<Item = Runway<'_>> {
+    let runways = around.airports.iter().flat_map(|it| &it.runways);
+    runways.map(navdata::Runway::lent)
 }
 
 /// The airspaces `around`.

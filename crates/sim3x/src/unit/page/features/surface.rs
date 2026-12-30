@@ -8,7 +8,7 @@ use sim3x_avionics::navdata::{SurfaceKind, SurfacePart, Wanted as _};
 use super::super::super::View;
 use super::super::super::act::Page;
 use super::super::super::detail::Shows;
-use super::found::{from_line, inside};
+use super::found::from_line;
 
 /// How far from the pointer the letters of a taxiway still count as touched, pixels.
 const LETTERS_PX: f32 = 16.0;
@@ -86,11 +86,7 @@ impl Here<'_> {
             | SurfaceKind::Ramp
             | SurfaceKind::DeicingPad
             | SurfaceKind::Building
-            | SurfaceKind::HotSpot => {
-                // A place in a hole lies inside two outlines.
-                let around = part.outlines.iter().filter(|line| inside(line, self.at));
-                (around.count() % 2 == 1).then_some(0.0)
-            }
+            | SurfaceKind::HotSpot => part.is_under(self.at).then_some(0.0),
         }
     }
 }
