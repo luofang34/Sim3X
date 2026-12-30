@@ -41,6 +41,8 @@ pub enum NearestList {
     Kind(WaypointKind),
     /// Airports with a frequency on which their weather is read out (sec. 12.11).
     Weather,
+    /// Heliports nearest to the aircraft.
+    Heliports,
 }
 
 /// A key of the page that leads to these lists (fig. 12-1). Those that come after the first
@@ -59,7 +61,7 @@ pub enum NearestKey {
 
 impl NearestKey {
     /// Every key, row by row.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Waypoints(NearestList::Kind(WaypointKind::Airport)),
         Self::Waypoints(NearestList::Kind(WaypointKind::Intersection)),
         Self::Waypoints(NearestList::Kind(WaypointKind::Vor)),
@@ -70,6 +72,7 @@ impl NearestKey {
         Self::Stations(Filter::Centres),
         Self::Stations(Filter::FlightServices),
         Self::Waypoints(NearestList::Weather),
+        Self::Waypoints(NearestList::Heliports),
     ];
 
     /// Its words.
@@ -77,6 +80,7 @@ impl NearestKey {
         match self {
             Self::Waypoints(NearestList::Kind(WaypointKind::Airport)) => "Airport",
             Self::Waypoints(NearestList::Kind(kind)) => kind.as_str(),
+            Self::Waypoints(NearestList::Heliports) => "Heliport",
             Self::Waypoints(NearestList::Weather) => "WX FREQ",
             Self::User => "User WPT",
             Self::Airspace => "Airspace",
@@ -181,6 +185,7 @@ impl Navigator {
                 Search::NearestAirports(self.memory.settings.nearest)
             }
             NearestList::Kind(kind) => Search::Nearest(kind),
+            NearestList::Heliports => Search::NearestHeliports(self.memory.settings.nearest),
             NearestList::Weather => Search::NearestWeather,
         }
     }

@@ -125,9 +125,8 @@ impl Navigator {
                 self.open_preview(PreviewWay::Waypoint(airport));
                 return Ok(());
             }
-            AirportKey::Weather | AirportKey::Notices => {
-                return self.not_available();
-            }
+            AirportKey::Weather => InfoPage::Weather(airport),
+            AirportKey::Notices => InfoPage::Notices(airport, Scroll::default()),
         });
         Ok(())
     }
@@ -196,12 +195,18 @@ impl Navigator {
         self.vrp(nth)
     }
 
+    pub(crate) fn notam_count(&self) -> usize {
+        let notams = self.airport_facts().map(|airport| &airport.notams);
+        notams.map_or(0, |notams| notams.iter().flatten().count())
+    }
+
     /// The rows of the list that `page` has, and how many of them are in view.
     pub(crate) fn info_rows(&self, page: InfoPage) -> [usize; 2] {
         match page {
             InfoPage::Runways(..) => [self.runway_count(), LINES_IN_VIEW],
             InfoPage::Services(..) => [self.service_count(), LINES_IN_VIEW],
             InfoPage::Vrps(..) => [self.vrp_count(), LINES_IN_VIEW],
+            InfoPage::Notices(..) => [self.notam_count(), LINES_IN_VIEW],
             _ => [0, 0],
         }
     }

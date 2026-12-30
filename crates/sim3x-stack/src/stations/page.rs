@@ -61,7 +61,10 @@ impl Stations {
         let page = page.or(self.places(stack, fms, db).map(PageAnswer::Places));
         let page = page.or(self.airways(unit, db).map(PageAnswer::Airways));
         let page = page.or(self.preview(stack, suite, db).map(PageAnswer::Preview));
-        let page = page.or(self.facts(unit, fms, utc_s, db).map(PageAnswer::Facts));
+        let weather = suite.sensed.weather.as_ref();
+        let page = page.or(self
+            .facts(unit, fms, weather, utc_s, db)
+            .map(PageAnswer::Facts));
         let page = page.or(self.user(unit, fms, db).map(PageAnswer::User));
         let page = page.or(self.procedures(unit, db).map(PageAnswer::Procedures));
         let page = page.or(self.pointed(unit, suite, db).map(PageAnswer::Pointed));

@@ -15,6 +15,18 @@ pub const SERVICES: usize = 40;
 /// How many visual reporting points near an airport the unit is told.
 pub const VRPS: usize = 20;
 
+/// How many airport notices (NOTAMs) the unit is told.
+pub const NOTAMS: usize = 8;
+
+/// Surface weather and forecast text associated with an airport.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct AirportWeather {
+    /// Latest METAR observation text, if received.
+    pub metar: Option<Text<64>>,
+    /// Latest TAF forecast text, if received.
+    pub forecast: Option<Text<64>>,
+}
+
 /// All that is known of a waypoint. What is not is none, or has no signs.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Facts {
@@ -89,6 +101,10 @@ pub struct AirportFacts {
     pub services: [Option<Service>; SERVICES],
     /// Visual reporting points near it, nearest first (sec. 7.2.9).
     pub vrps: [Option<VrpEntry>; VRPS],
+    /// Latest METAR and TAF reports for this airport.
+    pub weather: AirportWeather,
+    /// Active NOTAMs for this airport.
+    pub notams: [Option<Text<64>>; NOTAMS],
 }
 
 /// A runway.

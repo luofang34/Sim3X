@@ -3,7 +3,9 @@
 use sim3x_lines::{Direction, Latitude, Longitude, Miles};
 
 use crate::frequency::Frequency;
-use crate::info::{AirportKey, Facts, InfoPage, RunwayFacts, Service, Subject, VrpEntry};
+use crate::info::{
+    AirportKey, AirportWeather, Facts, InfoPage, RunwayFacts, Service, Subject, VrpEntry,
+};
 use crate::navigator::Navigator;
 use crate::place::WrittenAngle;
 use crate::plan::{Place, PointName, Waypoint, WaypointKind};
@@ -36,8 +38,30 @@ pub enum InfoView {
     Service(ServiceView),
     /// Visual reporting points near an airport (sec. 7.2.9, fig. 7-16).
     Vrps(VrpsView),
+    /// Latest METAR and TAF reports for an airport.
+    Weather(WeatherInfoView),
+    /// Active NOTAMs for an airport.
+    Notices(NoticesView),
     /// An airspace (fig. 12-19).
     Airspace(AirspaceView),
+}
+
+/// Weather observations and forecast for an airport.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WeatherInfoView {
+    /// Airport identifier.
+    pub airport: PointName,
+    /// METAR and TAF text.
+    pub weather: AirportWeather,
+}
+
+/// Active NOTAMs for an airport.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NoticesView {
+    /// Airport identifier.
+    pub airport: PointName,
+    /// Visible NOTAM text rows.
+    pub lines: [Option<Text<64>>; LINES_IN_VIEW],
 }
 
 impl InfoView {
@@ -227,6 +251,27 @@ impl Navigator {
                     lines: core::array::from_fn(|line| {
                         self.vrp(first.saturating_add(line)).copied()
                     }),
+                }))
+            }
+            InfoPage::Weather(airport) => {
+                let weather = self
+                    .airport_facts()
+                    .map_or_else(AirportWeather::default, |facts| facts.weather);
+                Some(InfoView::Weather(WeatherInfoView {
+                    airport: airport.ident,
+                    weather,
+                }))
+            }
+            InfoPage::Notices(airport, scroll) => {
+                let first = scroll.first(self.notam_count(), LINES_IN_VIEW);
+                let notams = self.airport_facts().map(|facts| &facts.notams);
+                let mut iter = notams
+                    .into_iter()
+                    .flat_map(|list| list.iter().flatten().copied())
+                    .skip(first);
+                Some(InfoView::Notices(NoticesView {
+                    airport: airport.ident,
+                    lines: core::array::from_fn(|_| iter.next()),
                 }))
             }
             InfoPage::Airspace(_) => None,

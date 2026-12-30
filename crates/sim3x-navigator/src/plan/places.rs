@@ -35,6 +35,8 @@ pub enum Search {
     /// The airports nearest to the aircraft, not further than [`NEAREST_NM`], of those that the
     /// crew wants to see (sec. 15.4.3).
     NearestAirports(NearestAirports),
+    /// Heliports nearest to the aircraft, not further than [`NEAREST_NM`].
+    NearestHeliports(NearestAirports),
     /// Those of a list from which the crew chooses.
     Sought(Sought),
     /// The waypoints of a kind nearest to the aircraft, not further than [`NEAREST_NM`].

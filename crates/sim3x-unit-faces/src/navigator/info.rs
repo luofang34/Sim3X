@@ -8,6 +8,8 @@ use sim3x_navigator::{
     WaypointKind,
 };
 
+mod reports;
+
 use super::airspace;
 use super::entries::{self, ROWS, VALUES, frame, needle, parts, row, rule, shown};
 use super::keys::{Key, Look};
@@ -61,6 +63,7 @@ pub(super) fn keys(page: &InfoView, writing: &Writing) -> Vec<Key> {
         InfoView::Runways(page) => of_runways(page),
         InfoView::Services(page) => of_services(page, writing),
         InfoView::Vrps(page) => of_vrps(page),
+        InfoView::Weather(_) | InfoView::Notices(_) => Vec::new(),
         InfoView::Airspace(page) => airspace::of_one(page),
         InfoView::Service(page) => {
             let touch = touch(InfoTouch::Detailed);
@@ -167,6 +170,8 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, page: &InfoView, writing: &Writing) 
         InfoView::Runways(_) => title(canvas, RunwaysView::TITLE),
         InfoView::Services(page) => services(canvas, page),
         InfoView::Vrps(page) => title(canvas, &format!("{} - Nearest VRPs", page.airport.as_str())),
+        InfoView::Weather(page) => reports::weather(canvas, page),
+        InfoView::Notices(page) => reports::notices(canvas, page),
         InfoView::Airspace(page) => airspace::one(canvas, page, writing),
         InfoView::Service(page) => {
             let Service { name, details, .. } = &page.service;

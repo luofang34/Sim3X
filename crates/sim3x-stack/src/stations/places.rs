@@ -37,9 +37,10 @@ impl Stations {
                 let around = plan.and_then(|plan| middle(around, plan));
                 (around.or(from_here), NAMES_NM)
             }
-            Search::NearestAirports(_) | Search::Nearest(_) | Search::NearestWeather => {
-                (from_here, LIST_NM)
-            }
+            Search::NearestAirports(_)
+            | Search::NearestHeliports(_)
+            | Search::Nearest(_)
+            | Search::NearestWeather => (from_here, LIST_NM),
             Search::Sought(sought) => {
                 self.follow_aboard(&sought::aboard(sought.source, plan, fms));
                 (from_here, sought::holds_for_nm(sought.source))
@@ -78,6 +79,10 @@ impl Stations {
                 let own = &fms.user_points;
                 let airports = from_here.map(|here| nearest::airports(here, wanted, own, db));
                 answer(search, airports.into_iter().flatten())
+            }
+            Search::NearestHeliports(wanted) => {
+                let pads = from_here.map(|here| nearest::heliports(here, wanted, db));
+                answer(search, pads.into_iter().flatten())
             }
             Search::Nearest(WaypointKind::User) => {
                 let points = from_here.map(|here| own::near(here, &fms.user_points));

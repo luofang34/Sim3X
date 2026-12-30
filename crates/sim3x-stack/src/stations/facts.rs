@@ -1,5 +1,8 @@
 //! What the databases tell the navigator of the waypoint whose page it shows.
 
+#[cfg(test)]
+mod tests;
+
 use alloc::vec::Vec;
 
 use sim3x_avionics::earth::LatLon;
@@ -8,10 +11,11 @@ use sim3x_avionics::navdata::{
     NavaidMark, PointKind, Runway, RunwayLights, StationClass, Traffic as Turns, Usage,
 };
 use sim3x_avionics::regions;
+use sim3x_avionics::sensed::Weather;
 use sim3x_avionics::suite::fms::Fms;
 use sim3x_navigator::{
-    AirportFacts, Facts, Lights, Navigator, Place, RunwayFacts, Service, Side, Text, Traffic,
-    UserFacts, VRPS, VrpEntry, Waypoint, WaypointKind,
+    AirportFacts, AirportWeather, Facts, Lights, NOTAMS, Navigator, Place, RunwayFacts, Service,
+    Side, Text, Traffic, UserFacts, VRPS, VrpEntry, Waypoint, WaypointKind,
 };
 
 use super::kinds::{cut, notes};
@@ -32,6 +36,7 @@ impl Stations {
         &mut self,
         unit: &Navigator,
         fms: &Fms,
+        weather: Option<&Weather>,
         utc_s: Option<f64>,
         db: &dyn NavDb,
     ) -> Option<Facts> {
@@ -41,7 +46,10 @@ impl Stations {
         };
         self.follow_own(&fms.user_points);
         let known = self.facts.filter(|(of, _)| *of == asked);
-        let (_, facts) = known.unwrap_or_else(|| (asked, facts(asked, fms, utc_s, db)));
+        let (_, mut facts) = known.unwrap_or_else(|| (asked, facts(asked, fms, utc_s, db)));
+        if let Some(airport) = facts.airport.as_mut() {
+            (airport.weather, airport.notams) = reports(asked.ident.as_str(), weather);
+        }
         self.facts = Some((asked, facts));
         Some(Facts {
             place: seen_from(Here::of(unit), facts.place),
@@ -209,7 +217,57 @@ fn of(airport: &Airport, utc_s: Option<f64>, db: &dyn NavDb) -> AirportFacts {
         runways: core::array::from_fn(|_| runways.next()),
         services: core::array::from_fn(|_| services.next()),
         vrps: core::array::from_fn(|_| vrps.next()),
+        weather: AirportWeather::default(),
+        notams: [None; NOTAMS],
     }
+}
+
+/// Extracts latest METAR, TAF, and NOTAM text for `ident` from live weather reports.
+fn reports(ident: &str, weather: Option<&Weather>) -> (AirportWeather, [Option<Text<64>>; NOTAMS]) {
+    let Some(weather) = weather else {
+        return (AirportWeather::default(), [None; NOTAMS]);
+    };
+    let metar = weather
+        .metars
+        .iter()
+        .find(|report| report.ident.eq_ignore_ascii_case(ident))
+        .map(|report| clean_text(&report.text));
+    let forecast = weather
+        .forecasts
+        .iter()
+        .find(|report| report.ident.eq_ignore_ascii_case(ident))
+        .map(|report| clean_text(&report.text));
+    let mut notam_iter = weather
+        .notams
+        .iter()
+        .filter(|note| note.ident.eq_ignore_ascii_case(ident))
+        .map(|note| clean_text(&note.text));
+    let notams = core::array::from_fn(|_| notam_iter.next());
+    (AirportWeather { metar, forecast }, notams)
+}
+
+fn clean_text(raw: &str) -> Text<64> {
+    let mut buf = [b' '; 64];
+    let mut len = 0_usize;
+    for byte in raw.bytes() {
+        if len >= buf.len() {
+            break;
+        }
+        let cleaned = if byte == b' ' || byte.is_ascii_graphic() {
+            byte
+        } else {
+            b' '
+        };
+        if let Some(slot) = buf.get_mut(len) {
+            *slot = cleaned;
+            len = len.wrapping_add(1);
+        }
+    }
+    let slice = buf.get(..len).unwrap_or_default();
+    core::str::from_utf8(slice)
+        .ok()
+        .and_then(|s| Text::new(s.trim()).ok())
+        .unwrap_or(Text::EMPTY)
 }
 
 /// A frequency that a radio of the unit can be tuned to.

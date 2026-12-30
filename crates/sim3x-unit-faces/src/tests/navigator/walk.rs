@@ -161,6 +161,8 @@ fn kind_of_info(page: &InfoView) -> String {
         InfoView::Runway(_) => "runway",
         InfoView::Runways(_) => "runways",
         InfoView::Vrps(_) => "vrps",
+        InfoView::Weather(_) => "weather",
+        InfoView::Notices(_) => "notices",
         InfoView::Services(_) => "frequencies",
         InfoView::Service(_) => "frequency",
         InfoView::Airspace(_) => "airspace",
@@ -174,6 +176,7 @@ fn kind_of_nearest(page: &NearestView) -> String {
         NearestView::Menu([[first, ..], _]) => format!("menu_{}", first.unwrap().as_str()),
         NearestView::Waypoints(page) => match page.list {
             NearestList::Kind(kind) => kind.as_str().to_owned(),
+            NearestList::Heliports => "heliports".to_owned(),
             NearestList::Weather => "weather".to_owned(),
         },
         NearestView::Stations(page) => page.filter.as_str().to_owned(),

@@ -59,8 +59,8 @@ pub use hazards::{
 };
 pub use hold::HoldView;
 pub use info::{
-    AirportView, BesideView, InfoView, PointView, RunwayView, RunwaysView, ServiceView,
-    ServicesView, VrpsView,
+    AirportView, BesideView, InfoView, NoticesView, PointView, RunwayView, RunwaysView,
+    ServiceView, ServicesView, VrpsView, WeatherInfoView,
 };
 pub use knobs::KnobWords;
 pub use map::{
