@@ -10,7 +10,7 @@ use super::nearest::ORANGE;
 use super::preview::{of_plan, on_map, on_screen};
 use super::route::text;
 use super::{benches, ink, picture};
-use crate::navigator::{AIRWAY, PLAN};
+use crate::navigator::{AIRWAY, PLAN, room};
 
 /// Where the map of a page is on the screen, if there is one on it.
 fn map_of(page: &Ink) -> Option<Rect> {
@@ -24,16 +24,19 @@ fn map_of(page: &Ink) -> Option<Rect> {
         .find(is_ground)
 }
 
+/// What is drawn on `map` in the colours of the signs.
+fn coloured(page: &Ink, map: Rect) -> impl Iterator<Item = &Shape> {
+    let shapes = page.fills.iter().chain(&page.strokes);
+    shapes.filter(move |shape| {
+        [Theme::FOCUS, Theme::MAGENTA, ORANGE].contains(&shape.colour)
+            && map.contains(shape.over.centre())
+    })
+}
+
 /// The parts of the signs on `map`. A plate is wider than they are, and a leg longer.
 fn signs(page: &Ink, map: Rect) -> Vec<&Shape> {
-    let is_sign = |shape: &&Shape| {
-        [Theme::FOCUS, Theme::MAGENTA, ORANGE].contains(&shape.colour)
-            && shape.over.w < 18.0
-            && shape.over.h < 18.0
-            && map.contains(shape.over.centre())
-    };
-    let shapes = page.fills.iter().chain(&page.strokes);
-    shapes.filter(is_sign).collect()
+    let is_sign = |shape: &&Shape| shape.over.w < 18.0 && shape.over.h < 18.0;
+    coloured(page, map).filter(is_sign).collect()
 }
 
 /// The plates on `map` with what stands on them: the ground right under some words. That of the
@@ -108,16 +111,39 @@ fn alone(kind: WaypointKind, aircraft: Option<[f32; 2]>) -> Bench {
     bench
 }
 
+const KINDS: [WaypointKind; 6] = [
+    WaypointKind::Airport,
+    WaypointKind::Intersection,
+    WaypointKind::Vor,
+    WaypointKind::Ndb,
+    WaypointKind::User,
+    WaypointKind::Visual,
+];
+
+/// How far a sign reaches is told where it is drawn and where its room is.
+#[test]
+fn a_sign_stays_in_the_room_that_is_kept_for_it() {
+    for kind in KINDS {
+        let page = ink(&alone(kind, None));
+        let map = on_screen(PLAN[1]);
+        let kept = room(map.centre(), kind);
+        let parts: Vec<Rect> = coloured(&page, map).map(|part| part.reach).collect();
+        assert!(!parts.is_empty(), "{kind:?}");
+        for part in &parts {
+            assert!(lies_in(*part, kept), "{kind:?} {part:?} {kept:?}");
+        }
+        // Nor is there much more of it than the sign needs.
+        let sides: [fn(&Rect) -> f32; 2] = [|of| of.x, |of| -of.right()];
+        for side in sides {
+            let drawn = parts.iter().map(side).reduce(f32::min).unwrap();
+            assert!(drawn - side(&kept) < 0.3, "{kind:?} {parts:?} {kept:?}");
+        }
+    }
+}
+
 #[test]
 fn a_point_keeps_its_name_whatever_its_sign_is() {
-    for kind in [
-        WaypointKind::Airport,
-        WaypointKind::Intersection,
-        WaypointKind::Vor,
-        WaypointKind::Ndb,
-        WaypointKind::User,
-        WaypointKind::Visual,
-    ] {
+    for kind in KINDS {
         let page = ink(&alone(kind, None));
         let name = plates(&page, on_screen(PLAN[1]));
         assert!(matches!(name[..], [("ALONE", _)]), "{kind:?} {name:?}");
