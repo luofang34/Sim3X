@@ -11,6 +11,7 @@ use sim3x_lines::{Radio, Refused, SupplyInput};
 use sim3x_stack::{Feeds, Fitting, Kept, Stack, ToNavigator, ToStandby, Told};
 
 use super::{Installation, Primary, Readings, cockpit_lux};
+use crate::lights::Following;
 use crate::satellites;
 use crate::voice::Tuned;
 
@@ -67,6 +68,8 @@ impl Installation {
         readings: &Readings<'_>,
         dt_s: f64,
     ) {
+        // Where a dimmer stands meanwhile is of no account when they come back.
+        self.following = Following::default();
         let mut sensed = Sensed {
             uptime_s: self.uptime_s,
             display_unpowered: true,
@@ -127,6 +130,7 @@ impl Installation {
             variation_deg: Some(self.suite.flight.variation_deg),
             sensors: self.stack.sensors(&self.suite),
             user_store: self.stack.user_store(&self.suite),
+            dimmer: self.following.navigator(),
             ..ToNavigator::default()
         };
         if let Some(unit) = self.stack.navigator() {

@@ -24,8 +24,6 @@ pub struct Cockpit {
     pub push_to_talk: [bool; 2],
     /// A controller or another pilot is sending on the active frequency of each radio.
     pub others_send: [bool; 2],
-    /// The dimmer of the cockpit's lights, zero to one, where it is wired to the displays.
-    pub light_bus: Option<f32>,
     /// The crew's own devices whose radio link can be heard, by name, such as a tablet.
     pub devices: Vec<String>,
     /// The key of a transponder in the panel that takes figures back is held.

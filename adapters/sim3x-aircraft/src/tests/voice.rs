@@ -162,15 +162,12 @@ fn an_airport_reads_out_the_weather_it_has() {
 }
 
 #[test]
-fn the_dimmer_and_the_devices_in_the_cockpit_reach_the_display() {
+fn the_devices_in_the_cockpit_reach_the_display() {
     let mut flown = Flown::at(FIELD, 70.0);
     flown.step();
-    assert_eq!(flown.deck.suite.sensed.light_bus, None);
-    flown.cockpit.light_bus = Some(0.4);
     flown.cockpit.devices = vec!["Tablet".to_owned()];
     flown.radio(RadioCommand::Link(LinkCommand::Switch(true)));
     flown.step();
     let suite = &flown.deck.suite;
-    assert_eq!(suite.sensed.light_bus, Some(0.4));
     assert_eq!(suite.radios.wireless.found, ["Tablet"]);
 }

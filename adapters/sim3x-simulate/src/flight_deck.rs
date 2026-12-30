@@ -13,7 +13,7 @@ use sim_avionics_bay::{
 };
 use sim_core::{TICKS_PER_SECOND, TickSpan};
 use sim3x::face::{Handle, Move};
-use sim3x_aircraft::{Cockpit, Installation, servo_demand};
+use sim3x_aircraft::{Cockpit, Installation, LightWiring, servo_demand};
 use sim3x_avionics::command::{Command, NavCommand, Select};
 use sim3x_avionics::sensed::Yoke;
 use sim3x_avionics::sensed::failures::{Failure, Listed};
@@ -60,7 +60,7 @@ pub struct FlightDeck {
 impl FlightDeck {
     pub(crate) fn on(
         aboard: Rc<Aboard>,
-        (suite, beside): (Suite, Fitting),
+        (suite, beside, lights): (Suite, Fitting, LightWiring),
         database: Arc<Sim3xNavDb>,
         power: PowerOn,
     ) -> Self {
@@ -71,6 +71,7 @@ impl FlightDeck {
             ..
         } = power;
         let mut installation = Installation::new(suite, on_for_s);
+        installation.lights = lights;
         if let Err(refused) = installation.fit_units(&beside, &aboard.kept()) {
             error!(
                 ?refused,
@@ -222,7 +223,7 @@ impl InstalledAvionics for FlightDeck {
         let traffic = readings::heard(readings.traffic);
         let electrics = self.buses.read(readings.signals);
         let cockpit = Cockpit {
-            // The simulator has a key for the pilot alone, nobody else on the air, and no dimmer.
+            // The simulator has a key for the pilot alone, and nobody else on the air.
             push_to_talk: [self.aboard.talks(), false],
             clear_is_held: self.on_units.clear_is_held(),
             standby_power_is_held: self.on_units.standby_power_is_held(),

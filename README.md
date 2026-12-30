@@ -225,8 +225,9 @@ radio does not come to this program, so it has nothing to play back.
 With `Light Bus` as the backlight control, the display is as bright as X-Plane's first knob for the brightness of the
 instruments is turned up, `sim/cockpit2/switches/instrument_brightness_ratio[0]`. It is never darker than 5 percent.
 With the knob turned off, as by day, the light in the cockpit decides instead. Which knob in the cockpit that is, and
-whether there is one, is up to the aircraft. The other simulators tell of no such knob yet, and there the choice is not
-offered.
+whether there is one, is up to the aircraft. FlightGear and Flight Simulator tell of no such knob yet, and there the
+choice is not offered. Nor is it in Simulate: the aircraft there has two dimmers, but whether the displays of N642SP are
+wired to one of them is not known.
 
 The avionics live on the first two buses of the aircraft, either of which is enough, and the panel's volts are
 those of the higher one. Without both they lose their power, as beside FlightGear.
