@@ -1,7 +1,7 @@
 //! What the database knows of a point that its symbol shows.
 
 use sim3x_avionics::navdata::{
-    Airport, AirportMark, NavDb, NavPoint, NavaidMark, PointKind, Site, Surface, Usage,
+    AirportMark, NavDb, NavPoint, NavaidMark, PointKind, Site, Surface, Usage, main_course,
 };
 use sim3x_chart::symbols::Known;
 
@@ -9,13 +9,6 @@ use sim3x_chart::symbols::Known;
 const SAME_NM: f64 = 0.02;
 /// More than stand at one place.
 const TOGETHER: usize = 8;
-
-/// The true course of the longest runway of `airport`.
-#[must_use]
-pub fn main_course(airport: &Airport) -> Option<f64> {
-    let [end, _] = &airport.runways.first()?.ends;
-    Some(end.course_deg)
-}
 
 /// What `db` knows of `point`.
 #[must_use]

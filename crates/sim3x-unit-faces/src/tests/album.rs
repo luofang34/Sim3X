@@ -45,6 +45,18 @@ fn every_word_has_room_of_its_own_on_the_screen() {
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
 
+/// The faces have a question mark for the end of a line and for what else has no letter.
+#[test]
+fn a_word_is_never_more_than_one_line() {
+    for (name, frame) in shots() {
+        let words = Ink::of(&frame).words;
+        let broken = words
+            .iter()
+            .find(|word| word.text.contains(char::is_control));
+        assert!(broken.is_none(), "{name}: {broken:?}");
+    }
+}
+
 #[test]
 #[ignore = "writes frames for pictures to look at"]
 fn write_frames() {

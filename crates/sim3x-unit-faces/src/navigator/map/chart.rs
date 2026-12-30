@@ -12,7 +12,7 @@ use sim3x_navigator::{MapLooks, MapPageView, MapRange};
 
 use super::super::measured::rimmed;
 use super::marks::{self, Layer};
-use super::{ACTIVE, LENGTH, MAP, OnMap, projection};
+use super::{ACTIVE, LENGTH, MAP, OnMap, pan, projection};
 use crate::faces::bold;
 
 /// How large the aircraft is.
@@ -61,6 +61,9 @@ pub(super) fn draw(
             around(canvas, (page, looks), map, on_map);
             flown(canvas, map, on_map);
             aircraft(canvas, map, looks);
+            if let Some(moved) = &page.pan {
+                pan::pointer(canvas, moved, map, on_map);
+            }
         });
     })
 }
@@ -86,14 +89,21 @@ fn around(
     }
 }
 
-/// Whether the map of the `page` has the ring round the aircraft.
+/// Whether the map of the `page` has the ring round the aircraft. No figure of one that is moved has
+/// it (fig. 8-38 to 8-40).
 fn has_ring(page: &MapPageView) -> bool {
-    page.shows.setup().own.ring
+    page.shows.setup().own.ring && page.pan.is_none()
 }
 
 fn at(looks: &MapLooks) -> LatLon {
     let (latitude, longitude) = looks.at;
     LatLon::new(latitude.get(), longitude.get())
+}
+
+/// Where the aircraft is on the `map`.
+fn place(map: &MapProjection, looks: &MapLooks) -> Point {
+    let at = at(looks);
+    map.project(at.lat_deg, at.lon_deg)
 }
 
 /// The plan.
@@ -160,7 +170,8 @@ fn vector(canvas: &mut Canvas<'_>, map: &MapProjection, looks: &MapLooks) {
         return;
     };
     let to = at(looks).moved(track.get(), nm);
-    let line = [map.rect.centre(), map.project(to.lat_deg, to.lon_deg)];
+    let from = place(map, looks);
+    let line = [from, map.project(to.lat_deg, to.lon_deg)];
     let [_, end] = line;
     canvas.path(&line, EDGED, Theme::BLACK);
     patterned(canvas, map.rect, &line, DASHES, LINE, Theme::CYAN);
@@ -173,7 +184,7 @@ fn vector(canvas: &mut Canvas<'_>, map: &MapProjection, looks: &MapLooks) {
 
 /// The aircraft, the nose of which is where it is.
 fn aircraft(canvas: &mut Canvas<'_>, map: &MapProjection, looks: &MapLooks) {
-    let at = map.rect.centre();
+    let at = place(map, looks);
     let Some(nose) = looks.nose else {
         let [white, black] = DISC;
         canvas.disc(at, black, Theme::BLACK);

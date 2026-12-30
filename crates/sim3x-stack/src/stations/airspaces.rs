@@ -79,9 +79,10 @@ impl Stations {
         let asked = unit.asks_airspace();
         if self.airspace.as_ref().map(|known| known.facts.sector) != asked {
             let is_it = |known: &&(AirspaceSector, Airspace)| Some(known.0) == asked;
-            let known = around.spaces.iter().find(is_it);
-            self.airspace = known.map(|(sector, space)| Asked {
-                facts: facts(*sector, space, db),
+            let known = around.spaces.iter().find(is_it).map(|(_, space)| space);
+            let known = known.or_else(|| self.airspace_on_map(asked?));
+            self.airspace = asked.zip(known).map(|(sector, space)| Asked {
+                facts: facts(sector, space, db),
                 space: space.clone(),
             });
         }
@@ -184,7 +185,7 @@ const fn told(standing: Standing) -> (AirspaceStatus, Option<f64>) {
     (status, standing.entry_s)
 }
 
-fn sector(space: &Airspace) -> Option<AirspaceSector> {
+pub(super) fn sector(space: &Airspace) -> Option<AirspaceSector> {
     let (sign, switch) = sign(space.class)?;
     Some(AirspaceSector {
         name: cut(&space.name),

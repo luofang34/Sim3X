@@ -147,15 +147,15 @@ pub fn standing(
         return None;
     }
     let level = (space.floor_ft..=space.ceiling_ft).contains(&altitude_ft);
-    let over = contains(&space.outline, fix.at);
+    let over = space.is_over(fix.at);
     if over && level {
         return Some(Standing {
             nearness: Nearness::Inside,
             entry_s: None,
         });
     }
-    let entry_s = entry_s(&space.outline, fix).filter(|_| !over);
-    let near = over || distance_nm(&space.outline, fix.at) <= NEAR_NM;
+    let entry_s = entry_s(space, fix).filter(|_| !over);
+    let near = over || distance_nm(space, fix.at) <= NEAR_NM;
     let nearness = match (near, entry_s.is_some()) {
         (true, true) => Nearness::NearAndAhead,
         (false, true) => Nearness::Ahead,
@@ -165,12 +165,12 @@ pub fn standing(
     Some(Standing { nearness, entry_s })
 }
 
-/// Seconds until the track enters `outline`, within the time looked ahead.
-fn entry_s(outline: &[LatLon], fix: &GpsFix) -> Option<f64> {
+/// Seconds until the track enters `space`, within the time looked ahead.
+fn entry_s(space: &Airspace, fix: &GpsFix) -> Option<f64> {
     let ahead_s = AHEAD_MIN * 60.0;
     let within = |seconds: f64| {
         let nm = fix.ground_speed_kt * seconds / 3_600.0;
-        contains(outline, fix.at.moved(fix.track_deg, nm))
+        space.is_over(fix.at.moved(fix.track_deg, nm))
     };
     let step_s = ahead_s / f64::from(LOOKS);
     let inside_s = (1..=LOOKS)
@@ -188,28 +188,10 @@ fn entry_s(outline: &[LatLon], fix: &GpsFix) -> Option<f64> {
     Some(crossing_s)
 }
 
-fn edges(outline: &[LatLon]) -> impl Iterator<Item = (LatLon, LatLon)> + '_ {
-    outline
-        .iter()
-        .copied()
-        .zip(outline.iter().copied().cycle().skip(1))
-}
-
-/// Whether `at` is inside `outline`, by the crossings of a line going east.
-fn contains(outline: &[LatLon], at: LatLon) -> bool {
-    edges(outline).fold(false, |inside, (a, b)| {
-        let spans = (a.lat_deg > at.lat_deg) != (b.lat_deg > at.lat_deg);
-        let crosses = spans && {
-            let share = (at.lat_deg - a.lat_deg) / (b.lat_deg - a.lat_deg);
-            at.lon_deg < a.lon_deg + share * (b.lon_deg - a.lon_deg)
-        };
-        inside != crosses
-    })
-}
-
-/// Distance from `at` to the edge of `outline`, nautical miles.
-fn distance_nm(outline: &[LatLon], at: LatLon) -> f64 {
-    edges(outline)
+/// Distance from `at` to the edge of `space`, nautical miles.
+fn distance_nm(space: &Airspace, at: LatLon) -> f64 {
+    space
+        .sides()
         .map(|(a, b)| {
             let length = a.distance_nm(b);
             let foot = at.about(a, a.course_deg(b));

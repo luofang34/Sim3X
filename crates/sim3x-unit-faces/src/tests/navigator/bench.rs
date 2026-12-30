@@ -17,7 +17,7 @@ use super::airway::airways;
 use super::catalog::{catalog, route};
 use super::figures;
 use super::info::facts;
-use super::map::{Around, near};
+use super::map::{Around, near, pan};
 use super::prediction;
 use super::preview::preview;
 use super::procedures;
@@ -212,6 +212,8 @@ pub(super) struct Bench {
     pub(super) satellites_there: u8,
     /// Something lies round the map beside the plan.
     pub(super) has_near: bool,
+    /// How many things lie at the pointer on it, wherever that is.
+    pub(super) things_there: usize,
 }
 
 impl Bench {
@@ -252,6 +254,7 @@ impl Bench {
             is_heard: true,
             satellites_there: 6,
             has_near: false,
+            things_there: 2,
         };
         bench.wait(STEP_S);
         bench.fuel();
@@ -355,6 +358,8 @@ impl Bench {
                 .map(|it| PageAnswer::User(user::answer(it))),
             unit.asks_procedures()
                 .map(|it| PageAnswer::Procedures(procedures::answer(it))),
+            unit.asks_pointed()
+                .map(|it| PageAnswer::Pointed(pan::told(it, self.things_there))),
         ];
         let mut answers = answers.into_iter().flatten();
         let page = answers.next();
@@ -394,6 +399,7 @@ impl Bench {
         let near = near::Marks::new();
         let on_map = OnMap {
             near: near.lent(self.has_near),
+            chosen: near.chosen(pan::is_over_airspace(&screen)),
             ..around.on_map()
         };
         faces.navigator(&screen, &on_map).unwrap()

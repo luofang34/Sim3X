@@ -31,6 +31,27 @@ pub struct Airspace {
     pub agency: Option<String>,
 }
 
+impl Airspace {
+    /// Its sides, each with its two ends.
+    pub(crate) fn sides(&self) -> impl Iterator<Item = (LatLon, LatLon)> + '_ {
+        let ends = self.outline.iter().copied();
+        ends.clone().zip(ends.cycle().skip(1))
+    }
+
+    /// Whether `at` is within its outline, by the crossings of a line going east.
+    #[must_use]
+    pub fn is_over(&self, at: LatLon) -> bool {
+        self.sides().fold(false, |inside, (a, b)| {
+            let spans = (a.lat_deg > at.lat_deg) != (b.lat_deg > at.lat_deg);
+            let crosses = spans && {
+                let share = (at.lat_deg - a.lat_deg) / (b.lat_deg - a.lat_deg);
+                at.lon_deg < a.lon_deg + share * (b.lon_deg - a.lon_deg)
+            };
+            inside != crosses
+        })
+    }
+}
+
 /// A leg of an airway.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AirwayLeg {

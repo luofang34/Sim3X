@@ -77,6 +77,18 @@ impl Marks {
         }
     }
 
+    /// The airspace that the pointer is in, if it is in one.
+    pub(in super::super) fn chosen(&self, is_one: bool) -> Option<Airspace<'_>> {
+        let outline = self.outlines.first().filter(|_| is_one)?;
+        let (class, _, [floor_ft, ceiling_ft]) = SPACES[0];
+        Some(Airspace {
+            class,
+            floor_ft,
+            ceiling_ft,
+            outline,
+        })
+    }
+
     /// They, or nothing.
     pub(in super::super) fn lent(&self, is_there: bool) -> Nearby<'_> {
         if !is_there {

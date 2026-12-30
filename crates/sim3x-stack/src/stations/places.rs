@@ -3,7 +3,7 @@
 use alloc::vec::Vec;
 
 use sim3x_avionics::earth::{LatLon, wrap_360};
-use sim3x_avionics::navdata::{NavDb, NavPoint, PointKind};
+use sim3x_avionics::navdata::{Ident, NavDb, NavPoint, PointKind};
 use sim3x_avionics::suite::fms::{FlightPlan, Fms, PlanLeg};
 use sim3x_lines::{Direction, Latitude, Longitude, Miles};
 use sim3x_navigator::{Around, FOUND, Listed, Place, Places, Search, Text, Waypoint, WaypointKind};
@@ -194,8 +194,16 @@ pub(crate) fn find(
     let mut aboard = planned.chain(&fms.user_points);
     aboard.find(|point| is_it(point)).cloned().or_else(|| {
         let named = db.named(waypoint.ident.as_str(), at);
-        named.into_iter().find(is_it)
+        named.into_iter().find(is_it).or_else(|| on_map(waypoint))
     })
+}
+
+/// A place on the map to which the crew has pointed (sec. 5.5): nobody but the unit knows it.
+fn on_map(waypoint: Waypoint) -> Option<NavPoint> {
+    let is_it = waypoint.kind == WaypointKind::User && waypoint.ident.as_str() == Waypoint::ON_MAP;
+    let ident = Ident::new(Waypoint::ON_MAP).ok().filter(|_| is_it)?;
+    let at = LatLon::new(waypoint.latitude.get(), waypoint.longitude.get());
+    Some(NavPoint::new(ident, PointKind::User, at))
 }
 
 /// `point` as the unit knows a waypoint.

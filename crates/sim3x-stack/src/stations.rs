@@ -6,6 +6,7 @@ mod facts;
 mod heights;
 mod kinds;
 mod legs;
+mod map;
 mod nearest;
 mod own;
 mod page;
@@ -29,6 +30,7 @@ use crate::preview::{KeptMap, Looked};
 use heights::{Along, Heights};
 use kinds::{kind, notes};
 use legs::Cleared;
+pub use map::MapRules;
 pub use second::SecondStations;
 
 pub(crate) use kinds::{cut, waypoint_kind};
@@ -119,6 +121,8 @@ pub struct Stations {
     around: Option<airspaces::Around>,
     look: Option<airspaces::Look>,
     airspace: Option<airspaces::Asked>,
+    /// What lies on its map.
+    on_map: map::OnMap,
 }
 
 impl Stations {

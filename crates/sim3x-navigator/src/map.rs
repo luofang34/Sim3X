@@ -3,6 +3,7 @@
 
 mod look;
 mod page;
+mod pan;
 mod range;
 mod setup;
 mod shows;
@@ -11,6 +12,8 @@ pub(crate) use look::MapLook;
 pub use look::MapUp;
 pub(crate) use page::MapPage;
 pub use page::{MapOverlay, MapTouch};
+pub(crate) use pan::Pan;
+pub use pan::{MapSight, MapThing, PanTouch, Pointed, Pointing};
 pub use range::{MapRange, Zoom};
 pub use setup::{
     AirspaceItem, AirspaceSetup, AirspacesBelow, AviationItem, AviationSetup, Constraints,

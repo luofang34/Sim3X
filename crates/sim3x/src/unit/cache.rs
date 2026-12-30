@@ -6,10 +6,9 @@ use std::collections::HashMap;
 use sim3x_avionics::Suite;
 use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::navdata::{
-    Airport, AirportCriteria, Airspace, DirectoryEntry, NEAREST_NM, NavDb, NavPoint, PointKind,
-    ProcedureHead, TerminalChart,
+    Airport, AirportCriteria, Airspace, Around, DirectoryEntry, NEAREST_NM, NavDb, NavPoint,
+    PointKind, ProcedureHead, TerminalChart,
 };
-use sim3x_flight_chart::Around;
 
 use super::act::{Entry, Nearest, Page, Popup};
 use super::detail::Shows;

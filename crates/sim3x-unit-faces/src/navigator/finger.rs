@@ -15,6 +15,8 @@ pub struct NavigatorFingers {
     tracker: TouchTracker,
     /// How far a finger has gone down the screen since the list last moved, pixels.
     dragged: f32,
+    /// The finger came down on the map. It keeps hold of it, also when a key comes to lie there.
+    has_map: bool,
 }
 
 impl NavigatorFingers {
@@ -31,9 +33,19 @@ impl NavigatorFingers {
         let gesture = self.tracker.touch(id, phase, pt(x, y), Duration::ZERO)?;
         match gesture {
             Gesture::Tap(at) => touched(screen, [at.x, at.y]),
-            Gesture::Drag { start, at, by } => self.drag(screen, [start, at], by.y),
-            Gesture::Down(_)
-            | Gesture::DragEnd { .. }
+            Gesture::Drag { start, at, by } => self.drag(screen, [start, at], by),
+            Gesture::Down(at) => {
+                self.dragged = 0.0;
+                self.has_map = match screen {
+                    Screen::Page(view) => match &view.page {
+                        PageView::Map(page) => map::is_free(page, in_unit(at)),
+                        _ => false,
+                    },
+                    _ => false,
+                };
+                None
+            }
+            Gesture::DragEnd { .. }
             | Gesture::Release
             | Gesture::Hold(_)
             | Gesture::Pinch { .. } => {
@@ -43,20 +55,25 @@ impl NavigatorFingers {
         }
     }
 
-    /// The slider in the menu of the map stands where the finger is. A list moves by whole rows,
-    /// once the finger has gone as far.
-    fn drag(&mut self, screen: &Screen, ends: [Point; 2], down_px: f32) -> Option<Touch> {
+    /// The map goes with the finger, and the slider in its menu stands where the finger is. A list
+    /// moves by whole rows, once the finger has gone as far.
+    fn drag(&mut self, screen: &Screen, ends: [Point; 2], by: Point) -> Option<Touch> {
         let Screen::Page(view) = screen else {
             return None;
         };
-        let [start, at] = ends.map(|at| pt(at.x - PLACE.x, at.y - PLACE.y));
-        if let PageView::Map(page) = &view.page
-            && let Some(touch) = map::dragged(page, start, at)
-        {
-            return Some(touch);
+        let [start, at] = ends.map(in_unit);
+        if let PageView::Map(page) = &view.page {
+            let touch = if self.has_map {
+                map::moved(page, by)
+            } else {
+                map::slid(page, start, at)
+            };
+            if touch.is_some() {
+                return touch;
+            }
         }
         let rows_for_a_pixel = Listed::on(view)?.rows_for_a_pixel(start)?;
-        self.dragged += down_px;
+        self.dragged += by.y;
         let rows = (self.dragged * rows_for_a_pixel).trunc();
         if rows == 0.0 {
             return None;
@@ -64,4 +81,9 @@ impl NavigatorFingers {
         self.dragged -= rows / rows_for_a_pixel;
         Some(Touch::Drag(rows as i32))
     }
+}
+
+/// A place on the screen in the room of the unit.
+fn in_unit(at: Point) -> Point {
+    pt(at.x - PLACE.x, at.y - PLACE.y)
 }

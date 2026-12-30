@@ -133,7 +133,7 @@ fn spot(at: LatLon) -> Option<Spot> {
     })
 }
 
-const fn place_on_earth(spot: &Spot) -> LatLon {
+pub(super) const fn place_on_earth(spot: &Spot) -> LatLon {
     LatLon::new(spot.latitude.get(), spot.longitude.get())
 }
 

@@ -30,7 +30,12 @@ impl Navigator {
             latitude: report.latitude,
             longitude: report.longitude,
         });
-        self.open_draft(UserDraft::new(here));
+        self.make_user_at(here);
+    }
+
+    /// The same for one that lies `there`.
+    pub(crate) fn make_user_at(&mut self, there: Option<Spot>) {
+        self.open_draft(UserDraft::new(there));
     }
 
     fn open_draft(&mut self, draft: UserDraft) {

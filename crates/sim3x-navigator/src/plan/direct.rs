@@ -59,15 +59,16 @@ pub enum DirectTouch {
 }
 
 impl Navigator {
-    /// The key for a direct course opens its page with the waypoint that is looked at (sec. 12.1),
-    /// or else with the one to which the aircraft flies direct already (fig. 5-8). From a page that
+    /// The key for a direct course opens its page with the waypoint that is looked at (sec. 12.1) or
+    /// the place at the pointer on the map (sec. 5.5), or else with the one to which the aircraft flies direct already (fig. 5-8). From a page that
     /// stands on this one it leads back to it; that is assumed.
     pub(crate) fn open_direct(&mut self) {
         while self.stands_on_direct() && self.session.pages.back() {}
+        let looked_at = self.asks_about().or_else(|| self.pointed_waypoint());
         let page = DirectPage {
             tab: DirectTab::Waypoint,
             scroll: Scroll::default(),
-            chosen: self.asks_about().or_else(|| self.flown_direct()),
+            chosen: looked_at.or_else(|| self.flown_direct()),
             course: None,
             hold: None,
         };
