@@ -243,9 +243,12 @@ fn a_range_has_its_frequency_on_a_key_and_the_nearest_airport_beside_it() {
     assert_eq!(bench.khz(Side::Nav), [110_300, 116_400]);
     assert_eq!(bench.window().side, Side::Nav, "where it stands now");
     assert_eq!(point_page(&bench), shown, "the page stays");
-    assert_eq!(bench.info(InfoTouch::Preview), NOT_THERE);
-    assert_eq!(bench.view().notice, Some(Notice::NotAvailable));
     assert_eq!(bench.of_airport(AirportKey::Info), NOT_THERE);
+    bench.info(InfoTouch::Preview).unwrap();
+    let expected = PreviewOf::Waypoint(waypoint("PIE", WaypointKind::Vor).waypoint);
+    assert_eq!(bench.unit.preview().map(|asked| asked.of), Some(expected));
+    bench.touch(Touch::Back).unwrap();
+    assert_eq!(point_page(&bench), shown);
 }
 
 // Sec. 7.6, fig. 7-20.
@@ -270,14 +273,18 @@ fn an_airport_has_its_keys_and_a_page_with_more() {
     let keys = point_page(&bench).keys.map(Option::unwrap);
     assert_eq!(keys.map(|(key, _)| key), AirportKey::ALL);
     assert!(keys.into_iter().all(|(_, works)| works));
-    for key in [
-        AirportKey::Preview,
-        AirportKey::Weather,
-        AirportKey::Notices,
-    ] {
+    for key in [AirportKey::Weather, AirportKey::Notices] {
         assert_eq!(bench.of_airport(key), NOT_THERE);
         assert_eq!(bench.view().notice, Some(Notice::NotAvailable), "{key:?}");
     }
+    bench.of_airport(AirportKey::Preview).unwrap();
+    assert_eq!(
+        bench.unit.preview().map(|asked| asked.of),
+        Some(PreviewOf::Waypoint(
+            waypoint("KTWF", WaypointKind::Airport).waypoint
+        ))
+    );
+    bench.touch(Touch::Back).unwrap();
     bench.of_airport(AirportKey::Info).unwrap();
     let InfoView::Airport(shown) = info(&bench) else {
         panic!("{:?}", info(&bench));

@@ -47,14 +47,17 @@ const PLACE: f32 = 3.0;
 /// The list and the map.
 const fn parts(of: &PreviewOf) -> [Rect; 2] {
     match of {
-        PreviewOf::Plan | PreviewOf::Stored(_) => PLAN,
+        PreviewOf::Plan | PreviewOf::Stored(_) | PreviewOf::Waypoint(_) => PLAN,
         PreviewOf::Airway { .. } | PreviewOf::Procedure(_) | PreviewOf::Hold(..) => AIRWAY,
     }
 }
 
 /// The list has the legs in their order, under a title that says so.
 const fn is_sequence(of: &PreviewOf) -> bool {
-    !matches!(of, PreviewOf::Plan | PreviewOf::Stored(_))
+    !matches!(
+        of,
+        PreviewOf::Plan | PreviewOf::Stored(_) | PreviewOf::Waypoint(_)
+    )
 }
 
 /// The window of the list, whose slider stands between it and the map. No figure has a list that is
@@ -76,6 +79,7 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, page: &PreviewView) {
     let [list, map] = parts(&page.of);
     let title = match &page.of {
         PreviewOf::Plan | PreviewOf::Stored(_) => PreviewView::TITLE.to_owned(),
+        PreviewOf::Waypoint(waypoint) => format!("{} Preview", waypoint.ident.as_str()),
         PreviewOf::Procedure(_) => String::new(),
         PreviewOf::Hold(..) => HoldView::TITLE.to_owned(),
         PreviewOf::Airway {

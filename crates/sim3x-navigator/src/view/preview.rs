@@ -85,7 +85,7 @@ impl Navigator {
     /// The key at the right of it.
     pub(super) fn right_of_preview(&self, page: PreviewPage) -> Right {
         match page.way {
-            PreviewWay::Plan | PreviewWay::Stored(_) => {}
+            PreviewWay::Plan | PreviewWay::Stored(_) | PreviewWay::Waypoint(_) => {}
             PreviewWay::Airway(_) => return Right::LoadAirway,
             PreviewWay::Hold(..) => return Right::LoadHold(true),
             PreviewWay::Procedure(Selection { kind, .. }) => {

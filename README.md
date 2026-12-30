@@ -31,7 +31,7 @@ and must not be used for them. Functions are missing or may be wrong, and anythi
 | `adapters/sim3x-msfs` | SimConnect's messages without its library, and the avionics in an aircraft that Microsoft Flight Simulator flies |
 | `adapters/sim3x-cockpit` | The way between the panel and a screen inside a simulator's own cockpit: pictures to it, touches and knobs back |
 | `adapters/sim3x-beside` | The deck beside a simulator that flies the aircraft itself: its clocks, its panel for other devices, its memory and its navigation data |
-| `adapters/sim3x-servos` | The autopilot's servos, for the controls of any simulator |
+| `adapters/sim3x-servos` | Thin adapter over the shared `avionics-servos` crate for the controls of FlightGear, MSFS, and X-Plane |
 | `adapters/sim3x-stations` | The simulated ground stations of the data link: where they stand, how far they are heard, and the code of the airports' weather reports. The weather in these is the simulator's |
 | `adapters/sim3x-simulate` | The deck as avionics that Simulate installs: chosen by the livery, with its panel, its memory and its link to other devices |
 | `adapters/sim3x-panel`, `sim3x-speaker` | Display, bezel and mode controller for a window, and their sound |
