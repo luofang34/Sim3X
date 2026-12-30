@@ -42,6 +42,7 @@ mod strokes;
 pub(in crate::suite) mod tests;
 mod turn;
 mod user;
+mod visual;
 
 pub use advice::Advice;
 pub use apart::{NavigatorView, PlanChange, PlanRequest, Told};
@@ -75,6 +76,10 @@ pub use stored::MAX_STORED;
 pub use strokes::{Mark, Phase, Stroke};
 pub use turn::TurnAhead;
 pub use user::MAX_USER;
+pub use visual::{
+    STRAIGHT_IN_NM, VISUAL_GPA_DEG, VISUAL_PREFIX, VISUAL_TCH_FT, is_visual_key, visual_approaches,
+    visual_legs, visual_vertical_limit_nm,
+};
 
 use core::ops::Deref;
 

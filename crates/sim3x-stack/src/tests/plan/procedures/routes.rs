@@ -108,7 +108,15 @@ fn what_a_field_has_is_listed_whole_and_loaded_from_the_plan() {
     planning.plan(PlanTouch::Point(1));
     planning.plan(PlanTouch::Waypoint(WaypointKey::Info));
     planning.touch(Touch::Info(InfoTouch::Airport(AirportKey::Procedures)));
-    assert_eq!(planning.named_in_list(), ["ILS 09", "RNAV 09", "GOING1"]);
+    assert_eq!(planning.named_in_list(), ["ILS 09", "RNAV 09", "VISUAL 09"]);
+    planning.touch(Touch::Down);
+    planning.touch(Touch::Down);
+    assert_eq!(
+        planning.named_in_list(),
+        ["VISUAL 09", "VISUAL 27", "GOING1"]
+    );
+    planning.touch(Touch::Up);
+    planning.touch(Touch::Up);
     planning.procedure(ProcedureTouch::Choose(1));
     planning.select(SelectionKey::LoadAndActivate);
     assert!(planning.flown().on_vectors());

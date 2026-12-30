@@ -292,8 +292,16 @@ impl Navigation {
     }
 
     pub(super) fn vertical(&self, fix: &GpsFix) -> Option<GlidepathSignal> {
-        self.approach_guidance()?;
-        if !self.has_path(fix) || self.is_suspended() {
+        let guidance = self.approach_guidance()?;
+        if self.is_suspended() {
+            return None;
+        }
+        if guidance == ApproachGuidance::Visual {
+            return (!fix.integrity_lost)
+                .then(|| self.final_path?.deviation(fix))
+                .flatten();
+        }
+        if !self.has_path(fix) {
             return None;
         }
         self.final_path?.deviation(fix)

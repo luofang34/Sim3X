@@ -3,6 +3,7 @@
 use alloc::vec::Vec;
 
 use sim3x_avionics::navdata::{NavDb, ProcedureHead, ProcedureKind as Kind, PublishedRoute};
+use sim3x_avionics::suite::fms::visual_approaches;
 use sim3x_navigator::{
     Channel, ForRunway, KEY_PLACES, Navigator, Procedure, ProcedureAnswer, ProcedureKind,
     ProcedureList, ProcedureQuery, ProcedureRow, Text, Transition,
@@ -104,7 +105,10 @@ impl Airport {
 fn all_of(ident: &str, db: &dyn NavDb) -> Vec<Known> {
     let heads = db.procedures(ident).into_iter();
     let approaches = heads.filter(|head| head.kind == Kind::Approach);
-    let approaches = approaches.filter_map(|head| approach(&head, ident, db));
+    let visual = visual_approaches(ident, db);
+    let approaches = approaches
+        .chain(visual)
+        .filter_map(|head| approach(&head, ident, db));
     let routes = db.routes(ident).into_iter();
     let routes = routes.filter_map(|route| of_route(&route));
     approaches.chain(routes).collect()

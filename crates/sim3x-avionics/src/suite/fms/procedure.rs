@@ -6,13 +6,14 @@
 use alloc::string::String;
 
 use crate::earth::{LatLon, wrap_360};
-use crate::navdata::{FixRole, NavDb, ProcedureKind, final_course};
+use crate::navdata::{ApproachGuidance, FixRole, NavDb, ProcedureKind, final_course};
 use crate::refusal::{PlanRefusal, Refusal};
 
 use super::approach::{FinalPath, runway_end};
 use super::command::Here;
 use super::plan::Loading;
 use super::sequence::SequenceEvent;
+use super::visual::{is_visual_key, visual_final_path, visual_legs};
 use super::{
     ActiveLeg, FlightPlan, LegKind, LoadedProcedure, Navigation, PlanLeg, PlanSource, Sequence,
 };
@@ -41,9 +42,10 @@ impl FlightPlan {
         how: Loading,
         db: &dyn NavDb,
     ) -> Result<ProcedureKind, Refusal> {
-        let head = db.procedure_head(&airport, &key);
-        let head = head.ok_or(Refusal::NoSuchProcedure)?;
-        let mut legs = db.procedure(&airport, &key, transition.as_deref());
+        let (head, mut legs) = match db.procedure_head(&airport, &key) {
+            Some(head) => (head, db.procedure(&airport, &key, transition.as_deref())),
+            None => visual_legs(&airport, &key, db).ok_or(Refusal::NoSuchProcedure)?,
+        };
         if how.final_only {
             legs = final_course(&legs).to_vec();
         }
@@ -143,7 +145,8 @@ impl Navigation {
         db: &dyn NavDb,
     ) -> Result<bool, Refusal> {
         let head = db.procedure_head(airport, key);
-        let is_approach = head.is_some_and(|head| head.kind == ProcedureKind::Approach);
+        let is_approach =
+            head.is_some_and(|head| head.kind == ProcedureKind::Approach) || is_visual_key(key);
         let flown = self.active_index();
         let Some(flown) = flown.filter(|_| is_approach && self.on_missed()) else {
             return Ok(false);
@@ -163,6 +166,9 @@ impl Navigation {
         let airport = db.airport(ident);
         let runway = airport.as_ref().zip(approach.runway.as_deref());
         let runway = runway.and_then(|(airport, runway)| runway_end(airport, runway));
+        if approach.guidance == ApproachGuidance::Visual && is_visual_key(key) {
+            return Some(visual_final_path(runway?, db));
+        }
         let legs = db.procedure(ident, key, approach.transition.as_deref());
         let record = db.path_point(ident, key);
         FinalPath::of(approach.guidance, &legs, runway, record.as_ref())
