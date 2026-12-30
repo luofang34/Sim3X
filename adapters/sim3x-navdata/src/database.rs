@@ -99,8 +99,8 @@ impl Sim3xNavDb {
     ///
     /// # Errors
     ///
-    /// A part that is given is damaged, or the service levels are of another cycle than
-    /// the procedures. The error is that of the first such part.
+    /// A part that is given is damaged, or the text file of the procedures is of another cycle
+    /// than they are. The error is that of the first such part.
     pub fn new(parts: Parts) -> Result<Self, NavDataError> {
         let (db, problems) = Self::build(parts);
         problems.into_iter().next().map_or(Ok(db), Err)
@@ -138,8 +138,8 @@ impl Sim3xNavDb {
 
     /// The legs of a procedure as they are published, its courses made true.
     ///
-    /// None where there is no such procedure or transition, or where the text file of the
-    /// procedures is not installed.
+    /// None where there is no such procedure or transition, where the airport has no record of the
+    /// runway it is for, or where the text file of the procedures is not installed.
     ///
     /// # Errors
     ///

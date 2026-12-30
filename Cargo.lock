@@ -391,6 +391,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "avionics-navpacks"
+version = "0.1.0"
+source = "git+https://github.com/luofang34/avionics-core?rev=0904b5b101585faa2896ce1745392de8b2e9c06b#0904b5b101585faa2896ce1745392de8b2e9c06b"
+dependencies = [
+ "avionics-base",
+ "flightbag-airports",
+ "flightbag-core",
+ "sha2 0.11.1",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "avionics-plan"
 version = "0.1.0"
 source = "git+https://github.com/luofang34/avionics-core?rev=0904b5b101585faa2896ce1745392de8b2e9c06b#0904b5b101585faa2896ce1745392de8b2e9c06b"
@@ -7091,6 +7103,7 @@ name = "sim3x-navdata"
 version = "0.1.0"
 dependencies = [
  "avionics-base",
+ "avionics-navpacks",
  "flate2",
  "flightbag-core",
  "flightdeck-map",

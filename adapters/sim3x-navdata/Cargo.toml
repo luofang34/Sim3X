@@ -15,6 +15,7 @@ demo = []
 
 [dependencies]
 avionics-base = { workspace = true }
+avionics-navpacks = { workspace = true }
 flate2 = { workspace = true }
 flightbag-core = { workspace = true }
 flightdeck-map = { workspace = true }

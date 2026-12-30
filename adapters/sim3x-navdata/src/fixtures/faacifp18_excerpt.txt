@@ -225,6 +225,10 @@ SUSAP KMIVK6DLEEAH63CYN   010LEEAHK6EA0E       IF                               
 SUSAP KMIVK6DLEEAH63CYN   020CYN  K6D 0VE      TF                                                                          598062508
 SUSAP KMIVK6DLEEAH63ENO   010LEEAHK6EA0E       IF                                 + 01800     18000                        598072508
 SUSAP KMIVK6DLEEAH63ENO   020ENO  K6D 0VE      TF                                                                          598082508
+SUSAP KMIVK6GRW10    0060031010 N39220135W075045665         -0011500074000052150IIMIV1                                     594712102
+SUSAP KMIVK6GRW14    0050581460 N39222504W075044458         -0009300081000045150R                                          594721711
+SUSAP KMIVK6GRW28    0060032810 N39220132W075034022         -0008200084000045150R                                          594732508
+SUSAP KMIVK6GRW32    0050583260 N39214968W075035906         -0008900082000060150R                                          594741711
 SUSAP KPHLK6APHL     0     120YHN39521950W075142639W012000036         1800018000C    MNAR    PHILADELPHIA INTL             871831902
 SUSAP KPHLK6CEXPRS K60    W     N39542173W075302694                       W0116     NAR           EXPRS                    872052605
 SUSAP KPHLK6CEYRIE K60    W     N39592904W075050132                       W0119     NAR           EYRIE                    872062403
@@ -256,6 +260,8 @@ SUSAP KPHLK6EBOJID46RW27B 040HIFALK6PC0E       TF                               
 SUSAP KPHLK6EBOJID46RW27B 050EYRIEK6PC0E   L   TFY                                                                         872692310
 SUSAP KPHLK6EBOJID46RW27B 060FERUSK6PC0EY      TF                                                                          872702310
 SUSAP KPHLK6EBOJID46RW27B 070KPHL K6PA0AE      VM                     0850                                                 872712310
+SUSAP KPHLK6GRW09L   0095000870 N39520726W075152038         -0028900013000053150IIVII1                                     871511802
+SUSAP KPHLK6GRW09R   0120000870 N39513891W075163071         -0026900020000058200IIPHL3                                     871522308
 SUSAP KRVLK6ARVL     0     050YHN40403860W077373660W010000819         1800018000C    MNAR    MIFFLIN COUNTY                068930804
 SUSAP KRVLK6CLUCKS K60    C     N40312193W077512730                       W0105     NAR           LUCKS                    068982504
 SUSAP KRVLK6COTUCA K60    C     N40352392W077452696                       W0106     NAR           OTUCA                    069012201

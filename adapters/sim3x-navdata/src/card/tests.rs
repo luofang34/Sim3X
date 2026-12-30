@@ -3,7 +3,7 @@
 use super::*;
 use crate::fixtures::{
     Directory as Folder, Mark, Shelf, Waypoint, airport_directory, airspace_archive, delaware_pack,
-    surface_archive, waypoint_pack,
+    published_text, surface_archive, waypoint_pack,
 };
 
 /// A file of one obstacle.
@@ -18,16 +18,6 @@ fn obstacles() -> String {
 fn waypoints() -> Vec<u8> {
     let point = |ident| Waypoint(ident, 1, "DE", "DUPONT", [39.7, -75.6], 0, 0);
     waypoint_pack(&[point("DQO"), point("ENO")], None)
-}
-
-/// The text of `records` records of an approach, whose heading tells of `told`.
-fn levels(cycle: &str, told: usize, records: usize) -> String {
-    let mut record = " ".repeat(132);
-    for (at, words) in [(4, "P"), (6, "KILGK6FR01"), (19, "R"), (38, "2WALPV")] {
-        record.replace_range(at..at + words.len(), words);
-    }
-    let heading = format!("HDR01FAACIFP18      001P0132{told:07}{cycle}\r\n");
-    heading + &format!("{record}\r\n").repeat(records)
 }
 
 /// A card with one database of every sort there is a small one of.
@@ -241,16 +231,24 @@ fn procedures_bring_the_levels_of_their_own_cycle() {
         files.map(|(_, name)| name).collect::<Vec<_>>()
     };
     assert_eq!(names(&card), ["cifp_procedures.bin"]);
-    card.write("FAACIFP18", levels("2001", 2, 2).as_bytes());
+    card.write("FAACIFP18", published_text("2001").as_bytes());
     assert_eq!(names(&card), ["cifp_procedures.bin"], "of another cycle");
-    card.write("FAACIFP18", levels(&own, 2, 2).as_bytes());
+    let text = published_text(&own);
+    card.write("FAACIFP18", text.as_bytes());
     assert_eq!(names(&card), ["cifp_procedures.bin", "FAACIFP18"]);
     let whole = procedures.check_blocking(&card.0);
     assert!(whole.is_ok(), "{whole:?}");
-    // Its heading tells of more records than there are.
-    card.write("FAACIFP18", levels(&own, 3, 2).as_bytes());
+    // Its first line tells of more records than there are.
+    let last = text.trim_end().rfind('\n').expect("it has many lines");
+    card.write(
+        "FAACIFP18",
+        text.as_bytes().get(..=last).expect("a line ends there"),
+    );
     let cut = procedures.check_blocking(&card.0);
-    assert!(matches!(cut, Err(NavDataError::CutShort { .. })), "{cut:?}");
+    assert!(
+        matches!(cut, Err(NavDataError::ProcedureText(_))),
+        "{cut:?}"
+    );
 }
 
 #[test]

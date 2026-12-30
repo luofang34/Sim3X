@@ -4,13 +4,12 @@ use sim3x_avionics::navdata::FixRole::{Enroute, Final, Initial, Missed, MissedAp
 use sim3x_avionics::navdata::{AltitudeLimit, ApproachGuidance, FixRole, PointKind, ProcedureKind};
 
 use super::title::approach;
-use super::{Procedures, ServiceLevels};
-use crate::error::NavDataError;
-use crate::fixtures::delaware_pack;
+use super::{ProcedureText, Procedures};
+use crate::fixtures::{delaware_pack, published_text};
 
-fn wilmington(levels: Option<ServiceLevels>) -> Procedures {
+fn wilmington(text: Option<ProcedureText>) -> Procedures {
     let pack = CifpDatabase::from_bytes(delaware_pack()).expect("the fixture is a pack");
-    Procedures::new(pack, levels, None)
+    Procedures::new(pack, text)
 }
 
 type Flown = Vec<(String, Option<AltitudeLimit>, FixRole)>;
@@ -166,118 +165,24 @@ fn an_approach_is_called_what_its_chart_calls_it() {
     }
 }
 
-/// A line with `words` at their columns, counted from zero.
-fn record(words: &[(usize, &str)]) -> String {
-    let mut line = " ".repeat(132);
-    for (at, word) in words {
-        line.replace_range(*at..at + word.len(), word);
-    }
-    line
-}
-
-fn levels(cycle: &str, approach: &str, authorized: [(&str, &str); 3], descent: &str) -> String {
-    let subject = [(4, "P"), (6, "KILG"), (12, "F"), (13, approach), (19, "R")];
-    let [first, second, third] = authorized;
-    let level = [
-        (38, "2W"),
-        (40, first.0),
-        (41, first.1),
-        (51, second.0),
-        (52, second.1),
-        (62, third.0),
-        (63, third.1),
-    ];
-    [
-        record(&[(0, "HDR01FAACIFP18"), (35, cycle)]),
-        record(&[&subject[..], &level[..]].concat()),
-        record(&[&subject[..], &[(38, "1"), (42, "M"), (102, descent)]].concat()),
-    ]
-    .join("\r\n")
-}
-
+/// The service levels and the angles of the final approaches are in the text alone.
 #[test]
-fn the_best_authorized_service_level_is_the_guidance() {
-    let vnav = ("A", "LNAV/VNAV");
-    let lnav = ("A", "LNAV");
-    for (authorized, descent, guidance) in [
-        ([("A", "LPV"), vnav, lnav], "-300", ApproachGuidance::Lpv),
-        (
-            [("N", "LPV"), vnav, lnav],
-            "-300",
-            ApproachGuidance::LnavVnav,
-        ),
-        (
-            [("A", "LP"), ("N", "LNAV/VNAV"), lnav],
-            "-300",
-            ApproachGuidance::LpPlusV,
-        ),
-        ([("A", "LP"), ("", ""), lnav], " 000", ApproachGuidance::Lp),
-        (
-            [("N", "LP"), ("", ""), lnav],
-            "-300",
-            ApproachGuidance::LnavPlusV,
-        ),
-        (
-            [("", ""), ("", ""), lnav],
-            "-304",
-            ApproachGuidance::LnavPlusV,
-        ),
-        ([("", ""), ("", ""), lnav], " 000", ApproachGuidance::Lnav),
-        ([("", ""), ("", ""), lnav], "", ApproachGuidance::Lnav),
-        // Nor does an approach climb to its runway.
-        ([("", ""), ("", ""), lnav], " 300", ApproachGuidance::Lnav),
-        ([("N", "LPV"), vnav, lnav], " 000", ApproachGuidance::Lnav),
-    ] {
-        let text = levels("2611", "R01", authorized, descent);
-        let read = ServiceLevels::read(text.as_bytes()).expect("one approach");
-        let heads = wilmington(Some(read)).heads("KILG");
-        let rnav = heads
-            .iter()
-            .find(|head| head.key == "R01")
-            .expect("RNAV 01");
-        assert_eq!(rnav.guidance, guidance, "{authorized:?}");
-    }
-}
-
-/// The guidance of an approach of the kind `route`, which has no levels, with the angle
-/// `descent` of its last leg.
-fn without_levels(route: &str, descent: &str) -> Option<ApproachGuidance> {
-    let subject = [(4, "P"), (6, "KILG"), (12, "F"), (13, "RNV-A"), (19, route)];
-    let text = [
-        record(&[(0, "HDR01FAACIFP18"), (35, "2611")]),
-        record(&[&subject[..], &[(38, "0"), (42, "F")]].concat()),
-        record(&[&subject[..], &[(38, "0"), (42, "M"), (102, descent)]].concat()),
-    ];
-    let read = ServiceLevels::read(text.join("\r\n").as_bytes());
-    read.ok()?.of("KILG", "RNV-A")
-}
-
-#[test]
-fn a_glidepath_is_told_by_its_angle_whatever_the_approach_leads_to() {
-    use ApproachGuidance::{Lnav, LnavPlusV, LnavVnav};
-    for (route, with_an_angle) in [("R", LnavPlusV), ("P", LnavPlusV), ("H", LnavVnav)] {
-        assert_eq!(
-            without_levels(route, "-304"),
-            Some(with_an_angle),
-            "{route}"
-        );
-        assert_eq!(without_levels(route, " 000"), Some(Lnav), "{route}");
-    }
-    assert_eq!(without_levels("V", "-304"), None);
-}
-
-#[test]
-fn service_levels_of_another_cycle_are_refused() {
-    let text = levels("2608", "R01", [("A", "LPV"), ("", ""), ("", "")], "-300");
-    let read = ServiceLevels::read(text.as_bytes()).expect("one approach");
-    assert!(matches!(
-        read.of_cycle("2611"),
-        Err(NavDataError::ServiceLevelCycle { levels, .. }) if levels == "2608"
-    ));
-    assert!(matches!(
-        ServiceLevels::read(b"HDR01FAACIFP18\n"),
-        Err(NavDataError::ServiceLevels { .. })
-    ));
+fn an_approach_is_guided_along_as_the_text_has_it() {
+    let guidance = |text| {
+        let heads = wilmington(text).heads("KILG").into_iter();
+        let approaches = heads.filter(|head| head.kind == ProcedureKind::Approach);
+        let told = approaches.map(|head| (head.key, head.guidance));
+        told.collect::<Vec<_>>()
+    };
+    let of = |rnav| {
+        [
+            ("I01".to_owned(), ApproachGuidance::Ils),
+            ("R01".to_owned(), rnav),
+        ]
+    };
+    let text = ProcedureText::read(published_text("2611").as_bytes()).expect("a whole text");
+    assert_eq!(guidance(None), of(ApproachGuidance::Lnav));
+    assert_eq!(guidance(Some(text)), of(ApproachGuidance::Lpv));
 }
 
 /// The list has one departure for two runways with the same fixes. Whoever asks for a runway

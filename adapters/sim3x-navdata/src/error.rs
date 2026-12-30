@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-pub use crate::procedures::LegProblem;
+use avionics_navpacks::ProcedureError;
 
 /// Data that cannot be used.
 #[derive(Debug, thiserror::Error)]
@@ -106,39 +106,15 @@ pub enum NavDataError {
         /// Lines it has.
         lines: usize,
     },
-    /// The service-level file holds no approach.
-    #[error("none of the {lines} lines of the procedure text file is an approach record")]
-    ServiceLevels {
-        /// Lines it has.
-        lines: usize,
-    },
-    /// A record of a leg ends before what it has to say of the leg.
-    #[error("line {line} of the procedure text file is a leg record of only {columns} columns")]
-    LegRecord {
-        /// Which line, counted from one.
-        line: usize,
-        /// Its columns.
-        columns: usize,
-    },
-    /// A published leg cannot be made out.
-    #[error("leg {sequence} of {procedure} at {airport} is not readable")]
-    Leg {
-        /// The airport.
-        airport: String,
-        /// The procedure.
-        procedure: String,
-        /// The number of the leg in its branch.
-        sequence: String,
-        /// Why.
-        #[source]
-        source: LegProblem,
-    },
-    /// The service levels are of another cycle than the procedures. An approach may have
-    /// lost its glidepath since.
-    #[error("the service levels are of cycle {levels:?} but the procedures of {procedures:?}")]
-    ServiceLevelCycle {
-        /// The cycle of the service levels.
-        levels: String,
+    /// The text file of the procedures, or one of its legs, cannot be used.
+    #[error(transparent)]
+    ProcedureText(#[from] ProcedureError),
+    /// The text file is of another cycle than the procedures. An approach may have lost its
+    /// glidepath since.
+    #[error("the text file of the procedures is of cycle {text:?} but they are of {procedures:?}")]
+    ProcedureTextCycle {
+        /// The cycle of the text file.
+        text: String,
         /// The cycle of the procedures.
         procedures: String,
     },
