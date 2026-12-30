@@ -4,7 +4,6 @@
 use sim3x_avionics::navdata::PublishedRoute;
 
 use super::*;
-use crate::editions::coverage;
 
 /// What is listed for a cycle: how many procedures, how many departures and arrivals, and the sum
 /// over all that is told of them. Whoever changes how a cycle is read, and not what is offered of
@@ -53,9 +52,7 @@ fn a_cycle_offers_the_procedures_that_it_did() {
         all = sum(all, &told);
         tracing::info!("{all:016x} {told}");
     }
-    let mut editions = db.editions().into_iter();
-    let edition = editions.find(|edition| edition.coverage == coverage::PROCEDURES);
-    let own = edition.expect("procedures").cycle;
+    let own = cycle_of(&db, coverage::PROCEDURES);
     tracing::info!(own, ?count, "{all:#018x}");
     let known = LISTED.iter().find(|(cycle, ..)| *cycle == own);
     let Some((_, listed, was)) = known else {

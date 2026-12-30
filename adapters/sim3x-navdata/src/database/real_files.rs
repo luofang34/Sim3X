@@ -15,6 +15,7 @@ use sim3x_avionics::navdata::{
 
 use super::Sim3xNavDb;
 use crate::Parts;
+use crate::editions::coverage;
 use crate::left_out::LeftOut;
 use beside::{Recorded, as_the_pack_has_them};
 
@@ -52,6 +53,13 @@ fn open() -> Sim3xNavDb {
     let db = Sim3xNavDb::open(&directories);
     tracing::info!("load: {:.1?}", start.elapsed());
     db
+}
+
+/// The cycle of the database that covers `coverage`.
+fn cycle_of(db: &Sim3xNavDb, coverage: &str) -> String {
+    let mut editions = db.editions().into_iter();
+    let edition = editions.find(|edition| edition.coverage == coverage);
+    edition.expect(coverage).cycle
 }
 
 fn check_airports(db: &Sim3xNavDb) {
