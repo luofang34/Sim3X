@@ -3,8 +3,8 @@
 use avionics_base::readings::AltimeterSetting;
 
 use crate::{
-    AltitudeBug, Attitude, BatteryView, Ground, Heading, LightLevel, Message, Page, REFERENCES,
-    Reference, Speeds, Window,
+    AltitudeBug, Attitude, BatteryView, Ground, Heading, LightLevel, Message, Nav, Page,
+    REFERENCES, Reference, Speeds, Wind, Window,
 };
 
 /// What it shows of the attitude (sec. 1.4.1.1).
@@ -59,6 +59,10 @@ pub struct View {
     pub air: Option<AirView>,
     /// The motion over the ground.
     pub ground: Option<Ground>,
+    /// External navigation guidance for the HSI page (sec. 2.2 and 2.3).
+    pub nav: Option<Nav>,
+    /// Wind vector shown on the HSI page (fig. 2-33).
+    pub wind: Option<Wind>,
     /// What its altimeter is set to.
     pub setting: AltimeterSetting,
     /// The display is setting it.

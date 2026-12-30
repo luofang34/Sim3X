@@ -1,6 +1,5 @@
-//! The G5 HSI page (190-01112-12 Rev. M, sec. 1.4.1.2, 2.2 and 2.2.2; figs. 1-8, 1-10, 1-14 and
-//! 2-33). Course deviation, bearing pointers, distance, DTK and wind require an external
-//! navigation source that this unit does not yet receive, so none are drawn.
+//! The G5 HSI page (190-01112-12 Rev. M, sec. 1.4.1.2, 2.2, 2.2.1.1, 2.2.2 and 2.3.1; figs. 1-8,
+//! 1-10, 1-14, 2-33 to 2-35 and 2-40).
 
 use glass_instruments::whole_degrees;
 use sim_glass::{Canvas, Point, Rect, Rgba8, Theme, pt};
@@ -8,10 +7,10 @@ use sim3x_standby::View;
 
 use crate::faces::bold;
 
-use super::{CENTRE, EDGE, failed};
+use super::{CENTRE, EDGE, failed, hsi_nav};
 
 /// Outer radius of the rotating compass ticks, pixels.
-const CARD_R: f32 = 186.0;
+pub(super) const CARD_R: f32 = 186.0;
 /// Inner end of 10-degree major ticks and 5-degree minor ticks.
 const MAJOR_LEN: f32 = 18.0;
 const MINOR_LEN: f32 = 10.0;
@@ -37,13 +36,18 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, view: &View) {
         (None, None) => (None, false),
     };
     let top_deg = deg.unwrap_or(0.0);
-    compass_card(canvas, top_deg, deg.is_some());
+    compass_ticks(canvas, top_deg, deg.is_some());
     if let Some(deg) = deg {
         let bug_colour = if is_track {
             Theme::MAGENTA
         } else {
             Theme::CYAN
         };
+        if let Some(nav) = &view.nav {
+            hsi_nav::bearing_pointers(canvas, nav, deg);
+            hsi_nav::cdi(canvas, nav, deg);
+        }
+        compass_labels(canvas, deg);
         if let Some(track_deg) = track {
             track_marker(canvas, rel_deg(track_deg, deg));
         }
@@ -53,6 +57,12 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, view: &View) {
         aircraft(canvas);
         lubber(canvas);
         readout(canvas, view, deg, is_track);
+        if let Some(wind) = view.wind {
+            hsi_nav::wind_box(canvas, wind, deg, view.battery.is_some());
+        }
+        if let Some(nav) = &view.nav {
+            hsi_nav::corner_boxes(canvas, nav);
+        }
         selected_box(canvas, view.heading_bug, bug_colour);
     } else {
         aircraft(canvas);
@@ -62,7 +72,7 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, view: &View) {
 }
 
 /// Angle clockwise from the top of the card, degrees.
-fn rel_deg(target: f64, heading: f64) -> f32 {
+pub(super) fn rel_deg(target: f64, heading: f64) -> f32 {
     ((target - heading + 180.0).rem_euclid(360.0) - 180.0) as f32
 }
 
@@ -72,8 +82,8 @@ fn polar(radius: f32, angle_deg: f32) -> Point {
     pt(CENTRE.x + radius * rad.sin(), CENTRE.y - radius * rad.cos())
 }
 
-/// Rotating compass card ticks and (when valid) upright labels.
-fn compass_card(canvas: &mut Canvas<'_>, heading_deg: f64, has_labels: bool) {
+/// Rotating compass card ticks.
+fn compass_ticks(canvas: &mut Canvas<'_>, heading_deg: f64, has_labels: bool) {
     let tick_colour = if has_labels { Theme::WHITE } else { DIM_TICK };
     let mut step = 0_u16;
     while step < 360 {
@@ -87,11 +97,21 @@ fn compass_card(canvas: &mut Canvas<'_>, heading_deg: f64, has_labels: bool) {
             width,
             tick_colour,
         );
-        if has_labels && step.is_multiple_of(30) {
-            let label = card_label(step);
-            canvas.text(polar(LABEL_R, angle), bold(22.0, Theme::WHITE), label);
-        }
         step = step.wrapping_add(5);
+    }
+}
+
+/// Upright cardinal letters and 30-degree labels drawn above rotating pointers for legibility.
+fn compass_labels(canvas: &mut Canvas<'_>, heading_deg: f64) {
+    let mut step = 0_u16;
+    while step < 360 {
+        let angle = rel_deg(f64::from(step), heading_deg);
+        canvas.text(
+            polar(LABEL_R, angle),
+            bold(22.0, Theme::WHITE),
+            card_label(step),
+        );
+        step = step.wrapping_add(30);
     }
 }
 

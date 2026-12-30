@@ -232,6 +232,8 @@ impl StandbyDisplay {
             heading: inputs.heading.filter(|_| horizon != Horizon::Failed),
             air,
             ground: inputs.ground.filter(|_| self.setup.hears_navigator),
+            nav: inputs.nav.filter(|_| self.setup.hears_navigator),
+            wind: inputs.wind.filter(|_| self.setup.hears_navigator),
             setting: self.setting,
             setting_is_followed: self.setting_marked_s > 0.0,
             heading_bug: self.bugs.heading_deg(),

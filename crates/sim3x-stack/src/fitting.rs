@@ -194,6 +194,12 @@ pub struct ToStandby {
     pub measured: Option<Standby>,
     /// Magnetic variation where the aircraft is, degrees, east positive.
     pub variation_deg: f64,
+    /// External navigation guidance for the HSI page, which
+    /// [`Stack::standby_nav`](crate::Stack::standby_nav) gives.
+    pub nav: Option<sim3x_standby::Nav>,
+    /// Wind vector for the HSI page, which
+    /// [`Stack::standby_wind`](crate::Stack::standby_wind) gives.
+    pub wind: Option<sim3x_standby::Wind>,
     /// Its key is held.
     pub power_is_down: bool,
     /// Its knob is held in.
