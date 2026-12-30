@@ -3,7 +3,7 @@
 use sim_glass::{MapProjection, Point};
 
 use sim3x_avionics::earth::{LatLon, wrap_360};
-use sim3x_avionics::navdata::{NavDb, PointKind};
+use sim3x_avionics::navdata::{NavDb, PointKind, surrounds};
 use sim3x_avionics::sensed::{Advisory, AdvisoryKind, Metar, PilotReport, Weather};
 
 use super::super::super::View;
@@ -11,7 +11,6 @@ use super::super::super::act::waypoint_tab::WEATHER;
 use super::super::super::act::{Act, HazardWindow, PointFor, Popup, Tabs, WeatherChoice};
 use super::super::super::fields;
 use super::super::super::style::compass;
-use super::super::features::inside;
 use super::super::layers;
 use super::choice;
 use super::product::Product;
@@ -153,7 +152,7 @@ pub(crate) fn pointed<'a>(
     }
     // Nothing lies within a line.
     let over = weather.advisories.iter().filter(|a| !a.kind.is_line());
-    let over = over.filter(|a| sky::is_wanted(view, products, a) && inside(&a.outline, at));
+    let over = over.filter(|a| sky::is_wanted(view, products, a) && surrounds(&a.outline, at));
     found.extend(over.map(|advisory| Pointed {
         kind: match advisory.kind {
             AdvisoryKind::FlightRestriction { .. } => "Airspace Info",
