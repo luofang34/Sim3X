@@ -5,7 +5,7 @@ use sim3x_lines::Direction;
 use sim3x_navigator::{
     AirwayTouch, CourseBy, LegCourse, LoadedProcedure, MapRange, PREVIEW_CORNERS, PREVIEW_MARKS,
     PlanKey, PlanTouch, Preview, PreviewAsked, PreviewCorner, PreviewMap, PreviewMark, PreviewOf,
-    PreviewRow, PreviewTouch, ProcedureKind, RowKind, Touch, WaypointKind,
+    PreviewRow, ProcedureKind, RowKind, Touch, WaypointKind, Zoom,
 };
 
 use super::super::ink::Ink;
@@ -126,7 +126,7 @@ fn of_airway() -> Bench {
 pub(super) fn shots() -> Shots {
     let mut near = of_plan();
     for _ in 0..2 {
-        press(&mut near, Touch::Plan(PlanTouch::Preview(PreviewTouch::In)));
+        press(&mut near, Touch::Plan(PlanTouch::Preview(Zoom::In)));
     }
     vec![("plan_preview_near".to_owned(), near)]
 }
@@ -181,7 +181,7 @@ fn the_plan_stands_beside_its_map_with_the_leg_that_is_flown() {
     let mut others = on(Theme::WHITE).map(|stroke| stroke.over);
     assert!(others.clone().any(|line| meets(line.bottom(), leg.y)));
     assert!(others.any(|line| meets(line.y, leg.bottom())));
-    let closer = PlanTouch::Preview(PreviewTouch::In);
+    let closer = PlanTouch::Preview(Zoom::In);
     press_word(&mut bench, "In", closer);
     assert!(on_map(&ink(&bench), PLAN[1]).contains(&"25 NM".to_owned()));
 }
@@ -217,10 +217,7 @@ fn the_names_on_the_map_can_be_read() {
                 assert!(aside || above, "{word:?} {other:?}");
             }
         }
-        press(
-            &mut bench,
-            Touch::Plan(PlanTouch::Preview(PreviewTouch::Out)),
-        );
+        press(&mut bench, Touch::Plan(PlanTouch::Preview(Zoom::Out)));
     }
 }
 

@@ -1,9 +1,9 @@
 //! What stands on the picture of a way (190-01004-03 Rev. P, sec. 4.2.2 and 4.3.9.1).
 
+use crate::map::Zoom;
 use crate::navigator::Navigator;
 use crate::plan::{
-    PREVIEW_IN_VIEW, PreviewMap, PreviewOf, PreviewPage, PreviewRow, PreviewTouch, PreviewWay,
-    RowKind,
+    PREVIEW_IN_VIEW, PreviewMap, PreviewOf, PreviewPage, PreviewRow, PreviewWay, RowKind,
 };
 use crate::procedures::{LoadedProcedure, ProcedureKind, Selection};
 use crate::text::Text;
@@ -92,8 +92,7 @@ impl Navigator {
                 return Right::LoadProcedure(kind, self.key_of_preview(kind));
             }
         }
-        let [closer, farther] =
-            [PreviewTouch::In, PreviewTouch::Out].map(|touch| self.preview_turns(touch));
+        let [closer, farther] = [Zoom::In, Zoom::Out].map(|touch| self.preview_turns(touch));
         Right::Zoom { closer, farther }
     }
 }

@@ -2,6 +2,7 @@
 
 use sim3x_lines::{Direction, Refused};
 
+use crate::map::{MapRange, Zoom};
 use crate::navigator::Navigator;
 use crate::pages::Page;
 use crate::procedures::{ApproachFix, LoadedProcedure, ProcedureKind, ProcedureWay, Selection};
@@ -20,38 +21,6 @@ pub const PREVIEW_CORNERS: usize = 128;
 
 /// Rows in view beside the map at most.
 pub(crate) const PREVIEW_IN_VIEW: usize = 8;
-
-/// The lengths that the scale of a map has: in nautical miles, and as they are written
-/// (table 8-2).
-const RANGES: [(f64, &str); 25] = [
-    (250.0 / FEET, "250 FT"),
-    (400.0 / FEET, "400 FT"),
-    (500.0 / FEET, "500 FT"),
-    (750.0 / FEET, "750 FT"),
-    (1_000.0 / FEET, "1000 FT"),
-    (1_500.0 / FEET, "1500 FT"),
-    (2_500.0 / FEET, "2500 FT"),
-    (0.5, "0.5 NM"),
-    (0.75, "0.75 NM"),
-    (1.0, "1 NM"),
-    (1.5, "1.5 NM"),
-    (2.5, "2.5 NM"),
-    (4.0, "4 NM"),
-    (5.0, "5 NM"),
-    (7.5, "7.5 NM"),
-    (10.0, "10 NM"),
-    (15.0, "15 NM"),
-    (25.0, "25 NM"),
-    (40.0, "40 NM"),
-    (50.0, "50 NM"),
-    (75.0, "75 NM"),
-    (100.0, "100 NM"),
-    (150.0, "150 NM"),
-    (250.0, "250 NM"),
-    (400.0, "400 NM"),
-];
-/// In a nautical mile.
-const FEET: f64 = 6_076.115_5;
 
 /// What is shown so.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -74,10 +43,6 @@ pub enum PreviewOf {
     /// A hold that the crew makes at a waypoint (sec. 4.2.3.1 and 5.8).
     Hold(HoldAt, Hold),
 }
-
-/// How long the scale of a map is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub struct MapRange(usize);
 
 /// What the unit has to be told for such a page.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -187,15 +152,6 @@ pub(crate) enum PreviewWay {
     Hold(HoldAt, Hold),
 }
 
-/// A touch of a key at its right (fig. 4-70).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PreviewTouch {
-    /// 'In'.
-    In,
-    /// 'Out'.
-    Out,
-}
-
 impl PreviewOf {
     /// How many lengths of its scale the map is wide and high (fig. 4-26 and 4-70).
     pub const fn window(self) -> [f32; 2] {
@@ -211,38 +167,6 @@ impl PreviewOf {
             Self::Plan | Self::Stored(_) => 7,
             Self::Airway { .. } | Self::Procedure(_) | Self::Hold(..) => PREVIEW_IN_VIEW,
         }
-    }
-}
-
-impl MapRange {
-    /// Each, the shortest first.
-    pub fn all() -> impl Iterator<Item = Self> {
-        (0..RANGES.len()).map(Self)
-    }
-
-    /// The shortest that is as long as `miles`, or the longest there is.
-    pub fn of_at_least(miles: f64) -> Self {
-        let mut all = Self::all();
-        let is_enough = |range: &Self| range.nautical_miles() >= miles;
-        all.find(is_enough).unwrap_or(Self(RANGES.len() - 1))
-    }
-
-    /// Its length.
-    pub fn nautical_miles(self) -> f64 {
-        RANGES.get(self.0).map_or(1.0, |range| range.0)
-    }
-
-    /// How it is written at the scale.
-    pub fn as_str(self) -> &'static str {
-        RANGES.get(self.0).map_or("", |range| range.1)
-    }
-
-    fn turned(self, touch: PreviewTouch) -> Option<Self> {
-        let next = match touch {
-            PreviewTouch::In => self.0.checked_sub(1)?,
-            PreviewTouch::Out => self.0.checked_add(1)?,
-        };
-        RANGES.get(next).map(|_| Self(next))
     }
 }
 
@@ -310,19 +234,15 @@ impl Navigator {
     }
 
     /// Whether the key for `touch` does something.
-    pub(crate) fn preview_turns(&self, touch: PreviewTouch) -> bool {
+    pub(crate) fn preview_turns(&self, touch: Zoom) -> bool {
         self.preview_range(touch).is_some()
     }
 
-    fn preview_range(&self, touch: PreviewTouch) -> Option<MapRange> {
+    fn preview_range(&self, touch: Zoom) -> Option<MapRange> {
         self.previewed()?.map.range.turned(touch)
     }
 
-    pub(super) fn touch_preview(
-        &mut self,
-        page: PreviewPage,
-        touch: PreviewTouch,
-    ) -> Result<(), Refused> {
+    pub(super) fn touch_preview(&mut self, page: PreviewPage, touch: Zoom) -> Result<(), Refused> {
         // Fig. 4-26 and 6-6 have another key there.
         let is_there = matches!(page.way, PreviewWay::Plan | PreviewWay::Stored(_));
         let range = self.preview_range(touch).filter(|_| is_there);

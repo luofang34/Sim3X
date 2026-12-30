@@ -77,7 +77,7 @@ fn an_approach_is_looked_at_and_activated_from_its_picture() {
     ] {
         assert_eq!(bench.of_procedures(touch), REFUSED, "{touch:?}");
     }
-    let closer = Touch::Plan(PlanTouch::Preview(PreviewTouch::In));
+    let closer = Touch::Plan(PlanTouch::Preview(Zoom::In));
     assert_eq!(bench.touch(closer), REFUSED);
     bench.select(key);
     let load = ProcedureRequest::Load {
