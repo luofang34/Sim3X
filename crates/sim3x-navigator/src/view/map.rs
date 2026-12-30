@@ -86,6 +86,7 @@ impl PanKey {
         match self {
             Self::Info(MapThing::Waypoint(_)) => "Waypoint Info",
             Self::Info(MapThing::Airspace(_)) => "Airspace Info",
+            Self::Info(MapThing::HotSpot(_)) => "Hot Spot Info",
             Self::Create => "Create\nWaypoint",
         }
     }

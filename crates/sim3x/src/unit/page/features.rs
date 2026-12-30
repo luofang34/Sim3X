@@ -23,7 +23,6 @@ use super::chart_frame::{MEASURED, patterned};
 use super::picking;
 
 use found::Feature;
-pub(crate) use found::inside;
 
 /// Size of the button that sets the place a distance is measured from.
 const REFERENCE: [f32; 2] = [87.0, 94.0];

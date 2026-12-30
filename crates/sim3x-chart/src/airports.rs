@@ -3,8 +3,8 @@
 use sim_glass::{Canvas, MapProjection, PageCaps, Point, Rect, Rgba8, Theme, polar};
 
 use avionics_base::earth::FEET_PER_METRE;
-pub use avionics_base::navdata::RunwayEnd;
-use avionics_base::navdata::{Runway, Surface};
+use avionics_base::navdata::Surface;
+pub use avionics_base::navdata::{Runway, RunwayEnd};
 
 use crate::lines::{Pattern, patterned};
 use crate::room::overlap;

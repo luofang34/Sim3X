@@ -3,7 +3,7 @@
 use sim_glass::{Canvas, Faces, GlassError, MapProjection, Rect};
 
 use sim3x_avionics::earth::{LatLon, METRES_PER_NM};
-use sim3x_avionics::navdata::{NavDb, NavPoint, PointKind, Runway, Wanted as _};
+use sim3x_avionics::navdata::{NavDb, NavPoint, PointKind, Wanted as _};
 use sim3x_chart::airports::{self, Runways};
 use sim3x_chart::points::{self, IN_A_SCENE, Strip};
 use sim3x_chart::route::ActiveLeg;
@@ -32,13 +32,11 @@ fn letters(shows: &Shows) -> Letters {
 /// have their centre lines extended.
 fn runways<'a>(view: &View<'a>, map: &MapProjection) -> Runways<'a> {
     let shows = Shows::on(view, map);
-    let airports = view.cache.around.airports.iter();
-    let near = airports.filter(|_| shows.pavement());
-    let near = near.flat_map(|airport| &airport.runways);
+    let near = flight::runways(&view.cache.around).filter(|_| shows.pavement());
     let nearest = view.suite.nearest_airport.as_ref();
     let led_to = flight::led_to(&view.suite.fms, nearest).filter(|_| shows.runway_extensions());
     Runways {
-        near: near.map(Runway::lent).collect(),
+        near: near.collect(),
         extended: flight::runway_ends(&view.cache.around, led_to).collect(),
         numbered: shows.runway_numbers(),
         range_nm: scale_nm(map),

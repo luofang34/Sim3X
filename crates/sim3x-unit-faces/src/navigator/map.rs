@@ -8,7 +8,6 @@ use sim_glass::{
     Canvas, GlassError, MapContent, MapDetail, MapProjection, PageCaps, Point, Rect, Theme,
     TopDownView,
 };
-use sim3x_chart::airspace::Airspace;
 use sim3x_chart::rings::LevelsOff;
 use sim3x_chart::route::{ActiveLeg, Leg};
 use sim3x_chart::symbols::Known;
@@ -30,6 +29,7 @@ mod setup;
 
 use marks::Layer;
 pub use marks::Nearby;
+pub use pan::Chosen;
 pub(super) use pan::{is_free, moved, touched};
 pub(super) use setup::LIST;
 
@@ -56,8 +56,8 @@ pub struct OnMap<'a> {
     pub known: &'a dyn Fn(&NavPoint) -> Known,
     /// What lies around.
     pub near: Nearby<'a>,
-    /// The airspace to which the pointer points.
-    pub chosen: Option<Airspace<'a>>,
+    /// The area to which the pointer points.
+    pub chosen: Option<Chosen<'a>>,
     /// Where the aircraft comes to the altitude that is selected.
     pub levels_off: Option<LevelsOff>,
     /// The ground cannot be drawn.
@@ -110,7 +110,7 @@ fn projection(looks: &MapLooks, range: MapRange) -> MapProjection {
 }
 
 /// The ground beneath the picture of `screen`, where it lies on the screen of the aircraft.
-pub(crate) fn ground(screen: &Screen) -> Option<GroundView> {
+pub(crate) fn ground(screen: &Screen, on_map: &OnMap<'_>) -> Option<GroundView> {
     let page = shown(screen)?;
     let map = projection(page.looks.as_ref()?, page.range);
     let rect = Rect::new(PLACE.x + MAP.x, PLACE.y + MAP.y, MAP.w, MAP.h);
@@ -125,8 +125,9 @@ pub(crate) fn ground(screen: &Screen) -> Option<GroundView> {
         roads: shows.roads(),
         places: shows.cities(),
         borders: shows.borders(),
-        airport_surface: false,
-        taxiway_names: false,
+        airport_surface: shows.grounds(),
+        // Those that a database has are lettered over the ground.
+        taxiway_names: shows.grounds() && !on_map.near.has_taxiway_names(),
         ..MapDetail::default()
     };
     Some(GroundView {

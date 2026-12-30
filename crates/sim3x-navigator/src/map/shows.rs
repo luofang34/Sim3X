@@ -87,6 +87,12 @@ impl MapShows {
         self.is_within(self.setup.aviation.extensions, 1.0, WITH_AIRPORTS)
     }
 
+    /// Whether the ground of the airports is: runways, taxiways, aprons and buildings, with their
+    /// names. That it goes with the airports is assumed; table 8-18 does not have it.
+    pub fn grounds(&self) -> bool {
+        self.is_within(self.setup.aviation.taxiways, 1.0, WITH_AIRPORTS)
+    }
+
     /// Whether waypoints of this kind are shown. Of airports, whether any are.
     pub fn waypoints(&self, kind: WaypointKind) -> bool {
         let aviation = &self.setup.aviation;

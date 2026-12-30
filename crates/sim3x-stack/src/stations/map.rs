@@ -6,7 +6,7 @@ use alloc::vec::Vec;
 use sim3x_avionics::earth::wrap_360;
 use sim3x_avionics::navdata::{
     AirportMark, Airspace, AirspaceClass, AirwayLevel, Around, NavDb, NavPoint, NavaidKind,
-    NavaidMark, PointKind, Site, Wanted,
+    NavaidMark, PointKind, Site, SurfaceKind, SurfacePart, Wanted,
 };
 use sim3x_avionics::suite::Suite;
 use sim3x_avionics::suite::fms::Fms;
@@ -17,6 +17,7 @@ use sim3x_navigator::{
 };
 
 use super::airspaces::sector;
+use super::kinds::cut;
 use super::own::place_on_earth;
 use super::places::waypoint;
 use super::{Here, Stations};
@@ -45,7 +46,7 @@ impl Wanted for MapRules {
     }
 
     fn runways(&self) -> bool {
-        self.0.extensions()
+        self.0.extensions() || self.0.grounds()
     }
 
     fn navaids(&self) -> bool {
@@ -81,13 +82,13 @@ impl Wanted for MapRules {
         is_wanted && self.0.is_low_enough(space.floor_ft)
     }
 
-    // The unit's lines for these two say that they are not available.
+    // The unit's lines for them say that they are not available.
     fn obstacles(&self) -> bool {
         false
     }
 
     fn diagrams(&self) -> bool {
-        false
+        self.0.grounds()
     }
 }
 
@@ -128,8 +129,17 @@ struct AtPointer {
     since_s: f64,
     count: usize,
     thing: Option<MapThing>,
-    /// It, if it is an airspace.
-    space: Option<Airspace>,
+    /// It, if it is an area.
+    area: Option<Area>,
+}
+
+/// An area on the map to which its pointer points.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Area {
+    /// An airspace.
+    Airspace(Airspace),
+    /// A place on the ground of an airport where pilots go wrong.
+    HotSpot(SurfacePart),
 }
 
 impl Stations {
@@ -140,10 +150,10 @@ impl Stations {
         &self.on_map.around
     }
 
-    /// The airspace to which the pointer on that map points.
+    /// The area to which the pointer on that map points.
     #[must_use]
-    pub fn airspace_at_pointer(&self) -> Option<&Airspace> {
-        self.on_map.at_pointer.as_ref()?.space.as_ref()
+    pub fn area_at_pointer(&self) -> Option<&Area> {
+        self.on_map.at_pointer.as_ref()?.area.as_ref()
     }
 
     /// Asks `db` again for what lies around the map of `unit`, if it shows one of which that is no
@@ -190,8 +200,8 @@ impl Stations {
     }
 }
 
-/// What of that `around` a map lies at the place that is `asked` for: the waypoints, the nearest
-/// first, and then the airspaces over it.
+/// What of that `around` a map lies at the place that is `asked` for: what a pilot on the ground
+/// must heed first, then the waypoints, the nearest first, and the airspaces over it.
 fn look(around: &Around<MapRules>, asked: Pointing, fms: &Fms) -> AtPointer {
     let at = place_on_earth(&asked.at);
     let waypoints = waypoints(around, asked, fms);
@@ -199,17 +209,29 @@ fn look(around: &Around<MapRules>, asked: Pointing, fms: &Fms) -> AtPointer {
     let spaces: Vec<(AirspaceSector, &Airspace)> = spaces
         .filter_map(|space| Some((sector(space)?, space)))
         .collect();
-    let points = waypoints.iter();
-    let points = points.map(|waypoint| (MapThing::Waypoint(*waypoint), None));
-    let over = spaces.iter();
-    let over = over.map(|(sector, space)| (MapThing::Airspace(*sector), Some(*space)));
-    let found = points.chain(over).nth(asked.nth);
+    let hot = around.surface.iter();
+    let hot: Vec<&SurfacePart> = hot
+        .filter(|part| part.kind == SurfaceKind::HotSpot && part.is_under(at))
+        .collect();
+    let count = [hot.len(), waypoints.len(), spaces.len()];
+    let hot = hot.into_iter().map(|part| {
+        let area = Area::HotSpot(part.clone());
+        (MapThing::HotSpot(cut(&part.name)), Some(area))
+    });
+    let points = waypoints.into_iter();
+    let points = points.map(|waypoint| (MapThing::Waypoint(waypoint), None));
+    let over = spaces.into_iter().map(|(sector, space)| {
+        let area = Area::Airspace(space.clone());
+        (MapThing::Airspace(sector), Some(area))
+    });
+    let found = hot.chain(points).chain(over).nth(asked.nth);
+    let (thing, area) = found.unzip();
     AtPointer {
         asked,
         since_s: around.since_s(),
-        count: waypoints.len().saturating_add(spaces.len()),
-        thing: found.map(|(thing, _)| thing),
-        space: found.and_then(|(_, space)| space.cloned()),
+        count: count.into_iter().sum(),
+        thing,
+        area: area.flatten(),
     }
 }
 

@@ -106,7 +106,7 @@ fn message(page: &MessagesView, line: &MessageLine) -> [String; 2] {
 }
 
 /// `text` in lines no wider than `room`.
-fn wrapped(canvas: &mut Canvas<'_>, style: Text, room: f32, text: &str) -> Vec<String> {
+pub(super) fn wrapped(canvas: &mut Canvas<'_>, style: Text, room: f32, text: &str) -> Vec<String> {
     let mut lines = vec![String::new()];
     for word in text.split_whitespace() {
         let Some(line) = lines.last_mut() else {

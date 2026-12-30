@@ -14,11 +14,10 @@ mod view_ahead;
 use sim_glass::{Canvas, MapProjection, PageCaps, Rect, Theme};
 
 use sim3x_avionics::Suite;
-use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::navdata::Wanted as _;
 use sim3x_chart::airspace::{self, Laid, Pale};
 use sim3x_chart::airways;
-use sim3x_chart::surface::{self, Part};
+use sim3x_chart::surface;
 use sim3x_chart::{lost, may_show, traced, tracks};
 use sim3x_flight_chart as flight;
 
@@ -82,13 +81,8 @@ pub(crate) fn surface(c: &mut Canvas<'_>, view: &View<'_>, map: &MapProjection, 
     if !Shows::on(view, map).diagrams() {
         return;
     }
-    let parts = view.cache.around.surface.iter().map(|part| Part {
-        kind: part.kind,
-        name: &part.name,
-        outlines: &part.outlines,
-    });
-    let parts: Vec<Part<'_, Vec<LatLon>>> = parts.collect();
-    surface::surface(c, map, &parts, room);
+    let parts: Vec<_> = flight::grounds(&view.cache.around).collect();
+    surface::surface(c, map, &parts, &surface::Looks::PLAIN, room);
 }
 
 /// The aircraft and the vector along its track, or a cross where it was last known to be.

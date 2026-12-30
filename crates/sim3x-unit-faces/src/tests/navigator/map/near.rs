@@ -9,10 +9,11 @@ use sim3x_chart::airspace::Airspace;
 use sim3x_chart::airways::Airway;
 use sim3x_chart::points::Points;
 use sim3x_lines::Height;
+use sim3x_navigator::MapThing;
 
 use super::super::super::ink::{Word, common};
 use super::*;
-use crate::Nearby;
+use crate::{Chosen, Nearby};
 
 /// Waypoints of each kind by their courses and distances from the bench.
 const AIRPORTS: [(&str, [f64; 2]); 2] = [("KUAO", [40.0, 8.0]), ("7S5", [285.0, 7.0])];
@@ -40,6 +41,7 @@ pub(in super::super) struct Marks {
     fixes: Vec<NavPoint>,
     stored: Vec<NavPoint>,
     outlines: Vec<Vec<LatLon>>,
+    grounds: Vec<grounds::Piece>,
 }
 
 impl Marks {
@@ -74,23 +76,32 @@ impl Marks {
             fixes: vec![point(FIX.0, PointKind::Fix, FIX.1)],
             stored: vec![point(OWN.0, PointKind::User, OWN.1)],
             outlines: SPACES.map(|(_, nm, _)| circle(nm)).to_vec(),
+            grounds: grounds::pieces(),
         }
     }
 
-    /// The airspace that the pointer is in, if it is in one.
-    pub(in super::super) fn chosen(&self, is_one: bool) -> Option<Airspace<'_>> {
-        let outline = self.outlines.first().filter(|_| is_one)?;
-        let (class, _, [floor_ft, ceiling_ft]) = SPACES[0];
-        Some(Airspace {
-            class,
-            floor_ft,
-            ceiling_ft,
-            outline,
-        })
+    /// The area at which the pointer is, if that `thing` is one.
+    pub(in super::super) fn chosen(&self, thing: Option<MapThing>) -> Option<Chosen<'_>> {
+        match thing? {
+            MapThing::Waypoint(_) => None,
+            MapThing::Airspace(_) => {
+                let (class, _, [floor_ft, ceiling_ft]) = SPACES[0];
+                Some(Chosen::Airspace(Airspace {
+                    class,
+                    floor_ft,
+                    ceiling_ft,
+                    outline: self.outlines.first()?,
+                }))
+            }
+            MapThing::HotSpot(_) => Some(Chosen::HotSpot {
+                outlines: grounds::hot_spot(&self.grounds),
+                note: grounds::NOTE,
+            }),
+        }
     }
 
-    /// They, or nothing.
-    pub(in super::super) fn lent(&self, is_there: bool) -> Nearby<'_> {
+    /// They, or nothing, with the `ground` of the airport or without it.
+    pub(in super::super) fn lent(&self, is_there: bool, ground: bool) -> Nearby<'_> {
         if !is_there {
             return Nearby::default();
         }
@@ -122,6 +133,8 @@ impl Marks {
                 displaced_ft: 0.0,
                 traffic: None,
             }],
+            runways: ground.then(grounds::runway).into_iter().collect(),
+            grounds: grounds::parts(&self.grounds).filter(|_| ground).collect(),
             airspaces: spaces.collect(),
             airways: vec![
                 across("V495", AirwayLevel::Low, [200.0, 30.0], [60.0, 30.0]),

@@ -1,6 +1,7 @@
 //! What lies at the pointer on the map of the navigator (190-01004-03 Rev. P, sec. 5.5 and 8.2).
 
 use std::string::String;
+use std::vec;
 
 use sim3x_avionics::earth::wrap_360;
 use sim3x_avionics::navdata::{Airspace, AirspaceClass, Ident};
@@ -11,6 +12,7 @@ use sim3x_navigator::{
 };
 
 use super::*;
+use crate::Area;
 
 fn spot(at: LatLon) -> Spot {
     Spot {
@@ -72,11 +74,13 @@ impl Planning {
         }
     }
 
+    /// How long the scale of the map is.
     /// What the key over the map is for.
     fn pointed(&self) -> String {
         match self.moved().key.unwrap() {
             PanKey::Info(MapThing::Waypoint(waypoint)) => waypoint.ident.as_str().to_owned(),
             PanKey::Info(MapThing::Airspace(sector)) => sector.name.as_str().to_owned(),
+            PanKey::Info(MapThing::HotSpot(name)) => name.as_str().to_owned(),
             PanKey::Create => "nothing".to_owned(),
         }
     }
@@ -112,8 +116,11 @@ fn the_waypoints_come_with_the_nearest_first_and_then_what_lies_over_them() {
     assert!(wrap_180(shown_deg - wrap_360(course_deg)).abs() < 0.5);
     for expected in ["AAAAA", "BBBBB", "MIDDLE", "AAAAA"] {
         assert_eq!(planning.pointed(), expected);
-        let chosen = planning.stations.airspace_at_pointer();
-        let chosen = chosen.map(|space| space.name.as_str());
+        let chosen = planning.stations.area_at_pointer();
+        let chosen = chosen.map(|area| match area {
+            Area::Airspace(space) => space.name.as_str(),
+            Area::HotSpot(part) => panic!("{part:?}"),
+        });
         assert_eq!(chosen, (expected == "MIDDLE").then_some("MIDDLE"));
         planning.pan(PanTouch::Next);
     }
@@ -180,4 +187,27 @@ fn an_airspace_is_explained_that_only_the_map_has() {
     let known = known.asked.unwrap();
     assert_eq!(known.sector, asked);
     assert_eq!(known.contact.as_str(), "Approach");
+}
+
+/// Sec. 8.7.2. The place where aircraft have strayed is south of the middle of the runway.
+#[test]
+fn a_hot_spot_comes_before_all_else_that_lies_there() {
+    let mut planning = Planning::mapping();
+    planning.world.airspaces = vec![space("OVER", FIELD)];
+    let at = FIELD.moved(180.0, 400.0 / 6_076.0);
+    planning.pan(PanTouch::Move(spot(at)));
+    assert_eq!(planning.pointed(), "KTST", "too far away for the ground");
+    while planning.scale_nm() > 1.0 {
+        planning.touch(Touch::Map(MapTouch::Zoom(Zoom::In)));
+    }
+    assert_eq!(planning.pointed(), "HS1");
+    let Some(Area::HotSpot(part)) = planning.stations.area_at_pointer() else {
+        panic!("{:?}", planning.stations.area_at_pointer());
+    };
+    assert!(part.note.contains("hold line"), "{}", part.note);
+    assert!(planning.moved().has_next);
+    // Beside it is only what lies further away.
+    let beside = FIELD.moved(180.0, 900.0 / 6_076.0);
+    planning.pan(PanTouch::Point(spot(beside)));
+    assert_ne!(planning.pointed(), "HS1");
 }

@@ -17,7 +17,7 @@ use super::airway::airways;
 use super::catalog::{catalog, route};
 use super::figures;
 use super::info::facts;
-use super::map::{Around, near, pan};
+use super::map::{Around, grounds, near, pan};
 use super::prediction;
 use super::preview::preview;
 use super::procedures;
@@ -398,8 +398,8 @@ impl Bench {
         let around = Around::new();
         let near = near::Marks::new();
         let on_map = OnMap {
-            near: near.lent(self.has_near),
-            chosen: near.chosen(pan::is_over_airspace(&screen)),
+            near: near.lent(self.has_near, grounds::are_shown(&screen)),
+            chosen: near.chosen(pan::thing(&screen)),
             ..around.on_map()
         };
         faces.navigator(&screen, &on_map).unwrap()

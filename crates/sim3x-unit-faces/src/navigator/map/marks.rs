@@ -1,11 +1,14 @@
-//! What lies around on the map: airways, waypoints and airspaces (sec. 8.1.2.2 to 8.1.2.4).
+//! What lies around on the map: airways, waypoints and airspaces (sec. 8.1.2.2 to 8.1.2.4), and the
+//! ground of the airports (sec. 8.7).
 
-use avionics_base::navdata::RunwayEnd;
-use sim_glass::{Canvas, GlassError, MapProjection, Rect};
+use avionics_base::earth::LatLon;
+use avionics_base::navdata::{Runway, RunwayEnd, SurfaceKind};
+use sim_glass::{Canvas, GlassError, MapProjection, Rect, Rgba8, Theme};
 use sim3x_chart::airports::{self, Runways};
 use sim3x_chart::airspace::{self, Airspace, Laid, Pale};
 use sim3x_chart::airways::{self, Airway};
 use sim3x_chart::points::{self, IN_A_SCENE, Points, Strip};
+use sim3x_chart::surface::{self, Looks, Part};
 use sim3x_chart::symbols::Ground;
 use sim3x_chart::{Letters, Room};
 use sim3x_navigator::{MapLooks, MapPageView};
@@ -26,6 +29,14 @@ const LETTERS: Letters = Letters {
 /// How much room a letter on the ring round the aircraft takes, with that beside it.
 const ON_RING: [f32; 2] = [9.0, 14.0];
 
+/// The marks on the ground of the airports: letters on dark blue plates, those of the buildings less
+/// bright than those of the taxiways (fig. 8-50).
+const MARKED: Looks = Looks {
+    hot_spots: Some(Rgba8::rgba(196, 60, 200, 72)),
+    plates: Some(Rgba8::rgb(36, 45, 94)),
+    letters: [Theme::WHITE, Rgba8::rgb(160, 180, 224)],
+};
+
 /// What a database knows around a map, of which the unit has left out what it does not show.
 pub struct Nearby<'a> {
     /// The waypoints.
@@ -35,6 +46,10 @@ pub struct Nearby<'a> {
     pub main_course: &'a dyn Fn(&str) -> Option<f64>,
     /// The ends of the runways whose centre lines are extended.
     pub extended: Vec<RunwayEnd<'a>>,
+    /// The runways, where the map shows the ground of the airports.
+    pub runways: Vec<Runway<'a>>,
+    /// The rest of that ground.
+    pub grounds: Vec<Part<'a, Vec<LatLon>>>,
     /// The airspaces.
     pub airspaces: Vec<Airspace<'a>>,
     /// The airways.
@@ -47,9 +62,19 @@ impl Default for Nearby<'_> {
             points: Points::default(),
             main_course: &|_| None,
             extended: Vec::new(),
+            runways: Vec::new(),
+            grounds: Vec::new(),
             airspaces: Vec::new(),
             airways: Vec::new(),
         }
+    }
+}
+
+impl Nearby<'_> {
+    /// Whether any taxiway on the ground has its letters.
+    pub(super) fn has_taxiway_names(&self) -> bool {
+        let mut grounds = self.grounds.iter();
+        grounds.any(|part| part.kind == SurfaceKind::TaxiwayName)
     }
 }
 
@@ -68,10 +93,17 @@ pub(super) fn draw(
     let flown = on_map.points.iter().map(|(_, point)| *point);
     let points = (&near.points, &LETTERS);
     // Names that have a choice of places keep clear of what the unit letters over the map.
+    let runways = Runways {
+        near: near.runways.clone(),
+        extended: near.extended.clone(),
+        numbered: true,
+        range_nm: page.range.nautical_miles(),
+    };
+    let numbers = airports::number_places(&runways, map);
     let on_ring = chart::on_ring(page, looks, map).into_iter();
     let on_ring =
         on_ring.map(|(at, words)| Rect::centred(at, words.len() as f32 * ON_RING[0], ON_RING[1]));
-    let taken = corners::taken(page).chain(on_ring);
+    let taken = corners::taken(page).chain(on_ring).chain(numbers);
     let room = &mut Room::before_names(map, flown.clone(), points, taken, None);
     let laid = airspaces(page, looks, map, near);
     // Where an airspace begins and ends matters more than the name of a waypoint in it.
@@ -85,11 +117,9 @@ pub(super) fn draw(
         canvas.clipped(MAP, |canvas| {
             let legs = near.airways.iter().copied();
             airways::airways(canvas, map, legs, (true, GROUND), room);
-            let runways = Runways {
-                extended: near.extended.clone(),
-                ..Runways::default()
-            };
+            airports::diagrams(canvas, map, &runways, GROUND);
             airports::extensions(canvas, map, &runways, MAP);
+            surface::surface(canvas, map, &near.grounds, &MARKED, room);
             let variation = |_| looks.variation_deg.unwrap_or_default();
             points::roses(canvas, map, near.points.navaids, variation, (ROSE, GROUND));
             if let Some(moved) = &page.pan {
