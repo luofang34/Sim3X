@@ -343,6 +343,10 @@ impl Settings {
     /// Those of a new display in `aircraft`, which whoever installed it has set up a part of.
     pub(super) fn first_in(aircraft: &Aircraft) -> Self {
         Self {
+            display: DisplaySetup {
+                backlight_control: aircraft.backlight_control,
+                ..DisplaySetup::default()
+            },
             data_bar: aircraft.data_bar.clone(),
             ..Self::default()
         }
