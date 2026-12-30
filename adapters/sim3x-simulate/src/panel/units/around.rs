@@ -2,10 +2,10 @@
 
 use sim3x_avionics::Suite;
 use sim3x_avionics::navdata::{
-    AirportMark, Airspace, AirspaceClass, AirwayLevel, NavDb, NavPoint, NavaidKind, NavaidMark,
-    PointKind, Site,
+    AirportMark, Airspace, AirspaceClass, AirwayLevel, Around, NavDb, NavPoint, NavaidKind,
+    NavaidMark, PointKind, Site, Wanted,
 };
-use sim3x_flight_chart::{Around, Wanted, led_to};
+use sim3x_flight_chart::{airspaces, airways, led_to, points_around, runway_ends};
 use sim3x_navigator::{Airspace as Kind, MapShows, WaypointKind};
 use sim3x_unit_faces::{MapSight, Nearby};
 use web_time::Instant;
@@ -144,11 +144,11 @@ impl Surroundings {
         let flown = &suite.fms.navigator.flown;
         let led_to = led_to(flown, suite.nearest_airport.as_ref());
         Nearby {
-            points: self.around.points(stored),
+            points: points_around(&self.around, stored),
             main_course,
-            extended: self.around.runway_ends(led_to).collect(),
-            airspaces: self.around.spaces().collect(),
-            airways: self.around.legs().collect(),
+            extended: runway_ends(&self.around, led_to).collect(),
+            airspaces: airspaces(&self.around).collect(),
+            airways: airways(&self.around).collect(),
         }
     }
 }

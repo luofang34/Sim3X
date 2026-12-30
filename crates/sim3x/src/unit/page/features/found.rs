@@ -4,10 +4,9 @@ use sim_glass::{MapProjection, Point};
 
 use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::navdata::{
-    Airspace, AirwayLeg, AirwayLevel, NavPoint, Obstacle, PointKind, SurfacePart,
+    Airspace, AirwayLeg, AirwayLevel, NavPoint, Obstacle, PointKind, SurfacePart, Wanted as _,
 };
 use sim3x_avionics::suite::hazards::{Threat, TrafficTrack};
-use sim3x_flight_chart::Wanted as _;
 
 use super::super::super::View;
 use super::super::super::act::{Page, Told};

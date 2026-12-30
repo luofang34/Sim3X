@@ -15,11 +15,12 @@ use sim_glass::{Canvas, MapProjection, PageCaps, Rect, Theme};
 
 use sim3x_avionics::Suite;
 use sim3x_avionics::earth::LatLon;
+use sim3x_avionics::navdata::Wanted as _;
 use sim3x_chart::airspace::{self, Laid, Pale};
 use sim3x_chart::airways;
 use sim3x_chart::surface::{self, Part};
 use sim3x_chart::{lost, may_show, traced, tracks};
-use sim3x_flight_chart::Wanted as _;
+use sim3x_flight_chart as flight;
 
 use super::super::View;
 use super::super::detail::Shows;
@@ -61,7 +62,7 @@ pub(crate) fn airspaces<'a>(view: &View<'a>, map: &MapProjection) -> Vec<Laid<'a
     let altitude = suite.flight.altitude_ft;
     let altitude = altitude.or(suite.sensed.gps.and_then(|fix| fix.altitude_ft));
     let altitude = altitude.filter(|_| Shows::on(view, map).sorts_airspace());
-    airspace::airspaces(map, view.cache.around.spaces(), |space| {
+    airspace::airspaces(map, flight::airspaces(&view.cache.around), |space| {
         let is_far =
             |ft: f64| ft < space.floor_ft - CONCERNS_FT || ft > space.ceiling_ft + CONCERNS_FT;
         altitude.is_some_and(is_far).then_some(Pale::Faded)
@@ -72,7 +73,7 @@ pub(crate) fn airspaces<'a>(view: &View<'a>, map: &MapProjection) -> Vec<Laid<'a
 pub(crate) fn airways(c: &mut Canvas<'_>, view: &View<'_>, map: &MapProjection, room: &mut Room) {
     let shows = Shows::on(view, map);
     let looks = (shows.airway_names(), shows.ground());
-    airways::airways(c, map, view.cache.around.legs(), looks, room);
+    airways::airways(c, map, flight::airways(&view.cache.around), looks, room);
 }
 
 /// What a chart marks on the ground of the airports near, where the map is close enough to

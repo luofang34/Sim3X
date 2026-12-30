@@ -8,6 +8,7 @@
 //! record, the record is lent to it and the core is asked.
 
 mod airport;
+mod around;
 mod questions;
 mod records;
 
@@ -23,6 +24,7 @@ pub use avionics_base::navdata::{
 };
 
 pub use airport::{Airport, AirportFrequency, Runway, RunwayEnd};
+pub use around::{Around, Wanted, main_course};
 pub use questions::{EmptyNavDb, NavDb};
 pub use records::{
     Airspace, AirwayLeg, ChartScale, DirectoryEntry, Edition, ProcedureHead, PublishedRoute,

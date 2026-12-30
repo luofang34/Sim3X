@@ -6,10 +6,9 @@ use sim_glass::{MapDetail, MapProjection};
 use sim3x_avionics::Suite;
 use sim3x_avionics::navdata::{
     AirportMark, AirportSize, Airspace, AirspaceClass, AirwayLevel, NavaidKind, NavaidMark,
-    PointKind,
+    PointKind, Wanted,
 };
 use sim3x_avionics::suite::settings::{MapSetup, MapType, Shown, TextSize};
-use sim3x_flight_chart::Wanted;
 
 use super::View;
 use super::act::{Page, Popup};

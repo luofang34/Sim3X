@@ -106,7 +106,8 @@ fn each_airspace_goes_by_the_line_of_its_class() {
     let all = near(|_| {});
     let all = airspaces(&all);
     assert_eq!(all.len(), 10, "{all:?}");
-    let lines: [(fn(&mut MapSetup), &[&str]); 6] = [
+    type AirspaceCheck = (fn(&mut MapSetup), &'static [&'static str]);
+    let lines: [AirspaceCheck; 6] = [
         (|setup| setup.airspace.class_b = None, &["FARLEY CLASS B"]),
         (|setup| setup.airspace.class_c = None, &["COLEMAN CLASS C"]),
         (
