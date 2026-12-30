@@ -10,7 +10,6 @@ mod sink;
 mod terrain;
 #[cfg(test)]
 mod tests;
-mod threat;
 mod traffic;
 
 pub use airspace::{MARGIN_FT, Nearness, Standing, reach_nm, standing};

@@ -3,13 +3,13 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use super::super::Threat;
-use super::super::threat::Protection;
 use super::heard;
 use crate::command::{AlertCommand, Command, Select, Setting};
 use crate::demo::Flier;
 use crate::sensed::{ReceiverState, Sensed, Traffic};
 use crate::suite::alerts::Sound;
 use crate::suite::settings::{AltitudeMode, HazardSetup, TrafficSetup};
+use avionics_traffic::Protection;
 
 /// Another aircraft `nm` away on the true `bearing`, `above_ft` the pressure altitude flown,
 /// going the opposite way.
