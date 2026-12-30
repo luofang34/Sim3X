@@ -135,6 +135,7 @@ fn gps(record: &Record) -> Option<GpsFix> {
         track_deg: wrap_360(number("/orientation/track-deg")?),
         vertical_fpm: Some(number("/velocities/vertical-speed-fps")? * 60.0),
         accuracy_ft: GPS_ERROR_FT,
+        height_accuracy_ft: None,
         augmented: true,
         integrity_lost: false,
     })

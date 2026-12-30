@@ -279,3 +279,23 @@ fn the_satellites_of_another_time_are_told_to_the_navigator() {
     flown.touch(Touch::Enter);
     assert_eq!(compute(&mut flown), PredictionResult::Unavailable);
 }
+
+/// The navigator's vertical uncertainty comes from the receiver's reported height accuracy when
+/// present, rather than assuming a fixed multiple of horizontal accuracy.
+#[test]
+fn vertical_uncertainty_comes_from_the_receiver_solution() {
+    let mut flown = fitted();
+    flown.touch(Touch::Home(HomeKey::System));
+    flown.touch(Touch::System(SystemKey::GpsStatus));
+    flown.fly(0.1);
+    let fix = flown.deck.suite.sensed.navigator.fix.unwrap();
+    let reported_ft = fix
+        .height_accuracy_ft
+        .expect("height accuracy from receiver");
+    let PageView::GpsStatus(page) = flown.picture().page else {
+        panic!("another page");
+    };
+    let quality = page.quality.expect("quality shown");
+    assert!((quality.horizontal_ft - fix.accuracy_ft).abs() < 1e-6);
+    assert!((quality.vertical_ft - reported_ft).abs() < 1e-6);
+}

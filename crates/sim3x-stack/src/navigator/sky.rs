@@ -9,7 +9,8 @@ use crate::ToNavigator;
 use crate::heard;
 
 const FEET_PER_NM: f64 = 6_076.12;
-/// The uncertainty of a height by satellite, as so many times that of the place. Assumed.
+/// The uncertainty of a height by satellite, as so many times that of the place, when the
+/// receiver does not report its own. Assumed.
 const UPWARDS: f64 = 1.5;
 
 /// What it receives with the fix that is `sensed` for it, by what is `given` to it and what of
@@ -38,7 +39,7 @@ pub(super) fn received(sensed: &Sensed, given: &ToNavigator, failures: &Failures
         quality: fix.map(|fix| Quality {
             uncertainty_nm: fix.accuracy_ft / FEET_PER_NM,
             dilution: horizontal_dilution(seen.iter().flatten()),
-            vertical_ft: fix.accuracy_ft * UPWARDS,
+            vertical_ft: fix.height_accuracy_ft.unwrap_or(fix.accuracy_ft * UPWARDS),
             horizontal_ft: fix.accuracy_ft,
         }),
         // Which of the providers it is the readings do not tell.

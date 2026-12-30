@@ -1,10 +1,10 @@
 //! The satellites: those of which the receiver tells, and those that there will be.
 
+use avionics_base::earth::LatLon;
+use avionics_base::outlook::Asked;
 use avionics_base::readings::{Quantity, Reception as Said, Satellite as Message};
 use avionics_base::time::Time;
-use avionics_simulate::Sensed;
-use sim_geo::{Geodetic, UtcTime};
-use sim_gnss::{SatelliteInView, Stage, outlook};
+use avionics_simulate::{Sensed, outlook};
 use sim3x_avionics::sensed::{Reception, Satellite};
 use sim3x_navigator::SkyAsked;
 
@@ -34,28 +34,27 @@ fn satellite(told: &Message) -> Option<Satellite> {
     })
 }
 
-/// Those that a receiver will find where and when the navigator asks. The avionics have no
-/// question for that, so the receiver's own almanac is asked. Without a prediction there are none,
-/// and the unit then says that they do not check each other.
+/// Those that a receiver will find where and when the navigator asks, from the simulator's
+/// almanac. Without a prediction there are none, and the unit then says that they do not check
+/// each other.
 pub(crate) fn predicted(asked: SkyAsked) -> Vec<Satellite> {
-    let place = Geodetic::from_degrees(asked.latitude.get(), asked.longitude.get(), 0.0);
-    let (in_view, _) = outlook(&place, UtcTime::from_unix_seconds(asked.utc.get()));
-    in_view.iter().map(foretold).collect()
-}
-
-fn foretold(seen: &SatelliteInView) -> Satellite {
-    Satellite {
-        prn: Satellite::shown(seen.prn),
-        elevation_deg: seen.elevation_rad.to_degrees() as f32,
-        azimuth_deg: seen.azimuth_rad.to_degrees() as f32,
-        signal_db_hz: seen.cn0_db_hz.map(|signal| signal as f32),
-        reception: match seen.stage {
-            Stage::Sought => Reception::Sought,
-            Stage::Collecting => Reception::Collecting,
-            Stage::Ready => Reception::Ready,
-            Stage::Used => Reception::Used,
-            Stage::Excluded => Reception::Excluded,
+    let asked = Asked {
+        at: LatLon {
+            lat_deg: asked.latitude.get(),
+            lon_deg: asked.longitude.get(),
         },
-        is_corrected: seen.corrected,
+        unix_s: asked.utc.get(),
+    };
+    match outlook(asked) {
+        Ok(outlook) => outlook
+            .satellites
+            .items()
+            .iter()
+            .filter_map(satellite)
+            .collect(),
+        Err(error) => {
+            tracing::warn!("no satellite outlook: {error}");
+            Vec::new()
+        }
     }
 }

@@ -159,6 +159,7 @@ pub(crate) fn fix(
         track_deg: track_deg.or_else(points).unwrap_or(0.0),
         vertical_fpm: position.vertical_speed.valid().map(Quantity::value),
         accuracy_ft: position.accuracy.valid()?.value(),
+        height_accuracy_ft: position.height_accuracy.valid().map(Quantity::value),
         augmented: position.is_corrected.known() == Some(true),
         integrity_lost: position.is_vouched_for.known() != Some(true),
     })

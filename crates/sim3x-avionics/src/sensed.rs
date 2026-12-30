@@ -97,6 +97,9 @@ pub struct GpsFix {
     pub vertical_fpm: Option<f64>,
     /// Estimated horizontal position error, feet.
     pub accuracy_ft: f64,
+    /// Estimated vertical position error, feet, where the receiver reports one.
+    #[serde(default)]
+    pub height_accuracy_ft: Option<f64>,
     /// Wide-area corrections are in use.
     pub augmented: bool,
     /// The receiver cannot vouch for the position: it has too few satellites to check them
