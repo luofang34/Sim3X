@@ -83,7 +83,7 @@ impl Navigator {
                         _
                     )
             )
-        ) || matches!(self.ident_page(), Some(page) if matches!(page.purpose, Purpose::Direct))
+        ) || matches!(self.looks_for(), Some(Purpose::Direct))
     }
 
     /// The waypoint to which the aircraft flies direct.

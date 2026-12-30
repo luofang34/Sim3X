@@ -18,6 +18,7 @@ use super::pads;
 use super::preview;
 use super::procedures;
 use super::signs::{bare, body, direct, head, symbol, waypoint};
+use super::sought;
 use super::writing::{Writing, course, in_lines};
 use crate::faces::bold;
 
@@ -57,6 +58,7 @@ pub(super) fn keys(page: &PlanPageView) -> Vec<Key> {
             let key = |(nth, _)| bare(line(nth), PlanTouch::Found(nth));
             lines.map(key).collect()
         }
+        PlanPageView::Find(page) => sought::keys(page),
         PlanPageView::Direct(page) => super::direct::keys(page),
         PlanPageView::Parallel(page) => super::parallel::keys(page),
         PlanPageView::Hold(page) => super::hold::keys(page),
@@ -81,6 +83,7 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, page: &PlanPageView, writing: &Writi
         PlanPageView::Asks(page) => question(canvas, page),
         PlanPageView::Ident(page) => identifier(canvas, page),
         PlanPageView::Several(page) => several(canvas, page, writing),
+        PlanPageView::Find(page) => sought::draw(canvas, page, writing),
         PlanPageView::Direct(page) => super::direct::draw(canvas, page, writing),
         PlanPageView::Parallel(page) => super::parallel::draw(canvas, page),
         PlanPageView::Hold(page) => super::hold::draw(canvas, page),

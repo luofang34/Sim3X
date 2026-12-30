@@ -243,8 +243,20 @@ impl NavDb for World {
         found.truncate(limit);
         found
     }
-    fn searching(&self, text: &str, _city: bool, near: LatLon, limit: usize) -> Vec<NavPoint> {
-        let mut found = self.nearest_of(near, |point| point.name.contains(text));
+    fn searching(&self, text: &str, city: bool, near: LatLon, limit: usize) -> Vec<NavPoint> {
+        let is_there = |point: &NavPoint| {
+            let airport = self.airport(&point.ident);
+            airport.is_some_and(|airport| airport.city.contains(text))
+        };
+        let is_named = |point: &NavPoint| point.name.contains(text);
+        let is_it = |point: &NavPoint| {
+            if city {
+                is_there(point)
+            } else {
+                is_named(point)
+            }
+        };
+        let mut found = self.nearest_of(near, is_it);
         found.truncate(limit);
         found
     }

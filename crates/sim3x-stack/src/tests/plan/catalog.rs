@@ -21,7 +21,7 @@ impl Planning {
     }
 
     /// Has the navigator store the plan that is flown. It shows its list then.
-    fn store(&mut self) {
+    pub(super) fn store(&mut self) {
         self.plan(PlanTouch::Menu);
         self.plan(PlanTouch::Key(PlanKey::Store));
     }

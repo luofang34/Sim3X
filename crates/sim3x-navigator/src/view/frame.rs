@@ -8,7 +8,9 @@ use crate::info::InfoPage;
 use crate::navigator::Navigator;
 use crate::nearest::{NearestKey, NearestPage};
 use crate::pages::Page;
-use crate::plan::{Beside, CatalogPage, DirectTab, GuidancePage, PLAN_IN_VIEW, Places, PlanPage};
+use crate::plan::{
+    Beside, CatalogPage, DirectTab, FindPage, GuidancePage, PLAN_IN_VIEW, Places, PlanPage,
+};
 use crate::procedures::ProcedurePage;
 use crate::scroll::{Scroll, ScrollKeys};
 use crate::system::{SystemKey, SystemPage};
@@ -336,10 +338,13 @@ impl Navigator {
             | PlanPage::Columns
             | PlanPage::AirwayOptions(..)
             | PlanPage::Airway(_)
+            | PlanPage::Find(_, FindPage::Menu)
             | PlanPage::Catalog(
                 CatalogPage::Options(_) | CatalogPage::Menu | CatalogPage::Asks(_),
             ) => Right::Empty,
-            PlanPage::Ident(_) | PlanPage::Number(..) => Right::Enter,
+            PlanPage::Ident(_) | PlanPage::Find(_, FindPage::Words(..)) | PlanPage::Number(..) => {
+                Right::Enter
+            }
             PlanPage::List(moved) | PlanPage::Stored(_, moved) => {
                 let scroll = self.list_scroll(moved);
                 Right::Scroll(scroll.keys(self.plan_rows(), PLAN_IN_VIEW))
@@ -348,7 +353,9 @@ impl Navigator {
                 let scroll = moved.unwrap_or(self.catalog_top());
                 Right::Scroll(scroll.keys(self.catalog_rows(), PLAN_IN_VIEW))
             }
-            PlanPage::Several(_, scroll) => self.keys_of_found(scroll),
+            PlanPage::Several(_, scroll) | PlanPage::Find(_, FindPage::List(.., scroll)) => {
+                self.keys_of_found(scroll)
+            }
             PlanPage::AirwayList(.., scroll) => {
                 Right::Scroll(scroll.keys(self.airway_count(), LINES_IN_VIEW))
             }

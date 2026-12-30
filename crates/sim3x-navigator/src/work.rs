@@ -11,7 +11,7 @@ use crate::info::InfoPage;
 use crate::navigator::Navigator;
 use crate::nearest::{NearestKey, NearestPage};
 use crate::pages::{Page, Pages, Pending};
-use crate::plan::{CatalogPage, DirectTab, GuidancePage, PLAN_IN_VIEW, Places, PlanPage};
+use crate::plan::{CatalogPage, DirectTab, FindPage, GuidancePage, PLAN_IN_VIEW, Places, PlanPage};
 use crate::procedures::ProcedurePage;
 use crate::scroll::Scroll;
 use crate::system::SystemKey;
@@ -285,7 +285,9 @@ impl Navigator {
             Page::Plan(PlanPage::Direct(page)) if page.tab != DirectTab::Waypoint => {
                 how(&mut page.scroll, direct, LINES_IN_VIEW)
             }
-            Page::Plan(PlanPage::Several(_, scroll))
+            Page::Plan(
+                PlanPage::Several(_, scroll) | PlanPage::Find(_, FindPage::List(.., scroll)),
+            )
             | Page::Nearest(NearestPage::Waypoints(_, scroll)) => how(scroll, found, LINES_IN_VIEW),
             Page::Plan(PlanPage::AirwayList(.., scroll)) => how(scroll, airways, LINES_IN_VIEW),
             Page::Plan(PlanPage::Preview(page)) => {
@@ -337,6 +339,7 @@ impl Navigator {
             Page::Dial(dial) if dial.asks.is_none() => dial.entry.erase(),
             Page::OwnName(_, entry) => entry.erase(),
             Page::Plan(PlanPage::Ident(page)) => page.entry.erase(),
+            Page::Plan(PlanPage::Find(_, FindPage::Words(_, entry))) => entry.erase(),
             Page::User(UserPage::Name(entry)) => entry.erase(),
             Page::Plan(PlanPage::Number(_, entry))
             | Page::Guidance(GuidancePage::Course(entry))
@@ -370,7 +373,11 @@ impl Navigator {
                 | Page::Dial(_)
                 | Page::OwnName(..)
                 | Page::Own(..)
-                | Page::Plan(PlanPage::Ident(_) | PlanPage::Number(..))
+                | Page::Plan(
+                    PlanPage::Ident(_)
+                        | PlanPage::Number(..)
+                        | PlanPage::Find(_, FindPage::Words(..))
+                )
                 | Page::Guidance(GuidancePage::Course(_))
                 | Page::Procedures(ProcedurePage::Channel(..))
                 | Page::User(UserPage::Name(_) | UserPage::Number(..) | UserPage::Coordinates(_))
@@ -386,6 +393,9 @@ impl Navigator {
             Page::OwnName(_, entry) => self.take_own_name(entry.text()),
             Page::Own(side, draft) => self.store_own(side, draft),
             Page::Plan(PlanPage::Ident(page)) => self.enter_ident(page),
+            Page::Plan(PlanPage::Find(purpose, FindPage::Words(source, entry))) => {
+                self.enter_words(purpose, (source, entry))
+            }
             Page::Plan(PlanPage::Number(number, entry)) => self.enter_plan_number(number, &entry),
             Page::Guidance(GuidancePage::Course(entry)) => self.hold_entered(&entry),
             Page::Procedures(ProcedurePage::Channel(..)) => self.enter_channel(),

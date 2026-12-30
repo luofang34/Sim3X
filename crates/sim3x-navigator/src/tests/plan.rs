@@ -15,6 +15,7 @@ mod info;
 mod nearest;
 mod parallel;
 mod preview;
+mod sought;
 mod told;
 mod user;
 

@@ -9,7 +9,7 @@ use super::*;
 
 impl Planning {
     /// Touches 'Edit' for the plan in a row of the catalogue.
-    fn open_stored(&mut self, line: usize) {
+    pub(in crate::tests::plan) fn open_stored(&mut self, line: usize) {
         self.stored(CatalogTouch::Plan(line));
         self.stored(CatalogTouch::Route(RouteKey::Edit));
     }

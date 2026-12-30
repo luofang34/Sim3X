@@ -10,9 +10,9 @@ use crate::view::{LINES_IN_VIEW, Notice};
 
 use super::{
     AirwayChoice, AirwayPage, AirwayTouch, AlongTrack, CatalogPage, CatalogTouch, ColumnTouch,
-    DirectPage, DirectTouch, HoldAt, HoldNumber, HoldPage, HoldTouch, IdentPage, ParallelTouch,
-    ParallelTrack, PlanKey, PlanPoint, PlanRequest, PreviewPage, PreviewTouch, PreviewWay, Purpose,
-    RowKind, Waypoint, WaypointKey,
+    DirectPage, DirectTouch, FindPage, HoldAt, HoldNumber, HoldPage, HoldTouch, IdentPage,
+    ParallelTouch, ParallelTrack, PlanKey, PlanPoint, PlanRequest, PreviewPage, PreviewTouch,
+    PreviewWay, Purpose, RowKind, Waypoint, WaypointKey, WaypointSource,
 };
 
 /// A page that has to do with the plan.
@@ -32,6 +32,8 @@ pub(crate) enum PlanPage {
     Ident(IdentPage),
     /// The waypoints that have it.
     Several(IdentPage, Scroll),
+    /// One that finds a waypoint without its identifier.
+    Find(Purpose, FindPage),
     /// The page for a direct course.
     Direct(DirectPage),
     /// A hold (fig. 4-30).
@@ -128,10 +130,12 @@ pub enum PlanTouch {
     Accept,
     /// The key with the waypoint that is predicted.
     Predicted,
-    /// One of the waypoints that are called alike, by its place in view.
+    /// One of the waypoints that were found, by its place in view.
     Found(usize),
     /// 'Find', which leads to other ways to look for a waypoint.
     Find,
+    /// One of these ways.
+    FindIn(WaypointSource),
     /// Something on the page for a direct course.
     Direct(DirectTouch),
     /// Something on the page for a course beside the plan.
@@ -158,6 +162,7 @@ impl PlanPage {
             Self::Asks(_)
             | Self::Catalog(CatalogPage::Asks(_))
             | Self::Ident(_)
+            | Self::Find(_, FindPage::Words(..))
             | Self::Direct(_)
             | Self::Parallel(_)
             | Self::Hold(..)
@@ -205,7 +210,17 @@ impl Navigator {
             (PlanPage::Number(PlanNumber::AlongTrack(along), entry), PlanTouch::Mode) => {
                 self.turn_along(along, entry)
             }
-            (PlanPage::Ident(_), PlanTouch::Find) => self.not_available(),
+            (PlanPage::Ident(page), PlanTouch::Find) => {
+                self.open_find_waypoint(page.purpose);
+                Ok(())
+            }
+            (PlanPage::Find(purpose, FindPage::Menu), PlanTouch::FindIn(source)) => {
+                self.look_in(purpose, source);
+                Ok(())
+            }
+            (PlanPage::Find(purpose, FindPage::List(.., scroll)), PlanTouch::Found(line)) => {
+                self.take_place(purpose, self.place_in_view(scroll, line))
+            }
             (PlanPage::Direct(page), PlanTouch::Direct(touch)) => self.touch_direct(page, touch),
             (PlanPage::Parallel(track), PlanTouch::Parallel(touch)) => {
                 self.touch_parallel(track, touch)

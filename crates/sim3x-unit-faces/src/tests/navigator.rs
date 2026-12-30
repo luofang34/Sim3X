@@ -27,6 +27,7 @@ mod procedures;
 mod reminders;
 mod route;
 mod slider;
+mod sought;
 mod system;
 mod trip_plan;
 mod user;
