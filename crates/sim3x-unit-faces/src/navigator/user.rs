@@ -122,12 +122,17 @@ pub(super) fn keys(page: &UserView, writing: &Writing) -> Vec<Key> {
         UserView::List(page) => shown(&page.lines)
             .map(|(nth, _)| Key::new(halves(nth)[0], Look::Bare, touch(UserTouch::Row(nth))))
             .collect(),
-        UserView::Menu(has_some) => {
+        UserView::Menu(has_some, filter) => {
             let place = |column| MENU.cell([2, 1], [column, 0], 20.0);
-            let [filter, all] = UserView::FILTER;
+            let [label, _] = UserView::FILTER;
             let delete = Key::words(place(1), "Delete\nAll", touch(UserTouch::DeleteAll));
             vec![
-                valued(place(0), filter, all.to_owned(), UserTouch::Filter),
+                valued(
+                    place(0),
+                    label,
+                    filter.as_str().to_owned(),
+                    UserTouch::Filter,
+                ),
                 delete.working(*has_some),
             ]
         }
@@ -138,6 +143,12 @@ pub(super) fn keys(page: &UserView, writing: &Writing) -> Vec<Key> {
             keys.push(erase());
             keys
         }
+        UserView::Comment(page) => {
+            let mut keys = of_identifier(&page.keys);
+            keys.push(erase());
+            keys
+        }
+        UserView::Preview(_) => Vec::new(),
         UserView::Place(page) => of_place(page, writing),
         UserView::Number(_, entered) => {
             let mut keys = digits();
@@ -177,13 +188,21 @@ fn of_draft(page: &UserDraftView, writing: &Writing) -> Vec<Key> {
     };
     let height = writing.height_or_dashes(page.elevation_ft);
     let number = UserNumber::Elevation;
-    let comment = comment(&page.place, writing);
+    let comment = page.comment.map_or_else(
+        || comment(&page.place, writing),
+        |text| text.as_str().to_owned(),
+    );
     vec![
         Key::new(third(0), Look::Bare, touch(UserTouch::Name)),
         switch(third(1), "Airport", page.is_airport, UserTouch::Airport),
         Key::words(third(2), "Preview", touch(UserTouch::Preview)),
         valued(half(middle, 0), "Comment", comment, UserTouch::Comment),
-        switch(half(middle, 1), "Temporary", false, UserTouch::Temporary),
+        switch(
+            half(middle, 1),
+            "Temporary",
+            page.is_temporary,
+            UserTouch::Temporary,
+        ),
         Key::new(half(lower, 0), Look::Bare, touch(UserTouch::Place)),
         valued(
             half(lower, 1),
@@ -261,7 +280,7 @@ fn of_place(page: &UserPlaceView, writing: &Writing) -> Vec<Key> {
 pub(super) fn draw(canvas: &mut Canvas<'_>, page: &UserView, writing: &Writing) {
     match page {
         UserView::List(page) => list(canvas, page, writing),
-        UserView::Menu(_) => heading(canvas, UserView::MENU),
+        UserView::Menu(..) => heading(canvas, UserView::MENU),
         UserView::Asks(question) => {
             let about = match question {
                 UserQuestion::Delete(name) => format!("{}?", name.as_str()),
@@ -271,6 +290,11 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, page: &UserView, writing: &Writing) 
         }
         UserView::Draft(page) => draft(canvas, page, writing),
         UserView::Name(page) => name(canvas, page),
+        UserView::Comment(page) => {
+            named_field(canvas, "Comment", &page.entry);
+            slider(canvas, &page.keys, false);
+        }
+        UserView::Preview(page) => preview(canvas, page),
         UserView::Place(page) => {
             title(canvas, UserView::PLACE);
             if page.by == PlacedBy::Spot {
@@ -394,6 +418,47 @@ fn two_lines(canvas: &mut Canvas<'_>, place: Rect, name: &str, lines: [String; 2
 fn name(canvas: &mut Canvas<'_>, page: &UserNameView) {
     named_field(canvas, UserView::NAME, &page.entry);
     slider(canvas, &page.keys, false);
+}
+
+fn preview(canvas: &mut Canvas<'_>, page: &UserDraftView) {
+    title(canvas, "Preview User Waypoint");
+    let card = DRAFT.inset(8.0);
+    body(canvas, card);
+    let line = |nth| card.inset(8.0).cell([1, 4], [0, nth], 2.0).centre();
+    let label = bold(PageCaps::LABEL, Theme::LABEL);
+    let value = bold(PageCaps::ROW, Theme::CYAN);
+    let at = line(0);
+    canvas.text_fitted(
+        pt(at.x - 16.0, at.y),
+        value,
+        card.w - 40.0,
+        page.name.as_str(),
+    );
+    symbol(canvas, pt(at.x + 56.0, at.y), WaypointKind::User);
+    let coords = in_two_lines(&page.place);
+    canvas.text_fitted(
+        line(1),
+        bold(PageCaps::ROW, Theme::WHITE),
+        card.w - 16.0,
+        &format!("{}  {}", coords[0], coords[1]),
+    );
+    let meta = match (page.is_airport, page.is_temporary) {
+        (true, true) => "Airport / Temporary",
+        (true, false) => "Airport",
+        (false, true) => "Temporary",
+        (false, false) => "User Waypoint",
+    };
+    canvas.text_fitted(line(2), label, card.w - 16.0, meta);
+    let note = page
+        .comment
+        .as_ref()
+        .map_or_else(|| page.place.area.as_str(), |c| c.as_str());
+    canvas.text_fitted(
+        line(3),
+        bold(PageCaps::LABEL, Theme::WHITE),
+        card.w - 16.0,
+        note,
+    );
 }
 
 /// The two lines of the field, with the sign that is entered next on a ground of its own.

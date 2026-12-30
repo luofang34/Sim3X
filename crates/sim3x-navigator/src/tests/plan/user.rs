@@ -225,9 +225,19 @@ fn one_more_is_made_with_what_the_crew_enters() {
     assert_eq!(bench.view().right, right(true, true));
     assert_eq!(bench.view().left.back, Some(BackKey::Cancel));
     for touch in [UserTouch::Comment, UserTouch::Temporary, UserTouch::Preview] {
-        assert_eq!(bench.user(touch), NOT_THERE);
-        assert_eq!(bench.view().notice, Some(Notice::NotAvailable));
+        bench.user(touch).unwrap();
+        if touch == UserTouch::Comment {
+            for sign in "RIVER OVERLOOK".chars() {
+                bench.touch(Touch::Sign(sign)).unwrap();
+            }
+            bench.touch(Touch::Enter).unwrap();
+        } else if touch == UserTouch::Preview {
+            assert!(matches!(view(&bench), UserView::Preview(_)));
+            bench.touch(Touch::Back).unwrap();
+        }
     }
+    assert!(draft(&bench).is_temporary);
+    assert_eq!(draft(&bench).comment.unwrap().as_str(), "RIVER OVERLOOK");
     // Only an airport has a height that is entered.
     let height = UserTouch::Number(UserNumber::Elevation);
     assert_eq!(bench.user(height), NOT_THERE);
@@ -251,7 +261,11 @@ fn one_more_is_made_with_what_the_crew_enters() {
         panic!("one more");
     };
     assert_eq!(point.name.as_str(), "RIVER1");
-    assert_eq!((point.is_airport, point.elevation_ft), (true, Some(807.0)));
+    assert_eq!(
+        (point.is_airport, point.is_temporary, point.elevation_ft),
+        (true, true, Some(807.0))
+    );
+    assert_eq!(point.comment.unwrap().as_str(), "RIVER OVERLOOK");
     assert_eq!(point.place.before, Some(spot(HERE)));
     let InfoView::User(shown) = info(&bench) else {
         panic!("{:?}", info(&bench));
@@ -339,13 +353,18 @@ fn the_list_leads_to_each_and_all_are_taken_out_after_a_question() {
 
     bench.user(UserTouch::ViewAll).unwrap();
     bench.user(UserTouch::Menu).unwrap();
-    assert_eq!(bench.user(UserTouch::Filter), NOT_THERE);
-    assert_eq!(bench.view().notice, Some(Notice::NotAvailable));
+    assert_eq!(view(&bench), UserView::Menu(true, UserFilter::All));
+    bench.user(UserTouch::Filter).unwrap();
+    assert_eq!(view(&bench), UserView::Menu(true, UserFilter::Airports));
+    bench.user(UserTouch::Filter).unwrap();
+    assert_eq!(view(&bench), UserView::Menu(true, UserFilter::Temporary));
+    bench.user(UserTouch::Filter).unwrap();
+    assert_eq!(view(&bench), UserView::Menu(true, UserFilter::All));
     bench.user(UserTouch::DeleteAll).unwrap();
     assert_eq!(bench.unit.take_request(), None, "it asks first");
     assert_eq!(view(&bench), UserView::Asks(UserQuestion::DeleteAll));
     bench.touch(Touch::Back).unwrap();
-    assert_eq!(view(&bench), UserView::Menu(true));
+    assert_eq!(view(&bench), UserView::Menu(true, UserFilter::All));
     bench.user(UserTouch::DeleteAll).unwrap();
     bench.user(UserTouch::Accept).unwrap();
     assert_eq!(asked(&mut bench), UserRequest::DeleteAll);
@@ -356,7 +375,7 @@ fn the_list_leads_to_each_and_all_are_taken_out_after_a_question() {
     };
     assert_eq!(list.ends, None);
     bench.user(UserTouch::Menu).unwrap();
-    assert_eq!(view(&bench), UserView::Menu(false));
+    assert_eq!(view(&bench), UserView::Menu(false, UserFilter::All));
     assert_eq!(bench.user(UserTouch::DeleteAll), NOT_THERE);
 
     let mut bench = Bench::at_dock();

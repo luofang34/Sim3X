@@ -54,7 +54,7 @@ impl Navigator {
             Page::Utilities(page) if page.entry().is_some() => ["Num Entry", "Psh Enter"],
             Page::OwnName(..)
             | Page::Plan(PlanPage::Ident(_) | PlanPage::Find(_, FindPage::Words(..)))
-            | Page::User(UserPage::Name(_))
+            | Page::User(UserPage::Name(_) | UserPage::Comment(_))
             | Page::Utilities(UtilityPage::Reminders(ReminderPage::Words(_))) => {
                 ["Text Entry", "Psh Enter"]
             }

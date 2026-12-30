@@ -97,6 +97,8 @@ pub(crate) struct Session {
     pub(crate) draft: ReminderDraft,
     /// The waypoint that the crew makes or changes.
     pub(crate) own_waypoint: Option<UserDraft>,
+    /// Active filter in the user waypoints menu.
+    pub(crate) user_filter: crate::user::UserFilter,
     /// Outbound hold timer (sec. 6.7).
     pub(crate) hold_timer: HoldTimer,
 }
@@ -138,6 +140,7 @@ impl Session {
             trip_plan: TripPlan::default(),
             draft: ReminderDraft::default(),
             own_waypoint: None,
+            user_filter: crate::user::UserFilter::All,
             hold_timer: HoldTimer::default(),
         }
     }

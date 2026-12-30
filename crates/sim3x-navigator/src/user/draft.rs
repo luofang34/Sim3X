@@ -5,6 +5,8 @@ use sim3x_lines::{Direction, Latitude, Longitude, Miles};
 use crate::choices::choices;
 use crate::navigator::Navigator;
 use crate::plan::{PointName, Waypoint};
+use crate::text::Text;
+use crate::user::COMMENT_PLACES;
 
 /// A place on the earth.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -74,6 +76,8 @@ pub(crate) struct UserDraft {
     /// Its name, once the crew has given it one.
     pub(crate) name: Option<PointName>,
     pub(crate) is_airport: bool,
+    pub(crate) is_temporary: bool,
+    pub(crate) comment: Option<Text<COMMENT_PLACES>>,
     pub(crate) elevation_ft: Option<f64>,
     pub(crate) by: PlacedBy,
     pub(crate) before: Option<Spot>,
@@ -88,6 +92,8 @@ impl UserDraft {
             was: None,
             name: None,
             is_airport: false,
+            is_temporary: false,
+            comment: None,
             elevation_ft: None,
             by: PlacedBy::Distance,
             before: here,

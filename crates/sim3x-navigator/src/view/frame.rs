@@ -329,7 +329,9 @@ impl Navigator {
 
     fn right_of_user(&self, page: UserPage) -> Right {
         match page {
-            UserPage::Menu | UserPage::Asks(_) | UserPage::Place => Right::Empty,
+            UserPage::Menu | UserPage::Asks(_) | UserPage::Place | UserPage::Preview => {
+                Right::Empty
+            }
             UserPage::List(scroll) => Right::Scroll(scroll.keys(self.user_count(), LINES_IN_VIEW)),
             UserPage::Draft => Right::StoreUser {
                 is_new: self
@@ -338,7 +340,10 @@ impl Navigator {
                     .is_none_or(|draft| draft.was.is_none()),
                 works: self.can_store_user(),
             },
-            UserPage::Name(_) | UserPage::Number(..) | UserPage::Coordinates(_) => Right::Enter,
+            UserPage::Name(_)
+            | UserPage::Comment(_)
+            | UserPage::Number(..)
+            | UserPage::Coordinates(_) => Right::Enter,
         }
     }
 

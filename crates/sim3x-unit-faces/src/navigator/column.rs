@@ -171,6 +171,7 @@ fn can_enter(page: &PageView) -> bool {
         }
         PageView::Utilities(UtilitiesView::Date(page)) => page.list.is_none(),
         PageView::User(UserView::Name(page)) => !page.entry.text().is_empty(),
+        PageView::User(UserView::Comment(_)) => true,
         PageView::User(UserView::Number(_, entry)) => entry.value().is_some(),
         PageView::User(UserView::Coordinates(entry, _)) => entry.spot().is_some(),
         _ => false,

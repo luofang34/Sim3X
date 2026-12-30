@@ -48,8 +48,10 @@ impl Navigator {
             Page::Info(InfoPage::Point(WaypointKind::User, _)) => self.work_one(touch),
             Page::User(UserPage::List(scroll)) => self.work_all(scroll, touch),
             Page::User(UserPage::Menu) => match touch {
-                // No other kind of them is made yet.
-                UserTouch::Filter => self.not_available(),
+                UserTouch::Filter => {
+                    self.session.user_filter = self.session.user_filter.next();
+                    Ok(())
+                }
                 UserTouch::DeleteAll if self.user_count() > 0 => {
                     self.open_user(UserPage::Asks(UserQuestion::DeleteAll));
                     Ok(())
@@ -148,7 +150,28 @@ impl Navigator {
                 draft.is_airport = !draft.is_airport;
                 Ok(())
             }
-            UserTouch::Comment | UserTouch::Temporary | UserTouch::Preview => self.not_available(),
+            UserTouch::Comment => {
+                let current = self.draft_mut()?.comment.unwrap_or(Text::EMPTY);
+                self.session.key_set = 0;
+                self.open_user(UserPage::Comment(NameEntry::new(current)));
+                Ok(())
+            }
+            UserTouch::Temporary => {
+                let draft = self.draft_mut()?;
+                draft.is_temporary = !draft.is_temporary;
+                Ok(())
+            }
+            UserTouch::Preview => {
+                if self
+                    .user_answer()
+                    .is_some_and(|answer| answer.spot.is_some())
+                {
+                    self.open_user(UserPage::Preview);
+                    Ok(())
+                } else {
+                    Err(Refused::KeyInhibited)
+                }
+            }
             UserTouch::Place => {
                 self.open_user(UserPage::Place);
                 Ok(())
@@ -202,6 +225,8 @@ impl Navigator {
             name,
             place: self.place_of(&draft),
             is_airport: draft.is_airport,
+            is_temporary: draft.is_temporary,
+            comment: draft.comment,
             elevation_ft: draft.elevation_ft,
         };
         self.ask_for_user(match draft.was {
@@ -316,6 +341,10 @@ impl Navigator {
                 let name = PointName::new(entry.text().as_str()).ok();
                 let name = name.filter(|name| !name.is_empty());
                 self.draft_mut()?.name = Some(name.ok_or(Refused::KeyInhibited)?);
+            }
+            UserPage::Comment(entry) => {
+                let text = entry.text();
+                self.draft_mut()?.comment = (!text.as_str().trim().is_empty()).then_some(text);
             }
             UserPage::Number(number, entry) => self.take_number(number, &entry)?,
             UserPage::Coordinates(entry) => {

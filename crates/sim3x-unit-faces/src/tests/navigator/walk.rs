@@ -207,12 +207,13 @@ fn kind_of_user(page: &UserView) -> String {
     };
     let name = match page {
         UserView::List(_) => "list",
-        UserView::Menu(_) => "menu",
+        UserView::Menu(..) => "menu",
         UserView::Asks(UserQuestion::Delete(_)) => "delete",
         UserView::Asks(UserQuestion::DeleteAll) => "delete_all",
         UserView::Draft(page) if page.is_new => "create",
         UserView::Draft(_) => "edit",
-        UserView::Name(_) => "name",
+        UserView::Name(_) | UserView::Comment(_) => "name",
+        UserView::Preview(_) => "preview",
         UserView::Place(page) => return format!("user_by_{}", told(page.by)),
         UserView::Number(number, _) => {
             return format!("user_number_{}", number.as_str().to_lowercase());
