@@ -18,6 +18,7 @@ avionics-afcs = { workspace = true }
 avionics-base = { workspace = true }
 avionics-plan = { workspace = true }
 avionics-systems = { workspace = true }
+avionics-terrain = { workspace = true }
 avionics-traffic = { workspace = true }
 libm = { workspace = true }
 serde = { version = "1", default-features = false, features = ["alloc", "derive"] }
