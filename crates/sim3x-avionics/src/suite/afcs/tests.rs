@@ -121,6 +121,28 @@ fn heading_turns_the_way_the_bug_was_turned() {
     assert!(flier.roll_deg.abs() < 2.0);
 }
 
+/// The aircraft turns by more than half a circle with the bug where it was. The heading key then
+/// goes on to it, and does not take the whole turn back.
+#[test]
+fn heading_goes_on_the_shorter_way_after_a_long_turn_in_roll_hold() {
+    let mut flier = Flier::at(270.0, 20.0, 90.0);
+    flier.send(Command::Select(Select::HeadingToCurrent));
+    flier.roll_deg = 20.0;
+    flier.fly(0.1);
+    press(&mut flier, AfcsKey::Autopilot);
+    // South first, or the turn could have been the other one.
+    for passed_deg in [180.0, 290.0] {
+        let passes = |f: &Flier| wrap_180(f.heading_true - passed_deg).abs() < 3.0;
+        assert!(flier.fly_until(60.0, passes), "{passed_deg}");
+    }
+    press(&mut flier, AfcsKey::Heading);
+    flier.fly(10.0);
+    assert!(flier.roll_deg > 10.0, "turns back: {}", flier.roll_deg);
+    flier.fly(60.0);
+    let off = wrap_180(flier.heading() - flier.suite.selections.heading_deg);
+    assert!(off.abs() < 1.5, "{off}");
+}
+
 #[test]
 fn climbs_to_the_selected_altitude_and_holds_it() {
     let mut flier = Flier::at(270.0, 40.0, 90.0);
@@ -147,6 +169,24 @@ fn climbs_to_the_selected_altitude_and_holds_it() {
     assert!(highest < 4_560.0, "overshot to {highest}");
     let altitude = flier.suite.flight.altitude_ft.unwrap();
     assert!((altitude - 4_500.0).abs() < 25.0, "{altitude}");
+}
+
+/// The crew begins a slow descent when it is almost at the altitude that it has selected.
+#[test]
+fn a_slow_descent_from_near_the_selected_altitude_levels_off_there() {
+    let mut flier = Flier::at(270.0, 40.0, 90.0);
+    let selected_ft = 3_000.0;
+    flier.send(Command::Select(Select::Altitude(selected_ft)));
+    flier.altitude_ft = selected_ft + 45.0;
+    flier.fly(0.5);
+    press(&mut flier, AfcsKey::Autopilot);
+    press(&mut flier, AfcsKey::VerticalSpeed);
+    press(&mut flier, AfcsKey::Wheel(-1));
+    assert_eq!(modes(&flier).1, Vertical::VerticalSpeed);
+    flier.fly(60.0);
+    let off_ft = flier.altitude_ft - selected_ft;
+    assert_eq!(modes(&flier).1, Vertical::Altitude, "{off_ft} ft off");
+    assert!(off_ft.abs() < 20.0, "{off_ft}");
 }
 
 #[test]
