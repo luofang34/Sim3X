@@ -82,9 +82,8 @@ impl Wanted for MapRules {
         is_wanted && self.0.is_low_enough(space.floor_ft)
     }
 
-    // The unit's lines for them say that they are not available.
     fn obstacles(&self) -> bool {
-        false
+        self.0.obstacles()
     }
 
     fn diagrams(&self) -> bool {

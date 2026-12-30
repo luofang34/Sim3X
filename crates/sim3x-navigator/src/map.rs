@@ -21,6 +21,7 @@ pub use range::{MapRange, Zoom};
 pub use setup::{
     AirspaceItem, AirspaceSetup, AirspacesBelow, AviationItem, AviationSetup, Constraints,
     FuelReserve, LandItem, LandSetup, MapAirways, MapAmount, MapItem, MapSetup, MapTab,
-    Orientation, OwnItem, OwnSetup, TrackVector,
+    Orientation, OwnItem, OwnSetup, TrackVector, TrafficItem, TrafficMode, TrafficSetup,
+    WeatherItem, WeatherSetup,
 };
 pub use shows::MapShows;

@@ -140,6 +140,7 @@ impl Marks {
                 across("V495", AirwayLevel::Low, [200.0, 30.0], [60.0, 30.0]),
                 across("J1", AirwayLevel::High, [150.0, 30.0], [340.0, 30.0]),
             ],
+            ..Nearby::default()
         }
     }
 }

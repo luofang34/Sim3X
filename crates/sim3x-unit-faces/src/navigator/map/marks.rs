@@ -7,6 +7,9 @@ use sim_glass::{Canvas, GlassError, MapProjection, Rect, Rgba8, Theme};
 use sim3x_chart::airports::{self, Runways};
 use sim3x_chart::airspace::{self, Airspace, Laid, Pale};
 use sim3x_chart::airways::{self, Airway};
+use sim3x_chart::overlays::{
+    self, FuelRings, MetarDot, ObstacleMark, RadarCell, RestrictionArea, TrafficTarget,
+};
 use sim3x_chart::points::{self, IN_A_SCENE, Points, Strip};
 use sim3x_chart::surface::{self, Looks, Part};
 use sim3x_chart::symbols::Ground;
@@ -54,6 +57,22 @@ pub struct Nearby<'a> {
     pub airspaces: Vec<Airspace<'a>>,
     /// The airways.
     pub airways: Vec<Airway<'a>>,
+    /// Point obstacles when enabled.
+    pub obstacles: Vec<ObstacleMark>,
+    /// Traffic targets when enabled.
+    pub traffic: Vec<TrafficTarget>,
+    /// Surface METAR flight-category dots when enabled.
+    pub metars: Vec<MetarDot>,
+    /// Precipitation radar cells when enabled.
+    pub radar: Vec<RadarCell>,
+    /// Cloud-top forecast cells when enabled.
+    pub cloud_tops: Vec<RadarCell>,
+    /// Recent lightning strike positions when enabled.
+    pub lightning: Vec<LatLon>,
+    /// Temporary flight restriction polygons when enabled.
+    pub restrictions: Vec<RestrictionArea>,
+    /// Fuel endurance and optional reserve rings when enabled.
+    pub fuel_rings: Option<FuelRings>,
 }
 
 impl Default for Nearby<'_> {
@@ -66,6 +85,14 @@ impl Default for Nearby<'_> {
             grounds: Vec::new(),
             airspaces: Vec::new(),
             airways: Vec::new(),
+            obstacles: Vec::new(),
+            traffic: Vec::new(),
+            metars: Vec::new(),
+            radar: Vec::new(),
+            cloud_tops: Vec::new(),
+            lightning: Vec::new(),
+            restrictions: Vec::new(),
+            fuel_rings: None,
         }
     }
 }
@@ -115,6 +142,12 @@ pub(super) fn draw(
     room.name_airports(map, std::iter::empty(), &LETTERS);
     layer(&mut |canvas| {
         canvas.clipped(MAP, |canvas| {
+            if page.shows.rain() && page.shows.weather().cloud_tops && !near.cloud_tops.is_empty() {
+                overlays::cloud_tops(canvas, map, &near.cloud_tops);
+            }
+            if page.shows.rain() && !near.radar.is_empty() {
+                overlays::radar(canvas, map, &near.radar);
+            }
             let legs = near.airways.iter().copied();
             airways::airways(canvas, map, legs, (true, GROUND), room);
             airports::diagrams(canvas, map, &runways, GROUND);
@@ -152,8 +185,40 @@ pub(super) fn draw(
     layer(&mut |canvas| {
         canvas.clipped(MAP, |canvas| {
             airspace::airspace_altitudes(canvas, &limits, GROUND);
+            draw_overlays(canvas, page, map, near);
         });
     })
+}
+
+/// Draws optional radar, METAR, lightning, TFR, obstacle, fuel-ring, traffic, and legend overlays.
+fn draw_overlays(
+    canvas: &mut Canvas<'_>,
+    page: &MapPageView,
+    map: &MapProjection,
+    near: &Nearby<'_>,
+) {
+    let shows = &page.shows;
+    if shows.restrictions() && !near.restrictions.is_empty() {
+        overlays::restrictions(canvas, map, &near.restrictions);
+    }
+    if shows.rain() && shows.weather().metar && !near.metars.is_empty() {
+        overlays::metars(canvas, map, &near.metars);
+    }
+    if shows.rain() && shows.weather().lightning && !near.lightning.is_empty() {
+        overlays::lightning(canvas, map, &near.lightning);
+    }
+    if shows.obstacles() && !near.obstacles.is_empty() {
+        overlays::obstacles(canvas, map, &near.obstacles);
+    }
+    if shows.fuel_ring()
+        && let Some(rings) = &near.fuel_rings
+    {
+        overlays::fuel_rings(canvas, map, rings);
+    }
+    if shows.traffic() && !near.traffic.is_empty() {
+        overlays::traffic(canvas, map, &near.traffic);
+    }
+    overlays::legend(canvas, MAP, shows.terrain(), shows.topo_scale());
 }
 
 /// The airspaces as they fall on the `map`, those gray that the aircraft is far above or below.

@@ -122,6 +122,28 @@ choices!(
         Other => "Other/ADIZ Range",
     }
 );
+choices!(
+    /// A line of the tab 'Traffic' (table 8-11).
+    TrafficItem {
+        /// Maximum traffic symbol display range.
+        Range => "Range",
+        /// Which traffic threat levels are shown.
+        Mode => "Traffic",
+    }
+);
+choices!(
+    /// A line of the tab 'Weather' (tables 8-12 to 8-14).
+    WeatherItem {
+        /// Surface airport METAR flight-category dots.
+        Metar => "METAR",
+        /// Recent lightning strike markers.
+        Lightning => "Lightning",
+        /// Cloud top altitude overlay.
+        CloudTops => "Cloud Tops",
+        /// Storm cell movement vectors.
+        CellMovement => "Cell Movement",
+    }
+);
 
 /// A line of one of the tabs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -134,10 +156,15 @@ pub enum MapItem {
     Land(LandItem),
     /// Of 'Airspace'.
     Airspace(AirspaceItem),
+    /// Of 'Traffic'.
+    Traffic(TrafficItem),
+    /// Of 'Weather'.
+    Weather(WeatherItem),
 }
 
 ranges!(NORTH_UP: Nm10, Nm15, Nm25, Nm40, Nm50, Nm75, Nm100, Nm150, Nm250);
 ranges!(VISUAL: Nm2p5, Nm4, Nm5, Nm7p5, Nm10, Nm15, Nm25);
+ranges!(TRAFFIC: Nm1, Nm1p5, Nm2p5, Nm4, Nm5, Nm7p5, Nm10, Nm15, Nm25);
 ranges!(OBSTACLES: Nm4, Nm5, Nm7p5, Nm10, Nm15);
 ranges!(WIRES: Nm1, Nm1p5, Nm2p5);
 ranges!(AIRPORTS: Nm7p5, Nm10, Nm15, Nm25, Nm40, Nm50, Nm75, Nm100, Nm150);
@@ -152,13 +179,20 @@ ranges!(LABELS: Nm7p5, Nm10, Nm15, Nm25, Nm40, Nm50);
 ranges!(AIRSPACES: Nm5, Nm7p5, Nm10, Nm15, Nm25, Nm40, Nm50, Nm75, Nm100);
 
 impl MapItem {
-    /// Those of a tab, in their order. The last two tabs have none yet.
+    /// Those of a tab, in their order.
     pub(crate) fn of(tab: MapTab) -> impl Iterator<Item = Self> + Clone {
         let own = OwnItem::ALL.iter().copied().map(Self::Own);
         let aviation = AviationItem::ALL.iter().copied().map(Self::Aviation);
         let land = LandItem::ALL.iter().copied().map(Self::Land);
         let airspace = AirspaceItem::ALL.iter().copied().map(Self::Airspace);
-        let all = own.chain(aviation).chain(land).chain(airspace);
+        let traffic = TrafficItem::ALL.iter().copied().map(Self::Traffic);
+        let weather = WeatherItem::ALL.iter().copied().map(Self::Weather);
+        let all = own
+            .chain(aviation)
+            .chain(land)
+            .chain(airspace)
+            .chain(traffic)
+            .chain(weather);
         all.filter(move |item| item.tab() == tab)
     }
 
@@ -169,6 +203,8 @@ impl MapItem {
             Self::Aviation(_) => MapTab::Aviation,
             Self::Land(_) => MapTab::Land,
             Self::Airspace(_) => MapTab::Airspace,
+            Self::Traffic(_) => MapTab::Traffic,
+            Self::Weather(_) => MapTab::Weather,
         }
     }
 
@@ -179,6 +215,8 @@ impl MapItem {
             Self::Aviation(item) => item.as_str(),
             Self::Land(item) => item.as_str(),
             Self::Airspace(item) => item.as_str(),
+            Self::Traffic(item) => item.as_str(),
+            Self::Weather(item) => item.as_str(),
         }
     }
 
@@ -186,16 +224,10 @@ impl MapItem {
     pub const fn is_built(self) -> bool {
         !matches!(
             self,
-            Self::Own(
-                OwnItem::VisualSelector
-                    | OwnItem::Constraints
-                    | OwnItem::FuelRing
-                    | OwnItem::Reserve
-                    | OwnItem::TopoScale
-                    | OwnItem::Obstacles
-                    | OwnItem::Wires
-            ) | Self::Aviation(AviationItem::Airspace | AviationItem::Restrictions)
+            Self::Own(OwnItem::VisualSelector | OwnItem::Constraints | OwnItem::Wires)
+                | Self::Aviation(AviationItem::Airspace)
                 | Self::Land(LandItem::States)
+                | Self::Weather(WeatherItem::CellMovement)
         )
     }
 
@@ -216,6 +248,30 @@ impl MapItem {
             Self::Aviation(item) => item.held(setup),
             Self::Land(item) => item.held(setup),
             Self::Airspace(item) => item.held(setup),
+            Self::Traffic(item) => item.held(setup),
+            Self::Weather(item) => item.held(setup),
+        }
+    }
+}
+
+impl TrafficItem {
+    fn held(self, setup: &mut MapSetup) -> Held<'_> {
+        let traffic = &mut setup.traffic_setup;
+        match self {
+            Self::Range => Held::Range(&mut traffic.range, &TRAFFIC),
+            Self::Mode => Held::TrafficMode(&mut traffic.mode),
+        }
+    }
+}
+
+impl WeatherItem {
+    fn held(self, setup: &mut MapSetup) -> Held<'_> {
+        let weather = &mut setup.weather_setup;
+        match self {
+            Self::Metar => Held::Switch(&mut weather.metar),
+            Self::Lightning => Held::Switch(&mut weather.lightning),
+            Self::CloudTops => Held::Switch(&mut weather.cloud_tops),
+            Self::CellMovement => Held::Switch(&mut weather.cell_movement),
         }
     }
 }

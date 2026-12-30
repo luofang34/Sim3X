@@ -173,6 +173,15 @@ pub(super) fn shots() -> Shots {
         ("edited_several", edit::editing(edit::Come::Several(2))),
         ("edited_all", edit::editing(edit::Come::Several(6))),
         ("airspaces", zoomed(near::surrounded(|_| {}), Zoom::Out, 2)),
+        ("overlays_page", overlays_page()),
+        (
+            "setup_traffic",
+            menu::setup(sim3x_navigator::MapTab::Traffic),
+        ),
+        (
+            "setup_weather",
+            menu::setup(sim3x_navigator::MapTab::Weather),
+        ),
     ];
     let shots = shots.map(|(name, bench)| (format!("map_{name}"), bench));
     shots.into()
@@ -443,4 +452,13 @@ fn a_finger_finds_the_menu_and_both_keys_of_the_range() {
     let mut nearest = mapping();
     while nearest.unit.act(Action::Touch(zoom(Zoom::In))).is_ok() {}
     assert_eq!(found(&nearest), [true, false, true]);
+}
+
+fn overlays_page() -> Bench {
+    use sim3x_navigator::MapOverlay;
+    let mut bench = menu::behind(&[MapTouch::Menu, MapTouch::Overlays]);
+    for overlay in [MapOverlay::Terrain, MapOverlay::Rain, MapOverlay::Traffic] {
+        bench.act(Action::Touch(Touch::Map(MapTouch::Overlay(overlay))));
+    }
+    bench
 }

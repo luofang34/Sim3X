@@ -12,6 +12,7 @@ pub mod lines;
 pub mod lost;
 mod names;
 mod outline;
+pub mod overlays;
 pub mod points;
 pub mod rings;
 mod room;
