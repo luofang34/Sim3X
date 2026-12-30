@@ -5,6 +5,7 @@ use avionics_plan::{
     ServiceMessage, ServicePath, ServiceRules,
 };
 
+use crate::navdata::ApproachGuidance;
 use crate::sensed::GpsFix;
 
 use super::{Navigation, PlanSource};
@@ -13,13 +14,19 @@ use super::{Navigation, PlanSource};
 /// navigator's guide, "Flying the LPV Approach".
 const SETTLED_S: f64 = 60.0;
 
-/// What the receiver reaches with a `fix`. From three satellites there is no height to come down
-/// by, corrected or not.
-fn reception(fix: Option<&GpsFix>) -> Reception {
+/// What the receiver reaches with a `fix` for an approach published as `published`.
+///
+/// LPV and LNAV/VNAV require satellite altitude for their approved vertical path. LP and LP+V are
+/// lateral approaches whose optional vertical guidance is advisory only: losing altitude drops the
+/// advisory glidepath without downgrading or aborting the lateral approach
+/// (190-01004-03 Rev. P, sec. 6.12.2).
+fn reception_for(published: ApproachGuidance, fix: Option<&GpsFix>) -> Reception {
     let is_lateral = fix.is_some_and(|fix| !fix.integrity_lost);
+    let needs_altitude = !matches!(published, ApproachGuidance::Lp | ApproachGuidance::LpPlusV);
     Reception {
         is_corrected: is_lateral
-            && fix.is_some_and(|fix| fix.augmented && fix.altitude_ft.is_some()),
+            && fix
+                .is_some_and(|fix| fix.augmented && (!needs_altitude || fix.altitude_ft.is_some())),
         is_lateral,
     }
 }
@@ -64,7 +71,8 @@ impl Navigation {
             return;
         };
         let rules = self.service_rules();
-        self.service.step(&approach, reception(fix), &rules);
+        let received = reception_for(approach.published, fix);
+        self.service.step(&approach, received, &rules);
         if self.source == PlanSource::Internal {
             self.read_service();
         }
@@ -100,9 +108,11 @@ impl Navigation {
     /// The path down of the approach guides with a `fix`.
     pub(super) fn has_path(&self, fix: &GpsFix) -> bool {
         let loaded = self.approach();
-        loaded.is_some_and(|loaded| {
-            self.service.path(loaded.guidance, reception(Some(fix))) == ServicePath::Guides
-        })
+        fix.altitude_ft.is_some()
+            && loaded.is_some_and(|loaded| {
+                let received = reception_for(loaded.guidance, Some(fix));
+                self.service.path(loaded.guidance, received) == ServicePath::Guides
+            })
     }
 
     /// The approach is flown at the level it is published with.
