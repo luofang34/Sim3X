@@ -9,13 +9,15 @@ use sim3x_avionics::suite::fms::PlanCommand;
 
 use super::parts;
 use crate::database::Sim3xNavDb;
-use crate::fixtures::LEG_TEXT;
+use crate::fixtures::{published_records, published_text, text_file};
 use crate::parts::Parts;
 
-/// The published text as if it were of the cycle of the procedure pack.
+/// The cycle of the procedure pack.
+const CYCLE: &str = "2611";
+
+/// The published text as if it were of that cycle.
 fn legs_of_the_cycle() -> Vec<u8> {
-    let text = std::str::from_utf8(LEG_TEXT).expect("it is text");
-    text.replacen("2612 ", "2611 ", 1).into_bytes()
+    published_text(CYCLE).into_bytes()
 }
 
 #[test]
@@ -43,7 +45,7 @@ fn legs_of_another_cycle_or_none_are_not_known() {
     let db = Sim3xNavDb::new(parts()).expect("every part is sound");
     assert!(legs(&db).is_empty());
     let of_another = || Parts {
-        service_levels: Some(LEG_TEXT.to_vec()),
+        service_levels: Some(published_text("2612").into_bytes()),
         ..parts()
     };
     assert!(Sim3xNavDb::new(of_another()).is_err());
@@ -86,7 +88,7 @@ fn a_procedure_is_loaded_by_its_published_legs_or_else_by_its_fixes() {
 fn the_antenna_of_a_localizer_stands_where_the_text_has_it() {
     const WILMINGTON: LatLon = LatLon::new(39.691_24, -75.601_30);
     const MEDFORD: LatLon = LatLon::new(42.361_16, -122.866_06);
-    let text = String::from_utf8(legs_of_the_cycle()).expect("it is text");
+    let text = published_text(CYCLE);
     // Medford's goes by the name of Wilmington's.
     let twice = text.replace("SUSAP KMFRK1IIMFR1", "SUSAP KMFRK1IIILG1");
     assert_ne!(twice, text);
@@ -152,9 +154,8 @@ fn runways_share_an_entry_of_the_list_only_where_all_is_flown_alike() {
         let titles = heads.into_iter().map(|head| head.title);
         titles.collect::<Vec<_>>()
     };
-    let text = String::from_utf8(legs_of_the_cycle()).expect("it is text");
     assert_eq!(
-        titles(Some(text.clone())),
+        titles(Some(published_text(CYCLE))),
         [
             "LEEAH6 RW 10",
             "LEEAH6 RW 14",
@@ -163,13 +164,13 @@ fn runways_share_an_entry_of_the_list_only_where_all_is_flown_alike() {
         ]
     );
     // Runway 32 is left as runway 28 is.
-    let others = text.lines().filter(|line| !line.starts_with(OF_32));
-    let same = text.lines().filter(|line| line.starts_with(OF_28));
-    let lines = others.map(str::to_owned);
-    let lines = lines.chain(same.map(|line| line.replace(OF_28, OF_32)));
-    let lines: Vec<String> = lines.collect();
+    let same = published_records().filter(|line| line.starts_with(OF_28));
+    let same: Vec<String> = same.map(|line| line.replace(OF_28, OF_32)).collect();
+    let others = published_records().filter(|line| !line.starts_with(OF_32));
+    let mut lines: Vec<&str> = others.collect();
+    lines.extend(same.iter().map(String::as_str));
     assert_eq!(
-        titles(Some(lines.join("\n"))),
+        titles(Some(text_file(CYCLE, lines.into_iter()))),
         ["LEEAH6 RW 10", "LEEAH6 RW 14", "LEEAH6 RW 28, 32"]
     );
     // Without the text no more is flown than the one fix.

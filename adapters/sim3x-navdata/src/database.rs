@@ -99,8 +99,8 @@ impl Sim3xNavDb {
     ///
     /// # Errors
     ///
-    /// A part that is given is damaged, or the service levels are of another cycle than
-    /// the procedures. The error is that of the first such part.
+    /// A part that is given is damaged, or the text file of the procedures is of another cycle
+    /// than they are. The error is that of the first such part.
     pub fn new(parts: Parts) -> Result<Self, NavDataError> {
         let (db, problems) = Self::build(parts);
         problems.into_iter().next().map_or(Ok(db), Err)
