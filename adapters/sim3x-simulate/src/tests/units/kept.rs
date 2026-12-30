@@ -195,7 +195,9 @@ const MAP: &str = concat!(
     "\"airspace\":{\"labels\":\"Nm25\",\"is_smart\":false,\"below\":\"All\",",
     "\"class_b\":\"Nm75\",\"class_c\":\"Nm15\",\"class_d\":\"Nm10\",",
     "\"restricted\":\"Nm100\",\"military\":\"Nm15\",\"other\":\"Nm100\"},",
-    "\"topography\":true,\"airways\":\"Off\",\"declutter\":0,",
+    "\"traffic_setup\":{\"range\":\"Nm10\",\"mode\":\"All\"},",
+    "\"weather_setup\":{\"metar\":true,\"lightning\":true,\"cloud_tops\":false,\"cell_movement\":false},",
+    "\"topography\":true,\"airways\":\"Off\",\"terrain\":false,\"rain\":false,\"traffic\":false,\"declutter\":0,",
     "\"corners\":[{\"Data\":\"SatelliteHeight\"},{\"Data\":\"Track\"},",
     "{\"Data\":\"GroundSpeed\"},{\"Data\":\"Distance\"}]}",
 );
