@@ -15,6 +15,7 @@ mod fuel_plan;
 mod home;
 mod keys;
 mod light;
+mod logs;
 mod map;
 mod messages;
 mod own;

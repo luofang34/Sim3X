@@ -2,8 +2,8 @@
 
 use crate::clock::ToTheMinute;
 use crate::home::{
-    AirInput, ROWS_IN_VIEW, TimerDirection, TimerStart, TimerTime, UtilityPage, UtilityRow,
-    rows_in_view,
+    AirInput, LogsView, ROWS_IN_VIEW, TimerDirection, TimerStart, TimerTime, UtilityPage,
+    UtilityRow, rows_in_view,
 };
 use crate::navigator::Navigator;
 use crate::number::NumberEntry;
@@ -47,6 +47,8 @@ pub enum UtilitiesView {
     Reminders(RemindersView),
     /// Electronic checklists (sec. 14.9).
     Checklists(ChecklistsView),
+    /// Read-only flight log viewer (sec. 14).
+    Logs(LogsView),
     /// The day of something that the crew plans.
     Date(DateView),
     /// The keypad for its time.
@@ -144,6 +146,7 @@ impl Navigator {
             UtilityPage::Prediction => UtilitiesView::Prediction(self.prediction_view()),
             UtilityPage::Reminders(page) => UtilitiesView::Reminders(self.reminders_view(page)),
             UtilityPage::Checklist(page) => UtilitiesView::Checklists(self.checklists_view(page)),
+            UtilityPage::Logs(scroll) => UtilitiesView::Logs(self.logs_view(scroll)),
             UtilityPage::Date(page) => UtilitiesView::Date(self.date_view(page)),
             UtilityPage::Time(page) => UtilitiesView::Time(self.time_view(page)),
             UtilityPage::TripPlan(page) => UtilitiesView::TripPlan(self.trip_plan_view(page)),

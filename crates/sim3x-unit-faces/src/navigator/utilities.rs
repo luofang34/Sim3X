@@ -8,6 +8,7 @@ use super::checklists;
 use super::descent;
 use super::fuel_plan;
 use super::keys::{Key, Look};
+use super::logs;
 use super::measured::measured;
 use super::pads;
 use super::planning;
@@ -55,6 +56,7 @@ pub(super) fn keys(page: &UtilitiesView, writing: &Writing) -> Vec<Key> {
         UtilitiesView::Prediction(page) => prediction::keys(page),
         UtilitiesView::Reminders(page) => reminders::keys(page),
         UtilitiesView::Checklists(page) => checklists::keys(page),
+        UtilitiesView::Logs(_) => Vec::new(),
         UtilitiesView::Date(page) => prediction::keys_of_date(page),
         UtilitiesView::Time(page) => prediction::keys_of_time(page),
         UtilitiesView::TripPlan(page) => trip_plan::keys(page, writing),
@@ -138,6 +140,7 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, page: &UtilitiesView, writing: &Writ
         UtilitiesView::Prediction(page) => prediction::draw(canvas, page),
         UtilitiesView::Reminders(page) => reminders::draw(canvas, page),
         UtilitiesView::Checklists(page) => checklists::draw(canvas, page),
+        UtilitiesView::Logs(page) => logs::draw(canvas, page),
         UtilitiesView::Date(page) => prediction::draw_date(canvas, page),
         UtilitiesView::Time(page) => prediction::draw_time(canvas, page),
         UtilitiesView::TripPlan(page) => trip_plan::draw(canvas, page, writing),

@@ -27,6 +27,7 @@ mod hazards;
 mod hold;
 mod info;
 mod keys;
+mod logs;
 mod map;
 pub(crate) mod measured;
 mod nearest;
