@@ -4,10 +4,10 @@ use sim_glass::{Canvas, PageCaps, Point, Rect, Rgba8, Theme, pt};
 use sim3x_navigator::{
     AirwayTouch, Annunciations, DescentTouch, DescentView, DirectTouch, Field, FieldData,
     FieldFunction, FieldPage, Filter, Found, FuelView, GuidanceTouch, GuidanceView, HoldTouch, Ink,
-    KnobWords, LeftKey, MessageKey, PageView, ParallelTouch, PlanPageView, PlanTouch, PreviewTouch,
+    KnobWords, LeftKey, MessageKey, PageView, ParallelTouch, PlanPageView, PlanTouch,
     ProcedureTouch, ProceduresView, RadioWindow, RemindersView, Right, SelectionKey, Side, SubKey,
     SystemKey, SystemPage, TimeView, Touch, TripPlanView, UserTouch, UserView, UtilitiesView,
-    UtilityTouch, View, Written,
+    UtilityTouch, View, Written, Zoom,
 };
 
 use super::keys::{Key, Look, Sign, Way};
@@ -187,8 +187,8 @@ fn zoom(closer: bool, farther: bool) -> Vec<Key> {
         Key::words(place, words, Touch::Plan(PlanTouch::Preview(touch)))
     };
     vec![
-        key(0, "In", PreviewTouch::In).working(closer),
-        key(1, "Out", PreviewTouch::Out).working(farther),
+        key(0, "In", Zoom::In).working(closer),
+        key(1, "Out", Zoom::Out).working(farther),
     ]
 }
 

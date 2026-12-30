@@ -6,7 +6,7 @@ use sim3x_avionics::navdata::Ident;
 use sim3x_avionics::suite::fms::ParallelTrack;
 use sim3x_navigator::{
     AirwayChoice, AirwayTouch, MapRange, PREVIEW_CORNERS, PageAnswer, Preview, PreviewCorner,
-    PreviewMark, PreviewTouch,
+    PreviewMark, Zoom,
 };
 
 use super::*;
@@ -106,7 +106,7 @@ fn a_shorter_scale_leaves_out_what_lies_beside_the_map() {
     assert_eq!(whole.map.range.as_str(), "10 NM");
     // Table 8-2.
     for range in ["7.5 NM", "5 NM", "4 NM", "2.5 NM", "1.5 NM", "1 NM"] {
-        planning.plan(PlanTouch::Preview(PreviewTouch::In));
+        planning.plan(PlanTouch::Preview(Zoom::In));
         assert_eq!(planning.preview().map.range.as_str(), range);
     }
     let near = planning.preview();
@@ -275,7 +275,7 @@ fn a_map_that_is_no_longer_right_is_drawn_again_in_the_same_step() {
     type Change = fn(&mut Planning);
     let changes: [(&str, Change); 5] = [
         ("a shorter scale", |planning| {
-            planning.plan(PlanTouch::Preview(PreviewTouch::In));
+            planning.plan(PlanTouch::Preview(Zoom::In));
         }),
         ("another leg flown", |planning| {
             planning.display(PlanCommand::ActivateLeg(1)).unwrap();
