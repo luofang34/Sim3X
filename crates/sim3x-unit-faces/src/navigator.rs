@@ -23,6 +23,7 @@ mod entries;
 mod finger;
 mod fuel_plan;
 mod guidance;
+mod hazards;
 mod hold;
 mod info;
 mod keys;

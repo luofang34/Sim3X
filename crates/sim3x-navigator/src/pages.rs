@@ -5,6 +5,7 @@ use sim3x_lines::StationIdent;
 use crate::database::DATABASES;
 use crate::frequency::{Frequency, Side};
 use crate::fuel::FuelField;
+use crate::hazards::HazardPage;
 use crate::home::UtilityPage;
 use crate::info::InfoPage;
 use crate::map::MapPage;
@@ -80,6 +81,8 @@ pub(crate) enum Page {
     Map(MapPage),
     /// One of the utilities.
     Utilities(UtilityPage),
+    /// One of the Home hazard or service pages.
+    Hazards(HazardPage),
     /// One with the waypoints of the crew.
     User(UserPage),
 }
@@ -136,6 +139,7 @@ impl Page {
             | Self::Procedures(_)
             | Self::Map(_)
             | Self::Utilities(_)
+            | Self::Hazards(_)
             | Self::User(_) => None,
         }
     }

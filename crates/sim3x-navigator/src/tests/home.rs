@@ -71,15 +71,32 @@ fn a_list_that_is_dragged_stops_at_its_ends() {
 
 // NHM-006
 #[test]
-fn a_key_whose_page_is_not_built_says_so_and_opens_nothing() {
+fn traffic_terrain_weather_and_services_open_their_pages() {
     let mut bench = Bench::new();
-    let key = Touch::Home(HomeKey::Traffic);
-    assert_eq!(bench.touch(key), Err(Refused::KeyInhibited));
-    assert!(bench.is_home());
-    let notice = bench.view().notice.unwrap();
-    assert_eq!(notice.as_str(), "Not available");
-    bench.touch(Touch::Down).unwrap();
-    assert_eq!(bench.view().notice, None);
+    type Case = (HomeKey, fn(PageView) -> bool);
+    let cases: [Case; 4] = [
+        (HomeKey::Traffic, |p| {
+            matches!(p, PageView::Hazards(HazardsView::Traffic(_)))
+        }),
+        (HomeKey::Terrain, |p| {
+            matches!(p, PageView::Hazards(HazardsView::Terrain(_)))
+        }),
+        (HomeKey::Weather, |p| {
+            matches!(p, PageView::Hazards(HazardsView::Weather(_)))
+        }),
+        (HomeKey::Services, |p| {
+            matches!(p, PageView::Hazards(HazardsView::Services(_)))
+        }),
+    ];
+    for (key, matches_page) in cases {
+        bench.press(Key::Home).unwrap();
+        if key == HomeKey::Services {
+            bench.touch(Touch::Down).unwrap();
+        }
+        bench.touch(Touch::Home(key)).unwrap();
+        assert!(matches_page(bench.page()), "{key:?}: {:?}", bench.page());
+        assert_eq!(bench.view().notice, None);
+    }
 }
 
 // NUN-015, NUN-019

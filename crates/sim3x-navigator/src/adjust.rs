@@ -349,6 +349,18 @@ impl Navigator {
             FieldPage::Arrival => return self.open_field_kind(ProcedureKind::Arrival),
             FieldPage::Departure => return self.open_field_kind(ProcedureKind::Departure),
             FieldPage::WaypointInfo => Page::Info(InfoPage::Menu),
+            FieldPage::Traffic => {
+                Page::Hazards(crate::hazards::HazardPage::Traffic(Scroll::default()))
+            }
+            FieldPage::Terrain => {
+                Page::Hazards(crate::hazards::HazardPage::Terrain(Scroll::default()))
+            }
+            FieldPage::Weather => {
+                Page::Hazards(crate::hazards::HazardPage::Weather(Scroll::default()))
+            }
+            FieldPage::Services => {
+                Page::Hazards(crate::hazards::HazardPage::Services(Scroll::default()))
+            }
             FieldPage::Off => return Err(Refused::KeyInhibited),
             _ => {
                 self.session.notice = Some(Notice::NotAvailable);

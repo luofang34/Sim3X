@@ -262,6 +262,11 @@ impl Navigator {
                 Right::Scroll(scroll.keys(rows, ROWS_IN_VIEW))
             }
             Page::Utilities(page) => self.right_of_utilities(page),
+            Page::Hazards(page) => {
+                let [rows, in_view] = self.hazard_rows(page);
+                let mut page = page;
+                Right::Scroll(page.scroll_mut().keys(rows, in_view))
+            }
             Page::Choice(setting, scroll) => {
                 Right::Scroll(scroll.keys(setting.words().len(), setting.in_view()))
             }

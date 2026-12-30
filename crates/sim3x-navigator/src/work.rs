@@ -16,7 +16,7 @@ use crate::procedures::ProcedurePage;
 use crate::scroll::Scroll;
 use crate::system::SystemKey;
 use crate::user::UserPage;
-use crate::view::{LINES_IN_VIEW, MESSAGES_IN_VIEW, Notice};
+use crate::view::{LINES_IN_VIEW, MESSAGES_IN_VIEW};
 
 impl Navigator {
     /// Does `action`, whole or not at all.
@@ -180,9 +180,25 @@ impl Navigator {
                 self.session.pages.open(Page::Map(MapPage::Shown));
                 true
             }
-            HomeKey::Traffic | HomeKey::Terrain | HomeKey::Weather | HomeKey::Services => {
-                self.session.notice = Some(Notice::NotAvailable);
-                false
+            HomeKey::Traffic => {
+                let page = crate::hazards::HazardPage::Traffic(Scroll::default());
+                self.session.pages.open(Page::Hazards(page));
+                true
+            }
+            HomeKey::Terrain => {
+                let page = crate::hazards::HazardPage::Terrain(Scroll::default());
+                self.session.pages.open(Page::Hazards(page));
+                true
+            }
+            HomeKey::Weather => {
+                let page = crate::hazards::HazardPage::Weather(Scroll::default());
+                self.session.pages.open(Page::Hazards(page));
+                true
+            }
+            HomeKey::Services => {
+                let page = crate::hazards::HazardPage::Services(Scroll::default());
+                self.session.pages.open(Page::Hazards(page));
+                true
             }
         }
     }
@@ -244,6 +260,7 @@ impl Navigator {
     fn paged_rows(&self) -> [usize; 2] {
         match self.session.pages.shown {
             Page::Utilities(page) => self.utility_rows(page),
+            Page::Hazards(page) => self.hazard_rows(page),
             Page::Info(page) => self.info_rows(page),
             Page::Settings(page, _) => self.settings_rows(page),
             Page::Map(MapPage::Setup(tab, _)) => Self::map_rows(tab),
@@ -280,6 +297,7 @@ impl Navigator {
                 let scroll = page.scroll_mut().ok_or(Refused::KeyInhibited)?;
                 how(scroll, rows, in_view)
             }
+            Page::Hazards(page) => how(page.scroll_mut(), rows, in_view),
             Page::Choice(setting, scroll) => how(scroll, setting.words().len(), setting.in_view()),
             Page::Messages(scroll) => how(scroll, messages, MESSAGES_IN_VIEW),
             Page::Recent(_, scroll)
