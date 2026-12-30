@@ -115,6 +115,10 @@ fn window(page: &PageView) -> Window {
         }
         PageView::Utilities(page) => match page {
             UtilitiesView::Descent(_) | UtilitiesView::Stretch(_) => Window::of(ROWS),
+            UtilitiesView::Checklists(page) => match page {
+                sim3x_navigator::ChecklistsView::List(_) => Window::of(super::checklists::LIST),
+                _ => Window::of(ROWS),
+            },
             UtilitiesView::Date(page) => {
                 let rows = page.list.map(|list| prediction::rows_of(list.part));
                 Window::of(rows.unwrap_or(ROWS))

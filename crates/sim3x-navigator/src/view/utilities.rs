@@ -9,6 +9,7 @@ use crate::navigator::Navigator;
 use crate::number::NumberEntry;
 
 use super::air::{AirResultsView, AirView};
+use super::checklists::ChecklistsView;
 use super::descent::DescentView;
 use super::fuel_plan::FuelView;
 use super::prediction::{DateView, PredictionView, TimeView};
@@ -44,6 +45,8 @@ pub enum UtilitiesView {
     Prediction(PredictionView),
     /// The messages that the crew writes for itself.
     Reminders(RemindersView),
+    /// Electronic checklists (sec. 14.9).
+    Checklists(ChecklistsView),
     /// The day of something that the crew plans.
     Date(DateView),
     /// The keypad for its time.
@@ -140,6 +143,7 @@ impl Navigator {
             UtilityPage::Stretch(page) => UtilitiesView::Stretch(self.stretch_list(page)),
             UtilityPage::Prediction => UtilitiesView::Prediction(self.prediction_view()),
             UtilityPage::Reminders(page) => UtilitiesView::Reminders(self.reminders_view(page)),
+            UtilityPage::Checklist(page) => UtilitiesView::Checklists(self.checklists_view(page)),
             UtilityPage::Date(page) => UtilitiesView::Date(self.date_view(page)),
             UtilityPage::Time(page) => UtilitiesView::Time(self.time_view(page)),
             UtilityPage::TripPlan(page) => UtilitiesView::TripPlan(self.trip_plan_view(page)),

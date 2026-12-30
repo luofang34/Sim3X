@@ -3,6 +3,7 @@
 //! Its plan, and the guidance along it, stay with the display: the unit is told what it shows of
 //! them.
 
+pub(crate) mod checklists;
 mod failed;
 mod sensors;
 mod sky;
@@ -31,6 +32,7 @@ use crate::plan::PlanOnMap;
 use crate::stack::Fed;
 use crate::stuck::stuck;
 
+use checklists::ChecklistState;
 use failed::Failed;
 pub(crate) use stored::Stored;
 
@@ -48,6 +50,8 @@ pub(crate) struct Own {
     pub(crate) stored: Stored,
     /// The one that is flown, while the crew changes it on the map.
     pub(crate) on_map: Option<Box<PlanOnMap>>,
+    /// Per-unit completion state for electronic checklists (cleared on power cycle).
+    pub(crate) checklists: ChecklistState,
     /// The supply of its radio for speech.
     com: Fed<()>,
 }
@@ -62,6 +66,7 @@ impl Own {
             main: Fed::new(unit),
             stored: Stored::default(),
             on_map: None,
+            checklists: ChecklistState::default(),
             com: Fed::new(()),
         }
     }
@@ -95,6 +100,9 @@ pub(crate) fn step(
     let failed = Failed::of(failures, sensed.uptime_s);
     let feeds = &told.feeds;
     let is_fed = own.main.follow(feeds.navigator, dt_s) && !failed.power;
+    if !is_fed {
+        own.checklists.clear();
+    }
     let is_com_fed = own.com.follow(feeds.navigator_com, dt_s) && !failed.com_power;
     let unit = &mut own.main.unit;
     let [is_heard, _] = sensed.com_receiving;

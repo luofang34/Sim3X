@@ -89,6 +89,9 @@ fn of_the_page(view: &View) -> Option<(String, Touch)> {
         LeftKey::Delete => Touch::DeleteOwn,
         LeftKey::Menu => match view.page {
             PageView::Guidance(_) => Touch::Guidance(GuidanceTouch::Menu),
+            PageView::Utilities(UtilitiesView::Checklists(_)) => Touch::Utility(
+                UtilityTouch::Checklist(sim3x_navigator::ChecklistTouch::Menu),
+            ),
             PageView::Utilities(_) => Touch::Utility(UtilityTouch::Descent(DescentTouch::Menu)),
             PageView::User(_) => Touch::User(UserTouch::Menu),
             PageView::Map(_) => Touch::Map(MapTouch::Menu),

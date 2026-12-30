@@ -2,6 +2,7 @@
 
 mod air;
 mod calendar;
+mod checklists;
 mod descent;
 mod fuel_plan;
 mod prediction;
@@ -16,6 +17,12 @@ pub(crate) use air::{AIR_INPUTS, AirPlan, atmosphere::wind};
 pub use air::{AirInput, AirTouch};
 pub(crate) use calendar::{DatePage, TimePage};
 pub use calendar::{DatePart, TimeOf, WhenTouch};
+pub(crate) use checklists::ChecklistPage;
+pub use checklists::{
+    CHECKLIST_NAME_PLACES, CHECKLIST_RESPONSE_PLACES, CHECKLIST_ROWS, CHECKLIST_TEXT_PLACES,
+    ChecklistAnswer, ChecklistAsk, ChecklistAt, ChecklistChoice, ChecklistLine, ChecklistLineKind,
+    ChecklistRequest, ChecklistTouch,
+};
 pub use descent::{AltitudeReference, DescentNumber, DescentSettings, DescentTouch, OffsetSide};
 pub(crate) use descent::{Descent, DescentPage, DescentPhase};
 pub use fuel_plan::{FuelNumber, FuelTouch};

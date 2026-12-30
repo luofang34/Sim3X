@@ -4,6 +4,7 @@ use sim_glass::{Canvas, PageCaps, Rect, Theme, pt};
 use sim3x_navigator::{TimersView, Touch, TripTouch, TripView, UtilitiesView, UtilityTouch};
 
 use super::air;
+use super::checklists;
 use super::descent;
 use super::fuel_plan;
 use super::keys::{Key, Look};
@@ -53,6 +54,7 @@ pub(super) fn keys(page: &UtilitiesView, writing: &Writing) -> Vec<Key> {
         UtilitiesView::Stretch(page) => planning::keys_of_list(page),
         UtilitiesView::Prediction(page) => prediction::keys(page),
         UtilitiesView::Reminders(page) => reminders::keys(page),
+        UtilitiesView::Checklists(page) => checklists::keys(page),
         UtilitiesView::Date(page) => prediction::keys_of_date(page),
         UtilitiesView::Time(page) => prediction::keys_of_time(page),
         UtilitiesView::TripPlan(page) => trip_plan::keys(page, writing),
@@ -135,6 +137,7 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, page: &UtilitiesView, writing: &Writ
         UtilitiesView::Stretch(page) => title(canvas, page.title()),
         UtilitiesView::Prediction(page) => prediction::draw(canvas, page),
         UtilitiesView::Reminders(page) => reminders::draw(canvas, page),
+        UtilitiesView::Checklists(page) => checklists::draw(canvas, page),
         UtilitiesView::Date(page) => prediction::draw_date(canvas, page),
         UtilitiesView::Time(page) => prediction::draw_time(canvas, page),
         UtilitiesView::TripPlan(page) => trip_plan::draw(canvas, page, writing),
