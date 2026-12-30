@@ -23,7 +23,7 @@ fn pushed() -> Together {
     let mut together = Together::new();
     // The servos test themselves for a while after the power comes on.
     together.fly(10.0);
-    assert!(together.host.suite().protection_watches());
+    assert!(together.host.suite().afcs.shown().protection.watches);
     hold_ailerons(&mut together, 0.15);
     let mut most = 0.0_f64;
     for _ in 0..375 {
@@ -42,7 +42,17 @@ fn a_push_reaches_the_aircraft_and_leaves_the_pilots_hand_alone() {
     let [aileron, elevator, aileron_trim, trim] = controls(&together);
     assert_eq!([aileron, elevator, trim], [0.15, -0.2, 0.0]);
     assert!(aileron_trim < -0.05, "{aileron_trim}");
-    assert!(together.host.suite().afcs.protection.push().roll.is_some());
+    assert!(
+        together
+            .host
+            .suite()
+            .afcs
+            .shown()
+            .protection
+            .push
+            .roll
+            .is_some()
+    );
 
     hold_ailerons(&mut together, 0.0);
     together.fly(10.0);

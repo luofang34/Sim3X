@@ -3,7 +3,7 @@
 use sim_flight_chain::servo_controls;
 use sim3x_avionics::navdata::PointKind;
 use sim3x_avionics::sensed::failures::{AttitudeFailure, Failure, StandbyFailure};
-use sim3x_avionics::suite::afcs::{AutopilotStatus, Disconnect, Lateral, SpeedLimit, Vertical};
+use sim3x_avionics::suite::afcs::{AutopilotStatus, Lateral, SpeedLimit, Vertical};
 use sim3x_avionics::suite::fms::{PlanCommand, PlanEdit};
 
 use super::*;
@@ -47,11 +47,11 @@ fn a_climb_at_a_vertical_speed_captures_the_selected_altitude() {
     flown.press(AfcsKey::Wheel(5));
     flown.fly(30.0);
     let rate = flown.deck.suite.sensed.air.unwrap().vs_fpm;
-    let asked = flown.deck.suite.afcs.reference.vs_fpm;
+    let asked = flown.deck.suite.afcs.reference().unwrap().number();
     assert!(asked >= 300.0, "the wheel asked for {asked} fpm");
     assert!((rate - asked).abs() < 80.0, "climbs {rate} of {asked} fpm");
     flown.fly(240.0);
-    assert_eq!(flown.deck.suite.afcs.vertical, Vertical::Altitude);
+    assert_eq!(flown.deck.suite.afcs.vertical(), Some(Vertical::Altitude));
     let shown = flown.deck.suite.flight.altitude_ft.unwrap();
     assert!((shown - 4_000.0).abs() < 40.0, "level at {shown} ft");
 }
@@ -77,9 +77,9 @@ fn a_leg_of_the_plan_is_intercepted_and_tracked() {
     flown.engage_level();
     let toward = sim3x_avionics::earth::wrap_360(flown.heading_deg() + 60.0);
     flown.send(Command::Select(Select::Heading(toward)));
-    flown.press(AfcsKey::Nav);
+    flown.press(AfcsKey::Navigation);
     flown.fly(300.0);
-    assert_eq!(flown.deck.suite.afcs.lateral, Lateral::Gps);
+    assert_eq!(flown.deck.suite.afcs.lateral(), Some(Lateral::Gps));
     let mut off_nm = 0.0_f64;
     flown.watch(60.0, |flown| {
         off_nm = off_nm.max(flown.place().about(FIELD, 90.0).across_nm.abs());
@@ -123,7 +123,7 @@ fn an_approach_is_flown_down_its_path_to_the_runway() {
         }
     }
     let (height_ft, along_nm, across_nm) = lowest.expect("the path was followed down");
-    assert_eq!(flown.deck.suite.afcs.vertical, Vertical::Glidepath);
+    assert_eq!(flown.deck.suite.afcs.vertical(), Some(Vertical::Glidepath));
     assert!(across_nm.abs() < 0.03, "{across_nm} nm beside the course");
     let path_ft =
         -along_nm * sim3x_avionics::earth::FEET_PER_NM * 3.0_f64.to_radians().tan() + 50.0;
@@ -162,7 +162,7 @@ fn the_pilot_keeps_the_throttle_and_the_rudder_and_gets_the_rest_back() {
     // The display's next step releases the servos, the aeroplane's next cycle is by hand.
     flown.step();
     flown.step();
-    assert!(!flown.deck.suite.afcs.engaged);
+    assert!(!flown.deck.suite.afcs.is_engaged());
     assert_eq!(moved(&flown), flown.hands);
 }
 
@@ -178,8 +178,8 @@ fn a_pilot_who_forgets_the_throttle_keeps_the_speed_and_loses_the_altitude() {
         slowest = slowest.min(flown.deck.suite.sensed.air.unwrap().ias_kt);
     });
     let suite = &flown.deck.suite;
-    assert_eq!(suite.afcs.limit, Some(SpeedLimit::Minimum));
-    let [least_kt, _] = suite.aircraft.autopilot.speed_kt;
+    assert_eq!(suite.afcs.shown().speed.beyond, Some(SpeedLimit::Slowest));
+    let least_kt = suite.aircraft.autopilot.ranges.airspeed_kt.least;
     assert!(slowest > least_kt - 4.0, "slowed to {slowest} kt");
     assert!(flown.height_ft() < start_ft - 200.0);
 }
@@ -191,22 +191,22 @@ fn a_pilot_who_forgets_the_throttle_keeps_the_speed_and_loses_the_altitude() {
 fn the_slowest_speed_is_come_to_once_and_left_with_power() {
     let mut flown = Flown::at(FIELD, 0.0);
     flown.engage_level();
-    let held_ft = flown.deck.suite.afcs.reference.altitude_ft;
-    let [least_kt, _] = flown.deck.suite.aircraft.autopilot.speed_kt;
+    let held_ft = flown.deck.suite.afcs.reference().unwrap().number();
+    let least_kt = flown.deck.suite.aircraft.autopilot.ranges.airspeed_kt.least;
     flown.hands.throttle = 0.2;
     let (mut slowest, mut times, mut was) = (f64::MAX, 0, None);
     flown.watch(240.0, |flown| {
         slowest = slowest.min(flown.deck.suite.sensed.air.unwrap().ias_kt);
-        let limit = flown.deck.suite.afcs.limit;
+        let limit = flown.deck.suite.afcs.shown().speed.beyond;
         times += u32::from(limit.is_some() && was.is_none());
         was = limit;
     });
-    assert_eq!((times, was), (1, Some(SpeedLimit::Minimum)));
+    assert_eq!((times, was), (1, Some(SpeedLimit::Slowest)));
     assert!(slowest > least_kt - 4.0, "slowed to {slowest} kt");
     flown.hands.throttle = 1.0;
     flown.fly(60.0);
     let suite = &flown.deck.suite;
-    assert_eq!(suite.afcs.limit, None);
+    assert_eq!(suite.afcs.shown().speed.beyond, None);
     assert!(suite.sensed.air.unwrap().vs_fpm > 200.0);
     flown.fly(240.0);
     let off_ft = flown.deck.suite.flight.altitude_ft.unwrap() - held_ft;
@@ -239,8 +239,8 @@ fn the_trim_switch_takes_the_autopilot_off_and_moves_the_trim() {
     flown.fly(1.0);
     flown.yoke.trim = 0;
     let afcs = &flown.deck.suite.afcs;
-    assert!(!afcs.engaged);
-    assert!(matches!(afcs.disconnect, Some(Disconnect::Manual(_))));
+    assert!(!afcs.is_engaged());
+    assert!(afcs.disconnected().is_some_and(|how| !how.by_itself));
     flown.fly(0.1);
     let moved = trim(&flown) - before;
     assert!((0.04..0.07).contains(&moved), "moved by {moved}");
@@ -261,7 +261,9 @@ fn the_trim_switch_is_dead_while_the_director_has_failed() {
         trim(flown) - before
     };
     let mut flown = Flown::at(FIELD, 0.0);
-    let red = |flown: &Flown| flown.deck.suite.afcs.status() == AutopilotStatus::NoDirector;
+    let red = |flown: &Flown| {
+        AutopilotStatus::from(&flown.deck.suite.afcs.shown()) == AutopilotStatus::NoDirector
+    };
     flown.deck.failures.fail(ATTITUDE);
     let moved = switched(&mut flown);
     assert!((0.04..0.07).contains(&moved), "moved by {moved}");
@@ -287,7 +289,7 @@ fn a_pilot_can_overpower_the_servos_and_the_trim_runs_against_the_pull() {
     flown.watch(5.0, |flown| highest = highest.max(pitch(flown)));
     assert!(highest > level + 3.0, "the nose came up to {highest}");
     assert!(
-        flown.deck.suite.afcs.engaged,
+        flown.deck.suite.afcs.is_engaged(),
         "it goes on working against it"
     );
     assert!(trim(&flown) < in_trim - 0.05, "nose down from {in_trim}");
@@ -329,7 +331,7 @@ fn the_held_disconnect_button_takes_the_power_from_the_servos_and_the_trim() {
     let stopped = trim(&flown);
     flown.fly(2.0);
     assert_eq!(trim(&flown), stopped, "neither motor nor switch moves it");
-    assert!(!flown.deck.suite.afcs.engaged);
+    assert!(!flown.deck.suite.afcs.is_engaged());
 
     flown.yoke.disconnect = false;
     flown.fly(1.0);

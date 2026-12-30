@@ -37,7 +37,7 @@ fn edit(flier: &mut Flier, edit: PlanEdit) -> Result<(), Refusal> {
 
 /// Along the plan by the autopilot.
 fn steered(mut flier: Flier) -> Flier {
-    for key in [AfcsKey::Autopilot, AfcsKey::Nav, AfcsKey::Altitude] {
+    for key in [AfcsKey::Autopilot, AfcsKey::Navigation, AfcsKey::Altitude] {
         flier.send(Command::Afcs(key));
     }
     flier

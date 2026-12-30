@@ -64,7 +64,7 @@ fn a_pilot_can_overcome_the_push() {
 fn the_held_disconnect_button_ends_a_push_at_once() {
     let mut aircraft = rolling(0.125);
     guarded(&mut aircraft, 12.0);
-    assert!(aircraft.asked.push.active());
+    assert_ne!(aircraft.asked.push, EnvelopePush::default());
     aircraft.held.disconnect = true;
     let sent = aircraft.sent;
     aircraft.fly(DT_S);

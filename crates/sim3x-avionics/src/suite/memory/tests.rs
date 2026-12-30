@@ -323,9 +323,9 @@ fn a_memory_that_was_damaged_harms_nothing() {
 fn protection_that_was_turned_off_is_on_when_the_power_comes_back() {
     use crate::suite::afcs::AfcsKey;
     let mut flier = under_way();
-    flier.send(Command::Afcs(AfcsKey::Protection));
-    assert!(!flier.suite.afcs.protection.enabled);
+    flier.send(Command::Afcs(AfcsKey::Protection(false)));
+    assert!(!flier.suite.afcs.shown().protection.is_on);
     flier.suite = powered_on(&flier);
     flier.fly(1.0);
-    assert!(flier.suite.afcs.protection.enabled);
+    assert!(flier.suite.afcs.shown().protection.is_on);
 }

@@ -86,7 +86,7 @@ fn a_real_missed_approach_is_flown_into_its_hold() {
         activate: true,
     };
     flier.ask(plan(load)).expect("it is loaded");
-    for key in [AfcsKey::Autopilot, AfcsKey::Altitude, AfcsKey::Nav] {
+    for key in [AfcsKey::Autopilot, AfcsKey::Altitude, AfcsKey::Navigation] {
         flier.ask(Command::Afcs(key)).expect("it is engaged");
         flier.fly(1.0);
     }

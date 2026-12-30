@@ -47,7 +47,7 @@ fn along(turn_deg: f64) -> Flier {
     insert(&mut flier, "BRAVO", at(CORNER));
     insert(&mut flier, "CHARL", at(CORNER).moved(90.0 + turn_deg, 30.0));
     flier.fly(0.1);
-    for key in [AfcsKey::Autopilot, AfcsKey::Nav, AfcsKey::Altitude] {
+    for key in [AfcsKey::Autopilot, AfcsKey::Navigation, AfcsKey::Altitude] {
         flier.send(Command::Afcs(key));
     }
     flier

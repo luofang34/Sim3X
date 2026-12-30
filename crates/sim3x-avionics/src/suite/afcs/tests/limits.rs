@@ -3,7 +3,7 @@
 use super::table::{cruise, select_altitude, until_vertical};
 use super::*;
 use crate::demo::STEP_S;
-use crate::suite::afcs::{AutopilotStatus, Push};
+use crate::suite::afcs::{AutopilotStatus, EnvelopePush, Push};
 
 /// The guide has one push for either side: toward the bank of 30 degrees at which it lets go,
 /// as strong to the left as to the right.
@@ -14,7 +14,7 @@ fn a_bank_to_the_left_is_pushed_back_as_one_to_the_right() {
         flier.hands = Some([roll_deg, 3.0]);
         flier.roll_deg = roll_deg;
         flier.fly(STEP_S);
-        flier.suite.afcs.protection.push().roll.unwrap()
+        flier.suite.afcs.shown().protection.push.roll.unwrap()
     };
     for bank_deg in [46.0, 50.0, 61.0] {
         let (right, left) = (push_at(bank_deg), push_at(-bank_deg));
@@ -67,9 +67,9 @@ fn a_captured_altitude_is_held_from_fifty_feet_on() {
 #[test]
 fn the_target_of_a_descent_is_held_from_fifty_feet_on() {
     let mut flier = super::table::descent(1_500.0);
-    until_vertical(&mut flier, 1_200.0, Vertical::Profile);
+    until_vertical(&mut flier, 1_200.0, Vertical::Descent);
     flier.thrust -= 0.8;
-    until_vertical(&mut flier, 700.0, Vertical::ProfileCapture);
+    until_vertical(&mut flier, 700.0, Vertical::DescentCapture);
     until_vertical(&mut flier, 60.0, Vertical::Altitude);
     let left = flier.altitude_ft - 2_000.0;
     assert!((47.0..=50.5).contains(&left), "{left} ft before the target");
@@ -82,9 +82,15 @@ fn the_autopilot_let_go_of_by_hand_is_told_for_five_seconds() {
     flier.fly(1.0);
     press(&mut flier, AfcsKey::Disconnect);
     flier.fly(4.9);
-    assert_eq!(flier.suite.afcs.status(), AutopilotStatus::Disengaged);
+    assert_eq!(
+        AutopilotStatus::from(&flier.suite.afcs.shown()),
+        AutopilotStatus::Disengaged
+    );
     flier.fly(0.2);
-    assert_eq!(flier.suite.afcs.status(), AutopilotStatus::Off);
+    assert_eq!(
+        AutopilotStatus::from(&flier.suite.afcs.shown()),
+        AutopilotStatus::Off
+    );
 }
 
 /// Five seconds of the button, and only in the air.
@@ -102,7 +108,7 @@ fn protection_is_turned_off_by_five_seconds_of_the_button_in_the_air() {
         flier.fly(0.1);
         let alerts = &flier.suite.alerts.crew;
         let told = alerts.iter().any(|alert| alert.text == "ESP OFF");
-        assert_eq!(told, !flier.suite.afcs.protection.enabled);
+        assert_eq!(told, !flier.suite.afcs.shown().protection.is_on);
         told
     };
     assert_eq!([off(false, 4.8), off(false, 5.2)], [false, true]);
@@ -119,7 +125,8 @@ fn a_shorter_push_of_the_button_only_interrupts_protection() {
     let mut flier = cruise();
     flier.hands = Some([55.0, 3.0]);
     flier.roll_deg = 55.0;
-    let pushes = |flier: &Flier| flier.suite.afcs.protection.push().active();
+    let pushes =
+        |flier: &Flier| flier.suite.afcs.shown().protection.push != EnvelopePush::default();
     flier.fly(1.0);
     assert!(pushes(&flier));
     for time in 0..3 {
@@ -129,6 +136,6 @@ fn a_shorter_push_of_the_button_only_interrupts_protection() {
         flier.servos.disconnect_held = false;
         flier.fly(0.5);
         assert!(pushes(&flier), "let go for the {time}. time");
-        assert!(flier.suite.afcs.protection.enabled);
+        assert!(flier.suite.afcs.shown().protection.is_on);
     }
 }

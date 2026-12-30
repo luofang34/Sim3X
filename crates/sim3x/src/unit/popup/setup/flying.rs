@@ -170,12 +170,12 @@ pub(super) fn transponder(view: &View<'_>) -> Vec<Row> {
 }
 
 pub(super) fn autopilot(view: &View<'_>) -> Vec<Row> {
-    let on = view.suite.afcs.protection.enabled;
+    let on = view.suite.afcs.shown().protection.is_on;
     vec![
         Row::switch(
             "Stability & Protection",
             on,
-            Act::Send(Command::Afcs(AfcsKey::Protection)),
+            Act::Send(Command::Afcs(AfcsKey::Protection(!on))),
         ),
         Row::Fact(
             "Servos".to_owned(),

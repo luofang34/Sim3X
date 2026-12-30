@@ -2,6 +2,7 @@
 //! autopilot's supplement (section 4), each for the key, for a descent that is armed and for
 //! one that is flown.
 
+use super::super::flashing;
 use super::*;
 use crate::navdata::NavPoint;
 use crate::refusal::{DirectorRefusal, Refusal};
@@ -18,7 +19,7 @@ struct Line {
     refuses: Refusal,
 }
 
-const KEY: Command = Command::Afcs(AfcsKey::VerticalNav);
+const KEY: Command = Command::Afcs(AfcsKey::Descent);
 
 /// Level on a heading before the descent of the display's own plan, which goes with any
 /// lateral mode.
@@ -28,7 +29,7 @@ fn own_descent(to_ft: f64) -> Flier {
     descend_to(&mut flier, "BRAVO", to_ft);
     flier.send(Command::Select(Select::HeadingToCurrent));
     // The first key takes off the descent that is armed.
-    press(&mut flier, &[AfcsKey::VerticalNav, AfcsKey::Heading]);
+    press(&mut flier, &[AfcsKey::Descent, AfcsKey::Heading]);
     flier.fly(0.2);
     flier
 }
@@ -38,7 +39,7 @@ fn descent_of_the_navigator(to_ft: f64) -> Flier {
     let mut flier = descent(1_500.0);
     descend_to(&mut flier, "BRAVO", to_ft);
     // The first key takes off the descent that is armed.
-    press(&mut flier, &[AfcsKey::VerticalNav]);
+    press(&mut flier, &[AfcsKey::Descent]);
     flier.fly(0.2);
     flier
 }
@@ -127,12 +128,12 @@ const NOTE: [Line; 7] = [
 ];
 
 fn descent_armed(flier: &Flier) -> bool {
-    flier.suite.afcs.descent_armed.is_some()
+    flier.suite.afcs.vertical_armed().descent
 }
 
 fn loss_flashes(flier: &Flier) -> bool {
-    let lost = flier.suite.afcs.flashing.lost_vertical;
-    lost.is_some_and(|(mode, _)| mode == Vertical::Profile)
+    let lost = flashing(flier).lost_vertical;
+    lost.is_some_and(|lost| lost.mode == Vertical::Descent)
 }
 
 #[test]
@@ -178,18 +179,18 @@ fn a_descent_being_flown_ends_with_the_first_line_of_the_note() {
     for line in NOTE {
         let mut flier = (line.from)(2_000.0);
         flier.send(KEY);
-        until_vertical(&mut flier, 1_500.0, Vertical::Profile);
+        until_vertical(&mut flier, 1_500.0, Vertical::Descent);
         assert_eq!(
-            flier.suite.afcs.vertical,
-            Vertical::Profile,
+            flier.suite.afcs.vertical(),
+            Some(Vertical::Descent),
             "{}",
             line.name
         );
         (line.happens)(&mut flier);
         let afcs = &flier.suite.afcs;
-        assert_eq!(afcs.vertical, Vertical::Pitch, "{}", line.name);
+        assert_eq!(afcs.vertical(), Some(Vertical::Pitch), "{}", line.name);
         assert_eq!(
-            afcs.altitude_armed,
+            afcs.vertical_armed().altitude,
             Some(Vertical::SelectedCapture),
             "{}",
             line.name
@@ -209,7 +210,7 @@ fn no_descent_is_armed_on_the_path_of_an_approach() {
         &[AfcsKey::Autopilot, AfcsKey::Altitude, AfcsKey::Approach],
     );
     until_vertical(&mut flier, 1_500.0, Vertical::Glidepath);
-    assert_eq!(flier.suite.afcs.vertical, Vertical::Glidepath);
+    assert_eq!(flier.suite.afcs.vertical(), Some(Vertical::Glidepath));
     let refused = Refusal::Director(DirectorRefusal::OnApproachPath);
     assert_eq!(flier.ask(KEY), Err(refused));
 }
@@ -222,10 +223,10 @@ fn a_descent_ends_when_the_needle_changes_to_the_localizer_by_itself() {
     descend_to(&mut flier, "FINAL", 2_000.0);
     press(
         &mut flier,
-        &[AfcsKey::Autopilot, AfcsKey::Altitude, AfcsKey::Nav],
+        &[AfcsKey::Autopilot, AfcsKey::Altitude, AfcsKey::Navigation],
     );
     flier.send(KEY);
-    until_vertical(&mut flier, 1_500.0, Vertical::Profile);
+    until_vertical(&mut flier, 1_500.0, Vertical::Descent);
     flier.fault = |sensed| {
         if let Some(signal) = &mut sensed.nav[0]
             && let NavGuidance::Localizer { right_deg, .. } = &mut signal.guidance
@@ -242,7 +243,7 @@ fn a_descent_ends_when_the_needle_changes_to_the_localizer_by_itself() {
 /// On that descent with `selected_ft` in the altitude window.
 fn flown(selected_ft: f64) -> Flier {
     let mut flier = descent(selected_ft);
-    until_vertical(&mut flier, 1_200.0, Vertical::Profile);
+    until_vertical(&mut flier, 1_200.0, Vertical::Descent);
     flier.thrust -= 0.8;
     flier.fly(15.0);
     flier
@@ -324,14 +325,14 @@ fn a_descent_waits_while_the_navigator_gives_no_path() {
     };
     off_course(&mut flier);
     assert_eq!(status_box(&flier), "AP | GPS | VNAV! PIT [ALTS] [VNAV]");
-    press(&mut flier, &[AfcsKey::VerticalNav]);
+    press(&mut flier, &[AfcsKey::Descent]);
     assert!(!descent_armed(&flier));
     let refused = Refusal::Director(DirectorRefusal::NoVerticalPath);
     assert_eq!(flier.ask(KEY), Err(refused));
     let mut flier = flown(1_500.0);
     off_course(&mut flier);
-    until_vertical(&mut flier, 120.0, Vertical::Profile);
-    assert_eq!(flier.suite.afcs.vertical, Vertical::Profile);
+    until_vertical(&mut flier, 120.0, Vertical::Descent);
+    assert_eq!(flier.suite.afcs.vertical(), Some(Vertical::Descent));
 }
 
 /// The turn at a corner of the plan is part of the way, so the track is not off its course.
@@ -358,17 +359,21 @@ fn a_descent_goes_on_round_the_corners_of_the_plan() {
         flier.fly(0.2);
         press(
             &mut flier,
-            &[AfcsKey::Autopilot, AfcsKey::Nav, AfcsKey::Altitude],
+            &[AfcsKey::Autopilot, AfcsKey::Navigation, AfcsKey::Altitude],
         );
         flier.send(KEY);
-        until_vertical(&mut flier, 600.0, Vertical::Profile);
+        until_vertical(&mut flier, 600.0, Vertical::Descent);
         flier.thrust -= 0.8;
         let leg = |f: &Flier| f.suite.fms.leg.as_ref().unwrap().to.ident().to_owned();
         assert_eq!(leg(&flier), "CORNR", "{corner_deg}");
         while leg(&flier) == "CORNR" || flier.suite.fms.guidance.unwrap().ahead_nm > Some(4.0) {
             flier.fly(0.2);
             assert_eq!(flier.suite.vnav.limit, None, "{corner_deg}");
-            assert_eq!(flier.suite.afcs.vertical, Vertical::Profile, "{corner_deg}");
+            assert_eq!(
+                flier.suite.afcs.vertical(),
+                Some(Vertical::Descent),
+                "{corner_deg}"
+            );
         }
     }
 }
@@ -403,7 +408,7 @@ fn the_crew_is_told_to_select_an_altitude_a_minute_before_the_descent() {
 #[test]
 fn the_crew_is_not_told_of_an_altitude_for_a_descent_that_nobody_armed() {
     let mut flier = descent(6_000.0);
-    press(&mut flier, &[AfcsKey::VerticalNav]);
+    press(&mut flier, &[AfcsKey::Descent]);
     for _ in 0..600 {
         flier.fly(1.0);
         assert!(!told_to_select_lower(&flier));

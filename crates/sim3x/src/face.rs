@@ -20,7 +20,7 @@ use sim_glass::{
 
 use crate::unit::{Key, SCREEN_PX};
 use sim3x_avionics::command::Select;
-use sim3x_avionics::suite::afcs::{Afcs, AfcsKey};
+use sim3x_avionics::suite::afcs::{AfcsKey, Shown};
 
 use draw::Look;
 pub use handle::{Handle, Move};
@@ -225,14 +225,14 @@ impl Face {
         worked.inspect(|worked| self.turn(worked))
     }
 
-    /// Draws the face with the controller's lights as `afcs` has them, unless it would look
+    /// Draws the face with the controller's lights as `shown` has them, unless it would look
     /// as it did when last drawn.
     ///
     /// # Errors
     ///
     /// When the scene is larger than one can be.
-    pub fn draw(&mut self, afcs: &Afcs) -> Result<Option<SceneSlot>, GlassError> {
-        let look = Look::of(self, afcs);
+    pub fn draw(&mut self, shown: &Shown) -> Result<Option<SceneSlot>, GlassError> {
+        let look = Look::of(self, shown);
         if self.drawn.as_ref() == Some(&look) {
             return Ok(None);
         }

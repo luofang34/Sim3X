@@ -2,7 +2,7 @@
 
 mod reversal;
 
-use super::press;
+use super::{modes, press};
 use crate::command::{Command, RadioCommand, Select, TunerId};
 use crate::demo::{FIELD, FIELD_FT, Flier, LOCALIZER_KHZ, World};
 use crate::earth::{LatLon, wrap_180};
@@ -62,7 +62,7 @@ pub(super) fn begun(
     flier.ask(at_navigator(approach)).unwrap();
     flier.fly(0.1);
     press(&mut flier, AfcsKey::Autopilot);
-    press(&mut flier, AfcsKey::Nav);
+    press(&mut flier, AfcsKey::Navigation);
     press(&mut flier, AfcsKey::Altitude);
     flier
 }
@@ -208,10 +208,14 @@ fn at_minimums(wind: [f64; 2]) -> Flier {
     flier.send(Command::Radio(tuned));
     // All of it is armed before the turn (p. 331).
     press(&mut flier, AfcsKey::Approach);
-    let armed = |flier: &Flier| (flier.suite.afcs.lateral_armed, flier.suite.afcs.path_armed);
+    let armed = |flier: &Flier| {
+        (
+            flier.suite.afcs.lateral_armed(),
+            flier.suite.afcs.vertical_armed().path,
+        )
+    };
     let expected = (Some(Lateral::Localizer), Some(Vertical::Glideslope));
     assert_eq!(armed(&flier), expected, "{wind:?}");
-    let modes = |flier: &Flier| (flier.suite.afcs.lateral, flier.suite.afcs.vertical);
     let by_localizer = |f: &Flier| f.suite.nav.source != NavSource::Gps;
     let seen = flown(&mut flier, 1_500.0, by_localizer);
     assert_eq!(legs(&seen), ["TF FINAL", "PI FINAL", "CF FINAL"]);
@@ -246,7 +250,7 @@ fn an_instrument_landing_system_is_flown_from_a_procedure_turn_and_missed() {
             let seen = flown(&mut flier, 60.0, on_missed);
             assert_eq!(seen[0].leg, "TF RW09", "{told}");
             climb(&mut flier);
-            press(&mut flier, AfcsKey::Nav);
+            press(&mut flier, AfcsKey::Navigation);
             let seen = flown(&mut flier, 1_000.0, |f| {
                 assert_eq!(f.suite.nav.source, NavSource::Gps, "{told}");
                 f.suite.fms.navigator.flown.is_holding()
@@ -254,7 +258,7 @@ fn an_instrument_landing_system_is_flown_from_a_procedure_turn_and_missed() {
             assert_eq!(legs(&seen), ["CA", "VI", "CF MISSN", "HM MISSN"], "{told}");
             assert!(seen[0].suspended && !seen[1].suspended, "{told}");
             assert!(seen.iter().all(|leg| leg.off_nm < 0.1), "{told}: {seen:?}");
-            assert_eq!(flier.suite.afcs.lateral, Lateral::Gps, "{told}");
+            assert_eq!(flier.suite.afcs.lateral(), Some(Lateral::Gps), "{told}");
         }
     }
 }
@@ -272,7 +276,7 @@ fn a_heading_leg_is_flown_on_its_heading_and_turned_to_on_its_side() {
         (cdi.right, cdi.flag, cdi.course()),
         (None, None, Some(11.0))
     );
-    assert_eq!(flier.suite.afcs.lateral, Lateral::Gps);
+    assert_eq!(flier.suite.afcs.lateral(), Some(Lateral::Gps));
     // Set down on the other side of the heading, where the near way is to the right.
     flier.heading_true = 200.0;
     flier.fly(5.0);
@@ -282,7 +286,7 @@ fn a_heading_leg_is_flown_on_its_heading_and_turned_to_on_its_side() {
     assert!(wrap_180(flier.heading_true).abs() < 1.0);
     // The key that arms the course has nothing to wait for on a heading.
     press(&mut flier, AfcsKey::Heading);
-    assert_eq!(flier.suite.afcs.lateral, Lateral::Heading);
-    press(&mut flier, AfcsKey::Nav);
-    assert_eq!(flier.suite.afcs.lateral, Lateral::Gps);
+    assert_eq!(flier.suite.afcs.lateral(), Some(Lateral::Heading));
+    press(&mut flier, AfcsKey::Navigation);
+    assert_eq!(flier.suite.afcs.lateral(), Some(Lateral::Gps));
 }

@@ -15,17 +15,17 @@ fn frames_that_stop_flag_the_instruments_and_those_that_come_back_clear_them() {
     together.wait(0.75);
     let late = together.shown();
     let has_attitude = late.sensed.attitude.is_some();
-    assert!(has_attitude && late.afcs.engaged, "a hitch");
+    assert!(has_attitude && late.afcs.is_engaged(), "a hitch");
     together.keep_silent_until(|suite| suite.sensed.attitude.is_none());
     together.wait(2.0);
     let failed = together.shown();
     assert!(failed.sensed.attitude.is_none() && failed.sensed.gps.is_none());
-    assert!(!failed.afcs.engaged);
+    assert!(!failed.afcs.is_engaged());
     together.attend_until(|msfs| msfs.variables["AILERON POSITION"] == 0.0);
     together.fly(0.2);
     let back = together.shown();
     assert!(back.sensed.attitude.is_some() && back.sensed.gps.is_some());
-    assert!(!back.afcs.engaged, "only the pilot engages it");
+    assert!(!back.afcs.is_engaged(), "only the pilot engages it");
 }
 
 /// The simulator tells of a pause as it begins, and may send nothing until it ends.
@@ -44,7 +44,7 @@ fn a_pause_of_any_length_changes_nothing() {
     together.msfs.pause(false);
     assert_eq!(together.frame(), Stepped::Moved, "it goes on where it was");
     together.fly(2.0);
-    assert!(together.host.suite().afcs.engaged);
+    assert!(together.host.suite().afcs.is_engaged());
     assert_ne!(together.is("AILERON POSITION"), 0.0, "the servos fly on");
 }
 
@@ -56,7 +56,7 @@ fn a_simulator_that_stutters_does_not_cost_the_autopilot() {
     together.wait(2.3);
     assert!(together.host.suite().sensed.attitude.is_some());
     together.fly(2.0);
-    assert!(together.host.suite().afcs.engaged);
+    assert!(together.host.suite().afcs.is_engaged());
     assert_ne!(together.is("AILERON POSITION"), 0.0, "the servos fly on");
 }
 
@@ -67,7 +67,7 @@ fn a_simulator_that_loads_does_not_cost_the_autopilot() {
     together.wait(6.25);
     assert!(together.host.suite().sensed.attitude.is_some());
     together.fly(2.0);
-    assert!(together.host.suite().afcs.engaged);
+    assert!(together.host.suite().afcs.is_engaged());
     assert_ne!(together.is("AILERON POSITION"), 0.0, "the servos fly on");
 }
 
@@ -92,7 +92,7 @@ fn a_simulator_that_loads_for_long_is_said_not_to_answer_until_it_does() {
     assert_eq!(together.is("ELEVATOR TRIM POSITION"), trim);
     together.frame();
     assert!(together.is_shown_within(PATIENCE), "it answers again");
-    assert!(together.host.suite().afcs.engaged);
+    assert!(together.host.suite().afcs.is_engaged());
     together.msfs.pause(true);
     together.wait(10.0);
     assert!(together.is_shown_within(PATIENCE), "a pause");
@@ -106,7 +106,7 @@ fn a_simulator_that_is_closed_while_it_loads_is_not_waited_for() {
     together.msfs.cut_off();
     together.wait(1.5);
     assert!(together.host.suite().sensed.attitude.is_none());
-    assert!(!together.host.suite().afcs.engaged);
+    assert!(!together.host.suite().afcs.is_engaged());
 }
 
 /// Its frames get lost, and its clock goes on.
@@ -131,7 +131,7 @@ fn a_stutter_with_other_answers_in_it_does_not_cost_the_autopilot() {
     }
     assert!(together.host.suite().sensed.attitude.is_some());
     together.fly(2.0);
-    assert!(together.host.suite().afcs.engaged);
+    assert!(together.host.suite().afcs.is_engaged());
 }
 
 /// Beside another simulator on a busy computer, frames came up to 0.6 seconds late, many times
@@ -155,7 +155,7 @@ fn a_simulator_that_hangs_is_told_from_one_that_stutters() {
     let now = together.now;
     together.keep_silent_until(|suite| suite.sensed.attitude.is_none());
     assert!(together.now - now > Duration::from_secs(20));
-    assert!(!together.host.suite().afcs.engaged);
+    assert!(!together.host.suite().afcs.is_engaged());
 }
 
 /// In the menus the frames go on, of an aircraft that nobody flies. The simulator tells that
@@ -202,7 +202,7 @@ fn the_menu_over_a_flight_changes_nothing() {
     together.msfs.system_event("Pause_EX1", 0);
     together.msfs.aircraft.camera = 2.0;
     together.fly(2.0);
-    assert!(together.host.suite().afcs.engaged);
+    assert!(together.host.suite().afcs.is_engaged());
     assert_ne!(together.is("AILERON POSITION"), 0.0, "the servos fly on");
 }
 
@@ -216,10 +216,10 @@ fn a_simulator_started_again_is_found_again() {
         together.now += Duration::from_secs(3);
         together.connect();
         let shown = together.shown();
-        assert!(shown.sensed.attitude.is_none() && !shown.afcs.engaged);
+        assert!(shown.sensed.attitude.is_none() && !shown.afcs.is_engaged());
         together.fly(0.2);
         let shown = together.shown();
-        assert!(shown.sensed.attitude.is_some() && !shown.afcs.engaged);
+        assert!(shown.sensed.attitude.is_some() && !shown.afcs.is_engaged());
         assert_eq!(together.msfs.set, 0, "it has a new pilot");
     }
 }
@@ -255,10 +255,10 @@ fn an_aircraft_without_power_is_left_to_its_pilot() {
     }
     together.fly(1.0);
     let dark = together.shown();
-    assert!(!dark.status.display.is_on() && !dark.afcs.engaged);
+    assert!(!dark.status.display.is_on() && !dark.afcs.is_engaged());
     together.msfs.variables.insert(volts, 24.0);
     together.fly(1.0);
     let back = together.shown();
-    assert!(back.status.display.is_on() && !back.afcs.engaged);
+    assert!(back.status.display.is_on() && !back.afcs.is_engaged());
     assert!(back.status.aligning);
 }

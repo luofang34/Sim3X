@@ -22,7 +22,7 @@ fn a_crew_at_a_tablet_turns_the_aircraft_and_levels_it_off() {
     let mut together = Together::new();
     let shown = together.until(12, |suite| suite.sensed.uptime_s > 9.0);
     assert!((shown.flight.altitude_ft.unwrap() - 3_000.0).abs() < 60.0);
-    assert!(!shown.afcs.engaged);
+    assert!(!shown.afcs.is_engaged());
     for command in [
         Command::Select(Select::Heading(130.0)),
         Command::Select(Select::Altitude(3_400.0)),
@@ -35,17 +35,17 @@ fn a_crew_at_a_tablet_turns_the_aircraft_and_levels_it_off() {
     }
     let turning = together.until(20, |suite| {
         let roll = suite.sensed.attitude.map(|attitude| attitude.roll_deg);
-        suite.afcs.engaged && roll.is_some_and(|roll| roll > 12.0)
+        suite.afcs.is_engaged() && roll.is_some_and(|roll| roll > 12.0)
     });
-    assert_eq!(turning.afcs.lateral, Lateral::Heading);
+    assert_eq!(turning.afcs.lateral(), Some(Lateral::Heading));
     let climbing = together.until(20, |suite| {
         suite.sensed.air.is_some_and(|air| air.vs_fpm > 550.0)
     });
-    assert_eq!(climbing.afcs.vertical, Vertical::VerticalSpeed);
+    assert_eq!(climbing.afcs.vertical(), Some(Vertical::VerticalSpeed));
     let settled = together.until(120, |suite| {
         let level = suite.sensed.air.is_some_and(|air| air.vs_fpm.abs() < 40.0);
         level
-            && suite.afcs.vertical == Vertical::Altitude
+            && suite.afcs.vertical() == Some(Vertical::Altitude)
             && wrap_180(heading(suite) - 130.0).abs() < 1.5
     });
     assert!((settled.flight.altitude_ft.unwrap() - 3_400.0).abs() < 30.0);
@@ -63,13 +63,13 @@ fn the_pilot_has_the_controls_while_the_autopilot_is_off() {
     together.fly(TEST_S);
     assert_eq!(together.moved, 0);
     together.press(Command::Afcs(AfcsKey::Autopilot));
-    together.until(5, |suite| suite.afcs.engaged);
+    together.until(5, |suite| suite.afcs.is_engaged());
     let held = Yoke {
         disconnect: true,
         trim: 0,
     };
     together.act(&[CrewAction::Hold(held)]);
-    together.until(5, |suite| !suite.afcs.engaged);
+    together.until(5, |suite| !suite.afcs.is_engaged());
     let moved = together.moved;
     assert!(moved > 0, "the autopilot had them");
     together.fly(1.0);

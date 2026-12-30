@@ -18,7 +18,7 @@ use sim3x_avionics::Suite;
 use sim3x_avionics::aircraft::GlideControl;
 use sim3x_avionics::navdata::NavDb;
 use sim3x_avionics::sensed::Yoke;
-use sim3x_avionics::suite::afcs::Afcs;
+use sim3x_avionics::suite::afcs;
 use sim3x_avionics::suite::light;
 use tracing::error;
 use web_time::Instant;
@@ -189,7 +189,7 @@ impl Panel {
         self.face.set_glide_switch(glide == GlideControl::Switch);
         self.face.set_controller(suite.aircraft.has_own_autopilot());
         let face = match self.in_window {
-            true => self.draw_face(gpu, &suite.afcs),
+            true => self.draw_face(gpu, &suite.afcs.shown()),
             false => Ok(()),
         };
         let drawn = screen.and(refused).and(face);
@@ -299,14 +299,18 @@ impl Panel {
     }
 
     /// Draws the bezel and the mode controller when something on them changed.
-    fn draw_face(&mut self, (device, queue): Gpu<'_>, afcs: &Afcs) -> Result<(), PanelError> {
+    fn draw_face(
+        &mut self,
+        (device, queue): Gpu<'_>,
+        shown: &afcs::Shown,
+    ) -> Result<(), PanelError> {
         let face_px = self.placement.face_px();
         let resized = self.face_view.size() != face_px;
         self.face_view.resize(device, face_px)?;
         if resized {
             self.face.forget_drawing();
         }
-        let Some(scene) = self.face.draw(afcs)? else {
+        let Some(scene) = self.face.draw(shown)? else {
             return Ok(());
         };
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {

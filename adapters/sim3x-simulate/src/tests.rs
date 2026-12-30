@@ -94,7 +94,7 @@ fn fly_up_the_bay(deck: &mut FlightDeck) {
         Command::Plan(PlanCommand::Replace(Box::new(plan))),
         Command::Select(Select::Altitude(4_500.0)),
         Command::Afcs(AfcsKey::Autopilot),
-        Command::Afcs(AfcsKey::Nav),
+        Command::Afcs(AfcsKey::Navigation),
     ] {
         deck.command(command).unwrap();
     }

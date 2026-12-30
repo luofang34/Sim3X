@@ -10,7 +10,7 @@ use crate::demo::{Flier, point};
 use crate::navdata::PointKind;
 use crate::refusal::Refusal;
 use crate::sensed::failures::Failure;
-use crate::suite::afcs::AfcsKey;
+use crate::suite::afcs::{Afcs, AfcsKey};
 use crate::suite::emergency_glide::GlideCommand;
 use crate::suite::fms::{PlanCommand, PlanEdit};
 use crate::suite::nav::NavSource;
@@ -19,6 +19,7 @@ use crate::suite::nav::NavSource;
 fn on_the_way() -> Flier {
     let mut flier = Flier::at(275.0, 34.0, 60.0);
     flier.suite.aircraft.fitted.other_autopilot = true;
+    flier.suite.afcs = Afcs::of(&flier.suite.aircraft);
     for (ident, nm) in [("ALPHA", 34.0), ("BRAVO", 20.0), ("KTST", 0.0)] {
         let to = Box::new(point(ident, PointKind::Fix, 270.0, nm));
         let insert = PlanEdit::Insert(usize::MAX, to);
@@ -79,7 +80,11 @@ fn without_guidance_it_is_told_to_fly_straight_on() {
 #[test]
 fn the_display_then_flies_nothing_itself() {
     let mut flier = on_the_way();
-    let still = flier.suite.afcs.clone();
+    let does = |flier: &Flier| {
+        let afcs = &flier.suite.afcs;
+        (afcs.shown(), afcs.servo_commands())
+    };
+    let still = does(&flier);
     for key in [AfcsKey::Autopilot, AfcsKey::Director, AfcsKey::Level] {
         assert!(!flier.suite.would_take(key));
         assert_eq!(flier.ask(Command::Afcs(key)), Err(Refusal::NotInstalled));
@@ -89,7 +94,7 @@ fn the_display_then_flies_nothing_itself() {
     flier.send(Command::EmergencyGlide(GlideCommand::Activate));
     flier.fly(1.0);
     assert!(flier.suite.emergency_glide.active.is_some());
-    assert_eq!(flier.suite.afcs, still);
+    assert_eq!(does(&flier), still);
     let named = |flier: &Flier, name: &str| {
         let cells = flier.suite.log_row().cells.into_iter();
         let names = cells.map(|cell| cell.name).filter(|n| n.contains(name));

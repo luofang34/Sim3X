@@ -6,24 +6,23 @@ use crate::aircraft::SpeedUnit;
 use crate::demo::STEP_S;
 use crate::refusal::{DirectorRefusal, Refusal};
 use crate::sensed::Sensed;
+use crate::suite::afcs::installation::AirspeedOnGround;
+use crate::suite::afcs::{Afcs, Reference};
 
 type Held = fn(&Flier) -> f64;
+
+/// What the vertical mode keeps.
+fn kept(flier: &Flier) -> f64 {
+    flier.suite.afcs.reference().unwrap().number()
+}
 
 #[test]
 fn a_click_of_the_wheel_is_a_step_of_the_mode() {
     let cases: [(AfcsKey, Held, f64); 3] = [
-        (
-            AfcsKey::Altitude,
-            |f| f.suite.afcs.reference.altitude_ft,
-            10.0,
-        ),
-        (
-            AfcsKey::VerticalSpeed,
-            |f| f.suite.afcs.reference.vs_fpm,
-            100.0,
-        ),
+        (AfcsKey::Altitude, kept, 10.0),
+        (AfcsKey::VerticalSpeed, kept, 100.0),
         // The nose up is slower.
-        (AfcsKey::Airspeed, |f| f.suite.afcs.reference.ias_kt, -1.0),
+        (AfcsKey::Airspeed, kept, -1.0),
     ];
     for (mode, held, step) in cases {
         let mut flier = cruise();
@@ -36,9 +35,9 @@ fn a_click_of_the_wheel_is_a_step_of_the_mode() {
     }
     let mut flier = cruise();
     press(&mut flier, &[AfcsKey::Autopilot]);
-    let begun = flier.suite.afcs.reference.pitch_deg;
+    let begun = kept(&flier);
     press(&mut flier, &[AfcsKey::Wheel(3)]);
-    assert_eq!(flier.suite.afcs.reference.pitch_deg, begun + 1.5, "p. 305");
+    assert_eq!(kept(&flier), begun + 1.5, "p. 305");
 }
 
 #[test]
@@ -72,7 +71,13 @@ fn pitch_hold_begins_with_the_pitch_of_the_moment_within_its_limits() {
         flier.hands = Some([0.0, held + 3.0]);
         flier.tas_kt = 105.0;
         flier.fly(5.0);
-        let bars = flier.suite.afcs.commands.unwrap().pitch_deg;
+        let bars = flier
+            .suite
+            .afcs
+            .director()
+            .and_then(|on| on.commands)
+            .unwrap()
+            .pitch_deg;
         assert!((bars - held).abs() < 0.6, "p. 307, {pitch} held {bars}");
     }
 }
@@ -107,11 +112,15 @@ fn ground(sensed: &mut Sensed, kt: f64) {
 fn airspeed_chosen_while_standing_is_the_one_to_climb_at() {
     let chosen = |flier: &mut Flier| {
         press(flier, &[AfcsKey::Airspeed]);
-        flier.suite.afcs.reference.ias_kt
+        flier.suite.afcs.reference().unwrap().number()
     };
-    let climb_kt = cruise().suite.aircraft.autopilot.climb_kt;
+    let ranges = cruise().suite.aircraft.autopilot.ranges;
+    let AirspeedOnGround::Fixed(climb_kt) = ranges.airspeed_on_ground else {
+        panic!("{ranges:?}");
+    };
     assert_eq!(chosen(&mut on_the_ground(0.0)), climb_kt, "p. 311");
-    assert_eq!(chosen(&mut on_the_ground(40.0)), 40.0, "rolling");
+    let least_kt = ranges.airspeed_kt.least;
+    assert_eq!(chosen(&mut on_the_ground(40.0)), least_kt, "rolling");
     let mut flying = cruise();
     let ias = flying.suite.sensed.air.unwrap().ias_kt;
     assert!((chosen(&mut flying) - ias).abs() <= 0.5);
@@ -138,12 +147,12 @@ fn the_knob_to_the_right_takes_bank_off() {
     for (bank, clicks, answer, held) in cases {
         let mut flier = cruise();
         flier.roll_deg = bank;
+        // The wings do not move between the step and the key.
+        flier.hands = Some([bank, flier.pitch_deg]);
         flier.fly(STEP_S);
         press(&mut flier, &[AfcsKey::Director]);
-        // Between the step and the key the wings hardly moved.
-        flier.suite.afcs.reference.roll_deg = libm::round(flier.suite.afcs.reference.roll_deg);
         assert_eq!(flier.ask(Command::Afcs(AfcsKey::Bank(clicks))), answer);
-        let now = flier.suite.afcs.reference.roll_deg;
+        let now = flier.suite.afcs.director().unwrap().kept_bank_deg.unwrap();
         assert_eq!(now, held, "p. 319, {clicks} clicks at {bank}");
     }
 }
@@ -151,7 +160,7 @@ fn the_knob_to_the_right_takes_bank_off() {
 #[test]
 fn a_descent_is_rejoined_at_no_more_than_500_feet_a_minute_beside_its_own() {
     let mut flier = table::descent(1_500.0);
-    until_vertical(&mut flier, 1_200.0, Vertical::Profile);
+    until_vertical(&mut flier, 1_200.0, Vertical::Descent);
     flier.thrust -= 0.8;
     flier.fly(30.0);
     // A lower setting puts the aircraft five hundred feet above the path.
@@ -176,9 +185,10 @@ fn altitude_and_vertical_speed_of_the_moment_are_held_to_the_nearest_round_figur
         flier.altitude_ft = altitude_ft;
         flier.fly(STEP_S);
         press(&mut flier, &[AfcsKey::Altitude]);
-        assert_eq!(flier.suite.afcs.vertical, Vertical::Altitude);
+        assert_eq!(flier.suite.afcs.vertical(), Some(Vertical::Altitude));
         assert_eq!(
-            flier.suite.afcs.reference.altitude_ft, held_ft,
+            flier.suite.afcs.reference().unwrap().number(),
+            held_ft,
             "{altitude_ft}"
         );
         press(&mut flier, &[AfcsKey::Altitude]);
@@ -195,8 +205,11 @@ fn altitude_and_vertical_speed_of_the_moment_are_held_to_the_nearest_round_figur
         // The avionics smooth what the air data tell.
         flier.fly(20.0);
         press(&mut flier, &[AfcsKey::VerticalSpeed]);
-        assert_eq!(flier.suite.afcs.vertical, Vertical::VerticalSpeed);
-        assert_eq!(flier.suite.afcs.reference.vs_fpm, held_fpm);
+        assert_eq!(flier.suite.afcs.vertical(), Some(Vertical::VerticalSpeed));
+        assert_eq!(
+            flier.suite.afcs.reference(),
+            Some(Reference::VerticalSpeed(held_fpm))
+        );
         press(&mut flier, &[AfcsKey::VerticalSpeed]);
     }
 }
@@ -213,8 +226,9 @@ fn a_speed_to_hold_is_a_whole_number_of_what_it_is_read_in() {
     for unit in [Knots, MilesPerHour, KilometresPerHour] {
         let mut flier = Flier::at(270.0, 40.0, 90.0);
         flier.suite.aircraft.speed_unit = unit;
+        flier.suite.afcs = Afcs::tested(&flier.suite.aircraft);
         press(&mut flier, &[AfcsKey::Airspeed]);
-        let read = |flier: &Flier| unit.of_kt(flier.suite.afcs.reference.ias_kt);
+        let read = |flier: &Flier| unit.of_kt(kept(flier));
         let begun = read(&flier);
         let flown = unit.of_kt(flier.suite.sensed.air.unwrap().ias_kt);
         assert!(

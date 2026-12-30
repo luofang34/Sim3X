@@ -31,7 +31,7 @@ fn missed_from_the_runway(flier: &mut Flier, told: &str) {
     climb(flier);
     let behind = |f: &Flier| f.suite.fms.leg.as_ref().unwrap().to.role().is_missed();
     flown(flier, 60.0, behind);
-    press(flier, AfcsKey::Nav);
+    press(flier, AfcsKey::Navigation);
     let seen = flown(flier, 1_000.0, |f| {
         assert_eq!(f.suite.nav.source, NavSource::Gps, "{told}");
         f.suite.fms.navigator.flown.is_holding()
@@ -58,7 +58,8 @@ fn a_hold_at_the_final_approach_fix_is_flown_before_the_localizer_leads_down() {
         show_localizer(&mut flier);
         let is_led_down = |f: &Flier| {
             let afcs = &f.suite.afcs;
-            (afcs.lateral, afcs.vertical) == (Lateral::Localizer, Vertical::Glideslope)
+            (afcs.lateral(), afcs.vertical())
+                == (Some(Lateral::Localizer), Some(Vertical::Glideslope))
         };
         seen.extend(flown(&mut flier, 300.0, is_led_down));
         flier.thrust -= 1.0;
@@ -124,9 +125,13 @@ fn a_satellite_approach_goes_on_behind_a_hold_at_its_final_approach_fix() {
                 !is_out || leg(f) == "CF RW09" || phase == "TERM",
                 "{told}: {phase}"
             );
-            f.suite.afcs.vertical == Vertical::Glidepath || at_missed_point(f)
+            f.suite.afcs.vertical() == Some(Vertical::Glidepath) || at_missed_point(f)
         });
-        assert_eq!(flier.suite.afcs.vertical, Vertical::Glidepath, "{told}");
+        assert_eq!(
+            flier.suite.afcs.vertical(),
+            Some(Vertical::Glidepath),
+            "{told}"
+        );
         assert_eq!(seen[0].leg, "TF ASIDE");
         assert_eq!(seen[2].leg, "HF FINAL");
         flown(&mut flier, 600.0, at_missed_point);

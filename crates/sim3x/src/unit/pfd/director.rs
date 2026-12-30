@@ -11,8 +11,10 @@ const ROLL_BAR_PX: f32 = 3.2;
 
 /// Draws the bars: solid with the autopilot engaged, hollow when the pilot flies them.
 pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, horizon: &Horizon) {
-    let afcs = &scene.suite.afcs;
-    let Some(asked) = afcs.commands else { return };
+    let shown = scene.suite.afcs.shown();
+    let Some(asked) = shown.director.and_then(|director| director.commands) else {
+        return;
+    };
     let up = -horizon.below(asked.pitch_deg as f32).clamp(-110.0, 110.0);
     let bank = asked.roll_deg as f32 - horizon.roll;
     let centre = horizon.centre;
@@ -45,7 +47,7 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>, horizon: &Horizo
                     pt(x(100.0), 11.0),
                 ];
                 let end = [pt(x(98.0), 28.0), pt(x(108.0), 17.0), pt(x(104.0), 30.0)];
-                if afcs.engaged {
+                if shown.is_engaged {
                     canvas.edged_polygon(&face, Theme::MAGENTA, 1.0, Theme::BLACK);
                     canvas.edged_polygon(&end, dark, 1.0, Theme::BLACK);
                 } else {

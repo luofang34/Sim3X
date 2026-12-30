@@ -23,7 +23,10 @@ fn the_key_takes_ours_off_and_then_belongs_to_the_simulator() {
     together.fly(0.2);
     together.attend_until(|msfs| msfs.variables[MASTER] == 0.0);
     let afcs = &together.host.suite().afcs;
-    assert!(!afcs.engaged && afcs.disconnect.is_some(), "it alerts");
+    assert!(
+        !afcs.is_engaged() && afcs.disconnected().is_some(),
+        "it alerts"
+    );
     together.attend_until(|msfs| msfs.variables["AILERON POSITION"] == 0.0);
 
     let set = together.msfs.set;

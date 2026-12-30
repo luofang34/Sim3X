@@ -1,6 +1,6 @@
 //! What the mode annunciator says about the autopilot itself.
 
-use super::{Afcs, Disconnect};
+use super::{Disconnected, ServoTest, Shown};
 
 /// The state of the autopilot, the gravest first where several hold.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -34,29 +34,32 @@ pub enum YawDamperStatus {
     Off,
 }
 
-impl Afcs {
-    /// The state of the autopilot.
-    #[must_use]
-    pub const fn status(&self) -> AutopilotStatus {
-        match self.disconnect {
-            _ if self.testing => AutopilotStatus::Testing,
-            Some(Disconnect::Automatic) => AutopilotStatus::Failed,
-            _ if !self.attitude_valid => AutopilotStatus::NoDirector,
-            Some(Disconnect::Manual(_)) => AutopilotStatus::Disengaged,
-            None if !self.servos_ready => AutopilotStatus::NoAutopilot,
-            None if self.engaged => AutopilotStatus::Engaged,
-            None => AutopilotStatus::Off,
+impl From<&Shown> for AutopilotStatus {
+    fn from(shown: &Shown) -> Self {
+        let servos = &shown.servos;
+        match shown.disconnected {
+            _ if servos.test == ServoTest::Runs => Self::Testing,
+            Some(Disconnected {
+                by_itself: true, ..
+            }) => Self::Failed,
+            _ if !shown.has_attitude => Self::NoDirector,
+            Some(_) => Self::Disengaged,
+            None if !servos.are_ready => Self::NoAutopilot,
+            None if shown.is_engaged => Self::Engaged,
+            None => Self::Off,
         }
     }
+}
 
-    /// The state of the yaw damper.
-    #[must_use]
-    pub const fn yaw_status(&self) -> YawDamperStatus {
-        match self.yaw_disconnect {
-            Some(Disconnect::Automatic) => YawDamperStatus::Failed,
-            Some(Disconnect::Manual(_)) => YawDamperStatus::Disengaged,
-            None if self.yaw_damper => YawDamperStatus::Engaged,
-            None => YawDamperStatus::Off,
+impl From<&Shown> for YawDamperStatus {
+    fn from(shown: &Shown) -> Self {
+        match shown.yaw_undamped {
+            Some(Disconnected {
+                by_itself: true, ..
+            }) => Self::Failed,
+            Some(_) => Self::Disengaged,
+            None if shown.is_yaw_damped => Self::Engaged,
+            None => Self::Off,
         }
     }
 }

@@ -13,7 +13,7 @@ use crate::aircraft::ExhaustProbes;
 use crate::calendar::{Date, time_of_day};
 
 use super::Suite;
-use super::afcs::Afcs;
+use super::afcs::Shown;
 use super::mode_words::{lateral_word, vertical_word};
 
 /// One value of a row.
@@ -199,7 +199,7 @@ impl Suite {
             row.number(format!("NAV{number}"), "MHz", 2, Some(mhz));
         }
         if self.aircraft.has_own_autopilot() {
-            log_autopilot(&self.afcs, row);
+            log_autopilot(&self.afcs.shown(), row);
         }
     }
 
@@ -234,21 +234,13 @@ impl Suite {
     }
 }
 
-fn log_autopilot(afcs: &Afcs, row: &mut LogRow) {
+fn log_autopilot(shown: &Shown, row: &mut LogRow) {
     let on = |on: bool| if on { "1" } else { "0" };
-    row.text("Flight director", on(afcs.director));
-    row.text("Autopilot", on(afcs.engaged));
-    let modes = afcs.director || afcs.engaged;
-    let lateral = if modes {
-        lateral_word(afcs.lateral)
-    } else {
-        ""
-    };
-    let vertical = if modes {
-        vertical_word(afcs.vertical)
-    } else {
-        ""
-    };
+    let director = shown.director;
+    row.text("Flight director", on(director.is_some()));
+    row.text("Autopilot", on(shown.is_engaged));
+    let lateral = director.map_or("", |director| lateral_word(director.lateral));
+    let vertical = director.map_or("", |director| vertical_word(director.vertical));
     row.text("Lateral mode", lateral);
     row.text("Vertical mode", vertical);
 }

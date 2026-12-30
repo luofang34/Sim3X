@@ -310,7 +310,7 @@ fn a_reference_that_falls_silent_is_not_flown_on() {
     assert!((sensed.ages.attitude_s - 0.2).abs() < 1e-6);
     flown.fly(0.1);
     let suite = &flown.deck.suite;
-    assert!(suite.sensed.attitude.is_none() && !suite.afcs.engaged);
+    assert!(suite.sensed.attitude.is_none() && !suite.afcs.is_engaged());
     assert!(suite.sensed.gps.is_some() && suite.sensed.air.is_some());
     flown.broken.reference_silent = false;
     flown.fly(1.0);

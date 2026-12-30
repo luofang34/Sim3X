@@ -8,7 +8,9 @@ use sim_glass::{
 
 use sim3x_avionics::aircraft::SpeedUnit;
 use sim3x_avionics::command::Command;
-use sim3x_avionics::suite::afcs::{Afcs, AfcsKey, AutopilotStatus, Vertical, YawDamperStatus};
+use sim3x_avionics::suite::afcs::{
+    AfcsKey, AutopilotStatus, Director, Reference, Shown, Vertical, YawDamperStatus,
+};
 use sim3x_avionics::suite::mode_words::{lateral_word, vertical_word};
 
 use super::super::act::{Act, Popup};
@@ -127,19 +129,19 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
     if !scene.suite.aircraft.has_own_autopilot() {
         return;
     }
-    let afcs = &scene.suite.afcs;
-    let mut told = told(afcs, scene.suite.aircraft.speed_unit, scene.now_s);
-    let damped = scene.suite.aircraft.autopilot.fit.yaw_damper;
+    let shown = &scene.suite.afcs.shown();
+    let mut told = told(shown, scene.suite.aircraft.speed_unit, scene.now_s);
+    let damped = scene.suite.aircraft.autopilot.fitted.yaw_damper;
     let parts = arranged(ui, &scene.at, damped, &mut told);
     let [left, middle, right] = parts;
     let bar = Rect::new(left.x, left.y, right.right() - left.x, left.h);
     ui.canvas.layer(LayerId::Annunciation);
     ground(ui, bar);
     ui.hit(bar, Act::Open(Popup::ModeController));
-    if afcs.disconnect.is_some() || afcs.yaw_disconnect.is_some() {
+    if shown.disconnected.is_some() || shown.yaw_undamped.is_some() {
         ui.hit(left, Act::Send(Command::Afcs(AfcsKey::Acknowledge)));
     }
-    let is_crossed = afcs.status() == AutopilotStatus::NoAutopilot;
+    let is_crossed = AutopilotStatus::from(shown) == AutopilotStatus::NoAutopilot;
     if is_crossed {
         crossed(ui, left.centre());
     }
@@ -161,12 +163,15 @@ fn place(at: &Layout) -> Rect {
 }
 
 /// What the three parts of the box tell.
-fn told(afcs: &Afcs, unit: SpeedUnit, now_s: f64) -> [Vec<Piece<'_>>; 3] {
-    let status = status(afcs, now_s);
-    if afcs.director {
-        [status, lateral(afcs, now_s), vertical(afcs, unit, now_s)]
-    } else {
-        [status, Vec::new(), Vec::new()]
+fn told(shown: &Shown, unit: SpeedUnit, now_s: f64) -> [Vec<Piece<'static>>; 3] {
+    let status = status(shown, now_s);
+    match &shown.director {
+        Some(director) => [
+            status,
+            lateral(director, now_s),
+            vertical(director, unit, now_s),
+        ],
+        None => [status, Vec::new(), Vec::new()],
     }
 }
 
@@ -245,9 +250,9 @@ fn parts(bar: Rect, yaw_damper: bool) -> [Rect; 3] {
 }
 
 /// What the autopilot itself does, at the left. Without one there is a cross in its place.
-fn status(afcs: &Afcs, now_s: f64) -> Vec<Piece<'_>> {
+fn status(shown: &Shown, now_s: f64) -> Vec<Piece<'static>> {
     let (white, black) = (Theme::WHITE, Theme::BLACK);
-    let autopilot = match afcs.status() {
+    let autopilot = match AutopilotStatus::from(shown) {
         AutopilotStatus::Testing => Some(Word {
             text: "PFT",
             letters: black,
@@ -260,7 +265,7 @@ fn status(afcs: &Afcs, now_s: f64) -> Vec<Piece<'_>> {
         AutopilotStatus::Engaged => Some(Word::plain("AP", Theme::GREEN)),
         AutopilotStatus::Off => None,
     };
-    let yaw_damper = match afcs.yaw_status() {
+    let yaw_damper = match YawDamperStatus::from(shown) {
         YawDamperStatus::Failed => Some(Word::flashing("YD", white, Theme::RED, now_s)),
         YawDamperStatus::Disengaged => Some(Word::flashing("YD", black, Theme::YELLOW, now_s)),
         YawDamperStatus::Engaged => Some(Word::plain("YD", Theme::GREEN)),
@@ -286,61 +291,59 @@ fn crossed(ui: &mut Ui<'_, '_, Act>, at: Point) {
 }
 
 /// The lateral modes, the armed one at the left.
-fn lateral(afcs: &Afcs, now_s: f64) -> Vec<Piece<'_>> {
-    let armed = afcs.lateral_armed;
+fn lateral(director: &Director, now_s: f64) -> Vec<Piece<'static>> {
+    let armed = director.lateral_armed;
     let armed = armed.map(|mode| Word::plain(lateral_word(mode), Theme::WHITE));
-    let lost = afcs.flashing.lost_lateral;
-    let lost = lost.map(|(mode, _)| lost_word(lateral_word(mode), now_s));
-    let came_by_itself = afcs.flashing.lateral_s > 0.0;
-    let active = active(lateral_word(afcs.lateral), came_by_itself, now_s);
+    let flashing = &director.flashing;
+    let lost = flashing.lost_lateral;
+    let lost = lost.map(|lost| lost_word(lateral_word(lost.mode), now_s));
+    let came_by_itself = flashing.lateral.is_some();
+    let active = active(lateral_word(director.lateral), came_by_itself, now_s);
     let words = [armed, lost, Some(active)].into_iter().flatten();
     words.map(Piece::Word).collect()
 }
 
 /// The vertical modes, the armed ones at the right.
-fn vertical(afcs: &Afcs, unit: SpeedUnit, now_s: f64) -> Vec<Piece<'_>> {
-    let lost = afcs.flashing.lost_vertical;
-    let lost = lost.map(|(mode, _)| lost_word(vertical_word(mode), now_s));
-    let came_by_itself = afcs.flashing.vertical_s > 0.0;
-    let active = active(vertical_word(afcs.vertical), came_by_itself, now_s);
+fn vertical(director: &Director, unit: SpeedUnit, now_s: f64) -> Vec<Piece<'static>> {
+    let flashing = &director.flashing;
+    let lost = flashing.lost_vertical;
+    let lost = lost.map(|lost| lost_word(vertical_word(lost.mode), now_s));
+    let came_by_itself = flashing.vertical.is_some();
+    let active = active(vertical_word(director.vertical), came_by_itself, now_s);
     let words = [lost, Some(active)].into_iter().flatten();
     let mut pieces: Vec<_> = words.map(Piece::Word).collect();
-    let nothing_armed = afcs.vertical_armed().next().is_none();
+    let armed = director.vertical_armed;
+    let nothing_armed = armed.modes().next().is_none();
     // The vertical speed gives way to what is armed ten seconds after it was changed. The
     // altitude has the place while nothing is armed, and the airspeed always.
-    let shown = match afcs.vertical {
-        Vertical::VerticalSpeed => afcs.flashing.reference_s > 0.0,
+    let shown = match director.vertical {
+        Vertical::VerticalSpeed => flashing.reference.is_some(),
         Vertical::Altitude => nothing_armed,
         Vertical::Airspeed | Vertical::Glide => true,
         _ => false,
     };
-    if shown {
-        pieces.push(held(afcs, unit));
-    }
-    if !shown || afcs.vertical == Vertical::Airspeed {
-        let armed = afcs.vertical_armed();
-        pieces
-            .extend(armed.map(|mode| Piece::Word(Word::plain(vertical_word(mode), Theme::WHITE))));
+    let held = director.reference.filter(|_| shown);
+    pieces.extend(held.and_then(|held| self::held(held, unit)));
+    if !shown || director.vertical == Vertical::Airspeed {
+        let words = armed.modes().map(vertical_word);
+        pieces.extend(words.map(|word| Piece::Word(Word::plain(word, Theme::WHITE))));
     }
     pieces
 }
 
-/// What the vertical mode holds.
-fn held(afcs: &Afcs, speed: SpeedUnit) -> Piece<'static> {
-    let held = &afcs.reference;
-    let (value, unit) = match afcs.vertical {
-        Vertical::VerticalSpeed => (format!("{:.0}", held.vs_fpm.abs()), "FPM"),
-        Vertical::Airspeed | Vertical::Glide => {
-            (format!("{:.0}", speed.of_kt(held.ias_kt)), speed.label())
-        }
-        _ => (format!("{:.0}", held.altitude_ft), "FT"),
+/// What the vertical mode holds. The pitch is not written.
+fn held(held: Reference, speed: SpeedUnit) -> Option<Piece<'static>> {
+    let (value, unit) = match held {
+        Reference::Pitch(_) => return None,
+        Reference::VerticalSpeed(fpm) => (format!("{:.0}", fpm.abs()), "FPM"),
+        Reference::Airspeed(kt) => (format!("{:.0}", speed.of_kt(kt)), speed.label()),
+        Reference::Altitude(ft) => (format!("{ft:.0}"), "FT"),
     };
-    let moves = afcs.vertical == Vertical::VerticalSpeed && held.vs_fpm != 0.0;
-    Piece::Held {
-        up: moves.then_some(held.vs_fpm > 0.0),
-        value,
-        unit,
-    }
+    let up = match held {
+        Reference::VerticalSpeed(fpm) if fpm != 0.0 => Some(fpm > 0.0),
+        _ => None,
+    };
+    Some(Piece::Held { up, value, unit })
 }
 
 fn arrow(ui: &mut Ui<'_, '_, Act>, at: Point, up: bool) {

@@ -306,14 +306,17 @@ fn the_speed_the_director_holds_stands_above_its_scale() {
     press(&mut crew, [AfcsKey::VerticalSpeed, AfcsKey::Wheel(-4)]);
     assert_eq!(scales(&crew), (None, Some("400".to_owned())));
     press(&mut crew, [AfcsKey::Airspeed, AfcsKey::Wheel(8)]);
-    let held = |crew: &Crew| format!("{:.0}", crew.flier.suite.afcs.reference.ias_kt);
+    let held = |crew: &Crew| format!("{:.0}", crew.flier.suite.afcs.reference().unwrap().number());
     let slower = held(&crew);
     assert_eq!(scales(&crew), (Some(slower.clone()), None));
     // Round gauges say the same.
     set_up(&mut crew, |pfd| pfd.round_gauges = true);
     assert!(crew.reads(&slower, Theme::CYAN));
     press(&mut crew, [AfcsKey::VerticalSpeed, AfcsKey::Wheel(-3)]);
-    let falling = format!("{:.0}", crew.flier.suite.afcs.reference.vs_fpm.abs());
+    let falling = format!(
+        "{:.0}",
+        crew.flier.suite.afcs.reference().unwrap().number().abs()
+    );
     assert!(!crew.reads(&slower, Theme::CYAN) && crew.reads(&falling, Theme::CYAN));
 }
 

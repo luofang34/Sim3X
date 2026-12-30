@@ -406,23 +406,23 @@ fn the_navigator_chooses_its_scale_and_the_pilot_that_of_the_display() {
 fn the_director_lets_go_when_the_pilot_changes_the_navigator_and_not_when_it_fails() {
     use crate::suite::afcs::{AfcsKey, Lateral};
     let mut flier = eastbound();
-    flier.send(Command::Afcs(AfcsKey::Nav));
+    flier.send(Command::Afcs(AfcsKey::Navigation));
     flier.fly(5.0);
-    assert_eq!(flier.suite.afcs.lateral, Lateral::Gps);
+    assert_eq!(flier.suite.afcs.lateral(), Some(Lateral::Gps));
     flier.navigator = silent;
     flier.fly(1.0);
     assert_eq!(flier.suite.fms.steering, Reverted);
-    assert_eq!(flier.suite.afcs.lateral, Lateral::Gps);
+    assert_eq!(flier.suite.afcs.lateral(), Some(Lateral::Gps));
     flier.navigator = |_| {};
     flier.fly(8.0);
-    assert_eq!(flier.suite.afcs.lateral, Lateral::Gps);
+    assert_eq!(flier.suite.afcs.lateral(), Some(Lateral::Gps));
     flier.send(plan(PlanCommand::Source(Own)));
     flier.fly(0.1);
-    assert_eq!(flier.suite.afcs.lateral, Lateral::Roll);
+    assert_eq!(flier.suite.afcs.lateral(), Some(Lateral::Roll));
     // Along a station nothing of it is followed.
     flier.send(Command::Afcs(AfcsKey::Heading));
     flier.send(Command::Nav(NavCommand::Source(NavSource::Vloc(1))));
     flier.send(plan(PlanCommand::Source(Theirs)));
     flier.fly(0.1);
-    assert_eq!(flier.suite.afcs.lateral, Lateral::Heading);
+    assert_eq!(flier.suite.afcs.lateral(), Some(Lateral::Heading));
 }

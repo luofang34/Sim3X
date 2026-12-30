@@ -1,6 +1,6 @@
 //! Buttons of the yoke that are pressed: at a panel between two records, and in the aircraft.
 
-use sim3x_avionics::suite::afcs::Disconnect;
+use sim3x_avionics::suite::afcs::Disconnected;
 
 use super::*;
 
@@ -28,8 +28,8 @@ impl Bench {
         }
     }
 
-    fn alert(&self) -> Option<Disconnect> {
-        self.host.suite().afcs.disconnect
+    fn alert(&self) -> Option<Disconnected> {
+        self.host.suite().afcs.disconnected()
     }
 
     fn servos(&self) -> [bool; 2] {
@@ -47,7 +47,7 @@ fn a_tap_between_two_records_counts_for_one() {
     bench.hear(Heard::Nothing);
     bench.fly(FRAME.as_secs_f64());
     assert_eq!(bench.servos(), [true, false]);
-    assert!(!bench.host.suite().afcs.engaged, "the tap was lost");
+    assert!(!bench.host.suite().afcs.is_engaged(), "the tap was lost");
     bench.fly(FRAME.as_secs_f64());
     assert_eq!(bench.servos(), [false; 2], "it is free again");
 }
@@ -61,7 +61,7 @@ fn a_tap_on_the_disconnect_reaches_the_servos_too() {
     });
     bench.fly(FRAME.as_secs_f64());
     assert_eq!(bench.servos(), [false, true]);
-    assert!(!bench.host.suite().afcs.engaged);
+    assert!(!bench.host.suite().afcs.is_engaged());
 }
 
 #[test]
@@ -95,10 +95,10 @@ fn a_tap_during_a_silence_is_forgotten() {
 fn the_disconnect_in_the_aircraft_silences_the_alert_with_its_next_press() {
     let mut bench = Bench::engaged();
     bench.button(true, 20);
-    assert!(!bench.host.suite().afcs.engaged);
+    assert!(!bench.host.suite().afcs.is_engaged());
     let alert = bench.alert();
     assert!(
-        matches!(alert, Some(Disconnect::Manual(_))),
+        alert.is_some_and(|how| !how.by_itself),
         "one press, however long: {alert:?}"
     );
     bench.button(false, 5);
@@ -115,8 +115,8 @@ fn the_disconnect_in_the_aircraft_silences_an_autopilot_that_went_off_by_itself(
     bench.button(false, 5);
     bench.sensed.attitude = attitude;
     bench.button(false, 200);
-    assert_eq!(bench.alert(), Some(Disconnect::Automatic));
+    assert!(bench.alert().unwrap().by_itself);
     bench.button(true, 1);
     assert_eq!(bench.alert(), None);
-    assert!(!bench.host.suite().afcs.engaged);
+    assert!(!bench.host.suite().afcs.is_engaged());
 }

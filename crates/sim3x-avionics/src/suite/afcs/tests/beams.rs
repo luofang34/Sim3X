@@ -55,7 +55,7 @@ fn a_localizer_is_followed_on_its_line_and_not_on_the_course_published_for_it() 
             flier.wind = wind;
             flier.fault = fault;
             press(&mut flier, &[AfcsKey::Autopilot, AfcsKey::Altitude]);
-            press(&mut flier, &[AfcsKey::Nav]);
+            press(&mut flier, &[AfcsKey::Navigation]);
             flier.fly(120.0);
             let told = std::format!("{mode:?} {told} {wind:?}");
             for _ in 0..180 {
@@ -64,7 +64,7 @@ fn a_localizer_is_followed_on_its_line_and_not_on_the_course_published_for_it() 
                 if place.along_nm < 0.3 {
                     break;
                 }
-                assert_eq!(flier.suite.afcs.lateral, mode, "{told}");
+                assert_eq!(flier.suite.afcs.lateral(), Some(mode), "{told}");
                 let off_m = place.across_nm.abs() * METRES_PER_NM;
                 assert!(off_m < 10.0, "{told}: {off_m} m at {} nm", place.along_nm);
             }
@@ -93,8 +93,9 @@ fn beyond(from_north: bool, angle_deg: f64, wind: [f64; 2], fault: Fault) -> f64
     choose(&mut flier, NavSource::Vloc(0));
     flier.fly(1.0);
     press(&mut flier, &[AfcsKey::Autopilot, AfcsKey::Altitude]);
-    press(&mut flier, &[AfcsKey::Nav]);
-    assert!(flier.fly_until(400.0, |f| f.suite.afcs.lateral == Lateral::Localizer));
+    press(&mut flier, &[AfcsKey::Navigation]);
+    assert!(flier.fly_until(400.0, |f| f.suite.afcs.lateral()
+        == Some(Lateral::Localizer)));
     let mut most_nm = 0.0_f64;
     for _ in 0..400 {
         flier.fly(1.0);
@@ -133,7 +134,7 @@ fn an_aircraft_blown_far_beside_a_localizer_comes_back_to_it() {
             flier.wind = wind;
             flier.fault = fault;
             press(&mut flier, &[AfcsKey::Autopilot, AfcsKey::Altitude]);
-            press(&mut flier, &[AfcsKey::Nav]);
+            press(&mut flier, &[AfcsKey::Navigation]);
             flier.fly(5.0);
             flier.at = flier.at.moved(0.0, aside_nm);
             let mut most_nm = 0.0_f64;
@@ -158,7 +159,7 @@ fn banks(steady_kt: f64, fault: Fault) -> [f64; 2] {
     let mut flier = at_localizer(270.0, 9.0, 90.0);
     flier.fault = fault;
     press(&mut flier, &[AfcsKey::Autopilot, AfcsKey::Altitude]);
-    press(&mut flier, &[AfcsKey::Nav]);
+    press(&mut flier, &[AfcsKey::Navigation]);
     let mut steepest = [0.0_f64; 2];
     for fifth in 0..2_500 {
         let place = place(&flier);
@@ -211,19 +212,19 @@ fn what_a_localizer_was_trimmed_by_is_forgotten_with_it() {
         ("another mode", 0.5, |flier| {
             press(flier, &[AfcsKey::Heading]);
             flier.fly(0.1);
-            press(flier, &[AfcsKey::Nav]);
+            press(flier, &[AfcsKey::Navigation]);
         }),
         ("no director", 0.5, |flier| {
             press(flier, &[AfcsKey::Autopilot, AfcsKey::Director]);
             flier.fly(0.1);
-            press(flier, &[AfcsKey::Autopilot, AfcsKey::Nav]);
+            press(flier, &[AfcsKey::Autopilot, AfcsKey::Navigation]);
         }),
         ("no signal", 0.5, |flier| {
             flier.fault = |sensed| sensed.nav = [None, None];
             flier.fly(0.1);
             flier.fault = |_| {};
             flier.fly(0.1);
-            press(flier, &[AfcsKey::Nav]);
+            press(flier, &[AfcsKey::Navigation]);
         }),
         ("another course", 1.5, |flier| {
             flier.fault = |sensed| publish(sensed, 1.0);
@@ -233,7 +234,7 @@ fn what_a_localizer_was_trimmed_by_is_forgotten_with_it() {
         let mut flier = at_localizer(270.0, 12.0, 90.0);
         flier.fault = astray;
         press(&mut flier, &[AfcsKey::Autopilot, AfcsKey::Altitude]);
-        press(&mut flier, &[AfcsKey::Nav]);
+        press(&mut flier, &[AfcsKey::Navigation]);
         flier.fly(200.0);
         flier.fault = |_| {};
         happens(&mut flier);
@@ -242,7 +243,11 @@ fn what_a_localizer_was_trimmed_by_is_forgotten_with_it() {
             flier.fly(0.2);
             steepest_deg = steepest_deg.max(flier.roll_deg.abs());
         }
-        assert_eq!(flier.suite.afcs.lateral, Lateral::Localizer, "{told}");
+        assert_eq!(
+            flier.suite.afcs.lateral(),
+            Some(Lateral::Localizer),
+            "{told}"
+        );
         assert!(steepest_deg < most_deg, "{told}: {steepest_deg}");
     }
 }

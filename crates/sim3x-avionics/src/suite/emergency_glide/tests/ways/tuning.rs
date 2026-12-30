@@ -49,7 +49,7 @@ fn a_refusal_brings_the_guard_frequency_and_does_not_end_it() {
     assert_eq!(with(&mut flier, begin, &mut units), Ok(()));
     assert_eq!(units.requests, [ready(khz), ready(GUARD_KHZ)]);
     assert_eq!(destination(&flier), Some("KTST"));
-    assert!(flier.suite.afcs.engaged);
+    assert!(flier.suite.afcs.is_engaged());
     assert_eq!(flier.suite.radios, was);
 }
 

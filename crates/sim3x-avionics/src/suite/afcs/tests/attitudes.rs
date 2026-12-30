@@ -4,6 +4,7 @@
 use super::*;
 use crate::demo::{STEP_S, steps_in};
 use crate::refusal::{DirectorRefusal, Refusal};
+use crate::suite::afcs::EnvelopePush;
 
 /// Pitches and banks, and whether they lie within the limits.
 const ATTITUDES: [([f64; 2], bool); 8] = [
@@ -40,7 +41,11 @@ fn it_is_engaged_only_within_50_degrees_of_pitch_and_75_of_bank() {
             let refused = Err(Refusal::Director(DirectorRefusal::TooSteep));
             let wanted = if within { Ok(()) } else { refused };
             assert_eq!(asked, wanted, "{key:?} {attitude:?}");
-            assert_eq!(flier.suite.afcs.engaged, within, "{key:?} {attitude:?}");
+            assert_eq!(
+                flier.suite.afcs.is_engaged(),
+                within,
+                "{key:?} {attitude:?}"
+            );
         }
     }
 }
@@ -54,10 +59,10 @@ fn it_disconnects_beyond_them_and_not_before() {
         press(&mut flier, AfcsKey::Autopilot);
         put(&mut flier, attitude);
         let afcs = &flier.suite.afcs;
-        assert_eq!(afcs.engaged, within, "{attitude:?}");
-        let alert = (!within).then_some(Disconnect::Automatic);
-        assert_eq!(afcs.disconnect, alert, "{attitude:?}");
-        assert!(afcs.director);
+        assert_eq!(afcs.is_engaged(), within, "{attitude:?}");
+        let by_itself = afcs.disconnected().map(|how| how.by_itself);
+        assert_eq!(by_itself, (!within).then_some(true), "{attitude:?}");
+        assert!(afcs.director().is_some());
         assert_eq!(heard(&flier, Sound::Disconnect), !within, "{attitude:?}");
     }
 }
@@ -67,7 +72,7 @@ fn it_disconnects_beyond_them_and_not_before() {
 fn it_is_not_pushed_back_from_beyond_them() {
     for (attitude, within) in ATTITUDES {
         let flier = held(attitude);
-        let pushes = flier.suite.afcs.protection.push().active();
+        let pushes = flier.suite.afcs.shown().protection.push != EnvelopePush::default();
         assert_eq!(pushes, within, "{attitude:?}");
     }
     let mut flier = Flier::at(270.0, 20.0, 90.0);
@@ -75,6 +80,6 @@ fn it_is_not_pushed_back_from_beyond_them() {
         flier.altitude_ft = 3_000.0;
         put(&mut flier, [0.0, 76.0]);
         flier.fly(STEP_S);
-        assert!(!flier.suite.afcs.engaged);
+        assert!(!flier.suite.afcs.is_engaged());
     }
 }

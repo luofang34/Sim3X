@@ -239,9 +239,9 @@ fn a_localizer_met_from_behind_is_still_called_a_localizer() {
     follow_localizer(&mut crew);
     let press = |key| Command::Afcs(key);
     crew.flier.send(press(AfcsKey::Autopilot));
-    crew.flier.send(press(AfcsKey::Nav));
+    crew.flier.send(press(AfcsKey::Navigation));
     crew.pass(1.0);
-    assert_eq!(crew.flier.suite.afcs.lateral, Lateral::BackCourse);
+    assert_eq!(crew.flier.suite.afcs.lateral(), Some(Lateral::BackCourse));
     assert!(on_card(&crew, &["LOC1"], false).is_some());
     assert_eq!(on_card(&crew, &["BC"], false), None);
     assert_eq!(on_card(&crew, &["BC"], true), None);

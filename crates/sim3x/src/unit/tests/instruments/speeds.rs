@@ -181,7 +181,7 @@ fn what_the_director_holds_is_a_cyan_bug_on_its_scale_and_a_figure_in_the_box() 
     };
     crew.flier.send(Command::Select(Select::Altitude(9_000.0)));
     send(&mut crew, &[AfcsKey::Director, AfcsKey::Airspeed]);
-    let start = crew.flier.suite.afcs.reference.ias_kt;
+    let start = crew.flier.suite.afcs.reference().unwrap().number();
     // The wheel makes the aircraft faster toward the pilot's feet.
     let speeds = Rect::new(
         layout().airspeed.x,
@@ -191,7 +191,7 @@ fn what_the_director_holds_is_a_cyan_bug_on_its_scale_and_a_figure_in_the_box() 
     );
     crew.flier.send(Command::Afcs(AfcsKey::Wheel(-10)));
     crew.pass(0.1);
-    let held = crew.flier.suite.afcs.reference.ias_kt;
+    let held = crew.flier.suite.afcs.reference().unwrap().number();
     assert!((held - start).abs() > 5.0);
     let now = crew.flier.suite.sensed.air.unwrap().ias_kt;
     let below = f64::from(bug(&crew, speeds));
@@ -214,7 +214,7 @@ fn what_the_director_holds_is_a_cyan_bug_on_its_scale_and_a_figure_in_the_box() 
             .send(Command::Select(Select::Altitude(selected_ft)));
         send(&mut crew, &[AfcsKey::Director, AfcsKey::VerticalSpeed]);
         send(&mut crew, &[AfcsKey::Wheel(clicks)]);
-        let fpm = crew.flier.suite.afcs.reference.vs_fpm;
+        let fpm = crew.flier.suite.afcs.reference().unwrap().number();
         assert!((fpm.abs() - 500.0).abs() < 1.0, "{fpm}");
         assert!((bug(&crew, climbs) - below * half(&crew)).abs() < 1.0);
         assert!(

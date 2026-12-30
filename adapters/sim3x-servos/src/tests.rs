@@ -2,7 +2,7 @@
 //! with the adapters.
 
 use sim3x_avionics::sensed::{Attitude, Sensed, Yoke};
-use sim3x_avionics::suite::afcs::{Commands, EnvelopePush, Push, ServoCommands};
+use sim3x_avionics::suite::afcs::{Commands, EnvelopePush, Push, ServoCommands, share_of};
 
 use crate::{Controls, Gains, Protection, Servos};
 
@@ -105,7 +105,7 @@ fn protection_takes_its_share_of_a_control_and_no_more() {
     );
     assert_eq!(
         after(0.2, 1.0),
-        [-toward_level(0.2).share(), 0.0],
+        [-share_of(&toward_level(0.2)), 0.0],
         "a weaker push lets go of the rest"
     );
     let none = protection.push(&EnvelopePush::default(), &banked, 0.02);

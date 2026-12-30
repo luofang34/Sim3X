@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::sensed::EngineSensors;
-use crate::suite::afcs::{AfcsKey, Disconnect, Lateral};
+use crate::suite::afcs::{AfcsKey, Lateral};
 use alloc::boxed::Box;
 
 /// Flies level on the autopilot along the plan, then for `for_s` seconds with `fault`.
@@ -11,9 +11,9 @@ fn flown_with(fault: fn(&mut Sensed), for_s: f64) -> Flier {
     let field = Box::new(point("KTST", PointKind::Airport, 0.0, 0.0));
     flier.send(Command::Plan(PlanCommand::DirectTo(field, None)));
     flier.send(Command::Afcs(AfcsKey::Autopilot));
-    flier.send(Command::Afcs(AfcsKey::Nav));
+    flier.send(Command::Afcs(AfcsKey::Navigation));
     flier.fly(5.0);
-    assert!(flier.suite.afcs.engaged && flier.suite.afcs.lateral == Lateral::Gps);
+    assert!(flier.suite.afcs.is_engaged() && flier.suite.afcs.lateral() == Some(Lateral::Gps));
     flier.fault = fault;
     flier.fly(for_s);
     flier
@@ -31,12 +31,15 @@ fn an_attitude_too_old_or_impossible_is_a_failed_one() {
         let suite = flown_with(fault, STEP_S).suite;
         assert_eq!(suite.sensed.attitude, None);
         assert_eq!(suite.status.attitude, Reversion::Failed);
-        assert_eq!(suite.afcs.disconnect, Some(Disconnect::Automatic));
-        assert!(!suite.afcs.engaged && !suite.afcs.director);
+        assert_eq!(
+            suite.afcs.disconnected().map(|how| how.by_itself),
+            Some(true)
+        );
+        assert!(!suite.afcs.is_engaged() && !suite.afcs.director().is_some());
         assert_eq!(suite.afcs.servo_commands().follow, None);
     }
     let suite = flown_with(|sensed| sensed.ages.attitude_s = 0.2, STEP_S).suite;
-    assert!(suite.afcs.engaged);
+    assert!(suite.afcs.is_engaged());
 }
 
 #[test]
@@ -46,7 +49,7 @@ fn a_heading_that_is_no_number_fails_alone() {
     };
     let suite = flown_with(fault, STEP_S).suite;
     assert_eq!(suite.sensed.attitude.unwrap().heading_deg, None);
-    assert!(suite.afcs.engaged);
+    assert!(suite.afcs.is_engaged());
 }
 
 #[test]
@@ -60,7 +63,10 @@ fn air_data_too_old_or_impossible_are_failed_ones() {
         let suite = flown_with(fault, STEP_S).suite;
         assert_eq!(suite.flight.altitude_ft, None);
         assert_eq!(suite.status.air, Reversion::Failed);
-        assert_eq!(suite.afcs.disconnect, Some(Disconnect::Automatic));
+        assert_eq!(
+            suite.afcs.disconnected().map(|how| how.by_itself),
+            Some(true)
+        );
     }
 }
 
@@ -76,9 +82,14 @@ fn a_position_too_old_or_off_the_earth_is_not_navigated_on() {
         assert_eq!(suite.fms.guidance, None);
         assert_eq!(suite.nav.cdi.right, None);
         // The wings are levelled and the pilot is shown which mode was lost.
-        assert_eq!(suite.afcs.lateral, Lateral::Roll);
-        assert!(suite.afcs.flashing.lost_lateral.is_some());
-        assert!(suite.afcs.engaged);
+        assert_eq!(suite.afcs.lateral(), Some(Lateral::Roll));
+        assert!(
+            suite
+                .afcs
+                .director()
+                .is_some_and(|on| on.flashing.lost_lateral.is_some())
+        );
+        assert!(suite.afcs.is_engaged());
     }
 }
 
@@ -102,7 +113,10 @@ fn a_probe_that_fails_leaves_the_others() {
 #[test]
 fn servos_not_heard_from_are_not_engaged() {
     let suite = flown_with(|sensed| sensed.ages.servos_s = 0.6, STEP_S).suite;
-    assert_eq!(suite.afcs.disconnect, Some(Disconnect::Automatic));
+    assert_eq!(
+        suite.afcs.disconnected().map(|how| how.by_itself),
+        Some(true)
+    );
 }
 
 #[test]

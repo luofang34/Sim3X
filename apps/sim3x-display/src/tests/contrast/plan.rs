@@ -71,7 +71,7 @@ fn in_the_hold(is_round: bool) -> Flier {
     let mut flier = arriving("INTER", [240.0, 13.5, 30.0]);
     ask(&mut flier, PlanCommand::ActivateLeg(1));
     ask(&mut flier, PlanCommand::Suspend);
-    for key in [AfcsKey::Autopilot, AfcsKey::Nav, AfcsKey::Altitude] {
+    for key in [AfcsKey::Autopilot, AfcsKey::Navigation, AfcsKey::Altitude] {
         flier.send(Command::Afcs(key));
         flier.fly(0.5);
     }

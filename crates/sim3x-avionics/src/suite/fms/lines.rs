@@ -195,7 +195,7 @@ impl Navigation {
             // Before there is a position nobody knows whether the leg can be flown.
             is_unflown: fix.is_some_and(|fix| !self.can_be_flown(fix, aboard)),
             is_fast: flies.is_some(),
-            bank_deg: aboard.autopilot.bank_deg,
+            bank_deg: aboard.banks.greatest_deg,
             pace: flies.map_or_else(
                 || self.pace_at(DRAWN_FOR_KT, aboard),
                 |fix| self.pace(fix, aboard),

@@ -102,7 +102,7 @@ fn the_missed_approach_of_the_navigator_is_flown_by_satellite_as_well() {
         assert_eq!(flier.suite.nav.source, NavSource::Gps, "{command:?}");
         // What followed the localizer ends as it does with any other change of the source.
         assert_eq!(status_box(&flier), "AP | LOC! ROL | GS! PIT [ALTS]");
-        press(&mut flier, &[AfcsKey::Nav]);
+        press(&mut flier, &[AfcsKey::Navigation]);
         flier.fly(11.0);
         assert_eq!(status_box(&flier), "AP | GPS | PIT [ALTS]", "{command:?}");
     }
@@ -158,12 +158,12 @@ fn the_needle_stays_on_the_satellite_course_until_the_next_approach() {
     let mut flier = by_radio();
     press(&mut flier, &[AfcsKey::TakeoffGoAround]);
     until_missed(&mut flier);
-    press(&mut flier, &[AfcsKey::Nav]);
+    press(&mut flier, &[AfcsKey::Navigation]);
     let mut received_s = 0;
     for _ in 0..60 {
         flier.fly(1.0);
         assert_eq!(flier.suite.nav.source, NavSource::Gps);
-        assert_ne!(flier.suite.afcs.lateral_armed, Some(Lateral::Localizer));
+        assert_ne!(flier.suite.afcs.lateral_armed(), Some(Lateral::Localizer));
         let right = flier.suite.sensed.nav[0].as_ref();
         received_s += u32::from(right.is_some());
     }
@@ -212,7 +212,7 @@ fn going_around_without_an_approach_being_flown_leaves_plan_and_needle_alone() {
         let source = flier.suite.nav.source;
         let before = flown_to(&flier);
         press(&mut flier, &[AfcsKey::Autopilot, AfcsKey::TakeoffGoAround]);
-        assert_eq!(flier.suite.afcs.lateral, Lateral::GoAround);
+        assert_eq!(flier.suite.afcs.lateral(), Some(Lateral::GoAround));
         assert_eq!(flown_to(&flier), before);
         assert_eq!(flier.suite.nav.source, source);
     }
@@ -237,7 +237,11 @@ fn going_around_flies_the_missed_approach_only_with_a_source_that_is_received() 
         assert!(matches!(flier.suite.nav.source, NavSource::Vloc(0)));
         let before = flown_to(&flier);
         press(&mut flier, &[AfcsKey::TakeoffGoAround]);
-        assert_eq!(flier.suite.afcs.lateral, Lateral::GoAround, "{what}");
+        assert_eq!(
+            flier.suite.afcs.lateral(),
+            Some(Lateral::GoAround),
+            "{what}"
+        );
         assert_eq!(flown_to(&flier), before, "{what}");
         let is_over = |f: &Flier| is_missed(f) || f.suite.fms.is_suspended();
         assert!(flier.fly_until(600.0, is_over), "{what}");
@@ -255,7 +259,7 @@ fn a_navigator_that_refuses_the_missed_approach_does_not_keep_the_director_from_
         let key = Command::Afcs(AfcsKey::TakeoffGoAround);
         let done = flier.suite.command_with(key, &flier.world, &mut units);
         assert_eq!((done, &units.asks[..]), (Ok(()), &["change"][..]));
-        assert_eq!(flier.suite.afcs.vertical, Vertical::GoAround);
+        assert_eq!(flier.suite.afcs.vertical(), Some(Vertical::GoAround));
         assert_eq!(flown_to(&flier), before);
         assert_eq!(flier.suite.fms.goes_missed(), refuses.is_none());
     }

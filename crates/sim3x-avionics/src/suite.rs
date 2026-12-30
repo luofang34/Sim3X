@@ -159,7 +159,7 @@ impl Suite {
             nav: Nav::default(),
             fms: Fms::fitted(aircraft.navigators),
             vnav: Vnav::default(),
-            afcs: Afcs::default(),
+            afcs: Afcs::of(&aircraft),
             engine: EngineMonitor::default(),
             alerts: Alerts::default(),
             hazards: Hazards::default(),

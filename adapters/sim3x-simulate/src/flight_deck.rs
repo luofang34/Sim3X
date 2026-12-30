@@ -240,8 +240,7 @@ impl InstalledAvionics for FlightDeck {
             self.learn_time(utc_s as i64);
         }
         let units = &self.installation;
-        let audio = &self.suite().radios.audio;
-        self.lamps = lamps::lit(&units.mode_lamps(), &units.audio_lamps(), audio);
+        self.lamps = lamps::lit(&units.mode_lamps(), &units.audio_lamps());
         // Nobody knows for how long one was held that is free again, so it moves no trim.
         servo_demand(&asked, self.installation.yoke(self.yoke()))
     }
@@ -277,14 +276,14 @@ impl InstalledAvionics for FlightDeck {
     }
 
     fn take_autopilot(&mut self) -> bool {
-        if !self.suite().afcs.engaged {
+        if !self.suite().afcs.is_engaged() {
             self.ask(Command::Afcs(AfcsKey::Autopilot));
         }
         self.ask(Command::Nav(NavCommand::Source(NavSource::Gps)));
-        if self.suite().afcs.lateral != Lateral::Gps {
-            self.ask(Command::Afcs(AfcsKey::Nav));
+        if self.suite().afcs.lateral() != Some(Lateral::Gps) {
+            self.ask(Command::Afcs(AfcsKey::Navigation));
         }
-        self.suite().afcs.engaged
+        self.suite().afcs.is_engaged()
     }
 
     fn press(&mut self, key: PanelKey) {

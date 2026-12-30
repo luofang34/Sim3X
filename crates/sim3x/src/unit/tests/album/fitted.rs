@@ -160,7 +160,7 @@ pub(super) const SHOTS: &[Shot] = &[
             sensed.engine.oil_psi = Some(12.0);
             sensed.engine.fuel_left_gal = Some(2.0);
         };
-        crew.flier.send(Command::Afcs(AfcsKey::Protection));
+        crew.flier.send(Command::Afcs(AfcsKey::Protection(false)));
         crew.pass(1.0);
         crew.open(Popup::Tool(Tool::CrewAlerts));
     }),

@@ -5,16 +5,15 @@ use cockpit_link::Key;
 use sim_avionics_bay::{LampLight, PanelLamp};
 use sim3x_avionics::command::TunerId;
 use sim3x_avionics::suite::afcs::AfcsKey;
-use sim3x_avionics::suite::lamps::Lamps;
 use sim3x_avionics::suite::mode_lamps::{MODE_LAMPS, ModeLamps};
-use sim3x_avionics::suite::radios::{AUDIO_LAMPS, AudioLamp, AudioLamps, AudioPanel, Seat};
+use sim3x_avionics::suite::radios::{AUDIO_LAMPS, AudioLamp, AudioLamps, Seat};
 
 use super::MODE_CONTROLLER;
 use super::audio::AUDIO_PANEL;
 
 const MODE_CONTROLLER_LAMPS: [FittedLamp<AfcsKey>; MODE_LAMPS.len()] = [
     FittedLamp::beside(AfcsKey::Approach, Key::ApproachMode, "APR lamp"),
-    FittedLamp::beside(AfcsKey::Nav, Key::NavMode, "NAV lamp"),
+    FittedLamp::beside(AfcsKey::Navigation, Key::NavMode, "NAV lamp"),
     FittedLamp::beside(AfcsKey::Heading, Key::HeadingMode, "HDG lamp"),
     FittedLamp::beside(AfcsKey::Track, Key::TrackMode, "TRK lamp"),
     FittedLamp::beside(AfcsKey::Autopilot, Key::Autopilot, "AP lamp"),
@@ -22,7 +21,7 @@ const MODE_CONTROLLER_LAMPS: [FittedLamp<AfcsKey>; MODE_LAMPS.len()] = [
     FittedLamp::beside(AfcsKey::Director, Key::Director, "FD lamp"),
     FittedLamp::beside(AfcsKey::YawDamper, Key::YawDamper, "YD lamp"),
     FittedLamp::beside(AfcsKey::Airspeed, Key::AirspeedMode, "IAS lamp"),
-    FittedLamp::beside(AfcsKey::VerticalNav, Key::VerticalNavMode, "VNAV lamp"),
+    FittedLamp::beside(AfcsKey::Descent, Key::VerticalNavMode, "VNAV lamp"),
     FittedLamp::beside(AfcsKey::VerticalSpeed, Key::VerticalSpeedMode, "VS lamp"),
     FittedLamp::beside(AfcsKey::Altitude, Key::AltitudeMode, "ALT lamp"),
 ];
@@ -95,42 +94,16 @@ pub(crate) fn named() -> Vec<PanelLamp> {
     of_controller.chain(of_panel).collect()
 }
 
-/// The blue of the lamps above the keys, as linear red, green and blue. How blue it is, is judged
-/// by the figure in 190-01134-12, "Blue-Select Mode".
-const BLUE: [f32; 3] = [0.15, 0.25, 1.0];
-
-/// The same lamps with the light that the avionics give them, those of the panel as it is set in
-/// `audio`. Most are white: what colour is seen of them is that of the lens, which the model of the
-/// aircraft has.
-pub(crate) fn lit(controller: &ModeLamps, panel: &AudioLamps, audio: &AudioPanel) -> Lit {
+/// The same lamps with the light that the avionics give them. Most are white: what colour is seen of
+/// them is that of the lens, which the model of the aircraft has.
+pub(crate) fn lit(controller: &ModeLamps, panel: &AudioLamps) -> Lit {
     let mut lit = DARK;
-    let of_controller = shares(&MODE_CONTROLLER_LAMPS, controller);
-    let of_controller = of_controller.map(|share| LampLight::white(share.into()));
-    let lamps = AUDIO_PANEL_LAMPS.iter().map(FittedLamp::lamp);
-    let of_panel = shares(&AUDIO_PANEL_LAMPS, panel).zip(lamps);
-    let of_panel = of_panel.map(|(share, lamp)| {
-        let white = LampLight::white(share.into());
-        if audio.is_blue(lamp) {
-            LampLight {
-                colour: BLUE,
-                ..white
-            }
-        } else {
-            white
-        }
-    });
+    let of_controller = MODE_CONTROLLER_LAMPS.iter().map(|it| it.light(controller));
+    let of_panel = AUDIO_PANEL_LAMPS.iter().map(|it| it.light(panel));
     for (light, shines) in lit.iter_mut().zip(of_controller.chain(of_panel)) {
         *light = shines;
     }
     lit
-}
-
-/// The share of its full brightness that each lamp of `fitted` has.
-fn shares<L: Copy + PartialEq, const N: usize>(
-    fitted: &[FittedLamp<L>; N],
-    lamps: &Lamps<L, N>,
-) -> impl Iterator<Item = f32> {
-    fitted.iter().map(|it| lamps.brightness(it.lamp()))
 }
 
 #[cfg(test)]

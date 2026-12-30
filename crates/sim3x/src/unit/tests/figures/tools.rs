@@ -149,20 +149,20 @@ fn the_buttons_of_the_autopilot_are_spread_as_in_the_figure() {
         [
             AfcsKey::Autopilot,
             AfcsKey::Director,
-            AfcsKey::Protection,
+            AfcsKey::Protection(false),
             AfcsKey::Level,
         ],
         [
             AfcsKey::Heading,
             AfcsKey::Track,
-            AfcsKey::Nav,
+            AfcsKey::Navigation,
             AfcsKey::Approach,
         ],
         [
             AfcsKey::Airspeed,
             AfcsKey::Altitude,
             AfcsKey::VerticalSpeed,
-            AfcsKey::VerticalNav,
+            AfcsKey::Descent,
         ],
     ];
     let mut dim = Vec::new();
@@ -178,7 +178,7 @@ fn the_buttons_of_the_autopilot_are_spread_as_in_the_figure() {
             assert_near("mode", place, [left + 3.0, top + 4.5, 80.0, 80.0]);
         }
     }
-    assert_eq!(dim, [AfcsKey::VerticalNav], "there is no profile to follow");
+    assert_eq!(dim, [AfcsKey::Descent], "there is no profile to follow");
     let ink = Ink::of(crew.frame());
     for (name, x, y) in [
         ("AP", 80.0, 105.0),

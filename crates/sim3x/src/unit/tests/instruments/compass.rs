@@ -437,11 +437,11 @@ fn a_back_course_is_told_in_the_status_box_and_not_on_the_compass() {
     crew.pass(0.3);
     follow_localizer(&mut crew);
     crew.flier.send(Command::Select(Select::CentreCourse));
-    for key in [AfcsKey::Autopilot, AfcsKey::Nav] {
+    for key in [AfcsKey::Autopilot, AfcsKey::Navigation] {
         crew.flier.send(Command::Afcs(key));
     }
     crew.pass(1.0);
-    assert_eq!(crew.flier.suite.afcs.lateral, Lateral::BackCourse);
+    assert_eq!(crew.flier.suite.afcs.lateral(), Some(Lateral::BackCourse));
     let words = crew.words("BC");
     assert_eq!(words.len(), 1, "once on the display");
     assert!(words[0].middle().y < layout().area.y + 40.0, "in the box");

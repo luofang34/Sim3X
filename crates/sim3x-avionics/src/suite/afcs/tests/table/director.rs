@@ -92,14 +92,14 @@ fn an_approach_or_a_descent_brings_the_director_on_too() {
                 flier.fly(0.1);
                 flier
             },
-            |f| press(f, &[VerticalNav]),
+            |f| press(f, &[Descent]),
             " | ROL | PIT [ALTV] [VNAV]",
         ),
         row(
             "descent along the navigator's plan",
             84,
             || descent_to("R09"),
-            |f| press(f, &[VerticalNav]),
+            |f| press(f, &[Descent]),
             "",
         ),
     ]);
@@ -112,21 +112,21 @@ fn a_course_key_brings_the_director_on_with_something_to_follow() {
             "navigation",
             302,
             on_course,
-            |f| press(f, &[Nav]),
+            |f| press(f, &[Navigation]),
             " | GPS | PIT [ALTS]",
         ),
         row(
             "navigation off course",
             321,
             beside_course,
-            |f| press(f, &[Nav]),
+            |f| press(f, &[Navigation]),
             " | [GPS] ROL | PIT [ALTS]",
         ),
         row(
             "navigation without a signal",
             302,
             cruise,
-            |f| press(f, &[Nav]),
+            |f| press(f, &[Navigation]),
             "",
         ),
         row(
@@ -140,7 +140,7 @@ fn a_course_key_brings_the_director_on_with_something_to_follow() {
             "descent without a profile",
             302,
             cruise,
-            |f| press(f, &[VerticalNav]),
+            |f| press(f, &[Descent]),
             "",
         ),
         row(
@@ -222,14 +222,14 @@ fn a_navigation_key_again_takes_its_mode_off() {
             "navigation",
             329,
             on_course,
-            |f| press(f, &[Autopilot, Nav, Nav]),
+            |f| press(f, &[Autopilot, Navigation, Navigation]),
             "AP | ROL | PIT [ALTS]",
         ),
         row(
             "armed navigation",
             296,
             beside_course,
-            |f| press(f, &[Autopilot, Nav, Nav]),
+            |f| press(f, &[Autopilot, Navigation, Navigation]),
             "AP | ROL | PIT [ALTS]",
         ),
         row(
@@ -271,14 +271,14 @@ fn a_navigation_key_again_takes_its_mode_off() {
             "level drops what is armed",
             302,
             beside_course,
-            |f| press(f, &[Autopilot, Nav, Level]),
+            |f| press(f, &[Autopilot, Navigation, Level]),
             "AP | LVL | LVL",
         ),
         row(
             "go around drops what is armed",
             301,
             beside_course,
-            |f| press(f, &[Autopilot, Nav, TakeoffGoAround]),
+            |f| press(f, &[Autopilot, Navigation, TakeoffGoAround]),
             "AP | GA | GA [ALTS]",
         ),
     ]);

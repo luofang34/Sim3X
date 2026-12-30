@@ -20,7 +20,7 @@ fn engaged(reads_less_deg: f64) -> Flown {
 /// How far the aircraft is from the altitude it holds, feet.
 fn off_ft(flown: &Flown) -> f64 {
     let suite = &flown.deck.suite;
-    suite.flight.altitude_ft.unwrap() - suite.afcs.reference.altitude_ft
+    suite.flight.altitude_ft.unwrap() - suite.afcs.reference().unwrap().number()
 }
 
 #[test]
@@ -47,7 +47,7 @@ fn a_vertical_speed_is_flown_whichever_level_the_servos_fly_by() {
         sum += flown.deck.suite.sensed.air.unwrap().vs_fpm;
         steps += 1.0;
     });
-    let asked = flown.deck.suite.afcs.reference.vs_fpm;
+    let asked = flown.deck.suite.afcs.reference().unwrap().number();
     let flies = sum / steps;
     assert!(
         (flies - asked).abs() < 15.0,
@@ -69,7 +69,7 @@ fn an_altitude_is_captured_without_flying_through_it() {
     flown.watch(210.0, |flown| {
         highest = highest.max(flown.deck.suite.flight.altitude_ft.unwrap());
     });
-    assert_eq!(flown.deck.suite.afcs.vertical, Vertical::Altitude);
+    assert_eq!(flown.deck.suite.afcs.vertical(), Some(Vertical::Altitude));
     assert!(highest < selected_ft + 20.0, "as high as {highest} ft");
     assert!(
         off_ft(&flown).abs() < 5.0,

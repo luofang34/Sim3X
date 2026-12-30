@@ -1,7 +1,9 @@
 //! The lamps of the mode controller, one beside each key that has a mode or a switch.
 
+use core::time::Duration;
+
 use super::Suite;
-use super::afcs::{Afcs, AfcsKey, Flashing, Lateral, Vertical};
+use super::afcs::{AfcsKey, Director, Lateral, Shown, Vertical};
 use super::lamps::{Lamps, dimmed_by, flashes};
 
 /// The keys of the mode controller that have a lamp beside them.
@@ -11,14 +13,17 @@ pub const MODE_LAMPS: [AfcsKey; 12] = [
     AfcsKey::Level,
     AfcsKey::Heading,
     AfcsKey::Track,
-    AfcsKey::Nav,
+    AfcsKey::Navigation,
     AfcsKey::Approach,
     AfcsKey::Altitude,
     AfcsKey::VerticalSpeed,
-    AfcsKey::VerticalNav,
+    AfcsKey::Descent,
     AfcsKey::Airspeed,
     AfcsKey::YawDamper,
 ];
+
+/// How long a mode flashes that has lost its data.
+const LOST_FOR: Duration = Duration::from_secs(10);
 
 /// How the lamps of the mode controller are lit, each named by the key it is beside.
 pub type ModeLamps = Lamps<AfcsKey, { MODE_LAMPS.len() }>;
@@ -26,64 +31,73 @@ pub type ModeLamps = Lamps<AfcsKey, { MODE_LAMPS.len() }>;
 /// Whether the light beside `key` is on: its mode flies or is armed, or what it switches is on.
 /// That of a mode which lost what it followed flashes (190-02472-00, "AFCS System Alerts").
 #[must_use]
-pub fn is_lit(afcs: &Afcs, key: AfcsKey) -> bool {
-    lost_for_s(afcs, key).map_or_else(|| works(afcs, key), flashes)
+pub fn is_lit(shown: &Shown, key: AfcsKey) -> bool {
+    lost_for_s(shown, key).map_or_else(|| works(shown, key), flashes)
 }
 
 /// How long the mode of `key` still flashes because it lost its data, seconds.
-fn lost_for_s(afcs: &Afcs, key: AfcsKey) -> Option<f64> {
-    let Flashing {
-        lost_lateral,
-        lost_vertical,
-        ..
-    } = afcs.flashing;
-    let lateral = lost_lateral.map(|(mode, left_s)| (mode.key(), left_s));
-    let vertical = lost_vertical.map(|(mode, left_s)| (mode.key(), left_s));
-    let mut lost = [lateral, vertical].into_iter().flatten();
-    let of_key = lost.find(|(lost, _)| *lost == Some(key));
-    of_key.map(|(_, left_s)| left_s)
+fn lost_for_s(shown: &Shown, key: AfcsKey) -> Option<f64> {
+    let flashing = shown.director?.flashing;
+    let lateral = flashing.lost_lateral;
+    let lateral = lateral.filter(|lost| lost.mode.is_chosen_by(key));
+    let vertical = flashing.lost_vertical;
+    let vertical = vertical.filter(|lost| lost.mode.is_chosen_by(key));
+    let since = lateral
+        .map(|lost| lost.since)
+        .or_else(|| vertical.map(|lost| lost.since));
+    since.map(|since| LOST_FOR.saturating_sub(since).as_secs_f64())
 }
 
 /// Whether what `key` selects is on. Every mode needs the director.
-fn works(afcs: &Afcs, key: AfcsKey) -> bool {
+fn works(shown: &Shown, key: AfcsKey) -> bool {
     match key {
-        AfcsKey::Autopilot => afcs.engaged,
-        AfcsKey::YawDamper => afcs.yaw_damper,
-        _ if !afcs.director => false,
+        AfcsKey::Autopilot => shown.is_engaged,
+        AfcsKey::YawDamper => shown.is_yaw_damped,
+        _ => (shown.director.as_ref()).is_some_and(|director| directs(director, key)),
+    }
+}
+
+/// Whether what `key` selects of the director is on.
+fn directs(director: &Director, key: AfcsKey) -> bool {
+    let (lateral, vertical) = (director.lateral, director.vertical);
+    match key {
         AfcsKey::Director => true,
-        AfcsKey::Level => afcs.lateral == Lateral::Level,
-        AfcsKey::Heading => afcs.lateral == Lateral::Heading,
-        AfcsKey::Track => afcs.lateral == Lateral::Track,
-        AfcsKey::Nav => !has_approach_path(afcs) && has_course(afcs),
-        AfcsKey::Approach => has_approach_path(afcs),
-        AfcsKey::Altitude => afcs.vertical == Vertical::Altitude,
-        AfcsKey::VerticalSpeed => afcs.vertical == Vertical::VerticalSpeed,
-        AfcsKey::Airspeed => matches!(afcs.vertical, Vertical::Airspeed | Vertical::Glide),
-        AfcsKey::VerticalNav => has_vertical(afcs, &[Vertical::Profile]),
-        AfcsKey::TakeoffGoAround => {
-            matches!(afcs.lateral, Lateral::Takeoff | Lateral::GoAround)
+        AfcsKey::Level | AfcsKey::Heading | AfcsKey::Track | AfcsKey::TakeoffGoAround => {
+            lateral.is_chosen_by(key)
         }
-        AfcsKey::Wheel(_)
+        AfcsKey::Navigation => !has_approach_path(director) && has_course(director),
+        AfcsKey::Approach => has_approach_path(director),
+        AfcsKey::Altitude | AfcsKey::VerticalSpeed | AfcsKey::Airspeed => {
+            vertical.is_chosen_by(key)
+        }
+        AfcsKey::Descent => has_vertical(director, &[Vertical::Descent]),
+        AfcsKey::Autopilot
+        | AfcsKey::YawDamper
+        | AfcsKey::BackCourse
+        | AfcsKey::Wheel(_)
         | AfcsKey::Bank(_)
         | AfcsKey::Disconnect
-        | AfcsKey::Protection
-        | AfcsKey::Acknowledge => false,
+        | AfcsKey::Protection(_)
+        | AfcsKey::Acknowledge
+        | AfcsKey::Silence => false,
     }
 }
 
 /// Whether a course is flown or armed.
-fn has_course(afcs: &Afcs) -> bool {
-    afcs.lateral.navigates() || afcs.lateral_armed.is_some_and(Lateral::navigates)
+fn has_course(director: &Director) -> bool {
+    let armed = director.lateral_armed;
+    director.lateral.navigates() || armed.is_some_and(Lateral::navigates)
 }
 
 /// Whether the path of an approach is flown or armed.
-fn has_approach_path(afcs: &Afcs) -> bool {
-    has_vertical(afcs, &[Vertical::Glidepath, Vertical::Glideslope])
+fn has_approach_path(director: &Director) -> bool {
+    has_vertical(director, &[Vertical::Glidepath, Vertical::Glideslope])
 }
 
 /// Whether one of these vertical modes is flown or armed.
-fn has_vertical(afcs: &Afcs, modes: &[Vertical]) -> bool {
-    modes.contains(&afcs.vertical) || afcs.vertical_armed().any(|armed| modes.contains(&armed))
+fn has_vertical(director: &Director, modes: &[Vertical]) -> bool {
+    let mut armed = director.vertical_armed.modes();
+    modes.contains(&director.vertical) || armed.any(|armed| modes.contains(&armed))
 }
 
 impl Suite {
@@ -91,7 +105,8 @@ impl Suite {
     /// its own photocell (190-01115-01, section 24.10.4).
     #[must_use]
     pub fn mode_lamps(&self) -> ModeLamps {
-        let lights = |key| is_lit(&self.afcs, key);
+        let shown = self.afcs.shown();
+        let lights = |key| is_lit(&shown, key);
         Lamps::new(MODE_LAMPS, lights, dimmed_by(self.sensed.cockpit_lux))
     }
 }

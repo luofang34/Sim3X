@@ -59,7 +59,7 @@ fn flown_to(transition: &str, letters: &str, seconds: f64) -> Crew {
 
 /// Has the autopilot follow the plan.
 fn follow(crew: &mut Crew) {
-    let keys = [AfcsKey::Autopilot, AfcsKey::Nav, AfcsKey::Altitude];
+    let keys = [AfcsKey::Autopilot, AfcsKey::Navigation, AfcsKey::Altitude];
     fly(crew, &keys, 0.5);
 }
 

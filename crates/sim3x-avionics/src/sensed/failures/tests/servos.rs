@@ -18,7 +18,7 @@ fn switch(flier: &mut Flier, name: &str, on: bool) {
 fn engage(flier: &mut Flier) -> bool {
     flier.send(Command::Afcs(AfcsKey::Autopilot));
     flier.fly(0.2);
-    flier.suite.afcs.engaged
+    flier.suite.afcs.is_engaged()
 }
 
 /// The words are all that is written of these faults: what a stuck clutch does to the
@@ -62,10 +62,10 @@ fn a_shorted_disconnect_switch_keeps_the_autopilot_off() {
     let mut flier = healthy();
     assert!(engage(&mut flier));
     switch(&mut flier, "disconnect-shorted", true);
-    assert!(!flier.suite.afcs.engaged);
-    assert!(flier.suite.afcs.disconnect.is_some());
+    assert!(!flier.suite.afcs.is_engaged());
+    assert!(flier.suite.afcs.disconnected().is_some());
     flier.send(Command::Afcs(AfcsKey::Disconnect));
-    let alerts = flier.suite.afcs.disconnect.is_some();
+    let alerts = flier.suite.afcs.disconnected().is_some();
     assert!(alerts, "nobody can press what reads as pressed");
     // The first press answers the alert of the disconnection, and engages nothing.
     assert!(!engage(&mut flier));
@@ -73,7 +73,7 @@ fn a_shorted_disconnect_switch_keeps_the_autopilot_off() {
         let refused = flier.ask(Command::Afcs(key));
         assert_eq!(refused, Err(Refusal::ServosUnavailable), "{key:?}");
         flier.fly(0.2);
-        assert!(!flier.suite.afcs.engaged, "{key:?}");
+        assert!(!flier.suite.afcs.is_engaged(), "{key:?}");
     }
     switch(&mut flier, "disconnect-shorted", false);
     assert!(engage(&mut flier));
@@ -86,8 +86,8 @@ fn without_power_the_alert_is_silenced_on_the_display_alone() {
     let mut flier = healthy();
     assert!(engage(&mut flier));
     switch(&mut flier, "autopilot-power", true);
-    assert!(!flier.suite.afcs.engaged);
-    let alerts = |flier: &Flier| flier.suite.afcs.disconnect.is_some();
+    assert!(!flier.suite.afcs.is_engaged());
+    let alerts = |flier: &Flier| flier.suite.afcs.disconnected().is_some();
     assert!(alerts(&flier));
     flier.send(Command::Afcs(AfcsKey::Disconnect));
     flier.fly(0.2);
@@ -100,6 +100,10 @@ fn without_power_the_alert_is_silenced_on_the_display_alone() {
     flier.fly(0.2);
     assert!(!alerts(&flier), "the annunciation");
     switch(&mut flier, "autopilot-power", false);
+    // The servos test themselves first, as whenever they get power.
+    let refused = flier.ask(Command::Afcs(AfcsKey::Autopilot));
+    assert_eq!(refused, Err(Refusal::PreflightTest));
+    flier.fly(8.1);
     assert!(engage(&mut flier));
 }
 
@@ -112,7 +116,7 @@ fn a_controller_without_its_voices_engages_in_silence() {
         let mut flier = healthy();
         switch(&mut flier, "autopilot-voices", missing);
         flier.hands = Some([55.0, 3.0]);
-        assert!(flier.fly_until(30.0, |flier| flier.suite.afcs.engaged));
+        assert!(flier.fly_until(30.0, |flier| flier.suite.afcs.is_engaged()));
         let given = |flier: &Flier, sound: Sound| {
             let mut sounds = flier.suite.alerts.sounds.iter();
             sounds.any(|(_, given)| *given == sound)
@@ -137,17 +141,17 @@ fn a_dead_disconnect_switch_leaves_the_other_ways_to_disconnect() {
     flier.fly(0.5);
     flier.send(Command::Afcs(AfcsKey::Disconnect));
     flier.fly(0.5);
-    assert!(flier.suite.afcs.engaged, "nothing comes through");
+    assert!(flier.suite.afcs.is_engaged(), "nothing comes through");
     flier.servos.disconnect_held = false;
 
     flier.send(Command::Afcs(AfcsKey::Autopilot));
     flier.fly(0.2);
-    assert!(!flier.suite.afcs.engaged, "the key");
+    assert!(!flier.suite.afcs.is_engaged(), "the key");
     flier.send(Command::Afcs(AfcsKey::Acknowledge));
     assert!(engage(&mut flier));
     flier.servos.trim_switch = true;
     flier.fly(0.2);
-    assert!(!flier.suite.afcs.engaged, "the trim switch");
+    assert!(!flier.suite.afcs.is_engaged(), "the trim switch");
 }
 
 /// The servos are wired to the switch past the display, and a short passes a dead contact.

@@ -54,7 +54,7 @@ impl Bench {
         ] {
             bench.deck.work(CrewAction::Command(command));
         }
-        assert!(bench.fly(1.0).is_some() && bench.suite().afcs.engaged);
+        assert!(bench.fly(1.0).is_some() && bench.suite().afcs.is_engaged());
         bench
     }
 
@@ -94,7 +94,7 @@ impl Bench {
     fn is_new_flight(&self) -> bool {
         let suite = self.suite();
         assert_eq!(suite.radios.com[0].active_khz, 124_350);
-        (30.0..31.0).contains(&suite.sensed.uptime_s) && !suite.afcs.engaged
+        (30.0..31.0).contains(&suite.sensed.uptime_s) && !suite.afcs.is_engaged()
     }
 }
 
@@ -163,7 +163,7 @@ fn a_clock_that_starts_again_switches_the_avionics_off_and_on() {
     let mut bench = Bench::cruising();
     bench.aircraft.clock_s = 2.0;
     assert_eq!(bench.hear(FRAME_S), None);
-    assert!(bench.suite().afcs.engaged, "one record is no proof");
+    assert!(bench.suite().afcs.is_engaged(), "one record is no proof");
     assert_eq!(bench.fly(0.4), None, "nobody has engaged the autopilot");
     assert!(bench.is_new_flight());
 }
@@ -191,7 +191,7 @@ fn another_time_of_day_is_shown_and_no_more() {
     assert!(bench.deck.hear(&record, bench.now).is_some());
     let suite = bench.suite();
     assert!(suite.sensed.utc_s.unwrap() > before.sensed.utc_s.unwrap() + 86_400.0);
-    assert!(suite.afcs.engaged);
+    assert!(suite.afcs.is_engaged());
     assert!((suite.sensed.uptime_s - before.sensed.uptime_s - FRAME_S).abs() < 1e-6);
 }
 
@@ -208,7 +208,7 @@ fn a_clock_put_forward_is_not_an_hour_of_flight() {
     };
     assert!((moved.trim - trim(&bench.tree)).abs() < 0.05, "{moved:?}");
     let suite = bench.suite();
-    assert!(suite.afcs.engaged && suite.sensed.attitude.is_some());
+    assert!(suite.afcs.is_engaged() && suite.sensed.attitude.is_some());
     assert!(suite.sensed.uptime_s - before.sensed.uptime_s <= 1.0);
     assert!(suite.timers.flight_s - before.timers.flight_s <= 1.0);
 }
@@ -224,7 +224,7 @@ fn a_hitch_is_waited_for() {
     }
     assert!(bench.hear(0.01).is_some());
     let suite = bench.suite();
-    assert!(suite.afcs.engaged);
+    assert!(suite.afcs.is_engaged());
     assert!((suite.sensed.uptime_s - before.sensed.uptime_s - 0.9).abs() < 1e-6);
 }
 
@@ -242,7 +242,7 @@ fn time_that_went_by_in_silence_is_not_lived_through_twice() {
     assert_eq!(bench.fly(FRAME_S), None);
     let suite = bench.suite();
     assert!((suite.sensed.uptime_s - uptime_s - 8.0 - FRAME_S).abs() < 1e-6);
-    assert!(suite.sensed.attitude.is_some() && !suite.afcs.engaged);
+    assert!(suite.sensed.attitude.is_some() && !suite.afcs.is_engaged());
 }
 
 #[test]
@@ -278,7 +278,7 @@ fn a_sensor_that_fails_in_flightgear_fails_alone() {
     let record = bench.record();
     assert_eq!(bench.deck.hear(&record, bench.now), None, "it lets go");
     let suite = bench.suite();
-    assert!(suite.sensed.air.is_none() && !suite.afcs.engaged);
+    assert!(suite.sensed.air.is_none() && !suite.afcs.is_engaged());
     assert!(suite.sensed.attitude.is_some() && suite.sensed.gps.is_some());
 }
 
@@ -287,7 +287,7 @@ fn the_buttons_of_both_yokes_work() {
     let mut bench = Bench::cruising();
     bench.tree.set("/sim3x/yoke/disconnect", 1);
     assert_eq!(bench.fly(FRAME_S), None);
-    assert!(!bench.suite().afcs.engaged, "the joystick's");
+    assert!(!bench.suite().afcs.is_engaged(), "the joystick's");
     bench.tree.set("/sim3x/yoke/disconnect", 0);
     let nose_down = Yoke {
         disconnect: false,
@@ -309,8 +309,8 @@ fn the_next_press_of_the_disconnect_on_the_joystick_silences_the_alert() {
         bench.tree.set("/sim3x/yoke/disconnect", held);
         bench.fly(1.0);
         let afcs = &bench.suite().afcs;
-        assert!(!afcs.engaged);
-        assert_eq!(afcs.disconnect.is_some(), alerts, "held: {held}");
+        assert!(!afcs.is_engaged());
+        assert_eq!(afcs.disconnected().is_some(), alerts, "held: {held}");
     }
 }
 

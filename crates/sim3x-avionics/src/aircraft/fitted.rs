@@ -76,6 +76,8 @@ pub struct RecorderKind {
 /// What one aircraft has and another one lacks; none of it by default. The display shows
 /// nothing of a unit that is not here, nor misses it.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+// That of the autopilot has the same name, and what is sent is told apart by names.
+#[serde(rename = "FittedUnits")]
 pub struct Fitted {
     /// A detector of carbon monoxide.
     pub co_detector: Option<CoDetector>,

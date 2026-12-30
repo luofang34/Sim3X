@@ -3,7 +3,7 @@
 use super::*;
 use crate::navdata::Database;
 use crate::refusal::Refusal;
-use crate::suite::afcs::Disconnect;
+use crate::suite::afcs::Afcs;
 use crate::suite::alerts::Sound;
 
 fn engaged() -> Flier {
@@ -41,14 +41,14 @@ fn what_a_receiver_gives_is_flown_only_with_a_navigation_database() {
     };
     let refused = Err(Refusal::NoDatabase);
     for (from, key) in [
-        (on_radial as fn() -> Flier, AfcsKey::Nav),
-        (on_localizer, AfcsKey::Nav),
+        (on_radial as fn() -> Flier, AfcsKey::Navigation),
+        (on_localizer, AfcsKey::Navigation),
         (on_localizer, AfcsKey::Approach),
     ] {
         let mut flier = from();
         lose(&mut flier);
         assert_eq!(flier.ask(Command::Afcs(key)), refused, "{key:?}");
-        assert!(!flier.suite.afcs.director);
+        assert!(!flier.suite.afcs.director().is_some());
         let mut expired = from();
         for edition in &mut expired.world.editions {
             edition.expires_utc_s = Some(1_000_000_000);
@@ -62,7 +62,7 @@ fn what_a_receiver_gives_is_flown_only_with_a_navigation_database() {
             f.fly(1.0);
         }
     };
-    const NAV: &[AfcsKey] = &[AfcsKey::Autopilot, AfcsKey::Altitude, AfcsKey::Nav];
+    const NAV: &[AfcsKey] = &[AfcsKey::Autopilot, AfcsKey::Altitude, AfcsKey::Navigation];
     for (from, before, after) in [
         (
             on_course as fn() -> Flier,
@@ -115,14 +115,14 @@ fn the_crew_disconnects_the_autopilot() {
             " | HDG | ALT",
         ),
         row(
-            "acknowledged by the autopilot's key while its servos are gone",
+            "not acknowledged by a key that is refused",
             299,
             engaged,
             |f| {
                 without_servos(f);
                 press(f, &[AfcsKey::Autopilot]);
             },
-            "crossed AP | HDG | ALT",
+            "red AP | HDG | ALT",
         ),
         row(
             "acknowledged by a touch",
@@ -161,8 +161,9 @@ fn the_crew_disconnects_the_autopilot() {
     ]);
 }
 
-/// Who silences the alert flies by hand and goes on doing so: the key that does it engages
-/// nothing (190-02472-00, "AFCS Aural Alert"; 190-02291-01, section 9.3).
+/// Who has disconnected it flies by hand and goes on doing so: the key that silences the alert of
+/// that engages nothing (190-02472-00, "AFCS Aural Alert"; 190-02291-01, section 9.3). When it has
+/// let go by itself the key asks for it again.
 #[test]
 fn the_autopilots_key_first_silences_the_alert_and_then_engages() {
     check(&[
@@ -200,7 +201,7 @@ fn the_autopilots_key_first_silences_the_alert_and_then_engages() {
                 f.fly(1.0);
                 press(f, &[AfcsKey::Autopilot]);
             },
-            " | HDG | ALT",
+            "AP | HDG | ALT",
         ),
         row(
             "once the alert has ended by itself",
@@ -216,11 +217,12 @@ fn the_autopilots_key_first_silences_the_alert_and_then_engages() {
     ]);
     // The alert of the yaw damper alone is not the autopilot's to answer.
     let mut flier = cruise();
-    flier.suite.aircraft.autopilot.fit.yaw_damper = true;
+    flier.suite.aircraft.autopilot.fitted.yaw_damper = true;
+    flier.suite.afcs = Afcs::tested(&flier.suite.aircraft);
     press(&mut flier, &[AfcsKey::YawDamper, AfcsKey::YawDamper]);
-    assert!(flier.suite.afcs.yaw_disconnect.is_some());
+    assert!(flier.suite.afcs.shown().yaw_undamped.is_some());
     press(&mut flier, &[AfcsKey::Autopilot]);
-    assert!(flier.suite.afcs.engaged && flier.suite.afcs.yaw_disconnect.is_none());
+    assert!(flier.suite.afcs.is_engaged() && flier.suite.afcs.shown().yaw_undamped.is_none());
 }
 
 #[test]
@@ -305,14 +307,24 @@ fn the_key_of_a_lost_vertical_mode_ends_its_flashing_without_air_data() {
         flier.fly(0.1);
         without_air_data(&mut flier);
         press(&mut flier, &[AfcsKey::Acknowledge]);
-        let flashes = |flier: &Flier| flier.suite.afcs.flashing.lost_vertical.is_some();
+        let flashes = |flier: &Flier| {
+            flier
+                .suite
+                .afcs
+                .director()
+                .is_some_and(|on| on.flashing.lost_vertical.is_some())
+        };
         assert!(flashes(&flier), "{key:?}");
-        press(&mut flier, &[AfcsKey::VerticalNav]);
+        press(&mut flier, &[AfcsKey::Descent]);
         assert!(flashes(&flier), "a key of another mode, dead too: {key:?}");
         press(&mut flier, &[key]);
         flier.fly(0.1);
         assert!(!flashes(&flier), "{key:?}");
-        assert_eq!(flier.suite.afcs.vertical, Vertical::Pitch, "{key:?}");
+        assert_eq!(
+            flier.suite.afcs.vertical(),
+            Some(Vertical::Pitch),
+            "{key:?}"
+        );
     }
 }
 
@@ -354,6 +366,7 @@ fn without_an_attitude_there_is_no_director() {
             294,
             cruise,
             |f| {
+                f.suite.afcs = Afcs::of(&f.suite.aircraft);
                 f.uptime_s = 2.0;
                 f.fly(0.1);
                 press(f, &[AfcsKey::Autopilot]);
@@ -374,21 +387,42 @@ fn last_tone(flier: &Flier) -> Option<u32> {
 fn the_yaw_damper_outlives_the_autopilot() {
     use super::super::super::YawDamperStatus;
     let mut flier = cruise();
-    flier.suite.aircraft.autopilot.fit.yaw_damper = true;
+    flier.suite.aircraft.autopilot.fitted.yaw_damper = true;
+    flier.suite.afcs = Afcs::tested(&flier.suite.aircraft);
     press(&mut flier, &[AfcsKey::Autopilot, AfcsKey::Autopilot]);
-    assert_eq!(flier.suite.afcs.yaw_status(), YawDamperStatus::Engaged);
+    assert_eq!(
+        YawDamperStatus::from(&flier.suite.afcs.shown()),
+        YawDamperStatus::Engaged
+    );
     assert_eq!(last_tone(&flier), None);
     press(&mut flier, &[AfcsKey::YawDamper]);
-    assert_eq!(flier.suite.afcs.yaw_status(), YawDamperStatus::Disengaged);
+    assert_eq!(
+        YawDamperStatus::from(&flier.suite.afcs.shown()),
+        YawDamperStatus::Disengaged
+    );
     assert!(last_tone(&flier).is_some());
     flier.fly(5.1);
-    assert_eq!(flier.suite.afcs.yaw_status(), YawDamperStatus::Off);
+    assert_eq!(
+        YawDamperStatus::from(&flier.suite.afcs.shown()),
+        YawDamperStatus::Off
+    );
     press(&mut flier, &[AfcsKey::YawDamper, AfcsKey::Disconnect]);
-    assert!(!flier.suite.afcs.yaw_damper);
+    assert!(!flier.suite.afcs.shown().is_yaw_damped);
     press(&mut flier, &[AfcsKey::YawDamper]);
-    assert_eq!(flier.suite.afcs.yaw_status(), YawDamperStatus::Engaged);
+    assert_eq!(
+        YawDamperStatus::from(&flier.suite.afcs.shown()),
+        YawDamperStatus::Engaged
+    );
     let before = last_tone(&flier);
     without_servos(&mut flier);
-    assert_eq!(flier.suite.afcs.yaw_disconnect, Some(Disconnect::Automatic));
+    assert_eq!(
+        flier
+            .suite
+            .afcs
+            .shown()
+            .yaw_undamped
+            .map(|how| how.by_itself),
+        Some(true)
+    );
     assert!(last_tone(&flier) > before, "a failed damper is heard too");
 }

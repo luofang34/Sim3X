@@ -37,7 +37,7 @@ impl Suite {
         let mut causes = self.status.causes(
             &self.sensed,
             &self.aircraft.engine,
-            self.afcs.protection.enabled || !self.aircraft.has_own_autopilot(),
+            self.afcs.shown().protection.is_on || !self.aircraft.has_own_autopilot(),
         );
         causes.extend(self.causes_of_units());
         self.alerts.hold(&causes);

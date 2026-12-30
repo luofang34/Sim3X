@@ -3,7 +3,7 @@
 
 use core::time::Duration;
 
-pub use avionics_systems::lamps::Lamps;
+pub use avionics_systems::lamps::{LampColour, Lamps};
 use avionics_systems::light::by_photocell;
 
 /// How long something that flashes is lit and dark together. That it is half a second each is

@@ -58,7 +58,7 @@ fn the_servos_push_back_from_a_steep_bank_to_either_side() {
         let steepest = |protected: bool| {
             let mut flown = Flown::at(FIELD, 0.0);
             if !protected {
-                flown.press(AfcsKey::Protection);
+                flown.press(AfcsKey::Protection(false));
             }
             flown.hands.roll += 0.12 * side;
             let mut steepest = 0.0_f64;
@@ -97,7 +97,7 @@ fn a_trim_that_stands_nose_up_is_to_be_run_down() {
         controls.trim_norm[1] = -0.9;
         airframe.set_system_controls(controls);
     }
-    assert!(flown.deck.suite.afcs.engaged);
+    assert!(flown.deck.suite.afcs.is_engaged());
     screen.look((&flown.deck.suite, &flown.world));
     assert_eq!(shown(&screen), [false, true]);
 }

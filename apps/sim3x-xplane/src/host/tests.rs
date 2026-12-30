@@ -82,7 +82,7 @@ impl Together {
         ] {
             together.press(command);
         }
-        together.until(5, |suite| suite.afcs.vertical == Vertical::Altitude);
+        together.until(5, |suite| suite.afcs.vertical() == Some(Vertical::Altitude));
         together.fly(1.0);
         assert_eq!(together.xplane.get(OVERRIDE), 1.0);
         together
@@ -240,7 +240,7 @@ impl Together {
         };
         self.act(&[CrewAction::Hold(held)]);
         self.fly(FRAME_S);
-        assert!(!self.suite().afcs.engaged, "the button did not work");
+        assert!(!self.suite().afcs.is_engaged(), "the button did not work");
     }
 
     /// X-Plane's servos: whether they are let, and what they hold.

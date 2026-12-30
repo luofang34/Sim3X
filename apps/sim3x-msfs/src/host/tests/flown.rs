@@ -13,7 +13,7 @@ fn a_crew_at_a_tablet_turns_the_aircraft_and_levels_it_off() {
     let mut together = Together::new();
     let shown = together.until(12, |suite| suite.sensed.uptime_s > 9.0);
     assert!((shown.flight.altitude_ft.unwrap() - 3_000.0).abs() < 60.0);
-    assert!(!shown.afcs.engaged && together.msfs.set == 0);
+    assert!(!shown.afcs.is_engaged() && together.msfs.set == 0);
     for command in [
         Command::Select(Select::Heading(130.0)),
         Command::Select(Select::Altitude(3_400.0)),
@@ -26,18 +26,18 @@ fn a_crew_at_a_tablet_turns_the_aircraft_and_levels_it_off() {
     }
     let turning = together.until(20, |suite| {
         let roll = suite.sensed.attitude.map(|attitude| attitude.roll_deg);
-        suite.afcs.engaged && roll.is_some_and(|roll| roll > 12.0)
+        suite.afcs.is_engaged() && roll.is_some_and(|roll| roll > 12.0)
     });
-    assert_eq!(turning.afcs.lateral, Lateral::Heading);
+    assert_eq!(turning.afcs.lateral(), Some(Lateral::Heading));
     let climbing = together.until(20, |suite| {
         suite.sensed.air.is_some_and(|air| air.vs_fpm > 550.0)
     });
-    assert_eq!(climbing.afcs.vertical, Vertical::VerticalSpeed);
+    assert_eq!(climbing.afcs.vertical(), Some(Vertical::VerticalSpeed));
     let settled = together.until(120, |suite| {
         let level = suite.sensed.air.is_some_and(|air| air.vs_fpm.abs() < 40.0);
         let heading = suite.sensed.attitude.and_then(|is| is.heading_deg);
         level
-            && suite.afcs.vertical == Vertical::Altitude
+            && suite.afcs.vertical() == Some(Vertical::Altitude)
             && heading.is_some_and(|is| wrap_180(is - 130.0).abs() < 1.5)
     });
     assert!((settled.flight.altitude_ft.unwrap() - 3_400.0).abs() < 30.0);
@@ -63,15 +63,21 @@ fn a_slow_climb_is_not_hurried_by_a_jumping_altitude() {
         together.press(command);
     }
     let (mut left_ft, mut fastest_fpm) = (None, 0.0_f64);
-    together.until(5, |suite| suite.afcs.engaged);
-    assert_eq!(together.host.suite().afcs.vertical, Vertical::VerticalSpeed);
+    together.until(5, |suite| suite.afcs.is_engaged());
+    assert_eq!(
+        together.host.suite().afcs.vertical(),
+        Some(Vertical::VerticalSpeed)
+    );
     for _ in 0..3_000 {
         together.frame();
         let aircraft = &together.msfs.aircraft;
         // So slow a climb is captured where the altitude is held already. A frame brings two
         // steps, and the second one can go on from the capture to the hold.
-        let vertical = together.host.suite().afcs.vertical;
-        if matches!(vertical, Vertical::SelectedCapture | Vertical::Altitude) {
+        let vertical = together.host.suite().afcs.vertical();
+        if matches!(
+            vertical,
+            Some(Vertical::SelectedCapture | Vertical::Altitude)
+        ) {
             left_ft.get_or_insert(3_250.0 - aircraft.altitude_ft);
         }
         if left_ft.is_some() {
@@ -95,7 +101,7 @@ fn the_controls_go_back_to_the_pilot_and_stay_there() {
         trim: 0,
     };
     together.act(&[CrewAction::Hold(held)]);
-    together.until(5, |suite| !suite.afcs.engaged);
+    together.until(5, |suite| !suite.afcs.is_engaged());
     together.attend_until(|msfs| msfs.variables["AILERON POSITION"] == 0.0);
     assert_eq!(together.is("ELEVATOR POSITION"), 0.0, "a yoke let go of");
     let left_deg = together.is("ELEVATOR TRIM POSITION");
@@ -113,19 +119,19 @@ fn the_disconnect_on_the_yoke_works_without_a_panel() {
     let mut together = Together::with_the_autopilot();
     together.msfs.press("AUTOPILOT_OFF");
     together.fly(0.2);
-    assert!(!together.host.suite().afcs.engaged);
+    assert!(!together.host.suite().afcs.is_engaged());
     together.attend_until(|msfs| msfs.variables["AILERON POSITION"] == 0.0);
     let set = together.msfs.set;
     together.fly(2.0);
     assert_eq!(together.msfs.set, set, "nothing moves them any more");
     assert!(!together.host.suite().sensed.servos.disconnect_held);
-    assert!(together.host.suite().afcs.disconnect.is_some());
+    assert!(together.host.suite().afcs.disconnected().is_some());
     // The key silences the alert first, and engages when it is pushed once more.
     together.press(Command::Afcs(AfcsKey::Autopilot));
-    let silent = together.until(2, |suite| suite.afcs.disconnect.is_none());
-    assert!(!silent.afcs.engaged);
+    let silent = together.until(2, |suite| suite.afcs.disconnected().is_none());
+    assert!(!silent.afcs.is_engaged());
     together.press(Command::Afcs(AfcsKey::Autopilot));
-    together.until(5, |suite| suite.afcs.engaged);
+    together.until(5, |suite| suite.afcs.is_engaged());
 }
 
 /// The simulator sends the event of a button again and again while it is held.
@@ -137,13 +143,16 @@ fn a_disconnect_that_is_held_is_one_press_and_the_next_silences_the_alert() {
         together.frame();
     }
     let afcs = &together.host.suite().afcs;
-    assert!(!afcs.engaged && afcs.disconnect.is_some(), "one press");
+    assert!(
+        !afcs.is_engaged() && afcs.disconnected().is_some(),
+        "one press"
+    );
     together.fly(1.2);
     let suite = together.host.suite();
-    assert!(!suite.sensed.servos.disconnect_held && suite.afcs.disconnect.is_some());
+    assert!(!suite.sensed.servos.disconnect_held && suite.afcs.disconnected().is_some());
     together.msfs.press("AUTOPILOT_OFF");
     together.fly(0.2);
-    assert_eq!(together.host.suite().afcs.disconnect, None);
+    assert_eq!(together.host.suite().afcs.disconnected(), None);
 }
 
 /// A keyboard may take most of a second until it repeats a key for the first time.
@@ -154,11 +163,11 @@ fn a_late_repeat_of_the_disconnect_silences_nothing_and_a_second_press_does() {
         together.msfs.press("AUTOPILOT_OFF");
         together.fly(after_s);
         let suite = together.host.suite();
-        assert!(!suite.afcs.engaged && suite.afcs.disconnect.is_some());
+        assert!(!suite.afcs.is_engaged() && suite.afcs.disconnected().is_some());
         assert!(!suite.sensed.servos.disconnect_held, "the servos are free");
         together.msfs.press("AUTOPILOT_OFF");
         together.fly(0.2);
-        let alert = together.host.suite().afcs.disconnect;
+        let alert = together.host.suite().afcs.disconnected();
         assert_eq!(alert.is_some(), alerts, "{after_s} s later: {alert:?}");
     }
 }
@@ -168,7 +177,7 @@ fn the_trim_switch_on_the_yoke_disconnects_and_moves_the_trim_once() {
     let mut together = Together::with_the_autopilot();
     together.msfs.press("ELEV_TRIM_UP");
     together.fly(0.2);
-    assert!(!together.host.suite().afcs.engaged);
+    assert!(!together.host.suite().afcs.is_engaged());
     together.attend_until(|msfs| msfs.variables["AILERON POSITION"] == 0.0);
     let trim_deg = together.is("ELEVATOR TRIM POSITION");
     for _ in 0..50 {
@@ -186,13 +195,13 @@ fn the_go_around_button_of_the_aircraft_works_without_a_panel() {
     together.msfs.press("AUTO_THROTTLE_TO_GA");
     together.fly(0.2);
     let afcs = &together.host.suite().afcs;
-    let modes = (afcs.lateral, afcs.vertical);
-    assert_eq!(modes, (Lateral::GoAround, Vertical::GoAround));
-    assert!(afcs.engaged, "this aircraft's autopilot flies it");
+    let modes = (afcs.lateral(), afcs.vertical());
+    assert_eq!(modes, (Some(Lateral::GoAround), Some(Vertical::GoAround)));
+    assert!(afcs.is_engaged(), "this aircraft's autopilot flies it");
     // One press is one, however long it counts as held.
     together.press(Command::Afcs(AfcsKey::Heading));
     together.fly(1.0);
-    assert_eq!(together.host.suite().afcs.lateral, Lateral::Heading);
+    assert_eq!(together.host.suite().afcs.lateral(), Some(Lateral::Heading));
 }
 
 #[test]
@@ -203,10 +212,10 @@ fn the_simulators_own_autopilot_does_not_fly_on_with_ours() {
     together.fly(10.0);
     assert_eq!(together.is("AUTOPILOT MASTER"), 1.0, "it flies alone");
     together.press(Command::Afcs(AfcsKey::Autopilot));
-    together.until(5, |suite| suite.afcs.engaged);
+    together.until(5, |suite| suite.afcs.is_engaged());
     together.fly(0.2);
     assert_eq!(together.is("AUTOPILOT MASTER"), 0.0);
-    assert!(together.host.suite().afcs.engaged);
+    assert!(together.host.suite().afcs.is_engaged());
 }
 
 #[test]

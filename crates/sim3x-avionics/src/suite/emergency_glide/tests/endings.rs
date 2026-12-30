@@ -77,12 +77,12 @@ fn cancelling_brings_the_plan_back_and_leaves_the_aircraft_as_it_flies() {
         let suite = &flier.suite;
         assert_eq!(suite.emergency_glide.active, None);
         assert_eq!(last_sound(&flier), Sound::GlideCancelled);
-        assert!(suite.afcs.engaged);
-        assert_eq!(suite.afcs.lateral, lateral);
-        assert_eq!(suite.afcs.vertical, Vertical::Airspeed);
+        assert!(suite.afcs.is_engaged());
+        assert_eq!(suite.afcs.lateral(), Some(lateral));
+        assert_eq!(suite.afcs.vertical(), Some(Vertical::Airspeed));
         // The wheel was turned five clicks down from the speed of the best glide.
         let wanted_kt = suite.aircraft.glide_kt + 5.0;
-        assert!((suite.afcs.reference.ias_kt - wanted_kt).abs() < 1e-9);
+        assert!((suite.afcs.reference().unwrap().number() - wanted_kt).abs() < 1e-9);
         assert_eq!(suite.fms.source, PlanSource::Navigator);
         assert_eq!(suite.fms.plan, before.plan);
         assert_eq!(suite.fms.leg, before.leg);
@@ -200,9 +200,9 @@ fn a_course_the_crew_chooses_ends_it_and_stays() {
         assert_eq!(suite.fms.leg.as_ref().unwrap().to.ident(), "DELTA");
         assert!(suite.fms.plan.legs.is_empty());
         assert!((scale(&flier) - full_scale).abs() < 1e-9);
-        assert!(suite.afcs.engaged);
-        let modes = (suite.afcs.lateral, suite.afcs.vertical);
-        assert_eq!(modes, (Lateral::Gps, Vertical::Airspeed));
+        assert!(suite.afcs.is_engaged());
+        let modes = (suite.afcs.lateral(), suite.afcs.vertical());
+        assert_eq!(modes, (Some(Lateral::Gps), Some(Vertical::Airspeed)));
         // The autopilot flies there, and no airport is called any more.
         assert_eq!(said(&hear(&mut flier, 90.0)), []);
         let bearing = flier.suite.fms.guidance.unwrap().bearing_deg.unwrap();
@@ -226,10 +226,10 @@ fn it_ends_with_the_navigator_and_the_way_is_flown_on() {
     assert_eq!(suite.fms.source, PlanSource::Internal);
     assert_eq!(suite.fms.leg.as_ref().unwrap().to.ident(), "KTST");
     assert_eq!(
-        (suite.afcs.lateral, suite.afcs.vertical),
-        (Lateral::Gps, Vertical::Glide)
+        (suite.afcs.lateral(), suite.afcs.vertical()),
+        (Some(Lateral::Gps), Some(Vertical::Glide))
     );
-    assert!(suite.afcs.engaged);
+    assert!(suite.afcs.is_engaged());
     assert!(scale(&flier) > 1.0, "{}", scale(&flier));
     // Nor can one be begun without it.
     assert_eq!(ask(&mut flier, Activate), Err(Refusal::NotArmed));
@@ -362,16 +362,16 @@ fn no_altitude_is_captured_until_it_is_cancelled() {
     ask(&mut flier, Activate).unwrap();
     assert!(flier.fly_until(200.0, |flier| flier.altitude_ft < selected - 300.0));
     let afcs = &flier.suite.afcs;
-    assert_eq!(afcs.vertical, Vertical::Glide);
-    assert_eq!(afcs.vertical_armed().count(), 0);
+    assert_eq!(afcs.vertical(), Some(Vertical::Glide));
+    assert_eq!(afcs.vertical_armed().modes().count(), 0);
     let next = flier.altitude_ft - 1_000.0;
     flier.send(Command::Select(Select::Altitude(next)));
     flier.fly(1.0);
-    assert_eq!(flier.suite.afcs.vertical_armed().count(), 0);
+    assert_eq!(flier.suite.afcs.vertical_armed().modes().count(), 0);
     ask(&mut flier, Cancel).unwrap();
-    let armed = |flier: &Flier| flier.suite.afcs.altitude_armed;
+    let armed = |flier: &Flier| flier.suite.afcs.vertical_armed().altitude;
     assert_eq!(armed(&flier), Some(Vertical::SelectedCapture));
-    let captured = |flier: &Flier| flier.suite.afcs.vertical == Vertical::SelectedCapture;
+    let captured = |flier: &Flier| flier.suite.afcs.vertical() == Some(Vertical::SelectedCapture);
     assert!(flier.fly_until(200.0, captured));
     assert!((flier.altitude_ft - next).abs() < 300.0);
 }
@@ -416,7 +416,7 @@ fn a_display_that_starts_again_leaves_the_glide_and_the_plan_put_aside_for_it() 
     flier.send(Command::RestartDisplay);
     flier.fly(5.0);
     assert!(!flier.suite.status.display.is_on());
-    assert!(!flier.suite.afcs.engaged && !flier.suite.afcs.director);
+    assert!(!flier.suite.afcs.is_engaged() && !flier.suite.afcs.director().is_some());
     flier.fly(30.0);
     assert!(flier.suite.status.display.is_on());
     assert_eq!(destination(&flier), Some(to.as_str()));
@@ -437,7 +437,10 @@ fn the_switch_begins_and_ends_a_glide_beside_a_dark_display() {
     flier.fly(1.0);
     assert!(destination(&flier).is_some());
     let afcs = &flier.suite.afcs;
-    assert_eq!((afcs.engaged, afcs.director), (false, false));
+    assert_eq!(
+        (afcs.is_engaged(), afcs.director().is_some()),
+        (false, false)
+    );
     for command in [Activate, Cancel] {
         assert_eq!(ask(&mut flier, command), Err(Refusal::UnitSilent));
     }

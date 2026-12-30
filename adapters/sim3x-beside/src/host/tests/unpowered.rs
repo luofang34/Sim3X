@@ -23,7 +23,7 @@ fn the_servos_let_go_at_once_and_the_panel_goes_dark() {
     let mut bench = Bench::engaged();
     bench.fly_at(0.0, FRAME.as_secs_f64());
     assert_eq!(bench.controls(), [true, false], "in the same frame");
-    assert!(!bench.host.suite().afcs.engaged);
+    assert!(!bench.host.suite().afcs.is_engaged());
     assert!(!bench.is_dark());
     bench.fly_at(0.0, 0.6);
     assert!(bench.is_dark());
@@ -61,22 +61,20 @@ fn a_dip_drops_the_autopilot_and_nothing_else() {
     let suite = bench.host.suite();
     assert!((suite.sensed.uptime_s - uptime_s - 1.4).abs() < 0.01);
     assert_eq!(suite.selections.baro_inhg, 30.12);
-    assert!(!suite.afcs.engaged, "the crew has to engage it again");
-    assert!(suite.afcs.disconnect.is_some(), "and is told of it");
-    // The key silences the alert first, and engages when it is pushed once more.
-    for controls in [&[true, false][..], &[true, false, true]] {
-        bench.command(Command::Afcs(AfcsKey::Autopilot));
-        bench.fly(1.0);
-        assert!(bench.host.suite().afcs.disconnect.is_none());
-        assert_eq!(bench.controls(), controls);
-    }
+    assert!(!suite.afcs.is_engaged(), "the crew has to engage it again");
+    assert!(suite.afcs.disconnected().is_some(), "and is told of it");
+    // The key engages it again at once, and that ends the alert.
+    bench.command(Command::Afcs(AfcsKey::Autopilot));
+    bench.fly(1.0);
+    assert!(bench.host.suite().afcs.disconnected().is_none());
+    assert_eq!(bench.controls(), [true, false, true]);
 }
 
 #[test]
 fn a_starter_drops_nothing() {
     let mut bench = Bench::engaged();
     bench.fly_at(11.0, 5.0);
-    assert!(bench.host.suite().afcs.engaged);
+    assert!(bench.host.suite().afcs.is_engaged());
     assert_eq!(bench.controls(), [true]);
 }
 
@@ -90,12 +88,12 @@ fn the_avionics_start_when_the_power_is_back() {
     assert!(suite.sensed.uptime_s < 1.1, "{}", suite.sensed.uptime_s);
     assert!(suite.sensed.attitude.is_none() && suite.status.aligning);
     assert!(suite.sensed.air.is_some());
-    assert!(!suite.afcs.engaged);
+    assert!(!suite.afcs.is_engaged());
     bench.fly(15.0);
     bench.command(Command::Afcs(AfcsKey::Autopilot));
     bench.fly(1.0);
     assert!(
-        !bench.host.suite().afcs.engaged,
+        !bench.host.suite().afcs.is_engaged(),
         "the reference finds its level first"
     );
     bench.fly(15.0);
@@ -128,7 +126,7 @@ fn an_aircraft_that_tells_of_no_voltage_keeps_its_avionics() {
     let mut bench = Bench::engaged();
     bench.sensed.engine.volts = None;
     bench.fly(2.0);
-    assert!(bench.host.suite().afcs.engaged && !bench.is_dark());
+    assert!(bench.host.suite().afcs.is_engaged() && !bench.is_dark());
 }
 
 #[test]
@@ -157,7 +155,7 @@ fn engages_after(bench: &mut Bench, seconds: f64) -> bool {
     bench.fly(seconds);
     bench.command(Command::Afcs(AfcsKey::Autopilot));
     bench.fly(1.0);
-    bench.host.suite().afcs.engaged
+    bench.host.suite().afcs.is_engaged()
 }
 
 #[test]
@@ -169,7 +167,7 @@ fn an_aircraft_found_in_the_air_has_tested_its_servos_long_ago() {
     gps.at = LatLon::new(46.7, 8.0);
     bench.fly(0.2);
     assert!(
-        !bench.host.suite().afcs.engaged,
+        !bench.host.suite().afcs.is_engaged(),
         "what it held is of the flight before"
     );
     assert!(engages_after(&mut bench, 0.2), "and the crew may engage it");
@@ -180,6 +178,6 @@ fn servos_that_lose_their_power_in_the_air_test_themselves_again() {
     let mut bench = Bench::engaged();
     bench.fly_at(0.0, 20.0);
     bench.fly_at(24.0, 1.0);
-    let status = |bench: &Bench| bench.host.suite().afcs.status();
+    let status = |bench: &Bench| AutopilotStatus::from(&bench.host.suite().afcs.shown());
     assert_eq!(status(&bench), AutopilotStatus::Testing);
 }

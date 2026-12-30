@@ -2,7 +2,7 @@
 
 use sim_avionics_bay::{AxisDemand, ServoDemand, ServoReport, ServoState, TrimSwitch, YokeButtons};
 use sim3x_avionics::sensed::{Servos, Yoke};
-use sim3x_avionics::suite::afcs::{Push, ServoCommands};
+use sim3x_avionics::suite::afcs::{Push, ServoCommands, share_of};
 
 /// What the avionics have `asked`, and the buttons held on the `yoke`, as the aircraft's
 /// servos take it.
@@ -16,7 +16,7 @@ pub fn servo_demand(asked: &ServoCommands, yoke: Yoke) -> ServoDemand {
         }),
         (None, Some(push)) => Some(AxisDemand {
             attitude_deg: push.toward_deg,
-            share: push.share(),
+            share: share_of(&push),
         }),
         (None, None) => None,
     };

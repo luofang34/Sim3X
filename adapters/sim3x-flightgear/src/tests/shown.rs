@@ -85,7 +85,7 @@ fn the_word_of_the_trim_is_the_one_that_is_wanted() {
         let mut aboard = Aboard::of(&aircraft.tree);
         aboard.send(Command::Afcs(AfcsKey::Autopilot));
         aboard.read(&aircraft.tree, aircraft.servos.report(Yoke::default()));
-        assert!(aboard.suite.afcs.engaged);
+        assert!(aboard.suite.afcs.is_engaged());
         let screen = aboard.screen();
         let words = screen.words(ALL);
         assert!(words.contains(&wanted), "{wanted}: {words:?}");

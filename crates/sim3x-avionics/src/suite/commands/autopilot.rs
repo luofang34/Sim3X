@@ -3,7 +3,8 @@
 use crate::navdata::NavDb;
 use crate::refusal::{DirectorRefusal, Refusal};
 use crate::suite::Suite;
-use crate::suite::afcs::{self, AfcsKey, DescentBar, ReceiverBar};
+use crate::suite::afcs::inputs::{Controller, DescentBar, Inputs, ReceiverBar};
+use crate::suite::afcs::{self, AfcsKey, Answer};
 use crate::suite::beside::Beside;
 
 /// The crew is told less than the autopilot knows: one word stands for whichever sensor is
@@ -14,7 +15,7 @@ impl From<afcs::Refusal> for Refusal {
         match why {
             Why::NoAttitude | Why::NoAirData | Why::NoHeading => Self::AttitudeOrAirDataInvalid,
             Why::NotFitted => Self::NotInstalled,
-            Why::ServosNotReady => Self::ServosUnavailable,
+            Why::ServosNotReady | Why::NoAutopilot | Why::TestFailed => Self::ServosUnavailable,
             Why::TestRuns => Self::PreflightTest,
             Why::NoGuidance => Self::NoGuidance,
             Why::NoPosition | Why::Receiver(ReceiverBar::NoPosition) => Self::NoPosition,
@@ -26,9 +27,9 @@ impl From<afcs::Refusal> for Refusal {
             Why::NothingToAdjust => DirectorRefusal::NothingToAdjust.into(),
             Why::NoPath => DirectorRefusal::NoPath.into(),
             Why::OnGround => DirectorRefusal::OnGround.into(),
-            Why::Descent(DescentBar::NoPath) => DirectorRefusal::NoVerticalPath.into(),
             Why::Descent(DescentBar::DeadReckoning) => DirectorRefusal::DeadReckoning.into(),
             Why::Descent(DescentBar::ParallelTrack) => DirectorRefusal::ParallelTrack.into(),
+            Why::Descent(_) => DirectorRefusal::NoVerticalPath.into(),
             Why::DescentNotAlongPlan => DirectorRefusal::NotOnGps.into(),
             Why::DescentWithReceiver => DirectorRefusal::SourceNotGps.into(),
             Why::DescentWithHeldCourse => DirectorRefusal::CourseHeld.into(),
@@ -42,26 +43,43 @@ impl Suite {
     /// Whether the director would do something with `key` now.
     #[must_use]
     pub fn would_take(&self, key: AfcsKey) -> bool {
-        self.aircraft.has_own_autopilot() && self.afcs.clone().press(key, &self.situation()).is_ok()
+        let inputs = self.inputs(self.afcs.now());
+        self.afcs.would_take(self.meant_by(key, &inputs), &inputs)
     }
 
-    /// Presses a key on a copy of the director, which is kept if the key did something.
+    /// What a press of `key` asks for. After the crew has disconnected the autopilot the first
+    /// press of its key ends the alert, and only the next one engages it (190-02472-00 Rev. G,
+    /// section 9.2, "Disengaging the Autopilot").
+    fn meant_by(&self, key: AfcsKey, inputs: &Inputs) -> AfcsKey {
+        let alert = self.afcs.disconnected();
+        let is_by_hand = alert.is_some_and(|alert| !alert.by_itself);
+        let is_heard = inputs.units.autopilot != Controller::Unpowered;
+        match key {
+            AfcsKey::Autopilot if is_by_hand && is_heard => AfcsKey::Acknowledge,
+            _ => key,
+        }
+    }
+
+    /// Presses `key`. The autopilot is as it was where the key is refused.
     pub(in crate::suite) fn press(
         &mut self,
         key: AfcsKey,
         db: &dyn NavDb,
         beside: &mut dyn Beside,
     ) -> Result<(), Refusal> {
-        if !self.aircraft.has_own_autopilot() {
-            return Err(Refusal::NotInstalled);
-        }
-        let mut afcs = self.afcs.clone();
-        afcs.press(key, &self.situation())?;
-        self.go_on_with(afcs);
-        if key == AfcsKey::TakeoffGoAround && !self.sensed.on_ground {
+        if self.press_afcs(key)?.fly_missed {
             self.go_missed(db, beside);
         }
         Ok(())
+    }
+
+    /// Presses `key` for what it does to the autopilot alone.
+    pub(in crate::suite) fn press_afcs(&mut self, key: AfcsKey) -> Result<Answer, afcs::Refusal> {
+        let inputs = self.inputs(self.afcs.now());
+        let before = self.afcs.shown();
+        let answer = self.afcs.press(self.meant_by(key, &inputs), &inputs)?;
+        self.tell_what_let_go(&before);
+        Ok(answer)
     }
 
     /// Going around on an approach with guidance chooses its missed approach.
