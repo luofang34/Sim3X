@@ -1,6 +1,7 @@
 //! The units and the display together, as a host steps them.
 
 mod map;
+mod minimums;
 mod navigator;
 mod one_truth;
 mod plan;
