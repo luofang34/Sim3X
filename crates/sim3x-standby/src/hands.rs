@@ -2,7 +2,7 @@
 
 use avionics_base::readings::{AltimeterSetting, PressureUnit};
 
-use crate::{Inputs, LightLevel, MenuItem, StandbyDisplay, Window};
+use crate::{Inputs, LightLevel, MenuItem, Page, StandbyDisplay, Window};
 
 /// `clicks` as far as one turn can hold them.
 fn few(clicks: i32) -> i8 {
@@ -19,11 +19,18 @@ impl StandbyDisplay {
             return;
         };
         match &mut self.window {
+            None if shows.page == Page::Hsi => {
+                // Sec. 2.2.2: turning the knob on the HSI page adjusts selected heading/track.
+                self.bugs.turn_heading(few(clicks), shows.direction_deg());
+                self.heading_marked_s = 0.0;
+            }
             None => {
                 let turned = self.setting.turned(few(clicks), PressureUnit::Inches);
                 self.set(turned, false);
             }
-            Some(Window::Menu(at)) => *at = at.turned(clicks, self.notices.any()),
+            Some(Window::Menu(at)) => {
+                *at = at.turned(clicks, self.notices.any(), !self.setup.hsi_disabled);
+            }
             Some(Window::Messages) => {}
             Some(Window::Heading) => {
                 self.bugs.turn_heading(few(clicks), shows.direction_deg());
@@ -78,10 +85,13 @@ impl StandbyDisplay {
     }
 
     /// Follows the knob as it is pressed, held and let go of. Where a value is selected a short press
-    /// is done with it, and a long one takes over the present one (sec. 2.1.3 and 2.1.5).
+    /// is done with it, and a long one takes over the present one (sec. 2.1.3 and 2.1.5). On the HSI
+    /// page a long press syncs heading/track while a short press opens the menu (sec. 2.2.2).
     pub(crate) fn follow_knob(&mut self, inputs: &Inputs, step_s: f64) {
         let is_pressed = self.knob.follow(inputs.knob_is_down, true);
-        if !matches!(self.window, Some(Window::Heading | Window::Altitude)) {
+        let hsi_sync = self.window.is_none() && self.page == Page::Hsi && !self.setup.hsi_disabled;
+        let syncing = matches!(self.window, Some(Window::Heading | Window::Altitude)) || hsi_sync;
+        if !syncing {
             self.knob_held_s = None;
             if is_pressed {
                 self.window = self.pushed();
@@ -97,13 +107,20 @@ impl StandbyDisplay {
         };
         if !inputs.knob_is_down {
             self.knob_held_s = None;
-            self.window = None;
+            self.window = if hsi_sync { self.pushed() } else { None };
             return;
         }
         *held_s += step_s;
         if *held_s >= self.setup.limits.syncs_after_s {
             self.knob_held_s = None;
-            self.take_present_value();
+            if hsi_sync {
+                if let Some(deg) = self.view().and_then(|view| view.direction_deg()) {
+                    self.bugs.select_heading(deg);
+                    self.heading_marked_s = 0.0;
+                }
+            } else {
+                self.take_present_value();
+            }
         }
     }
 
@@ -119,6 +136,13 @@ impl StandbyDisplay {
                 MenuItem::Message => Some(Window::Messages),
                 MenuItem::Heading => Some(Window::Heading),
                 MenuItem::Altitude => Some(Window::Altitude),
+                MenuItem::Page => {
+                    self.page = match self.page {
+                        Page::Pfd => Page::Hsi,
+                        Page::Hsi => Page::Pfd,
+                    };
+                    None
+                }
             },
             Some(_) => None,
         }

@@ -13,7 +13,7 @@ use crate::battery::Battery;
 use crate::bugs::Bugs;
 use crate::trend::Trend;
 use crate::view::{AirView, Horizon, View};
-use crate::{BatteryShown, Inputs, LightLevel, MenuItem, Message, Setup, Window};
+use crate::{BatteryShown, Inputs, LightLevel, MenuItem, Message, Page, Setup, Window};
 
 /// The setting of the standard atmosphere, hundredths of an inch of mercury.
 const STANDARD: u16 = 2_992;
@@ -62,6 +62,7 @@ pub struct StandbyDisplay {
     trend: Trend,
     pub(crate) bugs: Bugs,
     pub(crate) notices: Notices<Message, 3>,
+    pub(crate) page: Page,
     pub(crate) window: Option<Window>,
     pub(crate) level: LightLevel,
     /// What it was told of the light in the cockpit.
@@ -91,6 +92,7 @@ impl StandbyDisplay {
             trend: Trend::default(),
             bugs: Bugs::default(),
             notices: Notices::of(Message::ALL),
+            page: Page::Pfd,
             window: None,
             level: LightLevel::default(),
             cockpit_light: None,
@@ -185,6 +187,7 @@ impl StandbyDisplay {
         self.trend = Trend::default();
         self.bugs = Bugs::default();
         self.notices.follow(|_| false);
+        self.page = Page::Pfd;
         self.window = None;
         self.level = LightLevel::default();
         self.shows = None;
@@ -218,6 +221,12 @@ impl StandbyDisplay {
             *place = Some(message);
         }
         View {
+            page: if self.setup.hsi_disabled {
+                Page::Pfd
+            } else {
+                self.page
+            },
+            hsi_enabled: !self.setup.hsi_disabled,
             horizon,
             // It finds the level in which the field lies by the same sensors.
             heading: inputs.heading.filter(|_| horizon != Horizon::Failed),

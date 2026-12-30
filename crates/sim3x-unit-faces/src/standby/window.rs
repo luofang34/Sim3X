@@ -3,7 +3,7 @@
 //! altitude: they are like the window for the heading.
 
 use sim_glass::{Canvas, Point, Rect, Rgba8, Theme, pt};
-use sim3x_standby::{LightLevel, MenuItem, Message, View, Window};
+use sim3x_standby::{LightLevel, MenuItem, Message, Page, View, Window};
 
 use crate::faces::bold;
 
@@ -14,10 +14,13 @@ const FOOT: f32 = SCREEN[1] as f32;
 /// The edges of windows and boxes, and how round their corners are.
 const LINE: f32 = 4.0;
 const ROUND: f32 = 5.0;
-/// The menu, its boxes, and how far apart they stand.
+/// The menu and its inner box area.
 const MENU: Rect = Rect::new(2.0, 356.0, 636.0, 120.0);
-const BOX: Rect = Rect::new(16.0, 368.0, 142.0, 94.0);
-const APART: f32 = 152.0;
+const BOX_LEFT: f32 = 14.0;
+const BOX_TOP: f32 = 368.0;
+const BOX_H: f32 = 94.0;
+const BOX_GAP: f32 = 10.0;
+const BOX_SPAN: f32 = 612.0;
 /// Where in a box its name stands and what it holds.
 const NAME: f32 = 20.0;
 const VALUE: f32 = 62.0;
@@ -84,12 +87,16 @@ fn field(canvas: &mut Canvas<'_>, over: Rect, edge: Rgba8) {
     canvas.rounded(over, ROUND, None, Some((LINE, edge)));
 }
 
-/// Fig. 1-15 and 1-18.
+/// Figs. 1-15, 1-16 and 1-18.
 fn menu(canvas: &mut Canvas<'_>, view: &View, at: MenuItem) {
     canvas.rounded(MENU, ROUND, Some(Theme::BLACK), Some((LINE, EDGE)));
     let has_message = view.messages.iter().any(Option::is_some);
-    let mut over = BOX;
-    for item in MenuItem::of(has_message) {
+    let items: Vec<MenuItem> = MenuItem::of(has_message, view.hsi_enabled).collect();
+    let count = items.len().max(1) as f32;
+    let width = (BOX_SPAN - BOX_GAP * (count - 1.0)) / count;
+    let value_size = if items.len() >= 5 { 21.0 } else { 24.0 };
+    let mut over = Rect::new(BOX_LEFT, BOX_TOP, width, BOX_H);
+    for item in items {
         let edge = if item == at { Theme::CYAN } else { EDGE };
         field(canvas, over, edge);
         let middle = over.centre().x;
@@ -99,6 +106,8 @@ fn menu(canvas: &mut Canvas<'_>, view: &View, at: MenuItem) {
             MenuItem::Heading if view.heading.is_none() => "Track",
             MenuItem::Heading => "Heading",
             MenuItem::Altitude => "Altitude",
+            MenuItem::Page if view.page == Page::Pfd => "HSI",
+            MenuItem::Page => "PFD",
         };
         canvas.text(pt(middle, over.y + NAME), bold(20.0, Theme::WHITE), name);
         let value = pt(middle, over.y + VALUE);
@@ -109,10 +118,35 @@ fn menu(canvas: &mut Canvas<'_>, view: &View, at: MenuItem) {
                 canvas.rounded(sign, 6.0, Some(SIGN), None);
                 exclamation(canvas, value, Theme::WHITE);
             }
-            MenuItem::Heading => degrees(canvas, value, 24.0, view.heading_bug),
-            MenuItem::Altitude => feet(canvas, value, 24.0, view),
+            MenuItem::Heading => degrees(canvas, value, value_size, view.heading_bug),
+            MenuItem::Altitude => feet(canvas, value, value_size, view),
+            MenuItem::Page => page_icon(canvas, value, view.page),
         }
-        over.x += APART;
+        over.x += width + BOX_GAP;
+    }
+}
+
+/// Miniature compass rose for `HSI` or horizon box for `PFD` (figs. 1-15 and 1-16).
+fn page_icon(canvas: &mut Canvas<'_>, at: Point, shown: Page) {
+    match shown {
+        Page::Pfd => {
+            canvas.ring(at, 18.0, 2.0, Theme::WHITE);
+            canvas.ring(at, 5.0, 2.0, Theme::MAGENTA);
+            canvas.line(
+                pt(at.x, at.y - 18.0),
+                pt(at.x, at.y + 18.0),
+                1.5,
+                Theme::WHITE,
+            );
+        }
+        Page::Hsi => {
+            let icon = Rect::centred(at, 44.0, 34.0);
+            let (sky, ground) = icon.split_top(17.0);
+            canvas.fill(sky, Rgba8::rgb(46, 99, 204));
+            canvas.fill(ground, Rgba8::rgb(138, 92, 24));
+            canvas.line(pt(icon.x, at.y), pt(icon.right(), at.y), 1.5, Theme::WHITE);
+            canvas.frame(icon, 1.5, Theme::WHITE);
+        }
     }
 }
 

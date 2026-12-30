@@ -14,13 +14,14 @@ mod attitude;
 mod battery;
 mod failed;
 mod heading;
+mod hsi;
 mod symbol;
 mod vertical;
 mod window;
 
 use avionics_scales::scales::{Mark, Marks};
 use sim_glass::{Canvas, Point, Rect, Rgba8, Text, Theme, pt};
-use sim3x_standby::{Horizon, View};
+use sim3x_standby::{Horizon, Page, View};
 
 use crate::faces::whole;
 
@@ -48,6 +49,17 @@ const DULL: Rgba8 = Theme::LABEL;
 /// Draws the screen of a unit that is on.
 pub(crate) fn draw(canvas: &mut Canvas<'_>, view: &View) {
     canvas.fill(whole(SCREEN), Theme::BLACK);
+    if view.page == Page::Hsi {
+        hsi::draw(canvas, view);
+        if let Some(battery) = &view.battery {
+            battery::draw(canvas, battery);
+        }
+        if view.message_is_lit {
+            window::message_sign(canvas);
+        }
+        window::draw(canvas, view);
+        return;
+    }
     let attitude = view.horizon.attitude();
     if let Some(attitude) = &attitude {
         attitude::outside(canvas, BETWEEN, attitude, &attitude::BRIGHT);

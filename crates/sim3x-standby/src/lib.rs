@@ -14,8 +14,8 @@
 //! follows 190-01112-12 Rev. M, by section. Where a comment says "assumed", no document that was
 //! searched settles the point.
 //!
-//! Not in it yet: the page of the compass, which an installer can leave out, with its place in the
-//! menu and its setup (sec. 1.5.1), and all that comes from an autopilot or from navigation, with the
+//! Not in it yet: the setup menu (sec. 1.5.1), navigation course deviation / bearing pointers on
+//! the HSI page (sec. 2.2.1), and all that comes from an autopilot or from navigation, with the
 //! places in the menu that belong to those.
 #![no_std]
 
@@ -41,4 +41,4 @@ pub use message::Message;
 pub use setup::{BatteryShown, Limits, REFERENCES, Reference, Setup, Speeds};
 pub use standby::{Memory, StandbyDisplay};
 pub use view::{AirView, Horizon, View};
-pub use window::{LightLevel, MenuItem, Window};
+pub use window::{LightLevel, MenuItem, Page, Window};

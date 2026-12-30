@@ -3,7 +3,7 @@
 use avionics_base::readings::AltimeterSetting;
 
 use crate::{
-    AltitudeBug, Attitude, BatteryView, Ground, Heading, LightLevel, Message, REFERENCES,
+    AltitudeBug, Attitude, BatteryView, Ground, Heading, LightLevel, Message, Page, REFERENCES,
     Reference, Speeds, Window,
 };
 
@@ -47,6 +47,10 @@ pub struct AirView {
 /// What stands on its screen while it is on.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct View {
+    /// Which main page is shown (sec. 1.5.1).
+    pub page: Page,
+    /// Whether the HSI page is enabled in setup (sec. 1.5.1 and 2.2).
+    pub hsi_enabled: bool,
     /// The attitude.
     pub horizon: Horizon,
     /// The magnetic heading.
