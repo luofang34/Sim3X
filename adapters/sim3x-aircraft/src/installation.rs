@@ -34,6 +34,7 @@ use sim3x_stations::{Ground, on_the_panel_lux};
 use crate::alignment::Alignment;
 use crate::data_link::{self, DataLink};
 use crate::failing::taken_in;
+use crate::lights::{Following, LightWiring};
 use crate::radio::Receivers;
 use crate::reference::ServoReference;
 use crate::standby::StandbyInstrument;
@@ -72,6 +73,8 @@ pub struct Installation {
     pub suite: Suite,
     /// The units that have failed. The avionics are not told: they notice what is missing.
     pub failures: Failures,
+    /// Which units are wired to a dimmer of the cockpit's lights.
+    pub lights: LightWiring,
     /// The primary units.
     units: Option<Sensors>,
     alignment: Alignment,
@@ -88,6 +91,7 @@ pub struct Installation {
     ground: Ground,
     voice: VoiceRadios,
     power: Power,
+    following: Following,
     has_started: bool,
     servo_reference: ServoReference,
     uptime_s: f64,
@@ -107,6 +111,7 @@ impl Installation {
         Self {
             suite,
             failures: Failures::default(),
+            lights: LightWiring::NONE,
             units: measured::units(),
             alignment: Alignment::new(uptime_s),
             standby: StandbyInstrument::default(),
@@ -119,6 +124,7 @@ impl Installation {
             ground: Ground::default(),
             voice: VoiceRadios::default(),
             power: Power::default(),
+            following: Following::default(),
             has_started: false,
             servo_reference: ServoReference::default(),
             uptime_s,
@@ -147,6 +153,7 @@ impl Installation {
             Supply::Works | Supply::Dips => {}
         }
         self.uptime_s += dt_s;
+        self.following.step(&self.lights, &readings.electrics, dt_s);
         self.stack.work_plan(&mut self.suite, db);
         // Airports read out their weather on the radio, whatever has failed of the data link.
         let field = readings.ground_weather;
@@ -350,7 +357,7 @@ impl Installation {
             on_ground,
             marker: self.receivers.marker(&self.suite, &sensors.antenna, dt_s),
             servos: readings.servos,
-            light_bus: readings.cockpit.light_bus,
+            light_bus: self.following.displays(),
             devices: readings.cockpit.devices.clone(),
             cockpit_lux: Some(cockpit_lux(sensors)),
             faults: faults(reference.is_none(), utc_s),

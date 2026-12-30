@@ -3,6 +3,7 @@
 use std::rc::Rc;
 
 use sim_avionics_bay::{AvionicsMaker, InstalledAvionics, PanelControl, PanelLamp, PowerOn, Tail};
+use sim3x_aircraft::LightWiring;
 use sim3x_avionics::aircraft::{Aircraft, c172s, n642sp};
 use sim3x_stack::{Fitting, aircraft};
 use simulate_app::Equipment;
@@ -20,12 +21,16 @@ struct Equipped {
     installed: fn() -> Aircraft,
     /// The units it has beside the display.
     beside: fn() -> Fitting,
+    /// Which of its units are wired to a dimmer of its lights.
+    lights: LightWiring,
 }
 
 const EQUIPPED: [Equipped; 1] = [Equipped {
     tail: ("c172s", "n642sp"),
     installed: n642sp,
     beside: aircraft::n642sp,
+    // It has two dimmers. Which of its units are wired to one, and to which, is not known.
+    lights: LightWiring::NONE,
 }];
 
 /// What `tail` has of the flight deck, if it is aboard there.
@@ -86,7 +91,8 @@ impl AvionicsMaker for Maker {
         let aircraft = set_up_in(tail).unwrap_or_else(|| c172s(tail.registration));
         let suite = self.0.wake(aircraft);
         let aboard = Rc::clone(&self.0);
-        let fitted = (suite, beside_in(tail));
+        let lights = equipped(tail).map_or(LightWiring::NONE, |equipped| equipped.lights);
+        let fitted = (suite, beside_in(tail), lights);
         Box::new(FlightDeck::on(aboard, fitted, database, power))
     }
 }

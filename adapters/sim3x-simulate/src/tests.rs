@@ -10,6 +10,7 @@ mod elsewhere;
 mod faults;
 mod flight;
 mod lamps;
+mod lights;
 mod on_screen;
 mod pictures;
 mod route;
