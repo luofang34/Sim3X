@@ -67,6 +67,7 @@ fn the_page_tells_how_far_the_receiver_is_with_each_satellite() {
         seen(12, Reception::Excluded),
         seen(19, Reception::Ready),
         seen(24, Reception::Used),
+        seen(33, Reception::Ready),
         seen(46, Reception::Used),
     ]);
     bench.step();
@@ -77,16 +78,18 @@ fn the_page_tells_how_far_the_receiver_is_with_each_satellite() {
             (3, Tracking::Searching, 0.0, false),
             (7, Tracking::Collecting, full, false),
             (12, Tracking::Excluded, full, false),
-            (19, Tracking::Ready, full, false),
+            (19, Tracking::Ready, full, true),
             (24, Tracking::Used, full, true),
+            (33, Tracking::Ready, full, false),
             (46, Tracking::Used, full, true),
         ]
     );
     bench.readings.navigator.fix.as_mut().unwrap().augmented = false;
     bench.step();
-    let [.., corrected, sender] = shown(&bench)[..] else {
+    let [.., ready, corrected, _, sender] = shown(&bench)[..] else {
         panic!("too few");
     };
+    assert_eq!(ready, (19, Tracking::Ready, full, false));
     assert_eq!(corrected, (24, Tracking::Used, full, false));
     assert_eq!(sender, (46, Tracking::Ready, full, false));
     bench.readings.navigator.fix = None;
@@ -154,4 +157,18 @@ fn the_navigator_loses_the_satellites_that_a_failure_takes_away() {
     assert_eq!(left(Failure::Navigator(NavigatorFailure::Position)), none);
     let (used, _) = satellites(SatelliteFailure::Receiver);
     assert_eq!(used, [all, [46].into()].concat(), "that of the display");
+}
+
+/// It looks for all of them again, so none has a bar, whatever the display hears.
+#[test]
+fn a_unit_whose_own_receiver_has_failed_hears_no_satellite() {
+    let mut bench = on_the_page();
+    bench.told.navigator =
+        ToNavigator::default().seeing(&[seen(5, Reception::Ready), seen(24, Reception::Used)]);
+    bench
+        .failures
+        .fail(Failure::Navigator(NavigatorFailure::Position));
+    bench.step();
+    let sought = |number| (number, Tracking::Searching, 0.0, false);
+    assert_eq!(shown(&bench), [5, 24].map(sought));
 }

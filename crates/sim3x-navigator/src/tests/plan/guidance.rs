@@ -136,6 +136,22 @@ fn it_shows_the_leg_that_is_flown_and_six_values() {
     );
 }
 
+// NGP-001, fig. 15-6
+#[test]
+fn the_page_with_the_satellites_has_the_phase_of_flight() {
+    let mut bench = flying(leg(), setup());
+    let phase = |bench: &Bench| match bench.page() {
+        PageView::GpsStatus(page) => page.phase,
+        other => panic!("{other:?}"),
+    };
+    bench.touch(Touch::Home(HomeKey::System)).unwrap();
+    bench.touch(Touch::System(SystemKey::GpsStatus)).unwrap();
+    assert_eq!(phase(&bench), Some(text("TERM")));
+    bench.inputs.leg.as_mut().unwrap().guidance = None;
+    bench.wait(STEP_S);
+    assert_eq!(phase(&bench), None);
+}
+
 // NGP-022
 #[test]
 fn without_a_position_nothing_guides() {

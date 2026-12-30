@@ -14,13 +14,18 @@ use crate::faces::bold;
 const SKY: Rect = Rect::new(72.0, 26.0, 124.0, 126.0);
 const HORIZON: f32 = 52.0;
 /// The columns of the values with the room in them, and the rows of their names. A value stands
-/// under its name.
-const COLUMNS: [[f32; 2]; 3] = [[206.0, 128.0], [338.0, 70.0], [412.0, 56.0]];
-const ROWS: [f32; 2] = [36.0, 90.0];
-const UNDER: f32 = 20.0;
+/// under its name. The place is lower than the row beside it, as it has two lines.
+const COLUMNS: [[f32; 2]; 3] = [[206.0, 124.0], [340.0, 68.0], [412.0, 56.0]];
+const ROWS: [f32; 3] = [35.0, 77.0, 119.0];
+const PLACE: f32 = 86.0;
+const UNDER: f32 = 19.0;
+/// The line between what the receiver has found and how good it is.
+const BETWEEN: Rect = Rect::new(334.0, 30.0, 1.0, 118.0);
 /// The bars: the room for the highest, and how far under them the numbers stand.
 const BARS: Rect = Rect::new(74.0, 162.0, 394.0, 66.0);
 const NUMBERS: f32 = 10.0;
+/// The parts into which lines divide the height of a full bar.
+const PARTS: u8 = 4;
 
 pub(super) fn draw(canvas: &mut Canvas<'_>, page: &GpsStatusView, writing: &Writing) {
     title(canvas, &name(SystemPage::Main(SystemKey::GpsStatus)));
@@ -66,7 +71,7 @@ fn tag(canvas: &mut Canvas<'_>, at: Point, satellite: &Satellite) {
 
 fn values(canvas: &mut Canvas<'_>, page: &GpsStatusView, writing: &Writing) {
     let [[left, wide], middle, right] = COLUMNS;
-    let [upper, lower] = ROWS;
+    let [upper, lower, last] = ROWS;
     value(
         canvas,
         pt(left, upper),
@@ -78,10 +83,11 @@ fn values(canvas: &mut Canvas<'_>, page: &GpsStatusView, writing: &Writing) {
         ["_ __\u{b0}__.__'".to_owned(), "____\u{b0}__.__'".to_owned()],
         |position| position.map(|angle| angle.to_string()),
     );
-    value(canvas, pt(left, lower), wide, "Position", &latitude);
+    value(canvas, pt(left, PLACE), wide, "Position", &latitude);
     let style = bold(PageCaps::ROW, Theme::WHITE).left();
-    let under = pt(left, lower + 2.0 * UNDER);
+    let under = pt(left, PLACE + 2.0 * UNDER);
     canvas.text_fitted(under, style, wide, &longitude);
+    canvas.fill(BETWEEN, Theme::FRAME);
     let quality = |written: &dyn Fn(Quality) -> Option<String>| {
         let quality = page.quality.and_then(written);
         quality.unwrap_or_else(|| "____".to_owned())
@@ -115,6 +121,18 @@ fn values(canvas: &mut Canvas<'_>, page: &GpsStatusView, writing: &Writing) {
     for ([x, room], y, name, written) in given {
         value(canvas, pt(x, y), room, name, &written);
     }
+    let ([from, _], [to, wide]) = (middle, right);
+    let room = to + wide - from;
+    let label = bold(PageCaps::LABEL, Theme::LABEL).left();
+    canvas.text_fitted(pt(from, last), label, room, "Phase of Flight");
+    let phase = page.phase.as_ref().map_or("____", |phase| phase.as_str());
+    let ink = if page.phase.is_some() {
+        Theme::GREEN
+    } else {
+        Theme::WHITE
+    };
+    let style = bold(PageCaps::ROW, ink).left();
+    measured(canvas, pt(from, last + UNDER), style, room, phase);
 }
 
 /// A name, and under it a value.
@@ -125,7 +143,8 @@ fn value(canvas: &mut Canvas<'_>, at: Point, room: f32, name: &str, written: &st
     measured(canvas, pt(at.x, at.y + UNDER), style, room, written);
 }
 
-/// One bar for each satellite, as high as its signal is strong.
+/// One bar for each satellite, as high as its signal is strong, before the lines by which its
+/// height is judged.
 fn bars(canvas: &mut Canvas<'_>, satellites: &[Option<Satellite>; SATELLITES]) {
     canvas.rounded(
         BARS.inset(-2.0),
@@ -133,6 +152,10 @@ fn bars(canvas: &mut Canvas<'_>, satellites: &[Option<Satellite>; SATELLITES]) {
         Some(Theme::BLACK),
         Some((1.0, Theme::EDGE)),
     );
+    for part in 1..PARTS {
+        let y = BARS.y + BARS.h * f32::from(part) / f32::from(PARTS);
+        canvas.fill(Rect::new(BARS.x, y, BARS.w, 0.5), Theme::EDGE);
+    }
     for (nth, satellite) in satellites.iter().enumerate() {
         let place = BARS.cell([SATELLITES, 1], [nth, 0], 4.0);
         let under = pt(place.centre().x, BARS.bottom() + NUMBERS);
