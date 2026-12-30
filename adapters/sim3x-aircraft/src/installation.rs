@@ -21,8 +21,8 @@ use sim3x_avionics::sensed::failures::Failures;
 use sim3x_avionics::sensed::power::{Power, Supply};
 use sim3x_avionics::sensed::units::RadioUnits;
 use sim3x_avionics::sensed::{
-    Ages, AirData, Attitude, Fault, FaultKind, GpsFix, Navigator, Sensed, Servos, Traffic, Unit,
-    Weather, Yoke,
+    Ages, AirData, Attitude, Fault, FaultKind, GpsFix, Navigator, Satellite, Sensed, Servos,
+    Traffic, Unit, Weather, Yoke,
 };
 use sim3x_avionics::step::Clock;
 use sim3x_avionics::suite::afcs::ServoCommands;
@@ -273,6 +273,7 @@ impl Installation {
             fix: measured::fix(said, now, |at| db.variation_deg(at)),
             utc_s,
             clock_utc_s: Some(clock_utc_s),
+            satellites: satellites::told(said, now),
             ages: Ages {
                 air_s: measured::age_s(readings.air, now),
                 attitude_s: measured::age_s(readings.attitude, now),
@@ -299,12 +300,10 @@ impl Installation {
         let (antenna, place) = (sensors.antenna.position, place_of(sensors));
         let height = (place, above_the_sea_ft(&antenna));
         let link = self.receive(&readings, fix.is_some(), height, db);
-        // The satellites and the stations go by the world's time, whatever the aircraft knows of
-        // it.
-        let world_utc_s = sensors.around.utc.unix_seconds();
         let outside = Outside {
             place: height,
-            utc_s: world_utc_s,
+            // The stations go by the world's time, whatever the aircraft knows of it.
+            utc_s: sensors.around.utc.unix_seconds(),
             field,
             db,
         };
@@ -312,10 +311,9 @@ impl Installation {
         let voices = self
             .voice
             .step(&readings.cockpit, (&self.suite, tuned), &outside, dt_s);
-        let satellites = satellites::in_view(antenna, world_utc_s, fix.is_some());
         let told = Told {
             standby,
-            ..self.told(&readings, voices.talk, &primary, &satellites, db)
+            ..self.told(&readings, voices.talk, &primary, db)
         };
         let (attitude, aligning) = self.alignment.step(reference, dt_s);
         let units = RadioUnits {
@@ -330,7 +328,7 @@ impl Installation {
             aligning,
             gps: fix,
             standby: standby.measured,
-            satellites,
+            satellites: primary.satellites,
             engine: engine::sense(sensors.airframe, &readings.electrics),
             cabin: cabin::sense(&self.suite.aircraft, &sensors.around, &antenna),
             lights_controller: self.suite.aircraft.fitted.lights_controller,
@@ -383,6 +381,8 @@ struct Primary {
     /// What the clock of the satellite receiver shows, which has a battery and goes on without a
     /// fix.
     clock_utc_s: Option<f64>,
+    /// What the receiver says of those that it knows to be over the horizon.
+    satellites: Vec<Satellite>,
     ages: Ages,
 }
 

@@ -2,8 +2,7 @@
 //!
 //! The simulators give a position and say nothing of where it comes from. The satellites are
 //! therefore those of a nominal constellation, six planes on circular orbits, over the place and
-//! at the time that the simulator tells. It is the constellation the avionics' own aircraft
-//! has.
+//! at the time that the simulator tells.
 
 #[cfg(test)]
 mod tests;

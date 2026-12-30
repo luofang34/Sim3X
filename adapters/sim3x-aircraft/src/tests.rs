@@ -3,7 +3,7 @@
 //! would see it; they are not the tuning's.
 
 use avionics_simulate::Electrics;
-use glam::DQuat;
+use glam::{DQuat, DVec3};
 use sim_atmosphere::GeoidStandardAtmosphere;
 use sim_avionics_bay::{AirData, Attitude, SatelliteFix, SatelliteReceiver, StandbyReadings};
 use sim_core::{
@@ -15,7 +15,7 @@ use sim_flight_chain::{
     c172_sensor_suite,
 };
 use sim_geo::{Geodetic, LocalFrame, UtcTime, ecef_to_geodetic, egm96_undulation_m};
-use sim_gnss::Bounds;
+use sim_gnss::{Bounds, Receiver, SatelliteInView, Stage};
 use sim_navaids::{Listener, RunwayInUse};
 use sim_rf::{RadarSurface, RfScene, SurfaceKind, SurfacePatch};
 use sim_scenery::SceneryError;
@@ -141,6 +141,10 @@ struct Flown {
     hands: ControlInputs,
     asked: ServoCommands,
     air: Option<AirDataSample>,
+    /// The satellite receiver, which tells how far it is with each satellite.
+    receiver: Receiver,
+    /// What it says of them instead.
+    says_of_them: Option<Vec<SatelliteInView>>,
     broken: Broken,
     /// What the aeroplane tells of its buses.
     electrics: Electrics,
@@ -207,6 +211,8 @@ impl Flown {
             hands,
             asked: ServoCommands::default(),
             air: None,
+            receiver: Receiver::default(),
+            says_of_them: None,
             broken: Broken::default(),
             electrics: Electrics::default(),
             weather: false,
@@ -249,9 +255,10 @@ impl Flown {
         }
         let sky = GeoidStandardAtmosphere::new();
         let measured = self.measured();
+        let satellites = self.satellites(&sky);
         let receivers = [SatelliteReceiver {
             fix: measured.fix,
-            satellites: &[],
+            satellites: &satellites,
         }];
         let readings = Readings {
             sensors: sim_avionics_bay::Readings {
@@ -283,6 +290,32 @@ impl Flown {
             electrics: self.electrics,
         };
         self.asked = self.deck.step(readings, &self.world, STEP_S);
+    }
+
+    /// The satellites as the receiver has them now. One that is silent tells of none, and one
+    /// without a fix uses none.
+    fn satellites(&mut self, sky: &GeoidStandardAtmosphere) -> Vec<SatelliteInView> {
+        let state = self.board.true_state();
+        let position = ecef_to_geodetic(state.position_ecef);
+        let back = state.attitude * DVec3::NEG_Z;
+        let scene = around(sky, START_UNIX_S + self.elapsed_s);
+        self.receiver
+            .advance(self.now(), &position, back, scene)
+            .unwrap();
+        if let Some(told) = &self.says_of_them {
+            return told.clone();
+        }
+        let mut in_view = self.receiver.in_view().to_vec();
+        if self.broken.receiver_silent {
+            in_view.clear();
+        }
+        for one in in_view.iter_mut().filter(|_| self.broken.no_fix) {
+            one.corrected = false;
+            if one.stage == Stage::Used {
+                one.stage = Stage::Ready;
+            }
+        }
+        in_view
     }
 
     /// What the units of the aeroplane measure now, with what is broken outside them.
