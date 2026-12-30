@@ -38,6 +38,9 @@ pub(super) enum Look {
     Titled(String, &'static str),
 }
 
+/// How far apart the two lines of a long value stand.
+const VALUE_LINE: f32 = 20.0;
+
 /// What stands on a key for a way to fly.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Sign {
@@ -180,7 +183,8 @@ impl Key {
     }
 }
 
-/// A value under its name on the key at `rect`, which `works` or is dead.
+/// A value under its name on the key at `rect`, which `works` or is dead. A long one can have two
+/// lines (fig. 8-41).
 fn setting(canvas: &mut Canvas<'_>, rect: Rect, text: Text, words: [&str; 2], works: bool) {
     let [above, below] = Ui::<()>::name_and_value(rect);
     let inks = if works {
@@ -191,7 +195,13 @@ fn setting(canvas: &mut Canvas<'_>, rect: Rect, text: Text, words: [&str; 2], wo
     let [name, value] = words;
     let [of_name, of_value] = inks.map(|ink| text.coloured(ink));
     canvas.text_fitted(above.centre(), of_name, above.w, name);
-    measured(canvas, below.centre(), of_value, below.w, value);
+    let at = below.centre();
+    let Some((first, second)) = value.split_once('\n') else {
+        return measured(canvas, at, of_value, below.w, value);
+    };
+    for (line, down) in [(first, -VALUE_LINE / 2.0), (second, VALUE_LINE / 2.0)] {
+        measured(canvas, pt(at.x, at.y + down), of_value, below.w, line);
+    }
 }
 
 /// The points at which a part of the plan begins and ends, and what stands behind those of the

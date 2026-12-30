@@ -1,13 +1,15 @@
 //! What the unit says itself of its map, and what stands on the pages behind its menu. The ground
 //! and everything that lies on it is put there by those who draw it.
 
-use sim3x_lines::{Direction, Height, Latitude, Longitude};
+use sim3x_lines::{Direction, Height, Latitude, Longitude, Miles};
 
-use crate::map::{MapAirways, MapItem, MapPage, MapRange, MapShows, MapTab, MapUp, Zoom};
+use crate::map::{MapAirways, MapItem, MapPage, MapRange, MapShows, MapTab, MapThing, MapUp, Zoom};
 use crate::navigator::Navigator;
 use crate::scroll::Scroll;
+use crate::user::Spot;
 use crate::view::LINES_IN_VIEW;
 
+use super::angle::Angle;
 use super::frame::Right;
 use super::system::FieldView;
 
@@ -41,11 +43,59 @@ pub struct MapPageView {
     pub shows: MapShows,
     /// The values in its corners, row by row. None where the crew wants none.
     pub corners: [Option<FieldView>; 4],
+    /// The crew has moved the map.
+    pub pan: Option<PanView>,
 }
 
-/// Where a map looks, and the aircraft in its middle.
+/// What the map has besides while the crew has moved it (fig. 8-38 to 8-40).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PanView {
+    /// Where the pointer is.
+    pub pointer: Spot,
+    /// The bearing from the aircraft to it, counted as the crew wants it.
+    pub bearing: Option<Angle>,
+    /// How far it is away.
+    pub distance: Option<Miles>,
+    /// What the uppermost key is for. None until somebody has told what lies there.
+    pub key: Option<PanKey>,
+    /// More things lie there, for the key 'Next'.
+    pub has_next: bool,
+}
+
+/// What the uppermost key is for while the map is moved.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum PanKey {
+    /// All that is known of what lies at the pointer.
+    Info(MapThing),
+    /// Nothing with a name lies there, so that a waypoint can be made.
+    Create,
+}
+
+impl PanView {
+    /// What stands over the bearing and the distance.
+    pub const TITLE: &str = "Pan Mode";
+    /// The key under the one for the thing at the pointer.
+    pub const NEXT: &str = "Next";
+    /// And the one under that.
+    pub const EDIT: &str = "Graphically\nEdit FPL";
+}
+
+impl PanKey {
+    /// What the key does.
+    pub const fn as_str(&self) -> &'static str {
+        match self {
+            Self::Info(MapThing::Waypoint(_)) => "Waypoint Info",
+            Self::Info(MapThing::Airspace(_)) => "Airspace Info",
+            Self::Create => "Create\nWaypoint",
+        }
+    }
+}
+
+/// Where a map looks, and the aircraft on it.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MapLooks {
+    /// The middle of the map: the aircraft, unless the crew has moved the map.
+    pub centre: Spot,
     /// Where the aircraft is.
     pub at: (Latitude, Longitude),
     /// How high.
@@ -101,8 +151,8 @@ impl Navigator {
     pub(super) fn map_view(&self, page: MapPage) -> MapView {
         let setup = &self.memory.settings.map;
         match page {
-            MapPage::Shown => MapView::Shown(self.map_shown()),
-            MapPage::Corners => MapView::Corners(self.map_shown()),
+            MapPage::Shown | MapPage::Panned(_) => MapView::Shown(self.map_shown(page)),
+            MapPage::Corners => MapView::Corners(self.map_shown(page)),
             MapPage::Menu => MapView::Menu(setup.declutter),
             MapPage::Overlays => MapView::Overlays(OverlaysView {
                 topography: setup.topography,
@@ -112,22 +162,37 @@ impl Navigator {
         }
     }
 
-    fn map_shown(&self) -> MapPageView {
+    fn map_shown(&self, page: MapPage) -> MapPageView {
         let setup = self.memory.settings.map;
+        let pan = self.pan_view();
         let look = &self.session.map;
         MapPageView {
             range: look.range(),
             is_auto: look.has_zoomed_itself(),
             up: look.up(&setup.own),
-            looks: self.map_looks(),
-            shows: MapShows::new(setup, look.range()),
+            looks: self.map_looks(page),
+            shows: self.map_shows(),
+            // The values would lie under the keys that are there while the map is moved.
             corners: setup
                 .corners
-                .map(|field| (!field.is_off()).then(|| self.view_of(field))),
+                .map(|field| (!field.is_off() && pan.is_none()).then(|| self.view_of(field))),
+            pan,
         }
     }
 
-    fn map_looks(&self) -> Option<MapLooks> {
+    fn pan_view(&self) -> Option<PanView> {
+        let pan = self.pan()?;
+        let pointed = self.pointed();
+        Some(PanView {
+            pointer: pan.pointer,
+            bearing: pointed.and_then(|it| self.angle(it.bearing?)),
+            distance: pointed.and_then(|it| it.distance),
+            key: pointed.map(|it| it.thing.map_or(PanKey::Create, PanKey::Info)),
+            has_next: pointed.is_some_and(|it| it.count > 1),
+        })
+    }
+
+    fn map_looks(&self, page: MapPage) -> Option<MapLooks> {
         let position = self.position()?;
         let own = &self.memory.settings.map.own;
         let look = &self.session.map;
@@ -143,6 +208,7 @@ impl Navigator {
             .zip(speed_kt)
             .map(|(s, kt)| kt * s / hour_s);
         Some(MapLooks {
+            centre: self.middle_of(page)?,
             at: (position.latitude, position.longitude),
             height: position.height,
             up: match look.up(own) {
@@ -176,7 +242,7 @@ impl Navigator {
 
     pub(super) fn right_of_map(&self, page: MapPage) -> Right {
         match page {
-            MapPage::Shown => {
+            MapPage::Shown | MapPage::Panned(_) => {
                 let [closer, farther] =
                     [Zoom::In, Zoom::Out].map(|zoom| self.zoomed(zoom).is_some());
                 Right::Zoom { closer, farther }

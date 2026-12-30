@@ -24,7 +24,7 @@ mod tests;
 mod transponder;
 
 pub use faces::UnitFaces;
-pub use navigator::{MapSight, NavigatorFingers, Nearby, OnMap, SCREEN as NAVIGATOR};
+pub use navigator::{NavigatorFingers, Nearby, OnMap, SCREEN as NAVIGATOR};
 pub use second_radio::SCREEN as SECOND_RADIO;
 pub use standby::SCREEN as STANDBY;
 pub use transponder::SCREEN as TRANSPONDER;

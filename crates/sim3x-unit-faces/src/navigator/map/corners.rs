@@ -8,15 +8,19 @@ use super::super::keys::{Key, Look};
 use super::super::measured::{measured, rimmed};
 use super::super::signs::body;
 use super::super::writing::{Writing, in_lines};
-use super::{LENGTH, MAP};
+use super::{LENGTH, MAP, pan};
 use crate::faces::bold;
 
-/// Where the scale begins, its foot and how tall its ends are.
+/// Where the scale begins, and its foot: on the map, and in its corner while it is moved (fig.
+/// 8-38).
 const SCALE: Point = pt(308.5, 244.0);
+const SCALE_ASIDE: Point = pt(419.0, 244.0);
+/// How tall its ends are.
 const END: f32 = 7.0;
-/// Where the arrow to the north stands, and the words under it.
-const ARROW: Point = pt(112.7, 102.0);
-const ORIENTATION: Point = pt(111.4, 138.5);
+/// Where the arrow to the north stands, and the words under it: on the map, and beside the keys
+/// that lie over it while it is moved (fig. 8-50).
+const ARROW: [Point; 2] = [pt(112.7, 102.0), pt(111.4, 138.5)];
+const ARROW_MOVED: [Point; 2] = [pt(229.0, 36.5), pt(229.0, 75.5)];
 /// The corners, row by row, and how far under the top of each the name of its value stands and
 /// the value.
 const CORNERS: [Rect; 4] = [
@@ -49,9 +53,10 @@ pub(super) fn draw(
     map: &MapProjection,
     writing: &Writing,
 ) {
-    arrow(canvas, map.screen_angle(0.0));
+    let [at, under] = arrow_at(page);
+    arrow(canvas, at, map.screen_angle(0.0));
     let words = bold(PageCaps::SMALL, Theme::WHITE);
-    rimmed(canvas, ORIENTATION, words, page.up.as_str());
+    rimmed(canvas, under, words, page.up.as_str());
     scale(canvas, page);
     for (place, shown) in CORNERS.into_iter().zip(&page.corners) {
         let Some(shown) = shown.as_ref().filter(|shown| has_value(shown)) else {
@@ -65,17 +70,28 @@ pub(super) fn draw(
     }
 }
 
+/// Where the arrow stands on the `page`, and the words under it.
+const fn arrow_at(page: &MapPageView) -> [Point; 2] {
+    if page.pan.is_some() {
+        ARROW_MOVED
+    } else {
+        ARROW
+    }
+}
+
 /// Where that stands, so that the names on the map which have a choice find another place.
 pub(super) fn taken(page: &MapPageView) -> impl Iterator<Item = Rect> {
+    let ([arrow, words], foot) = (arrow_at(page), foot(page));
     let [wide, high] = [LENGTH + 8.0, if page.is_auto { 40.0 } else { 23.0 }];
     let fixed = [
-        Rect::centred(ARROW, 46.0, 46.0),
-        Rect::centred(ORIENTATION, 60.0, 14.0),
-        Rect::new(SCALE.x - 4.0, SCALE.y + 2.0 - high, wide, high),
+        Rect::centred(arrow, 46.0, 46.0),
+        Rect::centred(words, 60.0, 14.0),
+        Rect::new(foot.x - 4.0, foot.y + 2.0 - high, wide, high),
     ];
     let corners = CORNERS.into_iter().zip(&page.corners);
     let corners = corners.filter_map(|(place, shown)| shown.is_some().then_some(place));
-    fixed.into_iter().chain(corners)
+    let column = page.pan.is_some().then_some(pan::COLUMN);
+    fixed.into_iter().chain(corners).chain(column)
 }
 
 /// The same while the crew chooses what stands in the corners: over a darker map, each on a key.
@@ -107,32 +123,42 @@ const fn has_value(shown: &FieldView) -> bool {
 }
 
 /// The arrow to true north.
-fn arrow(canvas: &mut Canvas<'_>, clockwise_rad: f32) {
+fn arrow(canvas: &mut Canvas<'_>, at: Point, clockwise_rad: f32) {
     let corners = [
         pt(0.0, -22.0),
         pt(16.0, 19.0),
         pt(0.0, 11.0),
         pt(-16.0, 19.0),
     ];
-    canvas.placed(ARROW, clockwise_rad, |canvas| {
+    canvas.placed(at, clockwise_rad, |canvas| {
         canvas.edged_polygon(&corners, Theme::WHITE, 2.0, Theme::BLACK);
         let letter = bold(PageCaps::SMALL, Theme::BLACK);
         canvas.text(pt(0.0, 3.0), letter, "N");
     });
 }
 
+/// Where the scale of `page` begins, and its foot.
+const fn foot(page: &MapPageView) -> Point {
+    if page.pan.is_some() {
+        SCALE_ASIDE
+    } else {
+        SCALE
+    }
+}
+
 /// The scale with its length over it, and a word over that if the map has chosen it itself.
 fn scale(canvas: &mut Canvas<'_>, page: &MapPageView) {
-    let (left, right) = (SCALE.x, SCALE.x + LENGTH);
+    let foot = foot(page);
+    let (left, right) = (foot.x, foot.x + LENGTH);
     let ends = [
-        pt(left, SCALE.y - END),
-        SCALE,
-        pt(right, SCALE.y),
-        pt(right, SCALE.y - END),
+        pt(left, foot.y - END),
+        foot,
+        pt(right, foot.y),
+        pt(right, foot.y - END),
     ];
     canvas.path(&ends, 4.6, Theme::BLACK);
     canvas.path(&ends, 2.0, Theme::WHITE);
-    let at = pt(SCALE.x + LENGTH / 2.0, SCALE.y - 12.5);
+    let at = pt(foot.x + LENGTH / 2.0, foot.y - 12.5);
     let style = bold(PageCaps::SMALL, Theme::WHITE);
     rimmed(canvas, at, style, page.range.as_str());
     if page.is_auto {

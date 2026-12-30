@@ -30,6 +30,7 @@ impl Stations {
         let page = page.or(self.facts(unit, fms, utc_s, db).map(PageAnswer::Facts));
         let page = page.or(self.user(unit, fms, db).map(PageAnswer::User));
         let page = page.or(self.procedures(unit, db).map(PageAnswer::Procedures));
+        let page = page.or(self.pointed(unit, suite, db).map(PageAnswer::Pointed));
         (page, found)
     }
 }

@@ -4,11 +4,11 @@ use std::collections::VecDeque;
 
 use sim3x_navigator::{
     Action, AirwayRows, CatalogLine, CatalogView, DescentView, DirectList, DirectView, FuelView,
-    GuidanceView, Head, InfoView, Key, Line, NearestList, NearestView, PageView, PlacedBy,
-    PlanLine, PlanListView, PlanPageView, PreviewOf, ProcedureKind, ProcedureList, ProceduresView,
-    RemindersView, Right, RowKind, Screen, SoughtView, StretchList, StretchMode, StretchView,
-    TimerDirection, Touch, TripPlanView, UserQuestion, UserView, UtilitiesView, WaypointKind,
-    WindowView,
+    GuidanceView, Head, InfoView, Key, Line, MapTouch, NearestList, NearestView, PageView,
+    PanTouch, PlacedBy, PlanLine, PlanListView, PlanPageView, PreviewOf, ProcedureKind,
+    ProcedureList, ProceduresView, RemindersView, Right, RowKind, Screen, SoughtView, StretchList,
+    StretchMode, StretchView, TimerDirection, Touch, TripPlanView, UserQuestion, UserView,
+    UtilitiesView, WaypointKind, WindowView,
 };
 
 use super::Shots;
@@ -32,13 +32,19 @@ pub(super) fn touches(bench: &Bench) -> Vec<(Touch, [f32; 2])> {
         for x in (0..wide).step_by(PITCH) {
             let at = [x as f32, y as f32];
             if let Some(touch) = touched(&screen, at)
-                && !found.iter().any(|(known, _)| *known == touch)
+                && !found.iter().any(|(known, _)| is_one(*known, touch))
             {
                 found.push((touch, at));
             }
         }
     }
     found
+}
+
+/// The map itself is one key, though each place of it is told apart.
+fn is_one(known: Touch, touch: Touch) -> bool {
+    let is_map = |touch| matches!(touch, Touch::Map(MapTouch::Pan(PanTouch::Point(_))));
+    known == touch || (is_map(known) && is_map(touch))
 }
 
 /// What tells one page from another. A page whose keys depend on what was done on it counts for

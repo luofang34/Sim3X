@@ -11,7 +11,7 @@ use crate::system::Setting;
 use crate::view::LINES_IN_VIEW;
 
 use super::setup::Held;
-use super::{MapItem, MapRange, MapSetup, MapTab, Zoom};
+use super::{MapItem, MapRange, MapSetup, MapTab, Pan, PanTouch, Zoom};
 
 choices!(
     /// A key of the page 'Map Overlays'. No figure has the whole page: their order is that of the
@@ -35,6 +35,8 @@ choices!(
 pub(crate) enum MapPage {
     /// It.
     Shown,
+    /// It, moved by the crew (sec. 8.2).
+    Panned(Pan),
     /// Its menu (fig. 8-3).
     Menu,
     /// What lies over the ground.
@@ -46,7 +48,7 @@ pub(crate) enum MapPage {
 }
 
 /// A touch of those pages.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum MapTouch {
     /// 'Menu'.
     Menu,
@@ -72,21 +74,21 @@ pub enum MapTouch {
     Usual,
     /// A corner of the map, by its place, row by row.
     Corner(usize),
+    /// The map itself.
+    Pan(PanTouch),
 }
 
 impl Navigator {
-    /// Whether a map is shown, so that someone has to lend what lies on it.
-    pub fn shows_map(&self) -> bool {
-        self.is_on() && matches!(self.shown(), Page::Map(MapPage::Shown | MapPage::Corners))
-    }
-
     pub(crate) fn touch_map(&mut self, touch: MapTouch) -> Result<(), Refused> {
         let Page::Map(shown) = self.session.pages.shown else {
             return Err(Refused::KeyInhibited);
         };
         match (shown, touch) {
-            (MapPage::Shown, MapTouch::Menu) => self.open_of_map(MapPage::Menu),
-            (MapPage::Shown, MapTouch::Zoom(zoom)) => {
+            (_, MapTouch::Pan(touch)) => self.touch_pan(shown, touch),
+            (MapPage::Shown | MapPage::Panned(_), MapTouch::Menu) => {
+                self.open_of_map(MapPage::Menu)
+            }
+            (MapPage::Shown | MapPage::Panned(_), MapTouch::Zoom(zoom)) => {
                 let range = self.zoomed(zoom).ok_or(Refused::KeyInhibited)?;
                 self.session.map.zoom(range);
                 Ok(())

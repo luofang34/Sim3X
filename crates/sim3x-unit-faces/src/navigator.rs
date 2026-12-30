@@ -49,10 +49,10 @@ mod utilities;
 mod writing;
 
 use sim_glass::{Canvas, Rect, pt};
-use sim3x_navigator::{Screen, Touch, View};
+use sim3x_navigator::{PageView, Screen, Touch, View};
 
 pub use finger::NavigatorFingers;
-pub use map::{MapSight, Nearby, OnMap};
+pub use map::{Nearby, OnMap};
 pub(crate) use map::{chart, ground};
 
 use keys::Key;
@@ -84,7 +84,11 @@ pub(crate) fn touched(screen: &Screen, [x, y]: [f32; 2]) -> Option<Touch> {
             let window = view.window.iter().flat_map(procedures::of_window);
             let keys: Vec<Key> = keys(view).into_iter().chain(window).collect();
             let mut keys = keys.into_iter().rev();
-            keys.find(|key| key.rect.contains(at))?.touch
+            match (keys.find(|key| key.rect.contains(at)), &view.page) {
+                (Some(key), _) => key.touch,
+                (None, PageView::Map(page)) if view.window.is_none() => map::touched(page, at),
+                _ => None,
+            }
         }
     }
 }
