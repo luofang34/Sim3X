@@ -39,3 +39,4 @@ pub use mixer::{Levels, Mixer, Order};
 pub use radio::{Message, Radio};
 pub use station::Station;
 pub use urgency::Urgency;
+pub use voice::leaving_altitude;

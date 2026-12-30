@@ -6,7 +6,7 @@
 
 mod page;
 
-use sim_glass::{Canvas, FaceId, Point, Rect, Text, Theme, pt};
+use sim_glass::{Canvas, FaceId, Point, Rect, Rgba8, Text, Theme, pt};
 use sim3x_lines::{Code, TransponderMode};
 use sim3x_transponder::{Figures, Page, Screen};
 
@@ -31,32 +31,57 @@ const MESSAGE: (Point, f32) = (pt(4.0, 107.0), 16.0);
 /// The words beneath the code.
 const BENEATH: (Point, f32) = (pt(188.0, 106.0), 16.0);
 
-/// Thin letters.
-const fn thin(size: f32) -> Text {
-    Text::new(FaceId::Flight, size, Theme::WHITE)
+/// Foreground and background colours scaled by the unit's contrast setting (default 50% keeps
+/// exact white on black).
+#[derive(Clone, Copy)]
+pub(super) struct Palette {
+    pub(super) fg: Rgba8,
+    pub(super) bg: Rgba8,
 }
 
-/// Heavy ones.
-const fn heavy(size: f32) -> Text {
-    Text::new(FaceId::FlightBold, size, Theme::WHITE)
+impl Palette {
+    fn of(contrast_pct: u8) -> Self {
+        if contrast_pct >= 50 {
+            return Self {
+                fg: Theme::WHITE,
+                bg: Theme::BLACK,
+            };
+        }
+        let share = f32::from(contrast_pct) / 50.0;
+        let fg = (140.0 + 115.0 * share).round() as u8;
+        let bg = (28.0 * (1.0 - share)).round() as u8;
+        Self {
+            fg: Rgba8::rgb(fg, fg, fg),
+            bg: Rgba8::rgb(bg, bg, bg),
+        }
+    }
+
+    pub(super) const fn thin(self, size: f32) -> Text {
+        Text::new(FaceId::Flight, size, self.fg)
+    }
+
+    pub(super) const fn heavy(self, size: f32) -> Text {
+        Text::new(FaceId::FlightBold, size, self.fg)
+    }
 }
 
 /// Draws the screen of a unit that is on.
 pub(crate) fn draw(canvas: &mut Canvas<'_>, screen: &Screen) {
-    canvas.fill(whole(SCREEN), Theme::BLACK);
+    let palette = Palette::of(screen.contrast_pct);
+    canvas.fill(whole(SCREEN), palette.bg);
     if let Page::FlightIdEntry(places) = screen.page {
-        page::entry(canvas, places);
+        page::entry(canvas, places, palette);
         return;
     }
     let (at, size) = MODE;
-    canvas.text(at, thin(size).left(), mode(screen.mode));
+    canvas.text(at, palette.thin(size).left(), mode(screen.mode));
     let help = match screen.figures {
         Figures::InUse(code) => {
-            figures(canvas, code.digits().map(Some));
+            figures(canvas, code.digits().map(Some), palette);
             help(code)
         }
         Figures::Entry(places) => {
-            figures(canvas, places);
+            figures(canvas, places, palette);
             None
         }
     };
@@ -64,21 +89,21 @@ pub(crate) fn draw(canvas: &mut Canvas<'_>, screen: &Screen) {
     let silent = screen.is_silent.then_some("NO 1090ES TX");
     if let Some(words) = help.or(silent) {
         let (at, size) = BENEATH;
-        canvas.text(at, thin(size), words);
+        canvas.text(at, palette.thin(size), words);
     }
     if screen.is_identifying {
         let (at, size) = IDENT;
-        canvas.text(at, thin(size).left(), "IDENT");
+        canvas.text(at, palette.thin(size).left(), "IDENT");
     }
     if screen.has_replied {
         let (at, size) = REPLY;
-        canvas.text(at, heavy(size).left(), "R");
+        canvas.text(at, palette.heavy(size).left(), "R");
     }
     if screen.has_message {
         let (at, size) = MESSAGE;
-        canvas.text(at, thin(size).left(), "MSG");
+        canvas.text(at, palette.thin(size).left(), "MSG");
     }
-    page::draw(canvas, &screen.page, screen.place);
+    page::draw(canvas, &screen.page, screen.place, palette);
 }
 
 /// The modes as the keys and the screen name them (sec. 2.1).
@@ -99,15 +124,15 @@ fn help(code: Code) -> Option<&'static str> {
     }
 }
 
-fn figures(canvas: &mut Canvas<'_>, places: [Option<u8>; 4]) {
+fn figures(canvas: &mut Canvas<'_>, places: [Option<u8>; 4], palette: Palette) {
     let (first, size) = CODE;
     for (nth, digit) in places.into_iter().enumerate() {
         let at = pt(first.x + FIGURE * nth as f32, first.y);
         match digit {
-            Some(digit) => canvas.text(at, heavy(size), &digit.to_string()),
+            Some(digit) => canvas.text(at, palette.heavy(size), &digit.to_string()),
             None => {
                 let foot = pt(at.x, at.y + size / 2.0);
-                canvas.fill(Rect::centred(foot, BLANK[0], BLANK[1]), Theme::WHITE);
+                canvas.fill(Rect::centred(foot, BLANK[0], BLANK[1]), palette.fg);
             }
         }
     }

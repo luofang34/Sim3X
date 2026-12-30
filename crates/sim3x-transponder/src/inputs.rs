@@ -24,6 +24,8 @@ pub struct Inputs {
     /// The light that suits a screen in this cockpit, as a share of the full light. Without it
     /// the screen has all its light.
     pub cockpit_light: Option<f64>,
+    /// Outside air temperature, Celsius, where an air data computer supplies it.
+    pub outside_air_c: Option<f64>,
     /// The key that takes figures back is down.
     pub clear_is_down: bool,
 }
@@ -39,6 +41,7 @@ impl Inputs {
             has_answered: false,
             hears_station: false,
             cockpit_light: None,
+            outside_air_c: None,
             clear_is_down: false,
         }
     }

@@ -140,3 +140,11 @@ fn a_vowel_has_the_resonances_of_its_table() {
         assert!(near.contains(&first), "{first} is not in {near:?}");
     }
 }
+
+#[test]
+fn leaving_altitude_produces_audible_speech() {
+    let samples = super::leaving_altitude(RATE_HZ);
+    assert!(samples.len() > (RATE_HZ as usize) / 2, "{}", samples.len());
+    let peak = samples.iter().copied().fold(0.0_f32, |a, b| a.max(b.abs()));
+    assert!(peak > 0.1, "peak={peak}");
+}

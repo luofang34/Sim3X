@@ -34,6 +34,7 @@ pub struct Transponder {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Heard {
     pub(crate) altitude: Option<PressureAltitude>,
+    pub(crate) outside_air_c: Option<f64>,
     pub(crate) position: Option<PositionReport>,
     pub(crate) place: Option<Place>,
     hears_station: bool,
@@ -42,6 +43,7 @@ pub(crate) struct Heard {
 impl Heard {
     const NOTHING: Self = Self {
         altitude: None,
+        outside_air_c: None,
         position: None,
         place: None,
         hears_station: false,
@@ -64,7 +66,7 @@ impl Transponder {
             sign_s: 0.0,
             was_at: None,
             heard: Heard::NOTHING,
-            paging: Paging::new(&kept),
+            paging: Paging::new(&kept, setup.pages.restores_last_page),
         }
     }
 
@@ -162,9 +164,21 @@ impl Transponder {
             has_replied: self.sign_s > 0.0,
             has_message: self.shows_message(),
             is_silent: self.is_silent(),
+            contrast_pct: self.contrast_pct(),
             page: self.page(),
             place: self.place_of_page(),
         })
+    }
+
+    /// Whether the altitude monitor is currently displaying its leaving-altitude alert.
+    pub const fn is_leaving_altitude(&self) -> bool {
+        self.paging.is_leaving_altitude()
+    }
+
+    /// Consumes the one-shot leaving-altitude voice-alert edge raised when the monitor trips
+    /// (190-01499-00 Rev. H, sec. 3.3).
+    pub const fn took_leaving_alert(&mut self) -> bool {
+        self.paging.took_leaving_alert()
     }
 
     /// Whether the identification pulse is being sent.
@@ -196,6 +210,7 @@ impl Transponder {
         let place = inputs.flight.place(speed, &self.setup.flight);
         self.heard = Heard {
             altitude: inputs.display.and_then(|line| line.pressure_altitude),
+            outside_air_c: inputs.outside_air_c.filter(|t| t.is_finite()),
             position: inputs.position,
             place,
             hears_station: inputs.hears_station,

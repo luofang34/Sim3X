@@ -19,6 +19,18 @@ fn tens(feet: f64) -> i32 {
     (feet / 10.0 + half) as i32 * 10
 }
 
+/// Rounds `value` to the nearest integer.
+fn whole(value: f64) -> i32 {
+    let half = if value < 0.0 { -0.5 } else { 0.5 };
+    (value + half) as i32
+}
+
+/// ISA density altitude in feet from pressure altitude (ft) and static air temperature (°C).
+fn density_altitude_ft(pressure_alt_ft: f64, sat_c: f64) -> f64 {
+    let isa_c = 15.0 - 0.001_981_2 * pressure_alt_ft;
+    pressure_alt_ft + 118.8 * (sat_c - isa_c)
+}
+
 /// Whether there is something before the `nth` of so `many`, and after it.
 const fn around(nth: usize, many: usize) -> (bool, bool) {
     (nth > 0, nth.saturating_add(1) < many)
@@ -31,6 +43,14 @@ impl Transponder {
         let offset = f64::from(self.kept.pages.light_offset) / 100.0;
         let light = self.paging.light.filter(|_| self.is_on())?;
         Some((light + offset).clamp(LEAST_LIGHT, 1.0))
+    }
+
+    /// The contrast of the screen, percent (0..=100).
+    pub(crate) fn contrast_pct(&self) -> u8 {
+        CONTRAST
+            .saturating_add(self.kept.pages.contrast_offset)
+            .clamp(0, 100)
+            .unsigned_abs()
     }
 
     /// Whether the sign stands there that there are messages.
@@ -118,7 +138,16 @@ impl Transponder {
                 is_lit: !paging.monitor.flashes() || self.is_lit(),
                 is_chosen,
             },
-            PageKey::OutsideAir => Page::OutsideAir,
+            PageKey::OutsideAir => {
+                let sat_c = self.heard.outside_air_c;
+                let dalt_ft = altitude_ft
+                    .zip(sat_c)
+                    .map(|(alt, oat)| tens(density_altitude_ft(alt, oat)));
+                Page::OutsideAir {
+                    sat_c: sat_c.map(whole),
+                    dalt_ft,
+                }
+            }
             PageKey::Backlight => {
                 let light = self.light().unwrap_or(1.0);
                 Page::Backlight(Level {
@@ -130,7 +159,7 @@ impl Transponder {
             PageKey::Contrast => {
                 let offset = self.kept.pages.contrast_offset;
                 Page::Contrast(Level {
-                    percent: CONTRAST.saturating_add(offset).max(0).unsigned_abs(),
+                    percent: self.contrast_pct(),
                     offset,
                     is_chosen,
                 })

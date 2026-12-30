@@ -36,6 +36,12 @@ pub struct PageMemory {
     pub light_offset: i8,
     /// The same for its contrast.
     pub contrast_offset: i8,
+    /// The menu group shown last (0..4).
+    #[serde(default)]
+    pub group: u8,
+    /// The page shown last inside each menu group.
+    #[serde(default)]
+    pub pages: [u8; 4],
 }
 
 impl Default for PageMemory {
@@ -51,6 +57,8 @@ impl PageMemory {
         trip_s: 0.0,
         light_offset: 0,
         contrast_offset: 0,
+        group: 0,
+        pages: [0; 4],
     };
 
     /// `id` has been entered.

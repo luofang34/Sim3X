@@ -47,20 +47,37 @@ pub(crate) struct Paging {
     flash_s: f64,
     /// The light that suits the cockpit.
     light: Option<f64>,
+    /// Raised once when the altitude monitor enters the leaving state.
+    leaving_alert: bool,
 }
 
 impl Paging {
     /// Those of a unit that comes on with what it has `kept`.
-    pub(crate) const fn new(kept: &Memory) -> Self {
+    pub(crate) const fn new(kept: &Memory, restores_last_page: bool) -> Self {
         Self {
-            pages: Pages::FIRST,
+            pages: if restores_last_page {
+                Pages::from_memory(kept.pages.group, kept.pages.pages)
+            } else {
+                Pages::FIRST
+            },
             cursor: Cursor::Away,
             timers: Timers::new(kept.pages.trip_s),
             monitor: Monitor::Off,
             messages: Notices::of(Message::ALL),
             flash_s: 0.0,
             light: None,
+            leaving_alert: false,
         }
+    }
+
+    pub(crate) const fn is_leaving_altitude(&self) -> bool {
+        self.monitor.is_leaving()
+    }
+
+    pub(crate) const fn took_leaving_alert(&mut self) -> bool {
+        let raised = self.leaving_alert;
+        self.leaving_alert = false;
+        raised
     }
 
     /// Whether an entry is open that takes the figures.
@@ -119,8 +136,12 @@ impl Transponder {
             paging.show(PageKey::DownCounter);
         }
         self.kept.pages.trip_s = paging.timers.trip.for_s;
+        let was_leaving = paging.monitor.is_leaving();
         if paging.monitor.pass(altitude_ft, dt_s, &pages.monitor) {
             paging.show(PageKey::AltitudeMonitor);
+        }
+        if !was_leaving && paging.monitor.is_leaving() {
+            paging.leaving_alert = true;
         }
         paging.messages.follow(|message| match message {
             Message::TrafficAlerting | Message::PositionInput => !has_position,
@@ -134,6 +155,7 @@ impl Transponder {
             }
             _ => {}
         }
+        self.sync_pages();
     }
 
     /// Takes `digit` where one is entered, and has nothing to do with it otherwise.
@@ -145,10 +167,18 @@ impl Transponder {
         }
     }
 
+    /// Persists the active menu group and per-group page selection into memory.
+    const fn sync_pages(&mut self) {
+        let (group, pages) = self.paging.pages.to_memory();
+        self.kept.pages.group = group;
+        self.kept.pages.pages = pages;
+    }
+
     /// Goes to the next group of pages, and leaves what was begun on this one.
     pub(crate) fn turn_group(&mut self) {
         self.paging.pages.turn_group();
         self.paging.cursor = Cursor::Away;
+        self.sync_pages();
     }
 
     /// Goes one page, one line or one step up or down.
@@ -156,7 +186,11 @@ impl Transponder {
         let lines = choices(self.kept.pages).count();
         let paging = &mut self.paging;
         match &mut paging.cursor {
-            Cursor::Away => paging.pages.turn(way),
+            Cursor::Away => {
+                paging.pages.turn(way)?;
+                self.sync_pages();
+                Ok(())
+            }
             Cursor::FlightIds(nth) => {
                 *nth = way.from(*nth, lines)?;
                 Ok(())
@@ -317,6 +351,7 @@ impl Transponder {
         if paging.monitor.is_leaving() {
             paging.monitor.see();
             paging.show(PageKey::AltitudeMonitor);
+            self.sync_pages();
             return Ok(());
         }
         if paging.enters() {
@@ -348,6 +383,7 @@ impl Transponder {
             PageKey::FlightId => return Err(Refused::KeyInhibited),
             _ => paging.show(PageKey::FlightId),
         }
+        self.sync_pages();
         Ok(())
     }
 }

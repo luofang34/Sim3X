@@ -113,6 +113,28 @@ fn at_power_on_it_begins_with_its_first_page() {
     assert!(matches!(page(&unit), Page::FlightId(_)));
 }
 
+/// Sec. 3: when enabled by installation configuration, the last menu group and per-group page
+/// are saved and restored across power cycles.
+#[test]
+fn last_page_persists_across_power_cycle_when_configured() {
+    let mut setup = open();
+    setup.pages.restores_last_page = true;
+    let mut unit = unit_with(setup);
+    unit.step(&at(Place::Ground), STEP_S);
+    let mut unit = turned_to(unit, 2, 1);
+    assert!(matches!(page(&unit), Page::AltitudeMonitor { .. }));
+    unit.step(&DARK, STEP_S);
+    unit.step(&at(Place::Ground), STEP_S);
+    assert_eq!(place(&unit), [1, 3]);
+    assert!(matches!(page(&unit), Page::AltitudeMonitor { .. }));
+
+    // Fresh instance built from persisted memory restores the same group and page.
+    let mut restored = Transponder::new(setup, unit.memory());
+    restored.step(&at(Place::Ground), STEP_S);
+    assert_eq!(place(&restored), [1, 3]);
+    assert!(matches!(page(&restored), Page::AltitudeMonitor { .. }));
+}
+
 /// Table 2-4: it leaves the menus.
 #[test]
 fn clear_leaves_a_page_that_has_nothing_to_take_back() {

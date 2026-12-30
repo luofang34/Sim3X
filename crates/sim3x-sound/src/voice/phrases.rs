@@ -8,7 +8,7 @@ use super::consonants::{
     ZH,
 };
 use super::phone::{Say, pause, say, sing};
-use super::vowels::{AA, AE, AH, AO, AX, AY, EH, ER, EY, IH, IX, IY, OW, UH};
+use super::vowels::{AA, AE, AH, AO, AX, AY, EH, ER, EY, IH, IX, IY, OW, UH, UW};
 
 const COMMA: &[Say] = &[pause(170.0)];
 const BREAK: &[Say] = &[pause(60.0)];
@@ -133,6 +133,25 @@ const AIRSPEED: &[Say] = &[
     sing(IY, 173.0, 3.0),
     say(D, 67.0),
 ];
+const LEAVING: &[Say] = &[
+    say(L, 65.0),
+    sing(IY, 165.0, 5.5),
+    say(V, 60.0),
+    sing(IH, 80.0, 1.0),
+    say(NG, 100.0),
+];
+const ALTITUDE: &[Say] = &[
+    sing(AE, 140.0, 5.5),
+    say(L, 55.0),
+    say(TT, 45.0),
+    sing(IX, 65.0, 1.0),
+    say(TT, 45.0),
+    sing(UW, 135.0, 2.0),
+    say(D, 75.0),
+];
+
+/// Words for the transponder altitude-monitor voice alert (190-01499-00 Rev. H, sec. 3.3).
+pub(crate) const LEAVING_ALTITUDE: Phrase = &[LEAVING, BREAK, ALTITUDE];
 
 /// The words of a sound; none of one that is a tone or is spelled instead.
 pub(crate) const fn phrase(sound: Sound) -> Phrase {

@@ -149,5 +149,58 @@ fn the_limit_is_the_installers() {
 /// Without a source for a temperature it has none, and no density altitude either.
 #[test]
 fn the_page_for_the_outside_air_is_there() {
-    assert_eq!(page(&turned_to(parked(), 2, 2)), Page::OutsideAir);
+    assert_eq!(
+        page(&turned_to(parked(), 2, 2)),
+        Page::OutsideAir {
+            sat_c: None,
+            dalt_ft: None,
+        }
+    );
+}
+
+#[test]
+fn outside_air_shows_sat_and_density_altitude_when_available() {
+    let mut unit = turned_to(parked(), 2, 2);
+    let hot_high = Inputs {
+        outside_air_c: Some(20.0),
+        ..at_feet(Some(5_000.0))
+    };
+    unit.step(&hot_high, STEP_S);
+    // ISA at 5,000 ft is ~5.09 °C; +14.91 °C -> ~6,770 ft DALT.
+    assert_eq!(
+        page(&unit),
+        Page::OutsideAir {
+            sat_c: Some(20),
+            dalt_ft: Some(6_770),
+        }
+    );
+    // Negative SAT without pressure altitude shows SAT only.
+    let cold_no_alt = Inputs {
+        outside_air_c: Some(-12.6),
+        ..at_feet(None)
+    };
+    unit.step(&cold_no_alt, STEP_S);
+    assert_eq!(
+        page(&unit),
+        Page::OutsideAir {
+            sat_c: Some(-13),
+            dalt_ft: None,
+        }
+    );
+}
+
+#[test]
+fn leaving_altitude_raises_a_one_shot_voice_alert_edge() {
+    let mut unit = watching();
+    assert!(!unit.took_leaving_alert());
+    unit.step(&at_feet(Some(9_800.0)), STEP_S);
+    assert!(unit.is_leaving_altitude());
+    assert!(unit.took_leaving_alert());
+    assert!(!unit.took_leaving_alert());
+    unit.step(&at_feet(Some(9_800.0)), STEP_S);
+    assert!(!unit.took_leaving_alert());
+    // Returns inside limit, then trips again -> raises alert again.
+    run(&mut unit, &at_feet(Some(9_500.0)), 2.5);
+    unit.step(&at_feet(Some(9_200.0)), STEP_S);
+    assert!(unit.took_leaving_alert());
 }

@@ -59,6 +59,32 @@ impl Pages {
         used: [0; GROUPS.len()],
     };
 
+    /// Restores the saved menu group and per-group pages, clamping indices into valid bounds.
+    pub(crate) const fn from_memory(group: u8, saved: [u8; GROUPS.len()]) -> Self {
+        const fn clamp(value: u8, len: usize) -> usize {
+            let max = len.saturating_sub(1);
+            let value = value as usize;
+            if value <= max { value } else { max }
+        }
+        let [g0, g1, g2, g3] = GROUPS;
+        let [s0, s1, s2, s3] = saved;
+        Self {
+            group: (group as usize) % GROUPS.len(),
+            used: [
+                clamp(s0, g0.len()),
+                clamp(s1, g1.len()),
+                clamp(s2, g2.len()),
+                clamp(s3, g3.len()),
+            ],
+        }
+    }
+
+    /// Packs the active menu group and per-group pages for persistent memory.
+    pub(crate) const fn to_memory(self) -> (u8, [u8; GROUPS.len()]) {
+        let [u0, u1, u2, u3] = self.used;
+        (self.group as u8, [u0 as u8, u1 as u8, u2 as u8, u3 as u8])
+    }
+
     fn pages(self) -> &'static [PageKey] {
         GROUPS.get(self.group).copied().unwrap_or_default()
     }
