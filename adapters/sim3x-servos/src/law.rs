@@ -1,7 +1,28 @@
-//! The pitch and roll servos and the pitch trim motor.
+//! Thin adapter over [`avionics_servos::Servos`] converting Sim3X's `Sensed`/`ServoCommands`
+//! and variable `dt_s` into `avionics-servos`' fixed 20 ms (`STEP`) clock.
 
+use core::time::Duration;
+
+use avionics_afcs::demand::{ServoDemand, TrimDemand};
+use avionics_base::readings::{
+    AirData, Airframe, Attitude, Knots, Message, Range, Reading, TrimWay, UnitKind,
+    Yoke as CoreYoke,
+};
+use avionics_base::time::{STEP, Time};
+use avionics_servos::{
+    CheckedGains, Controls as CoreControls, Gains as CoreGains, Seen, Servos as CoreServos,
+};
 use sim3x_avionics::sensed::{Sensed, Servos as Report, Yoke};
 use sim3x_avionics::suite::afcs::ServoCommands;
+
+/// Largest share of a control that the servos take against the pilot.
+const GREATEST_PUSH: f64 = 0.45;
+/// Averaging window of the steady effort seen by the pitch trim motor, seconds.
+const EFFORT_OVER_S: f64 = 1.5;
+/// Speed-scaling bounds inherited from the original Sim3X servo law.
+const BY_SPEED: [f64; 2] = [0.4, 2.5];
+/// Maximum `STEP` ticks run in a single frame call (2.0 s at 50 Hz).
+const MAX_SUBSTEPS: u32 = 100;
 
 /// Where the controls stand, as shares of their travel: right and nose up are positive.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -52,77 +73,172 @@ impl Gains {
         trim_per_s: 0.03,
         switch_per_s: 0.06,
     };
+
+    pub(crate) fn checked(self, push_limit: f64) -> Option<CheckedGains> {
+        CoreGains {
+            at_kt: self.at_kt,
+            by_speed: BY_SPEED,
+            roll_rate: self.roll_rate,
+            pitch_rate: self.pitch_rate,
+            roll: self.roll,
+            pitch: self.pitch,
+            most: self.most,
+            greatest_push: GREATEST_PUSH,
+            push_limit,
+            steady_over_s: EFFORT_OVER_S,
+            trim_between: self.trim_between,
+            trim_per_s: self.trim_per_s,
+            switch_per_s: self.switch_per_s,
+        }
+        .checked()
+        .ok()
+    }
 }
 
-/// The trim motor goes by what the elevator holds on average over this long, seconds.
-const EFFORT_OVER_S: f64 = 1.5;
-
-/// The bank and the pitch in a step of the servos.
-pub(crate) struct Step {
-    pub(crate) is: [f64; 2],
-    before: [f64; 2],
-    /// More of the control is needed where the air is slower.
-    share: f64,
-    dt_s: f64,
+/// Converts a Sim3X `Yoke` into the core reading shape.
+pub(crate) fn core_yoke(yoke: Yoke) -> CoreYoke {
+    CoreYoke {
+        disconnect: Reading::told(yoke.disconnect),
+        steering: Reading::no_data(),
+        go_around: Reading::no_data(),
+        trim: Reading::no_data(),
+    }
 }
 
-impl Step {
-    /// A step of `dt_s` that began at `before`, or in no turn if that is not known. There is
-    /// none without an attitude or in no time.
-    pub(crate) fn of(
-        sensed: &Sensed,
-        before: Option<[f64; 2]>,
-        gains: &Gains,
-        dt_s: f64,
-    ) -> Option<Self> {
-        let attitude = sensed.attitude.filter(|_| dt_s > 0.0)?;
-        let is = [attitude.roll_deg, attitude.pitch_deg];
-        let ias_kt = sensed.air.map_or(gains.at_kt, |air| air.ias_kt);
-        Some(Self {
-            is,
-            before: before.unwrap_or(is),
-            share: (gains.at_kt / ias_kt.max(1.0)).powi(2).clamp(0.4, 2.5),
-            dt_s,
-        })
+/// Converts a Sim3X `ServoCommands` and `Yoke` into an `avionics_afcs::demand::ServoDemand`.
+pub(crate) fn core_demand(asked: &ServoCommands, yoke: Yoke) -> ServoDemand {
+    let trim = match yoke.trim {
+        _ if asked.trim_dead => TrimDemand::Off,
+        1.. => TrimDemand::ByHand {
+            way: TrimWay::NoseUp,
+            rate: 1.0,
+        },
+        ..=-1 => TrimDemand::ByHand {
+            way: TrimWay::NoseDown,
+            rate: 1.0,
+        },
+        0 if asked.auto_trim_dead => TrimDemand::Off,
+        0 => TrimDemand::Automatic,
+    };
+    ServoDemand {
+        power: !yoke.disconnect,
+        follow: asked.follow,
+        push: asked.push,
+        trim,
+        ..ServoDemand::default()
+    }
+}
+
+/// Builds a timestamped `Seen` from Sim3X `Sensed`.
+pub(crate) fn core_seen(now: Time, sensed: &Sensed) -> Seen {
+    let deg_range = Range::new(-180.0, 180.0);
+    let attitude = sensed.attitude.zip(deg_range).map(|(att, range)| {
+        let value = Attitude {
+            bank: Reading::measured(att.roll_deg, range),
+            pitch: Reading::measured(att.pitch_deg, range),
+            ..Attitude::default()
+        };
+        Message::measured(now, UnitKind::Attitude, 1, value)
+    });
+    let kt_range = Range::new(0.0, 1_000.0);
+    let air = sensed.air.zip(kt_range).map(|(data, range)| {
+        let value = AirData {
+            airspeed: Reading::<Knots>::measured(data.ias_kt, range),
+            ..AirData::default()
+        };
+        Message::measured(now, UnitKind::AirData, 1, value)
+    });
+    let frame = Airframe {
+        on_ground: Reading::told(sensed.on_ground),
+        ..Airframe::default()
+    };
+    Seen {
+        now,
+        attitude,
+        air,
+        airframe: Some(Message::measured(now, UnitKind::Airframe, 1, frame)),
+    }
+}
+
+/// Linearly interpolates `sensed.attitude` between `prev` and `sensed.attitude` at fraction `t`.
+fn at_fraction(sensed: &Sensed, prev: Option<[f64; 2]>, t: f64) -> Sensed {
+    let (Some(mut att), Some([r0, p0])) = (sensed.attitude, prev) else {
+        return sensed.clone();
+    };
+    att.roll_deg = r0 + (att.roll_deg - r0) * t;
+    att.pitch_deg = p0 + (att.pitch_deg - p0) * t;
+    Sensed {
+        attitude: Some(att),
+        ..sensed.clone()
+    }
+}
+
+/// Adapts variable frame deltas (`dt_s`) to `avionics-servos`' fixed 20 ms (`STEP`) clock.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Stepper {
+    now: Time,
+    owed: Duration,
+    primed: bool,
+}
+
+impl Default for Stepper {
+    fn default() -> Self {
+        Self {
+            now: Time::START,
+            owed: Duration::ZERO,
+            primed: false,
+        }
+    }
+}
+
+impl Stepper {
+    /// Accumulates `dt_s` and returns the number of `STEP` ticks to execute now, or `None` if
+    /// `dt_s` is non-positive / non-finite.
+    pub(crate) fn frame(&mut self, dt_s: f64) -> Option<u32> {
+        let dt = (dt_s.is_finite() && dt_s > 0.0)
+            .then(|| Duration::try_from_secs_f64(dt_s).ok())
+            .flatten()
+            .filter(|dt| !dt.is_zero())?;
+        self.owed = self.owed.saturating_add(dt);
+        let count = u32::try_from(self.owed.as_micros() / STEP.as_micros()).unwrap_or(MAX_SUBSTEPS);
+        if count > MAX_SUBSTEPS {
+            self.owed = Duration::ZERO;
+            return Some(1);
+        }
+        let used = STEP.saturating_mul(count);
+        self.owed = self.owed.saturating_sub(used);
+        Some(count)
     }
 
-    /// What the ailerons and the elevator need to turn the aircraft `to` a bank and a pitch,
-    /// neither beyond its part of `most`. What adds up with time is kept in `held`.
-    pub(crate) fn toward(
-        &self,
-        to: [f64; 2],
-        gains: &Gains,
-        held: &mut [f64; 2],
-        most: [f64; 2],
-    ) -> [f64; 2] {
-        let mut put = [0.0; 2];
-        let turns = self.is.into_iter().zip(self.before).zip(to);
-        let works = [
-            (gains.roll_rate, gains.roll),
-            (gains.pitch_rate, gains.pitch),
-        ];
-        let servos = held.iter_mut().zip(&mut put).zip(most);
-        for ((((is, before), to), works), ((held, put), most)) in turns.zip(works).zip(servos) {
-            let ([per_s, fastest], [at_once, with_time]) = works;
-            let wanted = ((to - is) * per_s).clamp(-fastest, fastest);
-            let off = wanted - (is - before) / self.dt_s;
-            *held = (*held + self.share * with_time * off * self.dt_s).clamp(-most, most);
-            *put = (*held + self.share * at_once * off).clamp(-most, most);
+    /// Runs `tick` once at `Time::START` to prime the clock (if not yet primed), then `count`
+    /// times spaced by `STEP`, passing `(now, fraction)` for smooth interpolation across substeps.
+    pub(crate) fn run<T>(
+        &mut self,
+        count: u32,
+        mut tick: impl FnMut(Time, f64) -> Option<T>,
+    ) -> Option<T> {
+        let mut last = None;
+        if !self.primed {
+            last = tick(self.now, 0.0);
+            self.primed = true;
         }
-        put
+        let denom = f64::from(count.max(1));
+        for step in 1..=count {
+            self.now = self.now.after(STEP);
+            last = tick(self.now, f64::from(step) / denom);
+        }
+        last
     }
 }
 
 /// The pitch and roll servos and the pitch trim motor.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Servos {
     gains: Gains,
-    /// What the servos hold of the ailerons and the elevator, while they are engaged.
-    held: Option<[f64; 2]>,
-    /// The bank and the pitch a step ago.
-    before: [f64; 2],
-    effort: f64,
-    trimming: bool,
+    core: Option<CoreServos>,
+    stepper: Stepper,
+    last_att: Option<[f64; 2]>,
+    last: Option<Controls>,
 }
 
 impl Servos {
@@ -131,18 +247,15 @@ impl Servos {
     pub fn new(gains: Gains) -> Self {
         Self {
             gains,
-            held: None,
-            before: [0.0; 2],
-            effort: 0.0,
-            trimming: false,
+            core: gains.checked(1.0).map(CoreServos::new),
+            stepper: Stepper::default(),
+            last_att: None,
+            last: None,
         }
     }
 
     /// Moves the `controls` for `dt_s` as the avionics that read `sensed` ask, or as the
-    /// yoke's trim switch does. While neither moves any there is nothing to send, and the
-    /// pilot has them. The yoke's disconnect button takes the power from the servos and the
-    /// trim motor for as long as it is held, whatever is asked, and the switch is dead while
-    /// the autopilot or the trim motor has failed.
+    /// yoke's trim switch does.
     pub fn drive(
         &mut self,
         asked: &ServoCommands,
@@ -150,54 +263,55 @@ impl Servos {
         (sensed, controls): (&Sensed, Controls),
         dt_s: f64,
     ) -> Option<Controls> {
-        let gains = self.gains;
+        let core = self.core.as_mut()?;
         if yoke.disconnect {
-            *self = Self::new(gains);
+            *self = Self::new(self.gains);
             return None;
         }
-        let mut moved = controls;
-        let switch = if asked.trim_dead { 0 } else { yoke.trim };
-        let switched = f64::from(switch.signum()) * gains.switch_per_s * dt_s;
-        moved.trim = (moved.trim + switched).clamp(-1.0, 1.0);
-        // They take the controls over where the pilot has them.
-        let before = self.held.map(|_| self.before);
-        let step = Step::of(sensed, before, &gains, dt_s);
-        let Some((step, follow)) = step.zip(asked.follow) else {
-            *self = Self::new(gains);
-            return (switch != 0).then_some(moved);
+        let Some(count) = self.stepper.frame(dt_s) else {
+            *self = Self::new(self.gains);
+            return None;
         };
-        let mut held = self.held.unwrap_or([controls.roll, controls.pitch]);
-        let to = [follow.roll_deg, follow.pitch_deg];
-        [moved.roll, moved.pitch] = step.toward(to, &gains, &mut held, [gains.most; 2]);
-        self.held = Some(held);
-        self.before = step.is;
-        moved.trim = self.trim(moved, asked.auto_trim_dead, dt_s);
-        Some(moved)
-    }
-
-    /// Runs the trim motor until the elevator servo holds nothing. While it is `dead` that
-    /// servo goes on holding, and what it holds is still told.
-    fn trim(&mut self, moved: Controls, dead: bool, dt_s: f64) -> f64 {
-        self.effort += (moved.pitch - self.effort) * (dt_s / EFFORT_OVER_S).min(1.0);
-        let [from, until] = self.gains.trim_between;
-        let bears = if self.trimming { until } else { from };
-        self.trimming = !dead && self.effort.abs() > bears;
-        let run = if self.trimming {
-            self.effort.signum() * self.gains.trim_per_s * dt_s
+        if count == 0 {
+            return self.last;
+        }
+        let mut stand = CoreControls {
+            roll: controls.roll,
+            pitch: controls.pitch,
+            trim: controls.trim,
+        };
+        let demand = core_demand(asked, yoke);
+        let core_yoke = core_yoke(yoke);
+        let prev = self.last_att;
+        let moved = self.stepper.run(count, |now, frac| {
+            let sample = at_fraction(sensed, prev, frac);
+            let next = core.drive(&demand, &core_yoke, &core_seen(now, &sample), stand)?;
+            stand = next;
+            Some(next)
+        });
+        if moved.is_none() {
+            self.stepper = Stepper::default();
+            self.last_att = None;
         } else {
-            0.0
-        };
-        (moved.trim + run).clamp(-1.0, 1.0)
+            self.last_att = sensed.attitude.map(|att| [att.roll_deg, att.pitch_deg]);
+        }
+        self.last = moved.map(|moved| Controls {
+            roll: moved.roll,
+            pitch: moved.pitch,
+            trim: moved.trim,
+        });
+        self.last
     }
 
     /// What the servos tell the avionics.
     #[must_use]
     pub fn report(&self, yoke: Yoke) -> Report {
+        let pitch_effort = self.core.as_ref().map_or(0.0, |core| core.efforts()[1]);
         Report {
             available: true,
             unpowered: false,
             disconnect_held: yoke.disconnect,
-            pitch_effort: self.effort / self.gains.most,
+            pitch_effort,
             trim_switch: yoke.trim != 0,
             trim_failed: false,
         }
