@@ -259,6 +259,8 @@ pub enum Switch {
     Spacing,
     /// 'Reverse Frequency Lookup'.
     StationNames,
+    /// 'Link to COM VOL' (sec. 15.4.4.3).
+    SidetoneLink,
     /// 'Keyboard'.
     Keyboard,
     /// 'Arrival'.
@@ -279,7 +281,9 @@ impl Switch {
     pub(crate) const fn stands_on(self) -> SystemPage {
         match self {
             Self::IncludeOwnAirports => SystemPage::Sub(SubKey::NearestAirport),
-            Self::Spacing | Self::StationNames => SystemPage::Sub(SubKey::Radios),
+            Self::Spacing | Self::StationNames | Self::SidetoneLink => {
+                SystemPage::Sub(SubKey::Radios)
+            }
             Self::Keyboard | Self::TakesPlans => SystemPage::Main(SystemKey::Setup),
             Self::Arrival => SystemPage::Main(SystemKey::Alerts),
             Self::Airspace(_) => SystemPage::Sub(SubKey::AirspaceOptions),

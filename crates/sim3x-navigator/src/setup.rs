@@ -20,6 +20,9 @@ pub struct Setup {
     /// Whether a new unit flies the plans that the display in the same panel shares. None where no
     /// such display is connected (190-01004-03 Rev. P, sec. 15.4.6.3).
     pub takes_plans: Option<bool>,
+    /// The configured COM sidetone volume, percent (0 to 100), where an installer has enabled
+    /// sidetone control. None where it is not enabled (190-01004-03 Rev. P, sec. 15.4.4.3).
+    pub sidetone: Option<u8>,
     /// The names of the units that are connected.
     pub connected: [Option<&'static str>; CONNECTED],
     /// The weight of the fuel.
@@ -39,6 +42,7 @@ impl Default for Setup {
             has_pressure_altitude: true,
             has_course_key: true,
             takes_plans: Some(false),
+            sidetone: None,
             connected: [None; CONNECTED],
             fuel_density: FuelDensity::GASOLINE,
             // The example of 190-01004-03 Rev. P, sec. 14.2.

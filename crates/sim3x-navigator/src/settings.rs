@@ -184,6 +184,14 @@ pub struct Settings {
     /// The names of stations stand under the frequencies (NSY-024). That they do before
     /// anybody has chosen is assumed.
     pub names_stations: bool,
+    /// Whether COM sidetone tracks COM receiver volume instead of the configured level
+    /// (sec. 15.4.4.3).
+    #[serde(default)]
+    pub sidetone_linked: bool,
+    /// How much louder COM sidetone is than its reference volume, percent (-10 to 10)
+    /// (sec. 15.4.4.3).
+    #[serde(default)]
+    pub sidetone_offset: i8,
     /// The keyboard.
     pub keyboard: Keyboard,
     /// The alerts.
@@ -226,6 +234,8 @@ impl Default for Settings {
             },
             spacing: ComSpacing::Wide,
             names_stations: true,
+            sidetone_linked: false,
+            sidetone_offset: 0,
             keyboard: Keyboard::Abc,
             alerts: Alerts::default(),
             units: Units::default(),

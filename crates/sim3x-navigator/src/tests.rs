@@ -26,6 +26,7 @@ mod procedures;
 mod receiving;
 mod reminders;
 mod settings;
+mod sidetone;
 mod speaking;
 mod start;
 mod system;

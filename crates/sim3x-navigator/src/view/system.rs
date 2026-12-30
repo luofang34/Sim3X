@@ -317,17 +317,7 @@ impl Navigator {
                     Line::Switch(own, "Include User Airports", includes_own),
                 ])
             }
-            SubKey::Radios => {
-                let spacing = match settings.spacing {
-                    ComSpacing::Wide => "25.0 kHz",
-                    ComSpacing::Narrow => "8.33 kHz",
-                };
-                let names = Switch::StationNames;
-                filled([
-                    Line::Next(Switch::Spacing, "COM Channel Spacing", spacing),
-                    Line::Switch(names, "Reverse Frequency Lookup", settings.names_stations),
-                ])
-            }
+            SubKey::Radios => self.radio_lines(),
             SubKey::SystemInfo => {
                 let own = [
                     ("Serial Number", product.serial),
@@ -361,6 +351,36 @@ impl Navigator {
     fn database_page(&self, databases: &Databases) -> [Option<Line>; LINES] {
         let databases = databases.iter().flatten();
         filled(databases.map(|database| Line::Database(self.line(database))))
+    }
+
+    fn radio_lines(&self) -> [Option<Line>; LINES] {
+        let settings = &self.memory.settings;
+        let spacing = match settings.spacing {
+            ComSpacing::Wide => "25.0 kHz",
+            ComSpacing::Narrow => "8.33 kHz",
+        };
+        let offset = settings.sidetone_offset;
+        let link = Line::Switch(
+            Switch::SidetoneLink,
+            "Link to COM VOL",
+            settings.sidetone_linked,
+        );
+        let level = Line::Level(
+            "Sidetone Offset",
+            i16::from(offset),
+            [offset > -10, offset < 10],
+        );
+        let own = [
+            Some(Line::Next(Switch::Spacing, "COM Channel Spacing", spacing)),
+            Some(Line::Switch(
+                Switch::StationNames,
+                "Reverse Frequency Lookup",
+                settings.names_stations,
+            )),
+            self.setup.sidetone.map(|_| link),
+            self.setup.sidetone.map(|_| level),
+        ];
+        filled(own.into_iter().flatten())
     }
 }
 

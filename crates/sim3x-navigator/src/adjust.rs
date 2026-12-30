@@ -16,7 +16,7 @@ use crate::plan::{GuidancePage, PlanPage, WaypointKind};
 use crate::procedures::{ProcedureKind, ProcedurePage};
 use crate::scroll::Scroll;
 use crate::settings::{CourseScale, Keyboard, LocalizerCapture};
-use crate::system::{Amount, Setting, Switch, SystemKey, SystemPage};
+use crate::system::{Amount, Setting, SubKey, Switch, SystemKey, SystemPage};
 use crate::units::{NavAngle, PositionFormat};
 use crate::view::Notice;
 
@@ -27,8 +27,12 @@ const MAP: Page = Page::Map(MapPage::Shown);
 
 /// A touch on an arrow, percent. Assumed (NSY-043, NSY-044).
 const ARROW_STEP: i32 = 5;
+/// A touch on a sidetone offset arrow, percent (sec. 15.4.4.3).
+const SIDETONE_STEP: i32 = 1;
 /// The offset of the light, percent (NSY-044).
 const LIGHT_OFFSET: [i32; 2] = [-10, 100];
+/// The offset of the COM sidetone, percent (sec. 15.4.4.3).
+const SIDETONE_OFFSET: [i32; 2] = [-10, 10];
 
 impl Navigator {
     /// A touch that belongs to the System pages.
@@ -142,6 +146,10 @@ impl Navigator {
         let place = match switch {
             Switch::IncludeOwnAirports => Some(&mut settings.nearest.includes_own),
             Switch::StationNames => Some(&mut settings.names_stations),
+            Switch::SidetoneLink => {
+                self.setup.sidetone.ok_or(Refused::KeyInhibited)?;
+                Some(&mut settings.sidetone_linked)
+            }
             Switch::Arrival => Some(&mut settings.alerts.arrival),
             Switch::Airspace(airspace) => settings.alerts.airspace.get_mut(airspace as usize),
             Switch::Provider(provider) => settings.providers.get_mut(provider as usize),
@@ -265,29 +273,39 @@ impl Navigator {
         Ok(())
     }
 
-    /// The two arrows of the pages 'Audio' and 'Backlight'.
+    /// The two arrows of the pages 'Audio', 'Backlight' and 'COM / NAV'.
     fn touch_arrow(&mut self, is_up: bool) -> Result<(), Refused> {
-        let step = if is_up { ARROW_STEP } else { -ARROW_STEP };
+        let shown = self.session.pages.shown;
         let has_dimmer = self.inputs.light.dimmer.is_some();
+        let has_sidetone = self.setup.sidetone.is_some();
         let settings = &mut self.memory.settings;
-        let (before, [least, most]) = match self.session.pages.shown {
+        let (before, [least, most], step) = match shown {
             Page::Settings(SystemPage::Main(SystemKey::Audio), _) => {
-                (i32::from(settings.click), [0, 100])
+                (i32::from(settings.click), [0, 100], ARROW_STEP)
             }
             // With a dimmer on the panel the crew cannot change it (NSY-045).
             Page::Settings(SystemPage::Main(SystemKey::Backlight), _) if !has_dimmer => {
-                (i32::from(settings.light_offset), LIGHT_OFFSET)
+                (i32::from(settings.light_offset), LIGHT_OFFSET, ARROW_STEP)
             }
+            Page::Settings(SystemPage::Sub(SubKey::Radios), _) if has_sidetone => (
+                i32::from(settings.sidetone_offset),
+                SIDETONE_OFFSET,
+                SIDETONE_STEP,
+            ),
             _ => return Err(Refused::KeyInhibited),
         };
-        let after = (before + step).clamp(least, most);
+        let after = (before + if is_up { step } else { -step }).clamp(least, most);
         if after == before {
             return Err(Refused::KeyInhibited);
         }
-        if self.session.pages.shown == Page::system(SystemPage::Main(SystemKey::Audio)) {
-            settings.click = u8::try_from(after).unwrap_or(settings.click);
-        } else {
-            settings.light_offset = i8::try_from(after).unwrap_or(settings.light_offset);
+        match shown {
+            Page::Settings(SystemPage::Main(SystemKey::Audio), _) => {
+                settings.click = u8::try_from(after).unwrap_or(settings.click);
+            }
+            Page::Settings(SystemPage::Sub(SubKey::Radios), _) => {
+                settings.sidetone_offset = i8::try_from(after).unwrap_or(settings.sidetone_offset);
+            }
+            _ => settings.light_offset = i8::try_from(after).unwrap_or(settings.light_offset),
         }
         Ok(())
     }
