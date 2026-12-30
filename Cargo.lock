@@ -6917,6 +6917,7 @@ dependencies = [
  "sim-glass",
  "sim3x-avionics",
  "sim3x-chart",
+ "sim3x-flight-chart",
  "thiserror 2.0.21",
 ]
 
@@ -7032,6 +7033,14 @@ dependencies = [
  "tracing-subscriber",
  "wgpu",
  "winit",
+]
+
+[[package]]
+name = "sim3x-flight-chart"
+version = "0.1.0"
+dependencies = [
+ "sim3x-avionics",
+ "sim3x-chart",
 ]
 
 [[package]]

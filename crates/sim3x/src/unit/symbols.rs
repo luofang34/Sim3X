@@ -12,13 +12,14 @@ mod tools;
 use sim_glass::{Canvas, Point, Rgba8, pt};
 
 pub(crate) use sim3x_chart::symbols::{
-    EDGE_PX, Ground, aircraft, airport, edge, edge_colour, letters, line, navaid, ownship, place,
-    square, stroke, triangle, user_symbol,
+    EDGE_PX, Ground, aircraft, edge, edge_colour, letters, line, ownship, square, triangle,
+    user_symbol,
 };
 
 pub(crate) use answers::answer;
-pub(crate) use known::{known, known_turned, main_course};
+pub(crate) use known::{known, known_turned};
 pub(crate) use pages::page;
+pub(crate) use sim3x_flight_chart::main_course;
 pub(crate) use spot::Spot;
 pub(crate) use tabs::tab;
 pub(crate) use tools::{Sign, picture, sign};

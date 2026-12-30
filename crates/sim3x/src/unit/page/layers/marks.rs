@@ -2,15 +2,12 @@
 
 use sim_glass::{Canvas, Faces, GlassError, MapProjection, Rect};
 
-use sim3x_avionics::Suite;
 use sim3x_avionics::earth::LatLon;
-use sim3x_avionics::legs::Segment;
 use sim3x_avionics::navdata::{NavDb, NavPoint, PointKind, Runway};
-use sim3x_avionics::suite::fms;
 use sim3x_chart::airports::{self, Runways};
 use sim3x_chart::points::{self, IN_A_SCENE, Points, Strip};
-use sim3x_chart::route::{Leg, Mark, Phase, Stroke};
 use sim3x_chart::{Letters, Room};
+use sim3x_flight_chart as flight;
 
 use super::super::super::View;
 use super::super::super::detail::Shows;
@@ -110,7 +107,7 @@ pub(crate) fn room_before_names(
     let numbers = airports::number_places(&runways(view, map), map);
     // A stored waypoint keeps its place where the map is too wide to show it.
     let points = round(view, &view.suite.fms.user_points);
-    let flown = drawn_with_the_plan(view.suite).map(|(_, point)| point);
+    let flown = flight::points(&view.suite.fms).map(|(_, point)| point);
     let plates = obstacles.chain(numbers);
     Room::before_names(map, flown, (&points, &letters(&shows)), plates, covered)
 }
@@ -155,7 +152,7 @@ pub(crate) fn points(
     };
     let changed = view.state.draft.iter();
     let changed = changed.flat_map(|draft| draft.plan.points());
-    let planned = drawn_with_the_plan(view.suite).map(|(_, planned)| planned);
+    let planned = flight::points(&view.suite.fms).map(|(_, planned)| planned);
     let planned = planned.chain(changed).map(|planned| planned.at);
     let lettered = (&letters(&shows), room);
     let stand = points::placed(map, &round(view, stored), lettered, planned, strip);
@@ -171,48 +168,21 @@ pub(crate) fn points(
     Ok(())
 }
 
-const fn mark(mark: fms::Mark) -> Mark {
-    match mark {
-        fms::Mark::Line => Mark::Line,
-        fms::Mark::Dots => Mark::Dots,
-        fms::Mark::Arrows => Mark::Arrows,
-        fms::Mark::Inbound => Mark::Inbound,
-        fms::Mark::Heading => Mark::Heading,
-    }
-}
-
-const fn phase(phase: fms::Phase) -> Phase {
-    match phase {
-        fms::Phase::Flown => Phase::Flown,
-        fms::Phase::Active => Phase::Active,
-        fms::Phase::Ahead => Phase::Ahead,
-        fms::Phase::Missed => Phase::Missed,
-    }
-}
-
-fn leg(line: &fms::LegLine) -> Leg<'_> {
-    let strokes = line.strokes.iter().map(|stroke| Stroke {
-        mark: mark(stroke.mark),
-        phase: phase(stroke.phase),
-        pieces: &stroke.pieces,
-    });
-    let end = line.pieces.last().map(Segment::end);
-    Leg {
-        strokes: strokes.collect(),
-        open_end: end.zip(line.plate),
-        is_active: line.is_active,
-    }
-}
-
 /// The flight plan with the names of its points, which are lettered where `room` has a place.
 pub(crate) fn plan(c: &mut Canvas<'_>, view: &View<'_>, map: &MapProjection, room: &Room) {
     let ground = Shows::on(view, map).ground();
     let lines = view.suite.plan_lines();
-    let legs: Vec<Leg<'_>> = lines.iter().map(leg).collect();
-    let flown = drawn_with_the_plan(view.suite);
-    points::plan(c, map, &legs, flown, room, |c, place, point| {
-        symbols::known_turned(c, view.db, place, point, ground);
-    });
+    let flown = flight::points(&view.suite.fms);
+    points::plan(
+        c,
+        map,
+        &flight::legs(&lines),
+        flown,
+        room,
+        |c, place, point| {
+            symbols::known_turned(c, view.db, place, point, ground);
+        },
+    );
 }
 
 /// The symbol of a point of a plan on `map`, with its name on a plate.
@@ -226,17 +196,4 @@ pub(crate) fn planned(
     points::planned(c, map, point, active, |c, place, point| {
         symbols::known_turned(c, db, place, point, ground);
     });
-}
-
-/// The points of the plan, and the one flown direct to that is not in it. Whether each is
-/// that of the leg being flown.
-fn drawn_with_the_plan(suite: &Suite) -> impl Iterator<Item = (bool, &NavPoint)> {
-    let fms = &suite.fms;
-    let flown = fms.leg.as_ref().and_then(|leg| leg.to.point());
-    let direct = flown.filter(|_| fms.active_index().is_none());
-    let points = fms.plan.points().chain(direct);
-    points.map(move |point| {
-        let is_flown = |flown: &NavPoint| flown.ident == point.ident && flown.at == point.at;
-        (flown.is_some_and(is_flown), point)
-    })
 }
