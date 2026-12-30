@@ -32,10 +32,10 @@ pub enum ConfigurationCommand {
     EmptyArm(f64),
     /// Both as the papers of the aircraft have them.
     RestoreEmpty,
-    /// Enables or disables SD-card flight data logging (190-02472-00 Rev. F, sec. 8.8).
-    DataLogging(bool),
     /// Keeps what is set up, and starts the display again for the flight.
     SaveAndReboot,
+    /// Enables or disables SD-card flight data logging (190-02472-00 Rev. F, sec. 8.8).
+    DataLogging(bool),
 }
 
 impl Suite {
