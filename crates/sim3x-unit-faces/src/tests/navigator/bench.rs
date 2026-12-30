@@ -153,7 +153,7 @@ fn satellites() -> Satellites {
         clock: Seconds::new(NOON_S).ok(),
         quality: Some(Quality {
             uncertainty_nm: 0.012,
-            dilution: 1.24,
+            dilution: Some(1.24),
             vertical_ft: 33.0,
             horizontal_ft: 20.0,
         }),

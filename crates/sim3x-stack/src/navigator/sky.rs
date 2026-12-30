@@ -1,6 +1,7 @@
 //! What the receiver of the navigator makes of the satellites.
 
-use sim3x_avionics::sensed::{GpsFix, Reception, Satellite as Seen, horizontal_dilution};
+use sim3x_avionics::sensed::failures::{Failure, Failures, NavigatorFailure};
+use sim3x_avionics::sensed::{GpsFix, Reception, Satellite as Seen, Sensed, horizontal_dilution};
 use sim3x_lines::{Direction, Seconds};
 use sim3x_navigator::{Provider, Quality, Satellite, Satellites, Tracking};
 
@@ -11,8 +12,21 @@ const FEET_PER_NM: f64 = 6_076.12;
 /// The uncertainty of a height by satellite, as so many times that of the place. Assumed.
 const UPWARDS: f64 = 1.5;
 
-/// What it receives while it finds the aircraft at `fix`.
-pub(super) fn received(fix: Option<&GpsFix>, given: &ToNavigator) -> Satellites {
+/// What it receives with the fix that is `sensed` for it, by what is `given` to it and what of
+/// `failures` has begun.
+pub(super) fn received(sensed: &Sensed, given: &ToNavigator, failures: &Failures) -> Satellites {
+    let fix = sensed.navigator.fix.as_ref();
+    let mut seen = given.seen;
+    for failure in failures.failed(sensed.uptime_s) {
+        let satellites = seen.iter_mut().flatten();
+        match failure {
+            Failure::Satellites(failure) => failure.befalls(satellites),
+            Failure::Navigator(NavigatorFailure::Position) => {
+                satellites.for_each(|satellite| *satellite = satellite.unheard());
+            }
+            _ => {}
+        }
+    }
     let clock = given.clock_utc_s;
     Satellites {
         report: fix.and_then(|fix| heard::position(fix, clock)),
@@ -20,10 +34,13 @@ pub(super) fn received(fix: Option<&GpsFix>, given: &ToNavigator) -> Satellites 
         is_erroneous: false,
         has_lost_integrity: fix.is_some_and(|fix| fix.integrity_lost),
         searches_long: false,
-        seen: given
-            .seen
-            .map(|seen| seen.and_then(|seen| satellite(&seen, fix))),
-        quality: fix.and_then(|fix| quality(fix, given)),
+        seen: seen.map(|seen| seen.and_then(|seen| satellite(&seen, fix))),
+        quality: fix.map(|fix| Quality {
+            uncertainty_nm: fix.accuracy_ft / FEET_PER_NM,
+            dilution: horizontal_dilution(seen.iter().flatten()),
+            vertical_ft: fix.accuracy_ft * UPWARDS,
+            horizontal_ft: fix.accuracy_ft,
+        }),
         // Which of the providers it is the readings do not tell.
         corrected_by: fix.filter(|fix| fix.augmented).map(|_| Provider::Waas),
         predicted: given.predicted,
@@ -55,14 +72,5 @@ fn satellite(seen: &Seen, fix: Option<&GpsFix>) -> Option<Satellite> {
             Reception::Used => Tracking::Used,
         },
         is_corrected: seen.is_corrected || sends,
-    })
-}
-
-fn quality(fix: &GpsFix, given: &ToNavigator) -> Option<Quality> {
-    Some(Quality {
-        uncertainty_nm: fix.accuracy_ft / FEET_PER_NM,
-        dilution: horizontal_dilution(given.seen.iter().flatten())?,
-        vertical_ft: fix.accuracy_ft * UPWARDS,
-        horizontal_ft: fix.accuracy_ft,
     })
 }
