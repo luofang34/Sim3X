@@ -5,9 +5,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 mod airspace;
-mod runways;
-mod sink;
-mod terrain;
+mod bridge;
 #[cfg(test)]
 mod tests;
 mod traffic;
@@ -31,18 +29,16 @@ use super::settings::{AlarmSetup, Settings, TerrainSetup};
 
 /// Seconds between two looks at the terrain ahead.
 const TERRAIN_EVERY_S: f64 = 1.0;
-/// How long an alert is kept once the looks end at the runway the aircraft comes down to,
-/// seconds. In gusts it seems to come down to it at one moment and to pass over it at the next,
-/// and an alert of what lies behind the runway would come and go with them. So long it holds over
-/// swings of up to half a minute.
-const KEPT_S: f64 = 15.0;
-/// Seconds between two looks at the airspaces ahead.
-const AIRSPACE_EVERY_S: f64 = 5.0;
 /// Seconds before the voice of a caution repeats itself. A warning is said again and again
 /// without a pause. Both are those of the ground ahead in TSO-C151b, appendix 1, table 4-2,
 /// which is written for larger equipment; the table for equipment as this names no periods, so
 /// that they are taken over is our own choice.
-const REPEAT_S: f64 = 7.0;
+const REPEAT_S: f64 = avionics_terrain::REPEAT_S;
+/// How long an alert is kept once the looks end at the runway the aircraft comes down to,
+/// seconds.
+const KEPT_S: f64 = avionics_terrain::KEPT_S;
+/// Seconds between two looks at the airspaces ahead.
+const AIRSPACE_EVERY_S: f64 = 5.0;
 /// Height the descent is called at, feet.
 const CALL_FT: f64 = 500.0;
 /// The aircraft must have been this high since the last call, feet.
@@ -80,41 +76,16 @@ impl HazardAlert {
     /// terrain: only the voice tells it apart.
     #[must_use]
     pub const fn word(&self) -> &'static str {
-        match self.kind {
-            HazardKind::Terrain | HazardKind::DescentRate => "TERRAIN",
-            HazardKind::Obstacle => "OBSTACLE",
-        }
+        bridge::core_alert(*self).word()
     }
 
     const fn sound(&self) -> Sound {
-        let warning = matches!(self.level, AlertLevel::Warning);
-        match (self.kind, warning, self.pressing) {
-            (HazardKind::Terrain, false, false) => Sound::CautionTerrain,
-            (HazardKind::Terrain, false, true) => Sound::CautionTerrainAhead,
-            (HazardKind::Terrain, true, false) => Sound::TerrainPullUp,
-            (HazardKind::Terrain, true, true) => Sound::TerrainTwicePullUp,
-            (HazardKind::Obstacle, false, false) => Sound::CautionObstacle,
-            (HazardKind::Obstacle, false, true) => Sound::CautionObstacleAhead,
-            (HazardKind::Obstacle, true, false) => Sound::ObstaclePullUp,
-            (HazardKind::Obstacle, true, true) => Sound::ObstacleTwicePullUp,
-            (HazardKind::DescentRate, false, _) => Sound::CautionSinkRate,
-            (HazardKind::DescentRate, true, false) => Sound::SinkRatePullUp,
-            (HazardKind::DescentRate, true, true) => Sound::PullUp,
-        }
+        bridge::sound_of(bridge::core_alert(*self).call())
     }
 
-    /// What of two alerts is given first, by the order of TSO-C151b, appendix 1, table 4-3. It
-    /// parts the two alerts of a sink: its warning is above any of the ground ahead, its caution
-    /// beneath them all. The table has no order within a line; there the more pressing is first.
+    /// What of two alerts is given first, by the order of TSO-C151b, appendix 1, table 4-3.
     const fn urgency(&self) -> (u8, bool) {
-        let warning = matches!(self.level, AlertLevel::Warning);
-        let line = match (self.kind, warning) {
-            (HazardKind::DescentRate, true) => 3,
-            (HazardKind::Terrain | HazardKind::Obstacle, true) => 2,
-            (HazardKind::Terrain | HazardKind::Obstacle, false) => 1,
-            (HazardKind::DescentRate, false) => 0,
-        };
-        (line, self.pressing)
+        bridge::core_alert(*self).urgency()
     }
 
     /// How near the harm is, whatever does it.
@@ -211,7 +182,7 @@ impl Hazards {
         }
         if self.since_terrain_s >= TERRAIN_EVERY_S {
             let since_s = core::mem::take(&mut self.since_terrain_s);
-            let found = watched.then(|| terrain::look(around, &setup.terrain, db));
+            let found = watched.then(|| bridge::look(around, &setup.terrain, db));
             let found = found.unwrap_or_default();
             self.uncharted_ahead = found.uncharted;
             let alert = self.steadied(&found, &setup.terrain, since_s);
@@ -235,7 +206,7 @@ impl Hazards {
     /// beyond the runway is given at once: only its end waits.
     fn steadied(
         &mut self,
-        look: &terrain::Look,
+        look: &bridge::Look,
         setup: &TerrainSetup,
         since_s: f64,
     ) -> Option<HazardAlert> {
@@ -247,7 +218,7 @@ impl Hazards {
         self.kept = self
             .kept
             .map(|(alert, age_s)| (alert, age_s + since_s))
-            .filter(|(alert, age_s)| *age_s < KEPT_S && terrain::wanted(setup, alert));
+            .filter(|(alert, age_s)| *age_s < KEPT_S && bridge::is_wanted(setup, alert));
         let outdoes = |kept: &HazardAlert| {
             look.alert.is_none_or(|found| {
                 kept.urgency() > found.urgency() && kept.gravity() > found.gravity()
