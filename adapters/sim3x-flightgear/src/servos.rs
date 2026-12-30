@@ -80,7 +80,7 @@ impl Moved {
 }
 
 /// The pitch and roll servos and the pitch trim motor.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Servos {
     law: Law,
     protection: Protection,

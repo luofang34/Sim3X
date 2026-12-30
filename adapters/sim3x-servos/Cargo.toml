@@ -10,4 +10,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+avionics-afcs = { workspace = true }
+avionics-base = { workspace = true }
+avionics-servos = { workspace = true }
 sim3x-avionics = { workspace = true }

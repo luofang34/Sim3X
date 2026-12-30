@@ -146,7 +146,7 @@ fn the_held_disconnect_button_ends_a_push() {
 fn a_push_that_is_broken_off_is_taken_back() {
     let mut aircraft = pushed(1);
     let hand = [0.0, -0.1];
-    let mut stopped = aircraft.servos;
+    let mut stopped = aircraft.servos.clone();
     let last = stopped.let_go().unwrap();
     assert_eq!(last.line(), "0.000000\t-0.100000\n");
     assert_eq!(stopped.let_go(), None);
