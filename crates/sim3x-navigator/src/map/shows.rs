@@ -3,7 +3,7 @@
 use crate::plan::WaypointKind;
 use crate::settings::Airspace;
 
-use super::{MapAmount, MapRange, MapSetup};
+use super::{MapAmount, MapRange, MapSetup, TrafficMode, WeatherSetup};
 
 /// Runways as long as this make an airport a large one, feet (table 8-8).
 const LARGE_FT: f64 = 8_100.0;
@@ -170,5 +170,55 @@ impl MapShows {
     /// Whether rivers and lakes are. The sea always is.
     pub fn water(&self) -> bool {
         self.range.nautical_miles() <= WATER_NM * self.setup.land.water.stretch()
+    }
+
+    /// Whether point obstacles are shown at the current range and declutter level.
+    pub fn obstacles(&self) -> bool {
+        self.is_within(self.setup.own.obstacles, 1.0, WITH_AIRPORTS)
+    }
+
+    /// Whether the terrain elevation caution/warning overlay is enabled.
+    pub const fn terrain(&self) -> bool {
+        self.setup.terrain
+    }
+
+    /// Whether the NEXRAD precipitation radar overlay is enabled.
+    pub const fn rain(&self) -> bool {
+        self.setup.rain
+    }
+
+    /// Whether traffic symbols are shown at the current range and declutter level.
+    pub fn traffic(&self) -> bool {
+        self.setup.traffic && self.is_within(self.setup.traffic_setup.range, 1.0, WITH_AIRPORTS)
+    }
+
+    /// Which traffic threat levels are shown.
+    pub const fn traffic_mode(&self) -> TrafficMode {
+        self.setup.traffic_setup.mode
+    }
+
+    /// Weather product overlay settings.
+    pub const fn weather(&self) -> &WeatherSetup {
+        &self.setup.weather_setup
+    }
+
+    /// Whether temporary flight restrictions (TFRs) are shown.
+    pub const fn restrictions(&self) -> bool {
+        self.setup.aviation.restrictions
+    }
+
+    /// Whether the fuel range ring is enabled.
+    pub const fn fuel_ring(&self) -> bool {
+        self.setup.own.fuel_ring
+    }
+
+    /// Fuel reserve duration in minutes for the inner range ring.
+    pub const fn fuel_reserve_min(&self) -> u16 {
+        self.setup.own.reserve.minutes()
+    }
+
+    /// Whether the topography elevation scale legend is enabled alongside topography.
+    pub const fn topo_scale(&self) -> bool {
+        self.setup.own.topo_scale && self.setup.topography
     }
 }

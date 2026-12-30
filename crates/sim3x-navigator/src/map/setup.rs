@@ -3,6 +3,7 @@
 
 mod held;
 mod item;
+mod overlays;
 
 use serde::{Deserialize, Serialize};
 
@@ -12,7 +13,10 @@ use crate::field::{Field, FieldData};
 use super::MapRange;
 
 pub(crate) use held::Held;
-pub use item::{AirspaceItem, AviationItem, LandItem, MapItem, MapTab, OwnItem};
+pub use item::{
+    AirspaceItem, AviationItem, LandItem, MapItem, MapTab, OwnItem, TrafficItem, WeatherItem,
+};
+pub use overlays::{TrafficMode, TrafficSetup, WeatherSetup};
 
 choices!(
     /// What is up on the map.
@@ -119,6 +123,18 @@ choices!(
         All => "All",
     }
 );
+
+impl FuelReserve {
+    /// Reserve duration in minutes.
+    pub const fn minutes(self) -> u16 {
+        match self {
+            Self::Minutes30 => 30,
+            Self::Minutes45 => 45,
+            Self::Minutes60 => 60,
+            Self::Minutes90 => 90,
+        }
+    }
+}
 
 impl TrackVector {
     /// Seconds. None if there is no line.
@@ -368,10 +384,20 @@ pub struct MapSetup {
     pub land: LandSetup,
     /// The airspaces.
     pub airspace: AirspaceSetup,
+    /// Traffic overlay options.
+    pub traffic_setup: TrafficSetup,
+    /// Weather overlay options.
+    pub weather_setup: WeatherSetup,
     /// The ground has the colours of its heights. That a new unit has them is assumed.
     pub topography: bool,
     /// The airways.
     pub airways: MapAirways,
+    /// Relative terrain caution/warning overlay.
+    pub terrain: bool,
+    /// NEXRAD precipitation radar overlay.
+    pub rain: bool,
+    /// Traffic overlay enabled.
+    pub traffic: bool,
     /// How much is left out, from 0 to [`Self::LEAST`] (table 8-18).
     pub declutter: u8,
     /// What stands in the corners, row by row (fig. 8-1 and 8-35).
@@ -396,7 +422,8 @@ impl MapSetup {
             MapTab::Aviation => self.aviation = AviationSetup::default(),
             MapTab::Land => self.land = LandSetup::default(),
             MapTab::Airspace => self.airspace = AirspaceSetup::default(),
-            MapTab::Traffic | MapTab::Weather => {}
+            MapTab::Traffic => self.traffic_setup = TrafficSetup::default(),
+            MapTab::Weather => self.weather_setup = WeatherSetup::default(),
         }
     }
 }
@@ -408,8 +435,13 @@ impl Default for MapSetup {
             aviation: AviationSetup::default(),
             land: LandSetup::default(),
             airspace: AirspaceSetup::default(),
+            traffic_setup: TrafficSetup::default(),
+            weather_setup: WeatherSetup::default(),
             topography: true,
             airways: MapAirways::default(),
+            terrain: false,
+            rain: false,
+            traffic: false,
             declutter: 0,
             corners: Self::CORNERS,
         }

@@ -162,6 +162,12 @@ pub struct OverlaysView {
     pub topography: bool,
     /// The airways.
     pub airways: MapAirways,
+    /// Relative terrain caution/warning overlay.
+    pub terrain: bool,
+    /// NEXRAD precipitation radar overlay.
+    pub rain: bool,
+    /// Traffic symbols overlay.
+    pub traffic: bool,
 }
 
 /// The page 'Map Setup' (fig. 8-11).
@@ -194,6 +200,9 @@ impl Navigator {
             MapPage::Overlays => MapView::Overlays(OverlaysView {
                 topography: setup.topography,
                 airways: setup.airways,
+                terrain: setup.terrain,
+                rain: setup.rain,
+                traffic: setup.traffic,
             }),
             MapPage::Setup(tab, scroll) => MapView::Setup(self.map_setup(tab, scroll)),
         }

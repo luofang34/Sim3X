@@ -7,9 +7,13 @@
 mod around;
 mod known;
 mod levels;
+mod overlays;
 mod plan;
 
 pub use around::{airspace, airspaces, airways, grounds, points_around, runway_ends, runways};
 pub use known::known;
 pub use levels::levels_off;
+pub use overlays::{
+    cloud_tops, fuel_rings, lightning, metars, obstacles, radar, restrictions, traffic,
+};
 pub use plan::{led_to, legs, points};

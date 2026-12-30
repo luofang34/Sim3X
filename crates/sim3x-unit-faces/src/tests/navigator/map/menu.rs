@@ -111,6 +111,25 @@ fn an_overlay_says_whether_it_is_on() {
     assert!(has_lamp(&bench));
     press(&mut bench, overlay(MapOverlay::Topography));
     assert!(!has_lamp(&bench));
+    for (item, label) in [
+        (MapOverlay::Terrain, "Terrain"),
+        (MapOverlay::Rain, "NEXRAD"),
+        (MapOverlay::Traffic, "Traffic"),
+    ] {
+        let lit = |bench: &Bench| {
+            let page = ink(bench);
+            let name = page.word(label).over;
+            let lamp = |fill: &&Shape| {
+                let is_green = Theme::LAMP.contains(&fill.colour);
+                let [middle, under] = [fill.over.centre(), name.centre()];
+                is_green && is_near(middle.x.into(), under.x.into()) && middle.y > under.y
+            };
+            page.fills.iter().any(|fill| lamp(&fill))
+        };
+        assert!(!lit(&bench), "{label}");
+        press(&mut bench, overlay(item));
+        assert!(lit(&bench), "{label}");
+    }
     for airways in ["Off", "Low", "High", "All"] {
         assert_eq!(ink(&bench).word(airways).colour, Theme::CYAN);
         press(&mut bench, overlay(MapOverlay::Airways));
@@ -130,14 +149,19 @@ fn the_list_grows_out_of_its_tab_on_either_side() {
         MapTab::Aviation,
         MapTab::Land,
         MapTab::Airspace,
+        MapTab::Traffic,
+        MapTab::Weather,
     ];
     for chosen in tabs {
         let bench = setup(chosen);
         let page = ink(&bench);
         let list = page.word("Map Setup").over.centre();
         let ground = |tab: MapTab| {
-            let name = page.word(tab.as_str());
-            assert_eq!(name.colour, Theme::BLACK);
+            let name = page
+                .words
+                .iter()
+                .find(|word| word.text == tab.as_str() && word.colour == Theme::BLACK)
+                .unwrap();
             let under = |fill: &&Shape| fill.nth < name.nth && lies_in(name.over, fill.over);
             page.fills.iter().rfind(under).unwrap()
         };
@@ -190,4 +214,71 @@ fn each_line_of_a_list_has_its_value_under_its_name() {
 
 fn item(item: MapItem) -> Touch {
     Touch::Map(MapTouch::Item(item))
+}
+
+#[test]
+fn overlays_draw_radar_metars_obstacles_traffic_tfr_and_legend() {
+    use sim3x_chart::overlays::{
+        FlightCategory, FuelRings, HazardLevel, MetarDot, ObstacleMark, RadarCell, RestrictionArea,
+        TrafficAlert, TrafficTarget,
+    };
+    let bench = mapping_with(|setup| {
+        setup.terrain = true;
+        setup.rain = true;
+        setup.traffic = true;
+        setup.aviation.restrictions = true;
+        setup.own.fuel_ring = true;
+    });
+    let screen = bench.unit.screen().unwrap();
+    let around = Around::new();
+    let ring: Vec<LatLon> = (0..=24)
+        .map(|i| HERE.moved(f64::from(i) * 15.0, 4.0))
+        .collect();
+    let on_map = OnMap {
+        near: crate::Nearby {
+            obstacles: vec![ObstacleMark {
+                at: HERE.moved(45.0, 1.8),
+                height_ft: 1_200.0,
+                top_msl_ft: 2_500.0,
+                lighted: true,
+                level: HazardLevel::Warning,
+            }],
+            traffic: vec![TrafficTarget {
+                at: HERE.moved(300.0, 2.2),
+                track_deg: Some(90.0),
+                relative_ft: Some(500.0),
+                alert: TrafficAlert::Alert,
+                climbing: Some(true),
+            }],
+            metars: vec![MetarDot {
+                at: HERE.moved(180.0, 1.5),
+                category: FlightCategory::Vfr,
+            }],
+            radar: vec![RadarCell {
+                at: HERE.moved(120.0, 2.0),
+                size_deg: [0.04, 0.03],
+                level: 5,
+            }],
+            lightning: vec![HERE.moved(135.0, 2.4)],
+            restrictions: vec![RestrictionArea {
+                outline: vec![
+                    HERE.moved(0.0, 3.5),
+                    HERE.moved(60.0, 3.5),
+                    HERE.moved(60.0, 2.0),
+                ],
+                active: true,
+            }],
+            fuel_rings: Some(FuelRings {
+                endurance: ring,
+                reserve: None,
+                low: false,
+            }),
+            ..crate::Nearby::default()
+        },
+        ..around.on_map()
+    };
+    let frame = faces().navigator(&screen, &on_map).unwrap();
+    let page = Ink::of(&frame);
+    assert!(page.says("TERR"));
+    assert!(page.says("+05^"));
 }

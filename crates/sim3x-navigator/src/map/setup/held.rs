@@ -2,7 +2,9 @@
 
 use crate::map::MapRange;
 
-use super::{AirspacesBelow, Constraints, FuelReserve, MapAmount, Orientation, TrackVector};
+use super::{
+    AirspacesBelow, Constraints, FuelReserve, MapAmount, Orientation, TrackVector, TrafficMode,
+};
 
 /// Ranges from which the crew chooses, 'Off' before them, with their words.
 pub(crate) struct Ranges {
@@ -54,6 +56,7 @@ pub(crate) enum Held<'a> {
     Reserve(&'a mut FuelReserve),
     Amount(&'a mut MapAmount),
     Below(&'a mut AirspacesBelow),
+    TrafficMode(&'a mut TrafficMode),
 }
 
 impl Held<'_> {
@@ -70,6 +73,7 @@ impl Held<'_> {
             Self::Reserve(_) => FuelReserve::WORDS,
             Self::Amount(_) => MapAmount::WORDS,
             Self::Below(_) => AirspacesBelow::WORDS,
+            Self::TrafficMode(_) => TrafficMode::WORDS,
         }
     }
 
@@ -89,6 +93,7 @@ impl Held<'_> {
             Self::Reserve(held) => place(FuelReserve::ALL, held),
             Self::Amount(held) => place(MapAmount::ALL, held),
             Self::Below(held) => place(AirspacesBelow::ALL, held),
+            Self::TrafficMode(held) => place(TrafficMode::ALL, held),
         }
     }
 
@@ -112,6 +117,7 @@ impl Held<'_> {
             Self::Reserve(held) => set(held, FuelReserve::ALL, place),
             Self::Amount(held) => set(held, MapAmount::ALL, place),
             Self::Below(held) => set(held, AirspacesBelow::ALL, place),
+            Self::TrafficMode(held) => set(held, TrafficMode::ALL, place),
         }
     }
 }

@@ -153,9 +153,9 @@ impl Navigator {
             MapOverlay::Topography => setup.topography = !setup.topography,
             // That each touch leads to the next is assumed.
             MapOverlay::Airways => setup.airways = setup.airways.next(),
-            MapOverlay::Terrain | MapOverlay::Rain | MapOverlay::Traffic => {
-                return self.not_available();
-            }
+            MapOverlay::Terrain => setup.terrain = !setup.terrain,
+            MapOverlay::Rain => setup.rain = !setup.rain,
+            MapOverlay::Traffic => setup.traffic = !setup.traffic,
         }
         Ok(())
     }
@@ -163,7 +163,6 @@ impl Navigator {
     fn touch_map_setup(&mut self, tab: MapTab, touch: MapTouch) -> Result<(), Refused> {
         let setup = &mut self.memory.settings.map;
         match touch {
-            MapTouch::Tab(MapTab::Traffic | MapTab::Weather) => self.not_available(),
             MapTouch::Tab(tab) => {
                 self.session.pages.shown = Page::Map(MapPage::Setup(tab, Scroll::default()));
                 Ok(())

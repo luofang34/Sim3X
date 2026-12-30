@@ -6,7 +6,6 @@ use sim3x_navigator::{MapOverlay, MapSetup, MapTouch, OverlaysView, Touch};
 use super::super::entries::{EDGE, frame};
 use super::super::keys::{Key, Look};
 use super::super::settings::title;
-use super::super::writing::in_lines;
 use crate::faces::bold;
 
 /// Where the title stands: at the right of the page the slider begins.
@@ -123,9 +122,9 @@ pub(super) fn of_overlays(page: &OverlaysView) -> Vec<Key> {
         let look = match overlay {
             MapOverlay::Topography => Look::Switch(name, page.topography),
             MapOverlay::Airways => Look::Value(name, page.airways.as_str().to_owned()),
-            MapOverlay::Terrain | MapOverlay::Rain | MapOverlay::Traffic => {
-                Look::Words(in_lines(&name), false)
-            }
+            MapOverlay::Terrain => Look::Switch(name, page.terrain),
+            MapOverlay::Rain => Look::Switch(name, page.rain),
+            MapOverlay::Traffic => Look::Switch(name, page.traffic),
         };
         Key::new(place, look, Touch::Map(MapTouch::Overlay(*overlay)))
     });

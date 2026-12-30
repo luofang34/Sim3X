@@ -179,6 +179,8 @@ fn every_value_of_every_list_can_be_chosen() {
         MapTab::Aviation,
         MapTab::Land,
         MapTab::Airspace,
+        MapTab::Traffic,
+        MapTab::Weather,
     ] {
         let mut bench = setting_up(tab);
         for item in items(tab).filter(|item| item.is_built() && !is_switch(*item)) {
@@ -216,6 +218,8 @@ fn what_the_map_does_not_have_yet_says_so() {
         MapTab::Aviation,
         MapTab::Land,
         MapTab::Airspace,
+        MapTab::Traffic,
+        MapTab::Weather,
     ] {
         touch(&mut bench, MapTouch::Tab(tab)).unwrap();
         for item in items(tab).filter(|item| !item.is_built()) {
@@ -223,12 +227,32 @@ fn what_the_map_does_not_have_yet_says_so() {
             assert_eq!(bench.view().notice, Some(Notice::NotAvailable), "{item:?}");
         }
     }
-    for tab in [MapTab::Traffic, MapTab::Weather] {
-        assert_eq!(touch(&mut bench, MapTouch::Tab(tab)), REFUSED);
-        assert_eq!(bench.view().notice, Some(Notice::NotAvailable));
-        assert_eq!(list(&bench).tab, MapTab::Airspace);
-    }
     assert_eq!(bench.unit.memory(), setup);
+}
+
+// Tables 8-11 to 8-14
+#[test]
+fn the_lists_of_traffic_and_weather_begin_as_the_tables_have_them() {
+    let traffic = [
+        ("Range", "10 NM"),
+        ("Traffic", "All Traffic"),
+        ("Restore Defaults", ""),
+    ];
+    assert_eq!(lines(&mut setting_up(MapTab::Traffic)), traffic);
+    let weather = [
+        ("METAR", "On"),
+        ("Lightning", "On"),
+        ("Cloud Tops", "Off"),
+        ("Cell Movement", "Off"),
+        ("Restore Defaults", ""),
+    ];
+    assert_eq!(lines(&mut setting_up(MapTab::Weather)), weather);
+    let mut bench = setting_up(MapTab::Weather);
+    let cloud_tops = MapItem::Weather(WeatherItem::CloudTops);
+    touch(&mut bench, MapTouch::Item(cloud_tops)).unwrap();
+    assert_eq!(held(&bench, cloud_tops), "On");
+    touch(&mut bench, MapTouch::Usual).unwrap();
+    assert_eq!(held(&bench, cloud_tops), "Off");
 }
 
 #[test]
@@ -272,7 +296,16 @@ fn the_overlays_are_switched_and_the_airways_go_round() {
     touch(&mut bench, MapTouch::Overlay(MapOverlay::Topography)).unwrap();
     assert_eq!(page(&bench), (false, "Off"));
     for overlay in [MapOverlay::Terrain, MapOverlay::Rain, MapOverlay::Traffic] {
-        assert_eq!(touch(&mut bench, MapTouch::Overlay(overlay)), REFUSED);
-        assert_eq!(bench.view().notice, Some(Notice::NotAvailable));
+        touch(&mut bench, MapTouch::Overlay(overlay)).unwrap();
     }
+    match bench.page() {
+        PageView::Map(MapView::Overlays(view)) => {
+            assert!(view.terrain && view.rain && view.traffic && !view.topography);
+        }
+        other => panic!("{other:?}"),
+    }
+    let shows = MapShows::new(bench.unit.memory().settings.map, MapRange::Nm5);
+    assert!(shows.terrain() && shows.rain() && shows.traffic() && shows.obstacles());
+    let far = MapShows::new(bench.unit.memory().settings.map, MapRange::Nm25);
+    assert!(!far.traffic() && !far.obstacles());
 }
