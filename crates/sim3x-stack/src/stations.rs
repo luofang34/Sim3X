@@ -30,7 +30,7 @@ use crate::preview::{KeptMap, Looked};
 use heights::{Along, Heights};
 use kinds::{kind, notes};
 use legs::Cleared;
-pub use map::MapRules;
+pub use map::{Area, MapRules};
 pub use second::SecondStations;
 
 pub(crate) use kinds::{cut, waypoint_kind};

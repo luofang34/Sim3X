@@ -115,7 +115,7 @@ impl UnitFaces {
         screen: &NavigatorScreen,
         on_map: &OnMap<'_>,
     ) -> Result<UnitFrame, GlassError> {
-        let ground = navigator::ground(screen);
+        let ground = navigator::ground(screen, on_map);
         let mut chart = Vec::new();
         let mut layer = |draw: &mut dyn FnMut(&mut Canvas<'_>)| {
             chart.push(SceneSlot {

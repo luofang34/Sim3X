@@ -8,6 +8,7 @@ use crate::navigator::Navigator;
 use crate::nearest::AirspaceSector;
 use crate::pages::Page;
 use crate::plan::{PointName, Waypoint, WaypointKind};
+use crate::text::Text;
 use crate::user::Spot;
 
 use super::{MapPage, MapShows};
@@ -17,6 +18,9 @@ use super::{MapPage, MapShows};
 const FOUND_WITHIN: f64 = 0.4;
 /// How far the map reaches from its middle to its sides, as so many of its scales.
 const REACH: f64 = 4.5;
+
+/// The name of a place on the ground of an airport where pilots go wrong.
+pub type HotSpotName = Text<16>;
 
 /// What the map wants to know of a database: what lies around its middle.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -59,6 +63,9 @@ pub enum MapThing {
     Waypoint(Waypoint),
     /// An airspace.
     Airspace(AirspaceSector),
+    /// A place on the ground of an airport where pilots go wrong, by its name. What they are told
+    /// of it stands on the map (fig. 8-50).
+    HotSpot(HotSpotName),
 }
 
 /// The answer to that.
@@ -162,8 +169,8 @@ impl Navigator {
         let pan = self.pan()?;
         match self.pointed()?.thing {
             Some(MapThing::Waypoint(waypoint)) => Some(waypoint),
-            // A name of an airspace is none of a place.
-            Some(MapThing::Airspace(_)) | None => Some(Waypoint {
+            // A name of an area is none of a place.
+            Some(MapThing::Airspace(_) | MapThing::HotSpot(_)) | None => Some(Waypoint {
                 ident: PointName::new(Waypoint::ON_MAP).ok()?,
                 kind: WaypointKind::User,
                 latitude: pan.pointer.latitude,
@@ -203,6 +210,8 @@ impl Navigator {
                         self.session.pages.open(page);
                         Ok(())
                     }
+                    // All that is known of it is on the map already.
+                    Some(MapThing::HotSpot(_)) => Err(Refused::KeyInhibited),
                     None => {
                         self.make_user_at(Some(pan.pointer));
                         Ok(())

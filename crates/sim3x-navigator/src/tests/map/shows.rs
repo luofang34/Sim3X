@@ -60,6 +60,18 @@ fn waypoints_are_shown_up_to_the_ranges_of_the_crew() {
     assert_eq!(up_to(MapShows::extensions, |_| {}), "5 NM");
 }
 
+// Table 8-7
+#[test]
+fn the_ground_of_the_airports_is_shown_only_close_by() {
+    assert_eq!(up_to(MapShows::grounds, |_| {}), "1 NM");
+    let wider = |it: &mut MapSetup| it.aviation.taxiways = Some(MapRange::Nm5);
+    assert_eq!(up_to(MapShows::grounds, wider), "5 NM");
+    let off = |it: &mut MapSetup| it.aviation.taxiways = None;
+    assert_eq!(up_to(MapShows::grounds, off), "never");
+    let grounds = |left_out| shows(MapRange::Nm1, |it| it.declutter = left_out).grounds();
+    assert_eq!([0, 1, 2, 3].map(grounds), [true, true, true, false]);
+}
+
 // Sec. 8.1.1.3
 #[test]
 fn airways_are_those_that_the_crew_wants() {

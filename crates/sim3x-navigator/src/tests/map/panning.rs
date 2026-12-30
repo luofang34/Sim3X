@@ -175,6 +175,18 @@ fn the_first_key_opens_the_page_of_what_lies_there() {
     assert_eq!((draft.before, draft.entered), (Some(at), None));
 }
 
+// Sec. 8.7.2: what is told of it stands on the map.
+#[test]
+fn the_key_for_a_hot_spot_has_no_page_behind_it() {
+    let mut bench = pointing(spot(40.0, -75.2));
+    let hot = MapThing::HotSpot(HotSpotName::new("HS 1").unwrap());
+    tell(&mut bench, 1, Some(hot));
+    let key = moved(&bench).key.unwrap();
+    assert_eq!((key, key.as_str()), (PanKey::Info(hot), "Hot Spot Info"));
+    assert_eq!(pan(&mut bench, PanTouch::Thing), REFUSED);
+    assert_eq!(moved(&bench).key, Some(key));
+}
+
 // Sec. 5.5
 #[test]
 fn the_key_for_a_direct_course_takes_the_place_at_the_pointer() {
@@ -183,8 +195,10 @@ fn the_key_for_a_direct_course_takes_the_place_at_the_pointer() {
     let airport = place("KBTV", "").waypoint;
     tell(&mut bench, 2, Some(MapThing::Waypoint(airport)));
     assert_eq!(direct_to(&mut bench), airport);
-    // An airspace is no place to fly to.
-    for thing in [None, Some(MapThing::Airspace(airspace("LUCIN A")))] {
+    // Neither an airspace nor a hot spot is a place to fly to.
+    let hot = MapThing::HotSpot(HotSpotName::new("HS 1").unwrap());
+    let space = MapThing::Airspace(airspace("LUCIN A"));
+    for thing in [None, Some(space), Some(hot)] {
         let mut bench = pointing(at);
         tell(&mut bench, usize::from(thing.is_some()), thing);
         let there = direct_to(&mut bench);
