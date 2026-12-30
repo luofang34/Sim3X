@@ -2,6 +2,7 @@
 
 use sim3x_lines::Refused;
 
+use crate::map::Zoom;
 use crate::navigator::Navigator;
 use crate::number::{COURSE_PLACES, NumberEntry};
 use crate::pages::Page;
@@ -11,8 +12,8 @@ use crate::view::{LINES_IN_VIEW, Notice};
 use super::{
     AirwayChoice, AirwayPage, AirwayTouch, AlongTrack, CatalogPage, CatalogTouch, ColumnTouch,
     DirectPage, DirectTouch, FindPage, HoldAt, HoldNumber, HoldPage, HoldTouch, IdentPage,
-    ParallelTouch, ParallelTrack, PlanKey, PlanPoint, PlanRequest, PreviewPage, PreviewTouch,
-    PreviewWay, Purpose, RowKind, Waypoint, WaypointKey, WaypointSource,
+    ParallelTouch, ParallelTrack, PlanKey, PlanPoint, PlanRequest, PreviewPage, PreviewWay,
+    Purpose, RowKind, Waypoint, WaypointKey, WaypointSource,
 };
 
 /// A page that has to do with the plan.
@@ -147,7 +148,7 @@ pub enum PlanTouch {
     /// Something on the page for what stands beside the points.
     Column(ColumnTouch),
     /// Something on the picture of the plan.
-    Preview(PreviewTouch),
+    Preview(Zoom),
     /// Something on a page with the plans in memory.
     Catalog(CatalogTouch),
 }

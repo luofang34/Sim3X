@@ -57,8 +57,8 @@ pub use keys::{PlanKey, WaypointKey};
 pub use parallel::{Beside, Hand, ParallelEnd, ParallelLimit, ParallelTouch, ParallelTrack};
 pub use places::{Around, FOUND, NEAREST_NM, Place, Places, Search};
 pub use preview::{
-    MapRange, PREVIEW_CORNERS, PREVIEW_MARKS, PREVIEW_ROWS, Preview, PreviewAsked, PreviewCorner,
-    PreviewMap, PreviewMark, PreviewOf, PreviewRow, PreviewTouch,
+    PREVIEW_CORNERS, PREVIEW_MARKS, PREVIEW_ROWS, Preview, PreviewAsked, PreviewCorner, PreviewMap,
+    PreviewMark, PreviewOf, PreviewRow,
 };
 pub(crate) use preview::{PREVIEW_IN_VIEW, PreviewPage, PreviewWay};
 pub use stored::StoredRoute;

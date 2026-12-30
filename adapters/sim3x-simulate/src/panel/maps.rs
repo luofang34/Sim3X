@@ -1,20 +1,30 @@
-//! The maps on the panel's screen.
+//! The maps on the screens of the flight deck.
 
 use sim_glass_maps::{Charts, GlassMaps, MapSources};
 use sim3x_navdata::Sim3xNavDb;
 use simulate_app::PanelFrame;
 use tracing::warn;
 
+/// Those of the panel, which also has the charts that the `database` tells of.
+pub(super) fn for_the_panel(frame: &PanelFrame<'_>, database: &Sim3xNavDb) -> Option<GlassMaps> {
+    drawn(frame, || charts(database))
+}
+
+/// Those of a unit beside the display, whose map has the ground alone.
+pub(super) fn for_a_unit(frame: &PanelFrame<'_>) -> Option<GlassMaps> {
+    drawn(frame, Charts::default)
+}
+
 /// Maps drawn by the engine of the simulator and from the same open tiles, but on surfaces
 /// of their own: nothing laid over the outside view is on them.
-pub(super) fn for_the_panel(frame: &PanelFrame<'_>, database: &Sim3xNavDb) -> Option<GlassMaps> {
+fn drawn(frame: &PanelFrame<'_>, charts: impl FnOnce() -> Charts) -> Option<GlassMaps> {
     let maps = frame.maps()?;
     let sources = maps
         .offline_dem_zoom
         .map_or_else(MapSources::real_world, MapSources::catalog)
-        .with_charts(charts(database));
+        .with_charts(charts());
     GlassMaps::new(maps.runtime, sources)
-        .inspect_err(|error| warn!(%error, "the panel has no maps"))
+        .inspect_err(|error| warn!(%error, "a screen of the flight deck has no maps"))
         .ok()
 }
 

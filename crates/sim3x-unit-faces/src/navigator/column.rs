@@ -4,10 +4,10 @@ use sim_glass::{Canvas, PageCaps, Point, Rect, Rgba8, Theme, pt};
 use sim3x_navigator::{
     AirwayTouch, Annunciations, DescentTouch, DescentView, DirectTouch, Field, FieldData,
     FieldFunction, FieldPage, Filter, Found, FuelView, GuidanceTouch, GuidanceView, HoldTouch, Ink,
-    KnobWords, LeftKey, MessageKey, PageView, ParallelTouch, PlanPageView, PlanTouch, PreviewTouch,
+    KnobWords, LeftKey, MapTouch, MessageKey, PageView, ParallelTouch, PlanPageView, PlanTouch,
     ProcedureTouch, ProceduresView, RadioWindow, RemindersView, Right, SelectionKey, Side, SubKey,
     SystemKey, SystemPage, TimeView, Touch, TripPlanView, UserTouch, UserView, UtilitiesView,
-    UtilityTouch, View, Written,
+    UtilityTouch, View, Written, Zoom,
 };
 
 use super::keys::{Key, Look, Sign, Way};
@@ -91,6 +91,7 @@ fn of_the_page(view: &View) -> Option<(String, Touch)> {
             PageView::Guidance(_) => Touch::Guidance(GuidanceTouch::Menu),
             PageView::Utilities(_) => Touch::Utility(UtilityTouch::Descent(DescentTouch::Menu)),
             PageView::User(_) => Touch::User(UserTouch::Menu),
+            PageView::Map(_) => Touch::Map(MapTouch::Menu),
             _ => Touch::Plan(PlanTouch::Menu),
         },
         LeftKey::FindWaypoint => Touch::Plan(PlanTouch::Find),
@@ -180,15 +181,19 @@ fn of_a_utility(name: &str, touch: UtilityTouch) -> Vec<Key> {
     vec![Key::words(RIGHT_KEY, name, Touch::Utility(touch))]
 }
 
-/// 'In' and 'Out' of the map (fig. 4-70).
-fn zoom(closer: bool, farther: bool) -> Vec<Key> {
-    let key = |column, words, touch| {
+/// 'In' and 'Out' of the map on the `page` (fig. 4-70 and 8-1).
+fn zoom(page: &PageView, closer: bool, farther: bool) -> Vec<Key> {
+    let key = |column, words, zoom| {
         let place = RIGHT_KEY.cell([2, 1], [column, 0], 2.0);
-        Key::words(place, words, Touch::Plan(PlanTouch::Preview(touch)))
+        let touch = match page {
+            PageView::Map(_) => Touch::Map(MapTouch::Zoom(zoom)),
+            _ => Touch::Plan(PlanTouch::Preview(zoom)),
+        };
+        Key::words(place, words, touch)
     };
     vec![
-        key(0, "In", PreviewTouch::In).working(closer),
-        key(1, "Out", PreviewTouch::Out).working(farther),
+        key(0, "In", Zoom::In).working(closer),
+        key(1, "Out", Zoom::Out).working(farther),
     ]
 }
 
@@ -248,7 +253,7 @@ fn at_the_right(view: &View) -> Vec<Key> {
         Right::GenericTimer => of_a_utility("Generic\nTimer", UtilityTouch::OtherTimers),
         Right::ComputeData => of_a_utility("Compute\nData", UtilityTouch::Compute),
         Right::EditData => of_a_utility("Edit Input\nData", UtilityTouch::Compute),
-        Right::Zoom { closer, farther } => zoom(closer, farther),
+        Right::Zoom { closer, farther } => zoom(&view.page, closer, farther),
         Right::Map => {
             vec![Key::words(
                 RIGHT_KEY,

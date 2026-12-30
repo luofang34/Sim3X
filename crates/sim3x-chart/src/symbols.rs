@@ -6,7 +6,7 @@ mod known;
 mod points;
 mod user;
 
-pub use aircraft::{aircraft, ownship};
+pub use aircraft::{NOSE, aircraft, ownship};
 pub use edged::{EDGE_PX, edge, edge_colour, letters, line};
 pub use known::{Known, known};
 pub use points::{Ground, airport, navaid, place, square, stroke, triangle};

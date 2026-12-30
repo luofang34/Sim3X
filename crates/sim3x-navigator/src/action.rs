@@ -5,6 +5,7 @@ use sim3x_lines::RadioRequest;
 use crate::field::FieldTab;
 use crate::home::{HomeKey, UtilityTouch};
 use crate::info::InfoTouch;
+use crate::map::MapTouch;
 use crate::nearest::NearestTouch;
 use crate::plan::{GuidanceTouch, PlanTouch};
 use crate::procedures::{ProcedureTouch, WindowKey};
@@ -167,6 +168,8 @@ pub enum Touch {
     Nearest(NearestTouch),
     /// Something on a page with procedures.
     Procedures(ProcedureTouch),
+    /// Something on the page with the map.
+    Map(MapTouch),
     /// Something on a page of the utilities.
     Utility(UtilityTouch),
     /// Something on a page with the waypoints of the crew.

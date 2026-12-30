@@ -70,7 +70,7 @@ impl Bench {
         }
     }
 
-    fn zoom(&mut self, touch: PreviewTouch) -> Result<(), Refused> {
+    fn zoom(&mut self, touch: Zoom) -> Result<(), Refused> {
         self.plan(PlanTouch::Preview(touch))
     }
 }
@@ -95,7 +95,7 @@ fn the_picture_of_the_plan_is_told_by_whoever_has_it() {
         farther: false,
     };
     assert_eq!(bench.view().right, dead);
-    assert_eq!(bench.zoom(PreviewTouch::In), REFUSED);
+    assert_eq!(bench.zoom(Zoom::In), REFUSED);
     bench.look(3);
     assert_eq!(rows(&bench), ["P0", "P1", "P2"]);
     assert_eq!(shown(&bench).map.unwrap().range.as_str(), "40 NM");
@@ -118,7 +118,7 @@ fn the_scale_becomes_shorter_and_longer_step_by_step() {
     let mut bench = of_plan(3);
     let mut seen = vec!["40 NM"];
     for _ in MapRange::all().take_while(|range| range.nautical_miles() < 40.0) {
-        bench.zoom(PreviewTouch::In).unwrap();
+        bench.zoom(Zoom::In).unwrap();
         bench.look(3);
         seen.push(shown(&bench).map.unwrap().range.as_str());
     }
@@ -126,14 +126,14 @@ fn the_scale_becomes_shorter_and_longer_step_by_step() {
     assert_eq!(seen.last(), Some(&"250 FT"));
     let ends = |closer, farther| Right::Zoom { closer, farther };
     assert_eq!(bench.view().right, ends(false, true));
-    assert_eq!(bench.zoom(PreviewTouch::In), REFUSED);
+    assert_eq!(bench.zoom(Zoom::In), REFUSED);
     for _ in MapRange::all().skip(1) {
-        bench.zoom(PreviewTouch::Out).unwrap();
+        bench.zoom(Zoom::Out).unwrap();
         bench.look(3);
     }
     assert_eq!(shown(&bench).map.unwrap().range.as_str(), "400 NM");
     assert_eq!(bench.view().right, ends(true, false));
-    assert_eq!(bench.zoom(PreviewTouch::Out), REFUSED);
+    assert_eq!(bench.zoom(Zoom::Out), REFUSED);
 }
 
 #[test]
@@ -226,7 +226,7 @@ fn an_airway_is_looked_at_and_loaded_from_its_picture() {
     assert_eq!(shown(&bench).of, asked.of);
     assert_eq!(rows(&bench).len(), 8, "fig. 4-26");
     assert_eq!(bench.view().right, Right::LoadAirway);
-    assert_eq!(bench.zoom(PreviewTouch::Out), REFUSED);
+    assert_eq!(bench.zoom(Zoom::Out), REFUSED);
     assert_eq!(bench.view().left.back, Some(BackKey::Back));
     bench.touch(Touch::Back).unwrap();
     assert!(matches!(page(&bench), PlanPageView::Airway(_)));

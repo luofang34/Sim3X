@@ -6,8 +6,8 @@ use sim3x_tuning::Pair;
 
 use crate::frequency::{Side, Written};
 use crate::navigator::Navigator;
+use crate::radios::tuner::percent;
 use crate::stations::Found;
-use crate::tuner::percent;
 
 /// The two windows of one of the radios, the active frequency above the standby (NTN-002).
 #[derive(Debug, Clone, Copy, PartialEq)]

@@ -68,6 +68,12 @@ impl DeckPanel {
         self.elsewhere.address()
     }
 
+    /// How many units beside the display have maps now.
+    #[cfg(test)]
+    pub(crate) fn units_with_maps(&self) -> usize {
+        self.units.with_maps()
+    }
+
     /// Lets `hand` work the panel, and has `deck` do what it asks for.
     fn work(
         &mut self,
@@ -196,7 +202,13 @@ impl AvionicsPanel for DeckPanel {
 
     fn credits(&self) -> Vec<&str> {
         let panel = self.panel().filter(|_| self.glass.is_lit());
-        panel.map(Panel::attribution).unwrap_or_default()
+        let mut credits = panel.map(Panel::attribution).unwrap_or_default();
+        for credit in self.units.credits() {
+            if !credits.contains(&credit) {
+                credits.push(credit);
+            }
+        }
+        credits
     }
 
     fn touch(&mut self, avionics: &mut dyn InstalledAvionics, finger: Finger) -> bool {
@@ -262,6 +274,7 @@ impl AvionicsPanel for DeckPanel {
     }
 
     fn drop_maps(&mut self) {
+        self.units.drop_maps();
         if let Some(panel) = self.fitting.ready_mut() {
             panel.drop_maps();
         }

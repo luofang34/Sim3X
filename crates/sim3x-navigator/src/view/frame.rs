@@ -7,7 +7,7 @@ use crate::home::{
 use crate::info::InfoPage;
 use crate::navigator::Navigator;
 use crate::nearest::{NearestKey, NearestPage};
-use crate::pages::Page;
+use crate::pages::{Page, StartPage};
 use crate::plan::{
     Beside, CatalogPage, DirectTab, FindPage, GuidancePage, PLAN_IN_VIEW, Places, PlanPage,
 };
@@ -196,6 +196,7 @@ impl Navigator {
                 Page::Own(_, draft) => draft.place.map(|_| LeftKey::Delete),
                 Page::Plan(PlanPage::List(_) | PlanPage::Catalog(CatalogPage::List(_)))
                 | Page::Guidance(GuidancePage::Shown)
+                | Page::Map
                 | Page::User(UserPage::List(_))
                 | Page::Utilities(UtilityPage::Descent(DescentPage::Shown)) => Some(LeftKey::Menu),
                 Page::User(UserPage::Coordinates(_)) => Some(LeftKey::Format),
@@ -220,13 +221,14 @@ impl Navigator {
 
     pub(super) fn right(&self) -> Right {
         match self.shown() {
-            Page::Copyright
+            Page::Start(StartPage::Copyright)
             | Page::Cleaning
             | Page::Capacities
             | Page::Find(_)
             | Page::Details(..)
             | Page::Guidance(GuidancePage::Menu | GuidancePage::Fields) => Right::Empty,
             Page::Guidance(GuidancePage::Shown) => Right::Map,
+            Page::Map => self.right_of_map(),
             Page::Settings(page, scroll) => self.right_of_settings(page, scroll),
             Page::Info(page) => match page {
                 InfoPage::Runways(.., scroll) | InfoPage::Services(_, scroll) => {
@@ -252,8 +254,8 @@ impl Navigator {
             Page::Choice(setting, scroll) => {
                 Right::Scroll(scroll.keys(setting.words().len(), setting.in_view()))
             }
-            Page::Databases | Page::SelfTest => Right::Continue,
-            Page::Updates { chosen } => {
+            Page::Start(StartPage::Databases | StartPage::SelfTest) => Right::Continue,
+            Page::Start(StartPage::Updates { chosen }) => {
                 let offered = self.updates();
                 let mut pairs = offered.iter().zip(chosen);
                 Right::Update(pairs.any(|(update, is_chosen)| is_chosen && update.is_some()))

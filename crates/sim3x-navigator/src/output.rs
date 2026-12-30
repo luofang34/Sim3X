@@ -3,7 +3,7 @@
 use sim3x_lines::Direction;
 
 use crate::navigator::Navigator;
-use crate::pages::Page;
+use crate::pages::{Page, StartPage};
 
 /// Which way a station or waypoint lies.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -39,7 +39,7 @@ impl Navigator {
     /// the page of the self-test is shown: its fixed test values (NPW-017, NPW-020). That they pause
     /// while a keypad stands over that page is assumed.
     pub fn course_output(&self) -> Option<CourseOutput> {
-        let is_test = self.is_on() && self.session.pages.shown == Page::SelfTest;
+        let is_test = self.is_on() && self.session.pages.shown == Page::Start(StartPage::SelfTest);
         is_test.then(|| CourseOutput {
             lateral: Some(-0.5),
             vertical: Some(0.5),

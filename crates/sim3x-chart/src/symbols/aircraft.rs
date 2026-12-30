@@ -7,9 +7,11 @@ pub fn ownship(c: &mut Canvas<'_>, at: Point, clockwise_rad: f32, size: f32) {
     aircraft(c, (at, size), clockwise_rad, Theme::WHITE);
 }
 
+/// How far its nose lies ahead of the place where it is drawn, in parts of its size.
+pub const NOSE: f32 = 0.84;
 /// Half the outline of the aircraft from its nose to its tail, in parts of half its span.
 const AIRCRAFT: [(f32, f32); 12] = [
-    (0.0, -0.84),
+    (0.0, -NOSE),
     (0.07, -0.8),
     (0.1, -0.68),
     (0.11, -0.19),

@@ -9,15 +9,16 @@ use crate::elapsed::counted;
 use crate::home::{AirPlan, Arrival, Descent, FuelPlan, ReminderDraft, Timer, Trip, TripPlan};
 use crate::inputs::{Inputs, SharedPlans};
 use crate::keys::Keys;
+use crate::map::MapLook;
 use crate::memory::Memory;
 use crate::message::{Messages, Told};
-use crate::pages::{Page, Pages};
+use crate::pages::{Page, Pages, StartPage};
 use crate::plan::PlanRequest;
 use crate::position::{Fix, Navigation};
+use crate::radios::tuner::Tuner;
 use crate::scroll::Scroll;
 use crate::setup::Setup;
 use crate::times::{HOME_HOLD_S, KEYS_LIT_S, TEST_S};
-use crate::tuner::Tuner;
 use crate::user::UserDraft;
 use crate::view::Notice;
 
@@ -81,6 +82,8 @@ pub(crate) struct Session {
     pub(crate) timer: Timer,
     /// And so is it of the trip and the departure.
     pub(crate) trip: Trip,
+    /// How the crew has the map.
+    pub(crate) map: MapLook,
     /// What the crew has set to work out the density altitude.
     pub(crate) air: AirPlan,
     /// The descent that it plans.
@@ -109,7 +112,7 @@ impl Session {
     fn starting(keys: Keys) -> Self {
         Self {
             keys,
-            pages: Pages::first(Page::Copyright),
+            pages: Pages::first(Page::Start(StartPage::Copyright)),
             is_started: false,
             offers_every_update: keys.is_down(Key::SmallKnob),
             messages: Messages::NONE,
@@ -125,6 +128,7 @@ impl Session {
             collapses_airways: false,
             timer: Timer::default(),
             trip: Trip::default(),
+            map: MapLook::USUAL,
             air: AirPlan::default(),
             descent: Descent::default(),
             fuel: FuelPlan::default(),
@@ -209,6 +213,7 @@ impl Navigator {
         self.pass_reminders(step_s);
         self.pass_radios(step_s);
         self.hold_keys();
+        self.follow_map();
         self.follow_descent();
         self.follow_prediction();
         self.follow_messages();

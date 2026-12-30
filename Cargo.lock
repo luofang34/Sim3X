@@ -7207,6 +7207,7 @@ dependencies = [
 name = "sim3x-simulate"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "avionics-memory",
  "avionics-screens",
  "avionics-simulate",
@@ -7222,12 +7223,14 @@ dependencies = [
  "sim-glass-link",
  "sim-glass-maps",
  "sim-glass-screen",
+ "sim-maplibre",
  "sim-pack",
  "sim-render",
  "sim-scenery",
  "sim3x",
  "sim3x-aircraft",
  "sim3x-avionics",
+ "sim3x-flight-chart",
  "sim3x-lines",
  "sim3x-navdata",
  "sim3x-navigator",
@@ -7242,6 +7245,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tracing",
+ "web-time",
  "wgpu",
 ]
 
@@ -7328,6 +7332,7 @@ dependencies = [
  "indicate-instrument-scene",
  "postcard",
  "sim-glass",
+ "sim3x-chart",
  "sim3x-lines",
  "sim3x-navigator",
  "sim3x-second-radio",

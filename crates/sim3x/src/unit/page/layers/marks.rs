@@ -6,6 +6,7 @@ use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::navdata::{NavDb, NavPoint, PointKind, Runway};
 use sim3x_chart::airports::{self, Runways};
 use sim3x_chart::points::{self, IN_A_SCENE, Points, Strip};
+use sim3x_chart::route::ActiveLeg;
 use sim3x_chart::{Letters, Room};
 use sim3x_flight_chart as flight;
 
@@ -176,7 +177,7 @@ pub(crate) fn plan(c: &mut Canvas<'_>, view: &View<'_>, map: &MapProjection, roo
     points::plan(
         c,
         map,
-        &flight::legs(&lines),
+        (&flight::legs(&lines), ActiveLeg::CORED),
         flown,
         room,
         |c, place, point| {

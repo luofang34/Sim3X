@@ -283,10 +283,12 @@ fn on_a_leg_that_takes_no_course_the_key_stops_the_plan_and_lets_it_go_on() {
 
 // Sec. 1.11 and fig. 1-22.
 #[test]
-fn the_leg_leads_to_the_plan_and_the_map_is_not_there() {
+fn the_leg_leads_to_the_plan_and_a_key_to_the_map() {
     let mut bench = guided(leg());
-    assert_eq!(bench.guide(GuidanceTouch::Map), REFUSED);
-    assert_eq!(bench.view().notice, Some(Notice::NotAvailable));
+    assert_eq!(bench.view().right, Right::Map);
+    bench.guide(GuidanceTouch::Map).unwrap();
+    assert!(matches!(bench.page(), PageView::Map(_)));
+    bench.touch(Touch::Back).unwrap();
     bench.guide(GuidanceTouch::Leg).unwrap();
     assert!(matches!(
         bench.page(),

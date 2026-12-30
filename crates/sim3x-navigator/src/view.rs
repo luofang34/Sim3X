@@ -16,6 +16,7 @@ mod guidance;
 mod hold;
 mod info;
 mod knobs;
+mod map;
 mod nearest;
 mod page;
 mod parallel;
@@ -56,6 +57,7 @@ pub use info::{
     ServicesView,
 };
 pub use knobs::KnobWords;
+pub use map::{MapLooks, MapPageView};
 pub use nearest::{NearestStations, NearestView, NearestWaypoints, PlaceLine};
 pub use page::{
     CapacitiesView, DatabaseLine, DatabasesView, FuelKey, HomeView, MessageLine, MessagesView,
@@ -86,9 +88,9 @@ pub use user::{UserDraftView, UserListView, UserNameView, UserPlaceView, UserPoi
 pub use utilities::{TimersView, TripView, UtilitiesView};
 
 // What is typed and moved is written by those who draw it.
-pub use crate::dial::FrequencyEntry;
 pub use crate::name::{NAME_PLACES, NameEntry};
 pub use crate::number::NumberEntry;
+pub use crate::radios::dial::FrequencyEntry;
 pub use crate::scroll::ScrollKeys;
 
 use sim3x_lines::ComSpacing;
