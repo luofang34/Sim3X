@@ -152,6 +152,11 @@ fn place(page: SystemPage, count: usize, nth: usize) -> Rect {
             let place = if nth < 6 { [nth % 3, nth / 3] } else { [1, 2] };
             BODY.inset(4.0).cell([3, 3], place, 10.0)
         }
+        (SystemPage::Sub(SubKey::Radios), 0 | 1) if count == 4 => BODY.cell([2, 3], [nth, 0], 10.0),
+        (SystemPage::Sub(SubKey::Radios), _) if count == 4 => {
+            let row = BODY.cell([1, 3], [0, nth - 1], 10.0);
+            Rect::centred(row.centre(), OFFSET.w, row.h)
+        }
         _ if count <= 3 => {
             let row = BODY.cell([1, 3], [0, nth], 10.0);
             Rect::centred(row.centre(), ALONE, row.h)

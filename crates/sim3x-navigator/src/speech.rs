@@ -31,6 +31,8 @@ pub struct ComSound {
     pub heard: Option<Heard>,
     /// The noise of the receiver is heard.
     pub has_noise: bool,
+    /// How loud the own voice is while transmitting, percent (sec. 15.4.4.3).
+    pub sidetone: Option<u8>,
 }
 
 /// What the radio sends.
@@ -95,7 +97,21 @@ impl Navigator {
             volume: self.memory.radios.com.volume,
             heard,
             has_noise: self.session.tuner.squelch_open && !is_sending && heard.is_none(),
+            sidetone: is_sending.then(|| self.sidetone()).flatten(),
         })
+    }
+
+    /// How loud the own voice is while transmitting, percent (sec. 15.4.4.3).
+    fn sidetone(&self) -> Option<u8> {
+        let configured = self.setup.sidetone?;
+        let settings = &self.memory.settings;
+        let base = if settings.sidetone_linked {
+            (self.memory.radios.com.volume.get() * 100.0 + 0.5) as i32
+        } else {
+            i32::from(configured.min(100))
+        };
+        let offset = i32::from(settings.sidetone_offset.clamp(-10, 10));
+        u8::try_from((base + offset).clamp(0, 100)).ok()
     }
 
     pub(crate) fn is_receiving(&self) -> bool {

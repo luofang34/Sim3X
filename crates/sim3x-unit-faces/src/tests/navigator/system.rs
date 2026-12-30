@@ -354,3 +354,49 @@ fn a_list_that_opens_over_a_page_has_its_title_in_the_middle() {
     }
     assert!(seen[0] >= 4 && seen[1] > 15, "{seen:?}");
 }
+
+// 190-01004-03 Rev. P, sec. 15.4.4.3
+#[test]
+fn the_radios_page_draws_sidetone_controls_when_enabled() {
+    use sim3x_navigator::{Navigator, Setup};
+    let mut bench = Bench::new();
+    let setup = Setup {
+        sidetone: Some(50),
+        ..Setup::default()
+    };
+    let kept = bench.unit.memory();
+    *bench.unit = Navigator::remembered(kept, setup);
+    bench.start_again();
+    for touch in [
+        Touch::Anywhere,
+        Touch::Continue,
+        Touch::Continue,
+        Touch::Home(HomeKey::System),
+        Touch::System(SystemKey::Setup),
+        Touch::Sub(SubKey::Radios),
+    ] {
+        press(&mut bench, touch);
+    }
+    let page = ink(&bench);
+    for text in [
+        "COM Channel Spacing",
+        "Reverse Frequency Lookup",
+        "Link to COM VOL",
+        "Sidetone Offset",
+        "0.0%",
+    ] {
+        assert!(page.says(text), "{text}");
+    }
+    let spacing = page.word("COM Channel Spacing").over;
+    let lookup = page.word("Reverse Frequency Lookup").over;
+    assert!(spacing.right() < lookup.x);
+    let link = page.word("Link to COM VOL").over;
+    let offset = page.word("Sidetone Offset").over;
+    assert!(spacing.bottom() < link.y && lookup.bottom() < link.y && link.bottom() < offset.y);
+    let screen = bench.unit.screen().unwrap();
+    let mid = offset.centre();
+    assert_eq!(
+        touched(&screen, [mid.x + 100.0, mid.y]),
+        Some(Touch::Arrow { is_up: true })
+    );
+}
