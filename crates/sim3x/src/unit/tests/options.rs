@@ -17,7 +17,7 @@ use super::instruments::layout;
 use super::painted::Shape;
 use super::setup::{choose, reach};
 use crate::unit::Key;
-use crate::unit::act::{Act, Entry, Nearest, Page, Popup, Setup};
+use crate::unit::act::{Act, Entry, KeyCap, Nearest, Page, Popup, Setup};
 
 fn set_up(crew: &mut Crew, change: impl FnOnce(&mut PfdSetup)) {
     let mut pfd = crew.flier.suite.settings.pfd;
@@ -129,6 +129,22 @@ fn the_minimums_are_in_amber_on_their_button_once_they_are_reached() {
         );
         assert_eq!(ink.measured("2500", "FT"), 1);
     }
+}
+
+#[test]
+fn the_minimums_can_be_entered_and_turned_off_from_the_options() {
+    let mut crew = Crew::aboard();
+    crew.open(Popup::PfdOptions);
+    crew.tap(&Act::Enter(Entry::Minimums));
+    assert!(matches!(crew.top(), Some(Popup::Pad(_))));
+    for digit in ['2', '5', '0', '0'] {
+        crew.tap(&Act::Key(KeyCap::Type(digit)));
+    }
+    crew.tap(&Act::Key(KeyCap::Enter));
+    assert_eq!(crew.flier.suite.selections.minimums_ft, Some(2_500.0));
+    crew.tap(&Act::Enter(Entry::Minimums));
+    crew.tap(&Act::SendClose(Command::Select(Select::Minimums(None))));
+    assert_eq!(crew.flier.suite.selections.minimums_ft, None);
 }
 
 #[test]
