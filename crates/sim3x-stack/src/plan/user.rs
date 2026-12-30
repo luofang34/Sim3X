@@ -66,10 +66,9 @@ fn made(point: &UserPoint, before: Option<&NavPoint>, db: &dyn NavDb) -> Result<
     let ident = Ident::new(point.name.as_str()).map_err(|_| Refusal::ValueOutOfRange)?;
     let before = before.cloned();
     let known = before.unwrap_or_else(|| NavPoint::new(ident, PointKind::User, at));
-    let name = point.comment.map_or_else(
-        || known.name,
-        |c| sim3x_avionics::navdata::place_name(c.as_str()),
-    );
+    let name = point.comment.map_or(known.name, |c| {
+        sim3x_avionics::navdata::place_name(c.as_str())
+    });
     Ok(NavPoint {
         ident,
         name,
