@@ -23,6 +23,14 @@ pub fn points(way: &Navigation) -> impl Iterator<Item = (bool, &NavPoint)> {
     })
 }
 
+/// The airport that the flight of `way` leads to, or without one the `nearest`. Its runways have
+/// their centre lines extended.
+pub fn led_to<'a>(way: &'a Navigation, nearest: Option<&'a NavPoint>) -> Option<&'a NavPoint> {
+    let direct = way.leg.iter().filter_map(|leg| leg.to.point());
+    let mut points = way.plan.points().chain(direct);
+    points.rfind(|point| point.is_airport()).or(nearest)
+}
+
 const fn mark(mark: fms::Mark) -> Mark {
     match mark {
         fms::Mark::Line => Mark::Line,
