@@ -19,7 +19,7 @@ fn active(crew: &Crew) -> Vec<&str> {
 }
 
 fn drafted(crew: &Crew) -> Vec<&str> {
-    idents(&crew.unit.state.draft.as_ref().unwrap().plan)
+    idents(crew.unit.state.draft.as_ref().unwrap().changes.plan())
 }
 
 /// Where a place is on the screen.

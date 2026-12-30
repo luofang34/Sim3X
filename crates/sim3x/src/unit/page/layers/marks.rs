@@ -133,7 +133,7 @@ pub(crate) fn points(
         }
     };
     let changed = view.state.draft.iter();
-    let changed = changed.flat_map(|draft| draft.plan.points());
+    let changed = changed.flat_map(|draft| draft.changes.plan().points());
     let planned = flight::points(&view.suite.fms).map(|(_, planned)| planned);
     let planned = planned.chain(changed).map(|planned| planned.at);
     let lettered = (&letters(&shows), room);
