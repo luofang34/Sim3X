@@ -27,6 +27,7 @@ mod tools;
 mod user_points;
 mod vnav;
 
+pub(crate) use boards::configuration;
 pub(crate) use databases::{ABOUT_ALL, ABOUT_GROUND, draw as databases};
 pub(crate) use find::{row as find_row, unknown as find_unknown};
 pub(crate) use menus::{has_menu, procedures_airport};
@@ -46,6 +47,7 @@ use sim3x_avionics::aircraft::StartupExtent;
 
 use super::View;
 use super::act::{Act, Choices, HazardWindow, ListId, PlanWindow, PointWindow, Popup, Setup, Tool};
+use super::data_bar;
 use super::eis;
 use super::forms::{self, GAP, Tile};
 use super::page;
@@ -83,7 +85,9 @@ pub(crate) const fn is_board(popup: &Popup) -> bool {
 /// Darkens the page a window stands over, with its bar. The flight instruments stay as they
 /// are.
 pub(crate) fn veil(ui: &mut Ui<'_, '_, Act>, view: &View<'_>) {
-    if view.state.split {
+    if view.suite.status.display.configuration().is_some() {
+        ui.canvas.fill(SCREEN, Theme::VEIL);
+    } else if view.state.split {
         ui.canvas.fill(area(view.suite), Theme::VEIL);
     }
 }
@@ -96,8 +100,11 @@ pub(crate) fn area(suite: &Suite) -> Rect {
 
 /// Where `popup` stands. The graph and the stations of weight and balance lie side by side
 /// over the whole of the flight instruments. Where the start-up page has the whole screen there
-/// is nothing yet that a window has to stand beside.
+/// is nothing yet that a window has to stand beside, nor is there in the configuration mode.
 fn place(view: &View<'_>, popup: &Popup) -> Rect {
+    if view.suite.status.display.configuration().is_some() {
+        return SCREEN.split_bottom(data_bar::STATUS_H).0;
+    }
     let alone = view.suite.aircraft.startup == StartupExtent::Whole;
     if view.state.starting && alone {
         return SCREEN;

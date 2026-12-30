@@ -2,6 +2,7 @@
 
 mod answers;
 mod chart;
+mod configuration;
 mod menu;
 mod pages;
 mod setup;

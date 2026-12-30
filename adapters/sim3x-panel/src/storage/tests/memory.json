@@ -545,7 +545,8 @@
       0.0
     ],
     "fuel_gal": null,
-    "by_moment": false
+    "by_moment": false,
+    "empty": null
   },
   "engine": {
     "fuel_remaining_gal": null,

@@ -3,6 +3,7 @@
 use avionics_base::readings::{Amperes, Volts};
 use sim3x_avionics::command::{AudioSwitch, RadioCommand, TunerId};
 use sim3x_avionics::sensed::failures::{DisplayFailure, Failure};
+use sim3x_avionics::suite::configuration::ConfigurationCommand;
 use sim3x_avionics::suite::radios::{AUDIO_LAMPS, AudioLamp};
 use sim3x_avionics::suite::selections::STANDARD_INHG;
 use sim3x_avionics::suite::{DisplayPower, Reversion};
@@ -50,6 +51,21 @@ fn a_dead_bus_takes_the_displays_and_the_servos_away() {
     let dark = flown.deck.suite.clone();
     flown.fly(5.0);
     assert_eq!(flown.deck.suite, dark);
+}
+
+/// It shows no flight then, and has to lose its power all the same.
+#[test]
+fn a_display_in_its_configuration_mode_goes_dark_with_the_others() {
+    let mut flown = engaged();
+    flown.send(Command::Configure(ConfigurationCommand::Enter));
+    let display = |flown: &Flown| flown.deck.suite.status.display;
+    assert!(display(&flown).configuration().is_some());
+    flown.bus(0.0);
+    flown.fly(1.0);
+    assert_eq!(display(&flown), DisplayPower::Off);
+    flown.bus(LIVE_V);
+    flown.fly(1.0);
+    assert_eq!(display(&flown), DisplayPower::On, "for the flight");
 }
 
 #[test]

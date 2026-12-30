@@ -2,6 +2,7 @@
 
 use sim3x_avionics::navdata::NavDb;
 use sim3x_avionics::sensed::Sensed;
+use sim3x_avionics::suite::DisplayPower;
 use sim3x_avionics::suite::afcs::ServoCommands;
 use sim3x_avionics::suite::lamps::Lamps;
 use sim3x_avionics::suite::mode_lamps::ModeLamps;
@@ -53,7 +54,7 @@ impl Installation {
     /// The avionics without power: every display is dark, and time stands still for them. What
     /// they had in mind is gone when they [start again](Self::start_again).
     pub(super) fn darken(&mut self, on_ground: bool, db: &dyn NavDb) {
-        if !self.suite.status.display.is_on() {
+        if self.suite.status.display == DisplayPower::Off {
             return;
         }
         info!("the avionics have no power: the panel is dark until it comes back");

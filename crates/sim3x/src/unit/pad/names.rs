@@ -51,6 +51,8 @@ pub(super) fn title(entry: &Entry) -> &'static str {
             NumberFor::PlanFuel => "Plan Fuel",
             NumberFor::PlanSpeed => "Plan Speed",
             NumberFor::RunwayLength => "Min Runway Length",
+            NumberFor::EmptyWeight => "Empty Weight",
+            NumberFor::EmptyArm => "Empty CG Arm",
         },
     }
 }
@@ -65,8 +67,9 @@ pub(super) fn unit(entry: &Entry, suite: &Suite) -> &'static str {
         Entry::Altitude | Entry::Minimums | Entry::UserAltitude(_) => "FT",
         Entry::Baro => units.pressure.letters(),
         Entry::Number(number) => match number {
-            NumberFor::Station(_) if units.kilograms => "KG",
-            NumberFor::Station(_) => "LB",
+            NumberFor::Station(_) | NumberFor::EmptyWeight if units.kilograms => "KG",
+            NumberFor::Station(_) | NumberFor::EmptyWeight => "LB",
+            NumberFor::EmptyArm => "IN",
             NumberFor::LimitAt(_) | NumberFor::VnavAltitude | NumberFor::RunwayLength => "FT",
             NumberFor::VnavRate => "FPM",
             NumberFor::VnavBefore

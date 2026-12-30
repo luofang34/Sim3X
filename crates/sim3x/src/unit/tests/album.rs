@@ -16,6 +16,7 @@ use super::ink::{Ink, Word};
 use crate::unit::act::{Page, Popup, Setup};
 
 mod autopilot;
+mod configuring;
 mod databases;
 mod engine;
 mod fitted;
@@ -50,6 +51,7 @@ pub(super) const SHOTS: &[&[Shot]] = &[
     gliding::SHOTS,
     instruments::SHOTS,
     autopilot::SHOTS,
+    configuring::SHOTS,
     databases::SHOTS,
     hazards::SHOTS,
     installed::SHOTS,

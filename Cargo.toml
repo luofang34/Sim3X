@@ -105,6 +105,7 @@ sim-gnss = { git = "https://github.com/SokolySystems/Simulate", rev = "2f27a9ad2
 sim-indicate = { git = "https://github.com/SokolySystems/Simulate", rev = "2f27a9ad2ca256f3aadd73254a745e7a2588f526" }
 sim-maplibre = { git = "https://github.com/SokolySystems/Simulate", rev = "2f27a9ad2ca256f3aadd73254a745e7a2588f526" }
 sim-navaids = { git = "https://github.com/SokolySystems/Simulate", rev = "2f27a9ad2ca256f3aadd73254a745e7a2588f526" }
+sim-pack = { git = "https://github.com/SokolySystems/Simulate", rev = "2f27a9ad2ca256f3aadd73254a745e7a2588f526" }
 sim-render = { git = "https://github.com/SokolySystems/Simulate", rev = "2f27a9ad2ca256f3aadd73254a745e7a2588f526" }
 sim-rf = { git = "https://github.com/SokolySystems/Simulate", rev = "2f27a9ad2ca256f3aadd73254a745e7a2588f526" }
 sim-scenery = { git = "https://github.com/SokolySystems/Simulate", rev = "2f27a9ad2ca256f3aadd73254a745e7a2588f526" }

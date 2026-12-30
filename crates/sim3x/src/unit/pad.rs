@@ -73,7 +73,9 @@ impl Entry {
                 | NumberFor::WaypointDistance
                 | NumberFor::TankFuel
                 | NumberFor::TransitionDistance
-                | NumberFor::PlanFuel,
+                | NumberFor::PlanFuel
+                | NumberFor::EmptyWeight
+                | NumberFor::EmptyArm,
             ) => Keys::Digits {
                 point: true,
                 sign: false,
@@ -97,6 +99,7 @@ impl Entry {
     const fn longest(&self) -> usize {
         match self {
             Self::Heading | Self::Course | Self::Obs(_) => 3,
+            Self::Number(NumberFor::EmptyWeight) => 7,
             Self::Baro | Self::Code => 4,
             Self::Altitude | Self::Minimums | Self::Number(_) | Self::UserAltitude(_) => 5,
             Self::Frequency(_) | Self::OwnFrequency(..) => 6,

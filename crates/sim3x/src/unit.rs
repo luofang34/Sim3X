@@ -91,6 +91,8 @@ pub struct DisplayUnit {
     cache: Cache,
     projection: Option<MapProjection>,
     screenshot: bool,
+    /// It shows the configuration mode.
+    configuring: bool,
     /// The whole screen is crossed out.
     blind: bool,
     refused: Option<GlassError>,
@@ -125,6 +127,7 @@ impl DisplayUnit {
             cache: Cache::default(),
             projection: None,
             screenshot: false,
+            configuring: false,
             blind: false,
             refused: None,
             saved: notice::Saved::Not,
@@ -166,6 +169,7 @@ impl DisplayUnit {
         self.screenshot = false;
         self.refused = None;
         self.saved = notice::Saved::Not;
+        self.configuring = false;
     }
 
     /// Tells the display whether its host can draw a page of the terminal charts now. While it

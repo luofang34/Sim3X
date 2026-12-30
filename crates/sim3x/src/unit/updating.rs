@@ -54,7 +54,13 @@ impl DisplayUnit {
         let all = Act::Send(Command::Databases(DatabaseCommand::UpdateAll));
         let focus = self.state.focus;
         let update = || self.focusable().position(|hit| hit.action == all);
-        focus.or_else(update).or_else(|| self.on_waypoint())
+        // In the configuration mode the cursor is always on something.
+        let typing = matches!(self.state.popups.last(), Some(Popup::Pad(_)));
+        let first = (self.configuring && !typing).then_some(0);
+        focus
+            .or_else(update)
+            .or(first)
+            .or_else(|| self.on_waypoint())
     }
 
     /// Takes `key` if the page is up before the display is in use. Only BACK does something

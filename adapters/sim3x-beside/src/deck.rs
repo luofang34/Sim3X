@@ -25,6 +25,7 @@ use sim3x_avionics::navdata::NavDb;
 use sim3x_avionics::sensed::failures::{Failure, Failures, PlannedFailure};
 use sim3x_avionics::sensed::power::{Power, Supply};
 use sim3x_avionics::sensed::{Sensed, Yoke};
+use sim3x_avionics::suite::DisplayPower;
 use sim3x_avionics::suite::afcs::{AfcsKey, EnvelopePush, ServoCommands};
 use sim3x_avionics::suite::engine::EngineCommand;
 use sim3x_avionics::suite::memory::Memory;
@@ -471,7 +472,7 @@ impl<E: Equipment> Deck<E> {
     /// The avionics without power: the panel is dark, and time stands still for them. What
     /// they had in mind is gone when they [start again](Self::restart).
     fn darken(&mut self) {
-        if !self.suite.status.display.is_on() {
+        if self.suite.status.display == DisplayPower::Off {
             return;
         }
         info!("the avionics have no power: the panel is dark until it comes back");

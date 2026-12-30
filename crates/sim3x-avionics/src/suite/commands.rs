@@ -137,6 +137,7 @@ impl Suite {
             Command::Set(setting) => return self.set(setting),
             Command::MemoryFull(full) => self.status.memory_full = full,
             Command::RestartDisplay => self.restart_display(),
+            Command::Configure(configure) => return self.configure(configure),
         }
         Ok(())
     }

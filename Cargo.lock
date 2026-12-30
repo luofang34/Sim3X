@@ -7204,6 +7204,7 @@ dependencies = [
  "sim-glass-link",
  "sim-glass-maps",
  "sim-glass-screen",
+ "sim-pack",
  "sim-render",
  "sim-scenery",
  "sim3x",

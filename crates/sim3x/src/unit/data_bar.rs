@@ -10,7 +10,7 @@ mod transponder;
 
 #[cfg(test)]
 pub(crate) use status::messages_field;
-pub(crate) use status::{Hints, STATUS_H, status};
+pub(crate) use status::{Hints, STATUS_H, hints_only, status};
 
 use sim_glass::{ButtonLook, LayerId, PageCaps, Rect, Theme, Ui, pt};
 

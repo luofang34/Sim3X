@@ -49,6 +49,7 @@ pub(super) fn passage(command: &Command, suite: &Suite) -> Passage {
         Command::MemoryFull(_) => "memory",
         Command::Databases(_) => "databases",
         Command::RestartDisplay => "restart",
+        Command::Configure(_) => "configuration",
     };
     Passage::Held(part)
 }
