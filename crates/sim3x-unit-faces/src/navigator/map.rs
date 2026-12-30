@@ -22,11 +22,13 @@ use crate::faces::bold;
 
 mod chart;
 mod corners;
+mod edit;
 mod marks;
 mod menu;
 mod pan;
 mod setup;
 
+pub(super) use edit::{held, lifted};
 use marks::Layer;
 pub use marks::Nearby;
 pub use pan::Chosen;
@@ -58,6 +60,8 @@ pub struct OnMap<'a> {
     pub near: Nearby<'a>,
     /// The area to which the pointer points.
     pub chosen: Option<Chosen<'a>>,
+    /// Where the lines begin that lead to a finger that pulls something of the plan.
+    pub pulled: [Option<LatLon>; 2],
     /// Where the aircraft comes to the altitude that is selected.
     pub levels_off: Option<LevelsOff>,
     /// The ground cannot be drawn.
@@ -73,6 +77,7 @@ impl Default for OnMap<'_> {
             known: &nowhere_known,
             near: Nearby::default(),
             chosen: None,
+            pulled: [None; 2],
             levels_off: None,
             is_lost: false,
         }
@@ -157,6 +162,7 @@ pub(super) fn keys(page: &MapView) -> Vec<Key> {
             let of_corners = corners::keys(page, false).into_iter();
             of_corners
                 .chain(page.pan.iter().flat_map(pan::keys))
+                .chain(edit::keys(page))
                 .collect()
         }
         MapView::Corners(page) => corners::keys(page, true),
@@ -173,6 +179,9 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, page: &MapView, writing: &Writing) {
             round(canvas, page, writing);
             if let Some(moved) = &page.pan {
                 pan::draw(canvas, moved, writing);
+            }
+            if let Some(changed) = &page.edit {
+                edit::draw(canvas, changed);
             }
         }
         MapView::Corners(page) => {

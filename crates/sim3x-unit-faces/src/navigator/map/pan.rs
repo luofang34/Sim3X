@@ -6,14 +6,15 @@ use sim_glass::{Canvas, MapProjection, PageCaps, Point, Rect, Rgba8, Theme, pt};
 use sim3x_chart::airspace::Airspace;
 use sim3x_lines::{Latitude, Longitude};
 use sim3x_navigator::{
-    MapPageView, MapThing, MapTouch, MapView, PanKey, PanTouch, PanView, Spot, Touch,
+    EditTouch, MapPageView, MapThing, MapTouch, MapView, PanKey, PanTouch, PanView, Spot, Touch,
+    Waypoint,
 };
 
 use super::super::entries::wrapped;
 use super::super::keys::{Key, Look};
 use super::super::measured::measured;
 use super::super::writing::{Writing, angle, in_lines};
-use super::{MAP, OnMap, projection};
+use super::{MAP, OnMap, edit, projection};
 use crate::faces::bold;
 
 /// The area to which the pointer on the map points, lent for one picture.
@@ -131,10 +132,15 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, pan: &PanView, writing: &Writing) {
 /// Draws what lies under a waypoint to which the pointer points: its symbol comes over that.
 pub(super) fn beneath(canvas: &mut Canvas<'_>, pan: &PanView, map: &MapProjection) {
     if let Some(PanKey::Info(MapThing::Waypoint(waypoint))) = pan.key {
-        let at = map.project(waypoint.latitude.get(), waypoint.longitude.get());
-        for (radius, colour) in DISC {
-            canvas.disc(at, radius, colour);
-        }
+        disc(canvas, &waypoint, map);
+    }
+}
+
+/// Draws that under one waypoint.
+pub(super) fn disc(canvas: &mut Canvas<'_>, waypoint: &Waypoint, map: &MapProjection) {
+    let at = map.project(waypoint.latitude.get(), waypoint.longitude.get());
+    for (radius, colour) in DISC {
+        canvas.disc(at, radius, colour);
     }
 }
 
@@ -199,7 +205,7 @@ fn note_over(canvas: &mut Canvas<'_>, ends: impl Iterator<Item = Point>, note: &
 }
 
 /// The place on the earth that lies at `at` on the page.
-fn spot(map: &MapProjection, at: Point) -> Option<Spot> {
+pub(super) fn spot(map: &MapProjection, at: Point) -> Option<Spot> {
     let [latitude, longitude] = map.unproject(at);
     Some(Spot {
         latitude: Latitude::new(latitude).ok()?,
@@ -208,7 +214,7 @@ fn spot(map: &MapProjection, at: Point) -> Option<Spot> {
 }
 
 /// The map on `page`, if that can be moved.
-fn movable(page: &MapView) -> Option<(&MapPageView, MapProjection)> {
+pub(super) fn movable(page: &MapView) -> Option<(&MapPageView, MapProjection)> {
     let MapView::Shown(page) = page else {
         return None;
     };
@@ -220,21 +226,31 @@ fn movable(page: &MapView) -> Option<(&MapPageView, MapProjection)> {
 pub(in crate::navigator) fn is_free(page: &MapView, at: Point) -> bool {
     movable(page).is_some_and(|(page, _)| {
         let is_covered = page.pan.is_some() && COLUMN.contains(at);
-        MAP.contains(at) && !is_covered
+        MAP.contains(at) && !is_covered && edit::is_free(page, at)
     })
 }
 
 /// What a touch of the map itself does, at `at` on the page.
 pub(in crate::navigator) fn touched(page: &MapView, at: Point) -> Option<Touch> {
-    let (_, map) = movable(page).filter(|_| is_free(page, at))?;
-    Some(Touch::Map(MapTouch::Pan(PanTouch::Point(spot(&map, at)?))))
+    let (shown, map) = movable(page).filter(|_| is_free(page, at))?;
+    let at = spot(&map, at)?;
+    Some(Touch::Map(match shown.edit {
+        Some(_) => MapTouch::Edit(EditTouch::Enter(at)),
+        None => MapTouch::Pan(PanTouch::Point(at)),
+    }))
 }
 
-/// What a finger does that has hold of the map and has moved `by` since it was last looked at: the
-/// ground goes with it.
-pub(in crate::navigator) fn moved(page: &MapView, by: Point) -> Option<Touch> {
-    let (_, map) = movable(page)?;
+/// What a finger does that has hold of the map, is at `at` and has moved `by` since it was last
+/// looked at: the ground goes with it, or what it pulls of the plan.
+pub(in crate::navigator) fn moved(page: &MapView, at: Point, by: Point) -> Option<Touch> {
+    let (shown, map) = movable(page)?;
     let middle = map.rect.centre();
-    let to = spot(&map, pt(middle.x - by.x, middle.y - by.y))?;
-    Some(Touch::Map(MapTouch::Pan(PanTouch::Move(to))))
+    let centre = spot(&map, pt(middle.x - by.x, middle.y - by.y))?;
+    Some(Touch::Map(match shown.edit {
+        Some(_) => MapTouch::Edit(EditTouch::Pull {
+            to: spot(&map, at)?,
+            centre,
+        }),
+        None => MapTouch::Pan(PanTouch::Move(centre)),
+    }))
 }

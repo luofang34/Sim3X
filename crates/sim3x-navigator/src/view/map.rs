@@ -3,8 +3,11 @@
 
 use sim3x_lines::{Direction, Height, Latitude, Longitude, Miles};
 
-use crate::map::{MapAirways, MapItem, MapPage, MapRange, MapShows, MapTab, MapThing, MapUp, Zoom};
+use crate::map::{
+    MapAirways, MapItem, MapPage, MapRange, MapShows, MapTab, MapThing, MapUp, NAMED, Offered, Zoom,
+};
 use crate::navigator::Navigator;
+use crate::plan::PointName;
 use crate::scroll::Scroll;
 use crate::user::Spot;
 use crate::view::LINES_IN_VIEW;
@@ -45,6 +48,35 @@ pub struct MapPageView {
     pub corners: [Option<FieldView>; 4],
     /// The crew has moved the map.
     pub pan: Option<PanView>,
+    /// The crew changes the plan on it.
+    pub edit: Option<EditView>,
+}
+
+/// What the map has besides while the crew changes the plan on it (fig. 8-43 to 8-46).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct EditView {
+    /// The first waypoint of the changed plan and the last ones, in their order. Fewer if it has
+    /// no more, and none until somebody has told.
+    pub names: [Option<PointName>; NAMED],
+    /// There are more between the first of them and the others.
+    pub has_more: bool,
+    /// The key 'Undo' does something.
+    pub has_way_back: bool,
+    /// The key 'Done' does something.
+    pub is_changed: bool,
+    /// Where the finger is that pulls something of the plan.
+    pub pulled: Option<Spot>,
+    /// Several waypoints, of which the crew has to choose one.
+    pub offered: Option<Offered>,
+}
+
+impl EditView {
+    /// What stands over the names.
+    pub const TITLE: &str = "Flight Plan";
+    /// The two keys.
+    pub const UNDO: &str = "Undo";
+    /// The one that changes the plan that is flown.
+    pub const DONE: &str = "Done";
 }
 
 /// What the map has besides while the crew has moved it (fig. 8-38 to 8-40).
@@ -152,7 +184,9 @@ impl Navigator {
     pub(super) fn map_view(&self, page: MapPage) -> MapView {
         let setup = &self.memory.settings.map;
         match page {
-            MapPage::Shown | MapPage::Panned(_) => MapView::Shown(self.map_shown(page)),
+            MapPage::Shown | MapPage::Panned(_) | MapPage::Editing(_) => {
+                MapView::Shown(self.map_shown(page))
+            }
             MapPage::Corners => MapView::Corners(self.map_shown(page)),
             MapPage::Menu => MapView::Menu(setup.declutter),
             MapPage::Overlays => MapView::Overlays(OverlaysView {
@@ -165,7 +199,8 @@ impl Navigator {
 
     fn map_shown(&self, page: MapPage) -> MapPageView {
         let setup = self.memory.settings.map;
-        let pan = self.pan_view();
+        let (pan, edit) = (self.pan_view(), self.edit_view());
+        let is_plain = pan.is_none() && edit.is_none();
         let look = &self.session.map;
         MapPageView {
             range: look.range(),
@@ -176,8 +211,9 @@ impl Navigator {
             // The values would lie under the keys that are there while the map is moved.
             corners: setup
                 .corners
-                .map(|field| (!field.is_off() && pan.is_none()).then(|| self.view_of(field))),
+                .map(|field| (!field.is_off() && is_plain).then(|| self.view_of(field))),
             pan,
+            edit,
         }
     }
 
@@ -190,6 +226,25 @@ impl Navigator {
             distance: pointed.and_then(|it| it.distance),
             key: pointed.map(|it| it.thing.map_or(PanKey::Create, PanKey::Info)),
             has_next: pointed.is_some_and(|it| it.count > 1),
+        })
+    }
+
+    fn edit_view(&self) -> Option<EditView> {
+        let page = self.editing()?;
+        let answer = self.inputs.in_change();
+        let pulled = page.pulled().filter(|_| self.has_hold() == Some(true));
+        let count = answer.map_or(0, |answer| answer.count);
+        let mut names = answer
+            .into_iter()
+            .flat_map(|answer| answer.names)
+            .take(count);
+        Some(EditView {
+            names: core::array::from_fn(|_| names.next()),
+            has_more: count > NAMED,
+            has_way_back: answer.is_some_and(|answer| answer.has_way_back),
+            is_changed: answer.is_some_and(|answer| answer.is_changed),
+            pulled: pulled.map(|(_, to)| to),
+            offered: answer.and_then(|answer| answer.offered),
         })
     }
 
@@ -243,7 +298,7 @@ impl Navigator {
 
     pub(super) fn right_of_map(&self, page: MapPage) -> Right {
         match page {
-            MapPage::Shown | MapPage::Panned(_) => {
+            MapPage::Shown | MapPage::Panned(_) | MapPage::Editing(_) => {
                 let [closer, farther] =
                     [Zoom::In, Zoom::Out].map(|zoom| self.zoomed(zoom).is_some());
                 Right::Zoom { closer, farther }

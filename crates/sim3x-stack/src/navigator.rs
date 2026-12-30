@@ -8,6 +8,8 @@ mod sensors;
 mod sky;
 mod stored;
 
+use alloc::boxed::Box;
+
 use sim3x_avionics::command::TunerId;
 use sim3x_avionics::earth::wrap_360;
 use sim3x_avionics::sensed::failures::{Failure, Failures, NavigatorFailure};
@@ -25,6 +27,7 @@ use crate::Told;
 use crate::broken::silence;
 use crate::heard;
 use crate::light::light;
+use crate::plan::PlanOnMap;
 use crate::stack::Fed;
 use crate::stuck::stuck;
 
@@ -43,6 +46,8 @@ pub(crate) struct Own {
     pub(crate) main: Fed<Navigator>,
     /// The plans in its memory.
     pub(crate) stored: Stored,
+    /// The one that is flown, while the crew changes it on the map.
+    pub(crate) on_map: Option<Box<PlanOnMap>>,
     /// The supply of its radio for speech.
     com: Fed<()>,
 }
@@ -56,6 +61,7 @@ impl Own {
         Self {
             main: Fed::new(unit),
             stored: Stored::default(),
+            on_map: None,
             com: Fed::new(()),
         }
     }

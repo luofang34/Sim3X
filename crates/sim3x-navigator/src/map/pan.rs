@@ -11,7 +11,7 @@ use crate::plan::{PointName, Waypoint, WaypointKind};
 use crate::text::Text;
 use crate::user::Spot;
 
-use super::{MapPage, MapShows};
+use super::{Editing, MapPage, MapShows};
 
 /// How far from the pointer something may lie to be found, as a part of the scale. Assumed: about
 /// as far as the pointer itself reaches.
@@ -108,8 +108,9 @@ impl Navigator {
     /// Where the map looks and what it shows, while one is on the screen: someone has to know what
     /// lies there.
     pub fn map_sight(&self) -> Option<MapSight> {
-        let Page::Map(page @ (MapPage::Shown | MapPage::Corners | MapPage::Panned(_))) =
-            self.shown()
+        let Page::Map(
+            page @ (MapPage::Shown | MapPage::Corners | MapPage::Panned(_) | MapPage::Editing(_)),
+        ) = self.shown()
         else {
             return None;
         };
@@ -128,6 +129,7 @@ impl Navigator {
         let report = self.position()?;
         Some(match page {
             MapPage::Panned(pan) => pan.centre,
+            MapPage::Editing(page) => page.centre,
             _ => Spot {
                 latitude: report.latitude,
                 longitude: report.longitude,
@@ -150,12 +152,17 @@ impl Navigator {
     /// What the unit wants to know of the place at its pointer, while it has one.
     pub fn asks_pointed(&self) -> Option<Pointing> {
         let pan = self.pan().filter(|_| self.is_started())?;
-        Some(Pointing {
-            at: pan.pointer,
+        Some(self.pointing(pan.pointer, pan.nth))
+    }
+
+    /// A question for what lies at that place on the map.
+    pub(super) fn pointing(&self, at: Spot, nth: usize) -> Pointing {
+        Pointing {
+            at,
             within_nm: self.session.map.range().nautical_miles() * FOUND_WITHIN,
-            nth: pan.nth,
+            nth,
             shows: self.map_shows(),
-        })
+        }
     }
 
     pub(crate) fn pointed(&self) -> Option<&Pointed> {
@@ -218,7 +225,10 @@ impl Navigator {
                     }
                 }
             }
-            (MapPage::Panned(_), PanTouch::EditPlan) => self.not_available(),
+            (MapPage::Panned(pan), PanTouch::EditPlan) => {
+                self.session.pages.shown = Page::Map(MapPage::Editing(Editing::after(pan)));
+                Ok(())
+            }
             _ => Err(Refused::KeyInhibited),
         }
     }

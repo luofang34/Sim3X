@@ -10,6 +10,7 @@ mod descent;
 mod fixes;
 mod guidance;
 mod holds;
+mod on_map;
 mod rows;
 mod stretch;
 mod user;
@@ -39,9 +40,10 @@ use self::holds::{crew_hold, side};
 use self::rows::{Lines, place_of_airway};
 use crate::Stack;
 use crate::procedures;
-use crate::stations::{cut, find, waypoint, waypoint_kind};
+use crate::stations::{Stations, cut, find, waypoint, waypoint_kind};
 
 pub(crate) use fixes::fix_in_row;
+pub use on_map::PlanOnMap;
 pub(crate) use rows::begins;
 
 /// What stands under the fix of a hold. The words are assumed.
@@ -59,16 +61,34 @@ impl Stack {
     }
 
     /// Has `suite` do what the crew has asked of the plan at the navigator since this was last
-    /// called. The unit shows it if that cannot be done.
-    pub fn work_plan(&mut self, suite: &mut Suite, db: &dyn NavDb) {
+    /// called. The unit shows it if that cannot be done. What lies on its map the `stations` know,
+    /// where the crew changes the plan on that.
+    pub fn work_plan(&mut self, suite: &mut Suite, stations: &Stations, db: &dyn NavDb) {
+        let done = self.work_request(suite, stations, db);
+        // With 'Done' the page is gone, so what was asked comes first.
+        let is_same = self.follow_plan_on_map(suite, db);
+        if (done.is_err() || !is_same)
+            && let Some(unit) = self.navigator_mut()
+        {
+            unit.refuse_request();
+        }
+    }
+
+    fn work_request(
+        &mut self,
+        suite: &mut Suite,
+        stations: &Stations,
+        db: &dyn NavDb,
+    ) -> Result<(), Refusal> {
         let asked = self
             .navigator_mut()
             .and_then(|unit| Some((unit.take_request()?, unit.request_for())));
         let Some((request, stored)) = asked else {
-            return;
+            return Ok(());
         };
         let now_s = self.reminds_by(suite.sensed.utc_s);
-        let done = match (request, stored) {
+        match (request, stored) {
+            (PlanRequest::OnMap(request), _) => self.work_on_map(request, suite, stations, db),
             (PlanRequest::Catalog(request), _) => self.work_catalog(request, suite, db),
             (PlanRequest::User(request), _) => self.work_user(request, suite, db),
             (request, Some(number)) => self.change_stored(number, request, suite, db),
@@ -76,11 +96,6 @@ impl Stack {
                 command(request, &suite.fms.navigator.flown.plan, (suite, now_s), db)
                     .and_then(|command| suite.command_with(command, db, self))
             }
-        };
-        if done.is_err()
-            && let Some(unit) = self.navigator_mut()
-        {
-            unit.refuse_request();
         }
     }
 }
@@ -351,7 +366,9 @@ fn command(
         PlanRequest::Follow(source) => return follow(source, suite),
         PlanRequest::Procedure(request) => return Ok(procedures::command(request)),
         // These do nothing to a plan that is flown.
-        PlanRequest::Catalog(_) | PlanRequest::User(_) => return Err(Refusal::NoSuchPlan),
+        PlanRequest::Catalog(_) | PlanRequest::User(_) | PlanRequest::OnMap(_) => {
+            return Err(Refusal::NoSuchPlan);
+        }
     };
     Ok(Command::Navigator(NavigatorCommand::Plan(asked)))
 }

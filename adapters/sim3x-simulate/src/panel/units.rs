@@ -10,6 +10,7 @@ use sim_glass_screen::Offer;
 use sim3x_avionics::navdata::NavPoint;
 use sim3x_avionics::suite::light;
 use sim3x_navigator::Action;
+use sim3x_stack::PlanOnMap;
 use sim3x_unit_faces::{NavigatorFingers, OnMap, UnitFaces};
 use simulate_app::{CockpitScreen, PanelFrame};
 use tracing::{debug, error};
@@ -47,8 +48,9 @@ const SHOWN: [(&str, Shows); 4] = [
     }),
 ];
 
-/// The screen of the navigator. On its map lies the plan that it flies and what is around, which
-/// the suite and its database know as they do for the display.
+/// The screen of the navigator. On its map lies the plan that it flies, or the one that the crew
+/// makes of it there, and what is around, which the suite and its database know as they do for the
+/// display.
 fn navigator(faces: &mut UnitFaces, asked: Asked<'_>) -> Result<Option<UnitFrame>, GlassError> {
     let deck = asked.deck;
     let Some(navigator) = deck.units().navigator() else {
@@ -59,7 +61,8 @@ fn navigator(faces: &mut UnitFaces, asked: Asked<'_>) -> Result<Option<UnitFrame
     };
     let (suite, db) = (deck.suite(), deck.database());
     let stations = deck.stations();
-    let flown = &suite.fms.navigator.flown;
+    let changed = deck.units().plan_on_map();
+    let flown = changed.map_or(&suite.fms.navigator.flown, PlanOnMap::navigation);
     let lines = suite.lines_along(flown);
     let known = |point: &NavPoint| sim3x_flight_chart::known(db, point);
     let main_course = |ident: &str| stations.around_map().main_course(ident);
@@ -70,6 +73,7 @@ fn navigator(faces: &mut UnitFaces, asked: Asked<'_>) -> Result<Option<UnitFrame
         near: around::near(stations, suite, &sight, &main_course),
         chosen: stations.area_at_pointer().map(around::chosen),
         levels_off: sim3x_flight_chart::levels_off(suite),
+        pulled: changed.map_or([None; 2], PlanOnMap::pulled),
         is_lost: asked.is_lost,
     };
     faces.of_navigator(navigator, &on_map)

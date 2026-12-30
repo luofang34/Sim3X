@@ -1,6 +1,7 @@
 //! The map: how much of the ground it shows, how the crew has it set up, and the page that it
 //! fills (190-01004-03 Rev. P, sec. 8).
 
+mod edit;
 mod look;
 mod page;
 mod pan;
@@ -8,6 +9,8 @@ mod range;
 mod setup;
 mod shows;
 
+pub(crate) use edit::Editing;
+pub use edit::{EditAsked, EditRequest, EditTouch, NAMED, OFFERED, Offered, PlanInChange};
 pub(crate) use look::MapLook;
 pub use look::MapUp;
 pub(crate) use page::MapPage;

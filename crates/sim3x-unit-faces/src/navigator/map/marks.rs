@@ -13,7 +13,7 @@ use sim3x_chart::symbols::Ground;
 use sim3x_chart::{Letters, Room};
 use sim3x_navigator::{MapLooks, MapPageView};
 
-use super::{MAP, OnMap, chart, corners, pan};
+use super::{MAP, OnMap, chart, corners, edit, pan};
 
 /// The radius of the compass rose round a VOR. In fig. 8-1 it does not go by the range.
 const ROSE: f32 = 30.0;
@@ -123,6 +123,9 @@ pub(super) fn draw(
             points::roses(canvas, map, near.points.navaids, variation, (ROSE, GROUND));
             if let Some(moved) = &page.pan {
                 pan::beneath(canvas, moved, map);
+            }
+            if let Some(changed) = &page.edit {
+                edit::beneath(canvas, changed, map);
             }
         });
     })?;

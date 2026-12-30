@@ -8,13 +8,13 @@ use super::super::keys::{Key, Look};
 use super::super::measured::{measured, rimmed};
 use super::super::signs::body;
 use super::super::writing::{Writing, in_lines};
-use super::{LENGTH, MAP, pan};
+use super::{LENGTH, MAP, edit, pan};
 use crate::faces::bold;
 
-/// Where the scale begins, and its foot: on the map, and in its corner while it is moved (fig.
-/// 8-38).
+/// Where the scale begins, and its foot: on the map, in its corner while it is moved or the plan is
+/// changed on it, and beside the key that stands there once something is (fig. 8-38, 8-43 and 8-44).
 const SCALE: Point = pt(308.5, 244.0);
-const SCALE_ASIDE: Point = pt(419.0, 244.0);
+const SCALE_ASIDE: [Point; 2] = [pt(419.0, 244.0), pt(347.0, 244.0)];
 /// How tall its ends are.
 const END: f32 = 7.0;
 /// Where the arrow to the north stands, and the words under it: on the map, and beside the keys
@@ -91,7 +91,10 @@ pub(super) fn taken(page: &MapPageView) -> impl Iterator<Item = Rect> {
     let corners = CORNERS.into_iter().zip(&page.corners);
     let corners = corners.filter_map(|(place, shown)| shown.is_some().then_some(place));
     let column = page.pan.is_some().then_some(pan::COLUMN);
-    fixed.into_iter().chain(corners).chain(column)
+    let keys = edit::keys(page).into_iter().map(|key| key.rect);
+    let bar = page.edit.is_some().then_some(edit::BAR);
+    let beneath = column.into_iter().chain(bar).chain(keys);
+    fixed.into_iter().chain(corners).chain(beneath)
 }
 
 /// The same while the crew chooses what stands in the corners: over a darker map, each on a key.
@@ -138,9 +141,12 @@ fn arrow(canvas: &mut Canvas<'_>, at: Point, clockwise_rad: f32) {
 }
 
 /// Where the scale of `page` begins, and its foot.
-const fn foot(page: &MapPageView) -> Point {
-    if page.pan.is_some() {
-        SCALE_ASIDE
+fn foot(page: &MapPageView) -> Point {
+    let [alone, beside] = SCALE_ASIDE;
+    if page.edit.is_some_and(|edit| edit.is_changed) {
+        beside
+    } else if page.edit.is_some() || page.pan.is_some() {
+        alone
     } else {
         SCALE
     }

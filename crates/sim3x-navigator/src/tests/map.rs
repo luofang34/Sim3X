@@ -1,6 +1,7 @@
 //! The page with the map (190-01004-03 Rev. P, sec. 8).
 
 mod corners;
+mod editing;
 mod panning;
 mod setup;
 mod shows;
