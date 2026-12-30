@@ -12,7 +12,7 @@ use super::{
     StartupExtent, Station, StationKind,
 };
 use crate::checklists::{CheckItem, Checklist, Checklists, ListGroup, Placing};
-use crate::suite::settings::DataBarSetup;
+use crate::suite::settings::{BacklightControl, DataBarSetup};
 use alloc::borrow::ToOwned;
 use alloc::vec;
 use alloc::vec::Vec;
@@ -395,6 +395,7 @@ pub fn c172s(registration: &str) -> Aircraft {
         engine: engine(),
         strip: EngineStrip::default(),
         startup: StartupExtent::Whole,
+        backlight_control: BacklightControl::Manual,
         data_bar: DataBarSetup::default(),
         total_time: super::TotalTime::OilPressure,
         fuel_capacity_gal: 53.0,

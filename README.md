@@ -229,6 +229,8 @@ whether there is one, is up to the aircraft. FlightGear and Flight Simulator tel
 choice is not offered. Nor is it in Simulate: the aircraft there has two dimmers, but whether the displays of N642SP are
 wired to one of them is not known.
 
+Each time power comes the display begins with `Manual` and its full light again, whatever was chosen before.
+
 The avionics live on the first two buses of the aircraft, either of which is enough, and the panel's volts are
 those of the higher one. Without both they lose their power, as beside FlightGear.
 
