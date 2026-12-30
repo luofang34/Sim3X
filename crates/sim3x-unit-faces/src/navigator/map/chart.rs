@@ -60,7 +60,7 @@ pub(super) fn draw(
         canvas.clipped(MAP, |canvas| {
             around(canvas, (page, looks), map, on_map);
             flown(canvas, map, on_map);
-            aircraft(canvas, map, looks);
+            aircraft(canvas, map, looks, page.is_dead_reckoning);
             if let Some(moved) = &page.pan {
                 pan::pointer(canvas, moved, map, on_map);
             }
@@ -185,16 +185,28 @@ fn vector(canvas: &mut Canvas<'_>, map: &MapProjection, looks: &MapLooks) {
     });
 }
 
-/// The aircraft, the nose of which is where it is.
-fn aircraft(canvas: &mut Canvas<'_>, map: &MapProjection, looks: &MapLooks) {
+/// The aircraft, the nose of which is where it is. In dead reckoning mode `"DR"` is overlaid on
+/// the ownship icon (sec. 1.10).
+fn aircraft(
+    canvas: &mut Canvas<'_>,
+    map: &MapProjection,
+    looks: &MapLooks,
+    is_dead_reckoning: bool,
+) {
     let at = place(map, looks);
-    let Some(nose) = looks.nose else {
+    let label_at = if let Some(nose) = looks.nose {
+        let angle = map.screen_angle(nose.get());
+        let middle = polar(at, -symbols::NOSE * AIRCRAFT, angle);
+        symbols::ownship(canvas, middle, angle, AIRCRAFT);
+        middle
+    } else {
         let [white, black] = DISC;
         canvas.disc(at, black, Theme::BLACK);
         canvas.disc(at, white, Theme::WHITE);
-        return;
+        at
     };
-    let angle = map.screen_angle(nose.get());
-    let middle = polar(at, -symbols::NOSE * AIRCRAFT, angle);
-    symbols::ownship(canvas, middle, angle, AIRCRAFT);
+    if is_dead_reckoning {
+        let style = bold(PageCaps::SMALL, Theme::YELLOW);
+        rimmed(canvas, label_at, style, "DR");
+    }
 }

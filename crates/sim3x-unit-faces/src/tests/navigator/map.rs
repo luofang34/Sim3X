@@ -160,6 +160,7 @@ pub(super) fn shots() -> Shots {
         ("turned", turned),
         ("stands", stands),
         ("lost", lost()),
+        ("dead_reckoning", dead_reckoning_bench()),
         ("around", near::surrounded(|_| {})),
         ("moved", pan::moved_to(1)),
         ("moved_to_airspace", pan::moved_to(2)),
@@ -365,6 +366,68 @@ fn a_ground_that_cannot_be_drawn_is_crossed_out_beneath_the_plan() {
     };
     assert_eq!(crosses(false), [false; 0]);
     assert_eq!(crosses(true), [true; 2]);
+}
+
+fn dead_reckoning_bench() -> Bench {
+    use sim3x_navigator::{
+        Guidance, Leg as NavLeg, LegBegin, LegPoint, Sequence, Stop, Text, ToFrom,
+    };
+    let name = |s: &str| Text::new(s).unwrap();
+    let mut bench = zoomed(mapping(), Zoom::In, 3);
+    let leg = NavLeg {
+        begin: LegBegin::At(name("KSLE")),
+        to: LegPoint {
+            ident: name("KPDX"),
+            fix: None,
+            course: None,
+        },
+        next: None,
+        sequence: Sequence::Runs(Some(Stop::Course)),
+        guidance: Some(Guidance {
+            phase: Text::new("ENR").unwrap(),
+            track: Direction::new(360.0).unwrap(),
+            needle: Some(0.0),
+            across_nm: Some(0.0),
+            to_from: Some(ToFrom::To),
+            bearing: Direction::new(360.0).ok(),
+            distance: sim3x_lines::Miles::new(25.0).ok(),
+            enroute: sim3x_lines::Seconds::new(900.0).ok(),
+            destination: None,
+        }),
+    };
+    bench.inputs.leg = Some(leg);
+    bench.wait(0.25);
+    bench.inputs.satellites.report = None;
+    bench.inputs.satellites.are_too_few = true;
+    bench.inputs.leg = Some(NavLeg {
+        guidance: None,
+        ..leg
+    });
+    bench.wait(6.0);
+    bench
+}
+
+// Sec. 1.10
+#[test]
+fn dead_reckoning_overlays_dr_on_ownship_and_bottom_bar_without_no_gps_banner() {
+    let bench = dead_reckoning_bench();
+    assert!(bench.unit.is_dead_reckoning());
+    let frame = picture(&bench);
+    let page = Ink::of(&frame);
+    assert!(!page.says("No GPS Position"));
+    let dr_words: Vec<_> = page.words.iter().filter(|word| word.text == "DR").collect();
+    assert_eq!(
+        dr_words.len(),
+        2,
+        "expected DR on bar and ownship: {dr_words:?}"
+    );
+    let map = on_screen(MAP);
+    assert!(dr_words.iter().any(|w| lies_in(w.over, map)));
+    assert!(
+        dr_words
+            .iter()
+            .any(|w| !lies_in(w.over, map) && w.colour == Theme::YELLOW)
+    );
 }
 
 #[test]

@@ -327,3 +327,49 @@ fn the_navigator_is_told_the_sky_for_which_it_asks() {
     let seen: Vec<_> = seen.map(|at| [at.azimuth_deg, at.elevation_deg]).collect();
     assert_eq!(seen, [[30.0, 80.0], [90.0, 30.0]]);
 }
+
+#[test]
+fn dead_reckoning_is_reported_to_the_display() {
+    use sim3x_navigator::{Guidance, Leg, LegBegin, LegPoint, Sequence, Stop, Text, ToFrom};
+    let name = |s: &str| Text::new(s).unwrap();
+    let leg = Leg {
+        begin: LegBegin::At(name("KSLE")),
+        to: LegPoint {
+            ident: name("KPDX"),
+            fix: None,
+            course: None,
+        },
+        next: None,
+        sequence: Sequence::Runs(Some(Stop::Course)),
+        guidance: Some(Guidance {
+            phase: Text::new("ENR").unwrap(),
+            track: sim3x_lines::Direction::new(360.0).unwrap(),
+            needle: Some(0.0),
+            across_nm: Some(0.0),
+            to_from: Some(ToFrom::To),
+            bearing: sim3x_lines::Direction::new(360.0).ok(),
+            distance: sim3x_lines::Miles::new(25.0).ok(),
+            enroute: sim3x_lines::Seconds::new(900.0).ok(),
+            destination: None,
+        }),
+    };
+    let mut bench = bench();
+    bench.told.navigator.leg = Some(leg);
+    bench.step();
+    assert!(!bench.suite.sensed.navigator.dead_reckoning);
+
+    // Drop the GPS fix for >5 seconds while on the ENR leg.
+    bench.readings.navigator.fix = None;
+    bench.told.navigator.leg = Some(Leg {
+        guidance: None,
+        ..leg
+    });
+    bench.wait(6.0);
+    assert!(bench.stack.navigator().unwrap().is_dead_reckoning());
+    assert!(bench.suite.sensed.navigator.dead_reckoning);
+
+    // Turning off power clears dead_reckoning on the display's readings.
+    bench.told.feeds.navigator = DEAD;
+    bench.wait(1.0);
+    assert!(!bench.suite.sensed.navigator.dead_reckoning);
+}

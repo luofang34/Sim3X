@@ -177,6 +177,7 @@ fn direction(deg: f64) -> Option<Direction> {
 
 /// What it says of itself goes into the readings of the display.
 fn say(unit: &Navigator, sensed: &mut Sensed) {
+    sensed.navigator.dead_reckoning = unit.is_dead_reckoning();
     let Some(state) = unit.state() else {
         let power = [
             Failure::Navigator(NavigatorFailure::Lost),

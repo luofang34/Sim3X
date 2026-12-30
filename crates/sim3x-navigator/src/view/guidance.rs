@@ -153,7 +153,9 @@ impl Navigator {
             }),
             needle: self.guidance().map(|guidance| NeedleView {
                 right: guidance.needle,
-                to_from: guidance.to_from,
+                to_from: (!self.is_dead_reckoning())
+                    .then_some(guidance.to_from)
+                    .flatten(),
             }),
             source_key: self
                 .setup
