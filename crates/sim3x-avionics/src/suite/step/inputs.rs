@@ -282,6 +282,8 @@ impl Suite {
             path: self.vnav.path.map(|path| DescentPath {
                 end: end.unwrap_or(u32::MAX),
                 target_ft: path.target_ft,
+                // The values of this autopilot ask for nothing that follows from these two, so they
+                // are not told as the plan has them.
                 is_direct: false,
                 goes_on: false,
                 above_ft: path.above_ft,
