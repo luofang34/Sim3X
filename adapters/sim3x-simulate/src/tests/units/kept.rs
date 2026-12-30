@@ -231,6 +231,7 @@ fn the_files_of_a_flight_long_ago_are_read_whole_and_written_alike() {
             ),
         ),
         ("\"by_moment\":false", ",\"empty\":null"),
+        ("\"since_s\":2.980000000000002}}", ",\"data_logging\":true"),
     ];
     // It tells how often the recording was asked for, and not what the recorder does.
     let recorder = "\"recorder\":{\"playing\":null,\"beeps\":0}";
@@ -261,6 +262,10 @@ fn the_files_of_a_flight_long_ago_are_read_whole_and_written_alike() {
         ),
         ("\"field\":{\"Data\":\"Enroute\"}", guidance.as_str()),
         (
+            "\"names_stations\":true",
+            ",\"sidetone_linked\":false,\"sidetone_offset\":0",
+        ),
+        (
             "\"providers\":[true,true,true,true]}",
             concat!(
                 ",\"timer\":{\"direction\":\"Up\",\"preset\":1800},",
@@ -283,7 +288,7 @@ fn the_files_of_a_flight_long_ago_are_read_whole_and_written_alike() {
             "\"is_off_by_key\":false",
             concat!(
                 ",\"pages\":{\"flight_ids\":[null,null,null,null],\"trip_s\":0.0,",
-                "\"light_offset\":0,\"contrast_offset\":0}"
+                "\"light_offset\":0,\"contrast_offset\":0,\"group\":0,\"pages\":[0,0,0,0]}"
             ),
         ),
     ];
