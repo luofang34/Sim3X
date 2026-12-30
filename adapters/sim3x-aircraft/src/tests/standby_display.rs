@@ -143,7 +143,7 @@ fn what_is_selected_outlasts_the_dark_of_one_of_them() {
     flown.electrics.avionics_bus = DEAD;
     flown.fly(5.0);
     push(&mut flown);
-    turn(&mut flown, 3);
+    turn(&mut flown, 2);
     push(&mut flown);
     turn(&mut flown, -10);
     push(&mut flown);
