@@ -19,6 +19,8 @@ pub struct Screen {
     pub has_message: bool,
     /// The unit answers but does not broadcast, because the crew has switched that off.
     pub is_silent: bool,
+    /// The display contrast, percent (0..=100; default 50).
+    pub contrast_pct: u8,
     /// The page at the right.
     pub page: Page,
     /// Which page of its group that is, from 0, and how many the group has.
@@ -81,9 +83,13 @@ pub enum Page {
         /// The words are there.
         is_lit: bool,
     },
-    /// The temperature and the density altitude. The unit is not told of any temperature, so it
-    /// has neither.
-    OutsideAir,
+    /// The static air temperature (°C) and density altitude (ft), when available.
+    OutsideAir {
+        /// Static air temperature, rounded to whole degrees Celsius.
+        sat_c: Option<i32>,
+        /// Density altitude, rounded to the nearest ten feet.
+        dalt_ft: Option<i32>,
+    },
     /// The light of the screen.
     Backlight(Level),
     /// The contrast of the screen.

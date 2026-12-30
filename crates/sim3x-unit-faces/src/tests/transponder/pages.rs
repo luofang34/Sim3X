@@ -230,3 +230,26 @@ fn the_picture_is_as_light_as_the_unit_makes_it() {
     assert_eq!(light(&on(3, 0, &[Key::Cursor, UP, UP, UP])), 0.65);
     assert_eq!(light(&cut_off(unit())), 1.0, "nobody tells it");
 }
+
+#[test]
+fn outside_air_renders_sat_and_dalt() {
+    let mut unit = on(2, 2, &[]);
+    unit.step(
+        &Inputs {
+            outside_air_c: Some(20.0),
+            ..told(5_000.0)
+        },
+        0.02,
+    );
+    assert_eq!(page(&unit), ["SAT", "20", "°C", "DALT", "6770", "ft"]);
+}
+
+#[test]
+fn lowering_contrast_dims_the_rendered_foreground() {
+    let mut faces = faces();
+    let default = Ink::of(&picture(&mut faces, &unit())).word("ALT").colour;
+    assert_eq!(default, Theme::WHITE);
+    let low = on(3, 1, &[Key::Cursor, DOWN, DOWN, DOWN, DOWN, DOWN]);
+    let dimmed = Ink::of(&picture(&mut faces, &low)).word("ALT").colour;
+    assert!(dimmed.r < default.r, "{dimmed:?} vs {default:?}");
+}

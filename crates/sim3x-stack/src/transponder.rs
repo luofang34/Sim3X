@@ -63,6 +63,9 @@ pub(crate) fn step(
         has_answered: sensed.units.replying && !broken.replies,
         hears_station: sensed.data_link.uplink,
         cockpit_light: light(sensed),
+        outside_air_c: (!is_cut_off(sensed))
+            .then_some(sensed.air.and_then(|air| air.oat_c))
+            .flatten(),
         clear_is_down: told.clear_is_down,
     };
     own.unit.step(&inputs, dt_s);

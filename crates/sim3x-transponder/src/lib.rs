@@ -16,9 +16,7 @@
 //!
 //! The pages at the right of the screen follow 190-01499-00 Rev. H, sections 3 and 7.2.
 //!
-//! Not in it yet: the start screen, every failure of the unit itself and of its receivers, the
-//! voice that the altitude monitor can have, and a line for the temperature, without which the
-//! page of the outside air has dashes.
+//! Not in it yet: the start screen and every failure of the unit itself and of its receivers.
 #![no_std]
 
 mod answer;

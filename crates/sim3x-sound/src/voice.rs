@@ -60,6 +60,13 @@ pub(crate) fn alert(sound: Sound, rate_hz: u32) -> Vec<f32> {
     say(&SPEAKER, &[&said(sound)], rate_hz)
 }
 
+/// The samples of the voice alert "leaving altitude" at `rate_hz`
+/// (190-01499-00 Rev. H, sec. 3.3).
+#[must_use]
+pub fn leaving_altitude(rate_hz: u32) -> Vec<f32> {
+    say(&SPEAKER, phrases::LEAVING_ALTITUDE, rate_hz)
+}
+
 /// The samples of a `piece` of a sentence in the same voice, at `rate_hz`.
 pub(crate) fn piece(piece: Piece, rate_hz: u32) -> Vec<f32> {
     say(&SPEAKER, &[&glide::piece(piece)], rate_hz)

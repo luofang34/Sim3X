@@ -38,9 +38,6 @@ impl Default for Setup {
 }
 
 /// What the installer allows the crew on the pages (190-01499-00 Rev. H, sec. 3 and 7.2).
-///
-/// Two more things can be set there which this unit always has as they come: at power-on it begins
-/// with its first page, and it says nothing aloud when an altitude is left.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PageSetup {
     /// The flight identification can be entered on the unit (sec. 3.1).
@@ -49,6 +46,8 @@ pub struct PageSetup {
     pub switches_broadcast: bool,
     /// The sign of a message flashes until all of them are read (sec. 7.2).
     pub message_flashes: bool,
+    /// Restores the last menu group and per-group page across power cycles (sec. 3).
+    pub restores_last_page: bool,
     /// The limits of the watch over an altitude (sec. 3.3).
     pub monitor: MonitorLimits,
 }
@@ -60,6 +59,7 @@ impl Default for PageSetup {
             edits_flight_id: false,
             switches_broadcast: false,
             message_flashes: true,
+            restores_last_page: false,
             monitor: MonitorLimits::default(),
         }
     }
