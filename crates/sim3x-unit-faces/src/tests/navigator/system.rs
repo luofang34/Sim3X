@@ -6,7 +6,7 @@ use sim3x_navigator::{
     SystemKey, Touch,
 };
 
-use super::super::ink::lies_in;
+use super::super::ink::{Shape, lies_in};
 use super::bench::Bench;
 use super::planning::press;
 use super::route::leg;
@@ -130,6 +130,23 @@ fn three_lines_stand_behind_the_bars_and_a_full_one_reaches_over_them() {
     for (line, wanted) in lines.into_iter().zip(expected) {
         assert!((line - wanted).abs() < 0.01, "{line} for {wanted}");
     }
+}
+
+// Fig. 15-6.
+#[test]
+fn an_arrow_stands_over_the_letter_for_the_north_of_the_sky() {
+    let page = ink(&on(SystemKey::GpsStatus));
+    let letter = page.word("N").over;
+    let is_over = |over: Rect| {
+        let aside = (over.centre().x - letter.centre().x).abs();
+        aside < 0.5 && over.bottom() < letter.y && letter.y - over.bottom() < 12.0
+    };
+    let whites = |shapes: &[Shape]| {
+        let shapes = shapes.iter();
+        let whites = shapes.filter(|it| it.colour == Theme::WHITE && is_over(it.over));
+        whites.count()
+    };
+    assert_eq!([whites(&page.fills), whites(&page.strokes)], [1, 1]);
 }
 
 // Fig. 15-7.
