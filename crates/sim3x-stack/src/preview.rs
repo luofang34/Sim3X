@@ -127,7 +127,7 @@ impl Looked {
                     cleared_min: None,
                     ..hold
                 };
-                let (point, how) = hold_at((at, hold), &flown.plan, suite, db).ok()?;
+                let (point, how) = hold_at((at, hold), &flown.plan, (suite, None), db).ok()?;
                 flown.round_hold(point, how, db).ok()?
             }
         };

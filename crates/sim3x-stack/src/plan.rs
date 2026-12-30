@@ -67,12 +67,15 @@ impl Stack {
         let Some((request, stored)) = asked else {
             return;
         };
+        let now_s = self.reminds_by(suite.sensed.utc_s);
         let done = match (request, stored) {
             (PlanRequest::Catalog(request), _) => self.work_catalog(request, suite, db),
             (PlanRequest::User(request), _) => self.work_user(request, suite, db),
             (request, Some(number)) => self.change_stored(number, request, suite, db),
-            (request, None) => command(request, &suite.fms.navigator.flown.plan, suite, db)
-                .and_then(|command| suite.command_with(command, db, self)),
+            (request, None) => {
+                command(request, &suite.fms.navigator.flown.plan, (suite, now_s), db)
+                    .and_then(|command| suite.command_with(command, db, self))
+            }
         };
         if done.is_err()
             && let Some(unit) = self.navigator_mut()
@@ -279,11 +282,11 @@ fn goal(leg: &PlanLeg) -> Option<Waypoint> {
     leg.ends_at().filter(|_| !goes_round).and_then(waypoint)
 }
 
-/// `request` for `plan` in the terms of the display.
+/// `request` for `plan` in the terms of the display, now that the navigator has the time `now_s`.
 fn command(
     request: PlanRequest,
     plan: &FlightPlan,
-    suite: &Suite,
+    (suite, now_s): (&Suite, Option<f64>),
     db: &dyn NavDb,
 ) -> Result<Command, Refusal> {
     let place = |point: PlanPoint| place(point, plan, suite);
@@ -325,7 +328,7 @@ fn command(
         PlanRequest::Invert => PlanCommand::Edit(PlanEdit::Invert),
         PlanRequest::Delete => PlanCommand::Clear,
         PlanRequest::HoldAt(point, hold) => {
-            let (_, hold) = hold_at((HoldAt::Point(point), hold), plan, suite, db)?;
+            let (_, hold) = hold_at((HoldAt::Point(point), hold), plan, (suite, now_s), db)?;
             PlanCommand::Edit(PlanEdit::Hold(place(point)?, hold))
         }
         PlanRequest::DirectTo(waypoint, course, hold) => {
@@ -333,7 +336,7 @@ fn command(
             let course = course.map(magnetic);
             match hold {
                 Some(hold) => {
-                    let hold = crew_hold(hold, point.at, suite, db)?;
+                    let hold = crew_hold(hold, point.at, now_s, db)?;
                     PlanCommand::DirectToHold(point.into(), course, hold)
                 }
                 None => PlanCommand::DirectTo(point.into(), course),

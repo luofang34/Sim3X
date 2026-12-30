@@ -114,6 +114,20 @@ fn a_direct_course_ends_in_its_hold() {
     assert_eq!(planning.holds(), [(2, wanted)]);
 }
 
+/// Whether the unit tells its crew that the time of the clearance has come.
+fn is_reminded(planning: &mut Planning) -> bool {
+    for _ in 0..3 {
+        planning.step();
+    }
+    let mut reads = planning.clone_with(|_| {});
+    reads.touch(Touch::Messages);
+    let PageView::Messages(page) = reads.page() else {
+        panic!("{:?}", reads.page());
+    };
+    page.lines
+        .contains(&Some(MessageLine::Unit(Message::HoldExpired)))
+}
+
 /// It is the next time that a clock shows it, and not one of the day before.
 #[test]
 fn the_unit_reminds_the_crew_of_its_clearance() {
@@ -127,20 +141,52 @@ fn the_unit_reminds_the_crew_of_its_clearance() {
     planning.hold(HoldTouch::Load);
     let reminds = |planning: &mut Planning, later_s: f64| {
         planning.bench.readings.utc_s = Some(begun_s - since_midnight_s + later_s);
-        for _ in 0..3 {
-            planning.step();
-        }
-        let mut reads = planning.clone_with(|_| {});
-        reads.touch(Touch::Messages);
-        let PageView::Messages(page) = reads.page() else {
-            panic!("{:?}", reads.page());
-        };
-        page.lines
-            .contains(&Some(MessageLine::Unit(Message::HoldExpired)))
+        is_reminded(planning)
     };
     assert!(!reminds(&mut planning, since_midnight_s + 120.0));
     assert!(!reminds(&mut planning, 86_400.0 + 6.9 * 3_600.0));
     assert!(reminds(&mut planning, 86_400.0 + 7.1 * 3_600.0));
+}
+
+/// The display has no time while its receiver hears no satellites. The navigator has a clock of its
+/// own, by which the crew asks for the reminder and gets it.
+#[test]
+fn the_unit_reminds_the_crew_of_its_clearance_while_the_display_has_no_time() {
+    let mut planning = Planning::with(&["ALPHA", "BRAVO", "CHARL"]);
+    planning.display(PlanCommand::ActivateLeg(1)).unwrap();
+    let midnight_s = 20_812.0 * 86_400.0;
+    let is_time = |planning: &mut Planning, hour: f64| {
+        planning.bench.told.navigator.clock_utc_s = Some(midnight_s + hour * 3_600.0);
+        is_reminded(planning)
+    };
+    planning.bench.readings.utc_s = None;
+    planning.bench.readings.gps = None;
+    assert!(!is_time(&mut planning, 6.5));
+    planning.open_hold(1);
+    planning.number(HoldNumber::Cleared, &[7, 0, 0]);
+    planning.hold(HoldTouch::Load);
+    assert_eq!(planning.holds().len(), 1);
+    assert!(!is_time(&mut planning, 6.9));
+    assert!(is_time(&mut planning, 7.1));
+}
+
+/// It is a moment in universal time, whichever of the two clocks it was entered by.
+#[test]
+fn a_reminder_keeps_its_moment_when_the_display_loses_the_time() {
+    let mut planning = Planning::with(&["ALPHA", "BRAVO", "CHARL"]);
+    planning.display(PlanCommand::ActivateLeg(1)).unwrap();
+    let begun_s = planning.bench.readings.utc_s.unwrap();
+    planning.open_hold(1);
+    planning.number(HoldNumber::Cleared, &[7, 0, 0]);
+    planning.hold(HoldTouch::Load);
+    planning.bench.readings.utc_s = None;
+    planning.bench.readings.gps = None;
+    let next_midnight_s = begun_s - begun_s % 86_400.0 + 86_400.0;
+    for (hour, is_told) in [(6.9, false), (7.1, true)] {
+        let clock_s = next_midnight_s + hour * 3_600.0;
+        planning.bench.told.navigator.clock_utc_s = Some(clock_s);
+        assert_eq!(is_reminded(&mut planning), is_told, "at {hour}");
+    }
 }
 
 #[test]
