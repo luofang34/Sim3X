@@ -40,6 +40,8 @@ pub(super) struct Shape {
     /// When it is drawn, as for a word.
     pub(super) nth: usize,
     pub(super) over: Rect,
+    /// The same with the width of its line.
+    pub(super) reach: Rect,
     /// The mean of its corners, which lies away from the tip of an arrow.
     pub(super) mean: [f32; 2],
     pub(super) colour: Rgba8,
@@ -58,6 +60,7 @@ pub(super) struct Ink {
 struct Pen {
     fill: Rgba8,
     stroke: Rgba8,
+    wide: f32,
     face: FaceSlot,
     origin: [f32; 2],
     turned: f32,
@@ -65,6 +68,19 @@ struct Pen {
 }
 
 impl Pen {
+    /// That with which a scene begins whose origin is at `origin` on the screen.
+    const fn of_scene(origin: [f32; 2]) -> Self {
+        Self {
+            fill: Rgba8::rgb(0, 0, 0),
+            stroke: Rgba8::rgb(0, 0, 0),
+            wide: 0.0,
+            face: FaceSlot::DEFAULT,
+            origin,
+            turned: 0.0,
+            window: None,
+        }
+    }
+
     /// Where the point `x`, `y` of the scene is on the screen.
     fn at(&self, [x, y]: [f32; 2]) -> [f32; 2] {
         let ((sin, cos), [left, top]) = (self.turned.sin_cos(), self.origin);
@@ -77,6 +93,16 @@ impl Pen {
         self.window
             .map_or(Some(over), |window| common(over, window))
     }
+
+    /// The room on the screen that `of` takes there, of which some is in the window.
+    fn cut(&self, of: Rect) -> Rect {
+        let points = corners(of).map(|corner| self.at(corner));
+        let Some(window) = self.window else {
+            return over(&points);
+        };
+        let [right, foot] = [window.right(), window.bottom()];
+        over(&points.map(|[x, y]| [x.clamp(window.x, right), y.clamp(window.y, foot)]))
+    }
 }
 
 fn corners(of: Rect) -> [[f32; 2]; 4] {
@@ -86,6 +112,22 @@ fn corners(of: Rect) -> [[f32; 2]; 4] {
         [of.right(), of.bottom()],
         [of.x, of.bottom()],
     ]
+}
+
+/// The corners of the lines from each of `points` to the next, which are so `wide`.
+fn sides(points: &[[f32; 2]], wide: f32) -> Vec<[f32; 2]> {
+    let lines = points.windows(2).flat_map(|line| {
+        let ([x, y], [to_x, to_y]) = (line[0], line[1]);
+        let long = (to_x - x).hypot(to_y - y).max(f32::EPSILON);
+        let [aside, up] = [(to_y - y) / long, (x - to_x) / long].map(|of| of * wide / 2.0);
+        [
+            [x + aside, y + up],
+            [x - aside, y - up],
+            [to_x + aside, to_y + up],
+            [to_x - aside, to_y - up],
+        ]
+    });
+    points.iter().copied().chain(lines).collect()
 }
 
 /// The room that `points` take.
@@ -151,18 +193,11 @@ impl Ink {
 
     /// Reads a scene whose origin is at `origin` on the screen.
     fn read(&mut self, faces: &Faces, scene: &[u8], origin: [f32; 2]) {
-        let mut pen = Pen {
-            fill: Rgba8::rgb(0, 0, 0),
-            stroke: Rgba8::rgb(0, 0, 0),
-            face: FaceSlot::DEFAULT,
-            origin,
-            turned: 0.0,
-            window: None,
-        };
+        let mut pen = Pen::of_scene(origin);
         let mut saved = Vec::new();
         for command in SceneCmds::new(scene).unwrap() {
             match command.unwrap() {
-                Cmd::Stroke { color, .. } => pen.stroke = color,
+                Cmd::Stroke { color, width } => (pen.stroke, pen.wide) = (color, width),
                 Cmd::FillColor { color } => pen.fill = color,
                 Cmd::Font { slot } => pen.face = slot,
                 Cmd::Text {
@@ -238,22 +273,34 @@ impl Ink {
 
     fn shape(&mut self, mode: PaintMode, points: &[[f32; 2]], pen: Pen) {
         if mode == PaintMode::Stroke {
-            return self.stroke(points, pen);
+            let closed: Vec<_> = points.iter().chain(points.first()).copied().collect();
+            let shape = self.shown(points, &sides(&closed, pen.wide), pen, pen.stroke);
+            return self.strokes.extend(shape);
         }
-        let shape = self.shown(points, pen, pen.fill);
+        let shape = self.shown(points, points, pen, pen.fill);
         self.fills.extend(shape);
     }
 
     fn stroke(&mut self, points: &[[f32; 2]], pen: Pen) {
-        let shape = self.shown(points, pen, pen.stroke);
+        let shape = self.shown(points, &sides(points, pen.wide), pen, pen.stroke);
         self.strokes.extend(shape);
     }
 
-    fn shown(&self, points: &[[f32; 2]], pen: Pen, colour: Rgba8) -> Option<Shape> {
+    /// The shape with these corners, which is drawn as far as to `reach`.
+    fn shown(
+        &self,
+        points: &[[f32; 2]],
+        reach: &[[f32; 2]],
+        pen: Pen,
+        colour: Rgba8,
+    ) -> Option<Shape> {
         let of = |axis: usize| points.iter().map(|at| at[axis]).sum::<f32>() / points.len() as f32;
+        // A line that runs up or across has room only with its width.
+        let reach = pen.seen(over(reach))?;
         Some(Shape {
             nth: self.next(),
-            over: pen.seen(over(points))?,
+            over: pen.cut(over(points)),
+            reach,
             mean: pen.at([of(0), of(1)]),
             colour,
         })

@@ -55,6 +55,8 @@ pub use finger::NavigatorFingers;
 use keys::Key;
 #[cfg(test)]
 pub(crate) use preview::{AIRWAY, PLAN};
+#[cfg(test)]
+pub(crate) use signs::room;
 
 /// Its size, pixels.
 pub const SCREEN: [u32; 2] = [600, 287];
