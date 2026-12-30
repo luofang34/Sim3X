@@ -3,7 +3,7 @@
 use sim3x_lines::{Direction, Latitude, Longitude, Miles};
 
 use crate::frequency::Frequency;
-use crate::info::{AirportKey, Facts, InfoPage, RunwayFacts, Service, Subject};
+use crate::info::{AirportKey, Facts, InfoPage, RunwayFacts, Service, Subject, VrpEntry};
 use crate::navigator::Navigator;
 use crate::place::WrittenAngle;
 use crate::plan::{Place, PointName, Waypoint, WaypointKind};
@@ -34,6 +34,8 @@ pub enum InfoView {
     Services(ServicesView),
     /// One of them (fig. 7-12).
     Service(ServiceView),
+    /// Visual reporting points near an airport (sec. 7.2.9, fig. 7-16).
+    Vrps(VrpsView),
     /// An airspace (fig. 12-19).
     Airspace(AirspaceView),
 }
@@ -165,6 +167,15 @@ pub struct ServiceView {
     pub service: Service,
 }
 
+/// Visual reporting points near an airport (sec. 7.2.9, fig. 7-16).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct VrpsView {
+    /// The airport identifier.
+    pub airport: PointName,
+    /// Those in view, nearest first.
+    pub lines: [Option<VrpEntry>; LINES_IN_VIEW],
+}
+
 impl Navigator {
     /// What the databases do not tell any more leads back to the page of the airport or of the
     /// airspace.
@@ -208,6 +219,15 @@ impl Navigator {
             InfoPage::Service(_, nth) => {
                 let service = self.service(nth);
                 service.map(|service| InfoView::Service(ServiceView { service }))
+            }
+            InfoPage::Vrps(airport, scroll) => {
+                let first = scroll.first(self.vrp_count(), LINES_IN_VIEW);
+                Some(InfoView::Vrps(VrpsView {
+                    airport: airport.ident,
+                    lines: core::array::from_fn(|line| {
+                        self.vrp(first.saturating_add(line)).copied()
+                    }),
+                }))
             }
             InfoPage::Airspace(_) => None,
         };

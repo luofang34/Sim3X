@@ -12,6 +12,9 @@ pub const RUNWAYS: usize = 12;
 /// How many of its frequencies.
 pub const SERVICES: usize = 40;
 
+/// How many visual reporting points near an airport the unit is told.
+pub const VRPS: usize = 20;
+
 /// All that is known of a waypoint. What is not is none, or has no signs.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Facts {
@@ -62,6 +65,15 @@ pub struct Reference {
     pub variation_deg: f64,
 }
 
+/// A visual reporting point entry on the nearest-VRP list (sec. 7.2.9, fig. 7-16).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct VrpEntry {
+    /// The reporting point itself.
+    pub waypoint: Waypoint,
+    /// Its display name.
+    pub name: Text<24>,
+}
+
 /// What is known of an airport besides.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AirportFacts {
@@ -75,6 +87,8 @@ pub struct AirportFacts {
     pub runways: [Option<RunwayFacts>; RUNWAYS],
     /// Its frequencies.
     pub services: [Option<Service>; SERVICES],
+    /// Visual reporting points near it, nearest first (sec. 7.2.9).
+    pub vrps: [Option<VrpEntry>; VRPS],
 }
 
 /// A runway.

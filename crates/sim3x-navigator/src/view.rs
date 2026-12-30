@@ -54,7 +54,7 @@ pub use guidance::{
 pub use hold::HoldView;
 pub use info::{
     AirportView, BesideView, InfoView, PointView, RunwayView, RunwaysView, ServiceView,
-    ServicesView,
+    ServicesView, VrpsView,
 };
 pub use knobs::KnobWords;
 pub use map::{

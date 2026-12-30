@@ -237,7 +237,9 @@ impl Navigator {
             Page::Map(page) => self.right_of_map(page),
             Page::Settings(page, scroll) => self.right_of_settings(page, scroll),
             Page::Info(page) => match page {
-                InfoPage::Runways(.., scroll) | InfoPage::Services(_, scroll) => {
+                InfoPage::Runways(.., scroll)
+                | InfoPage::Services(_, scroll)
+                | InfoPage::Vrps(_, scroll) => {
                     let [rows, in_view] = self.info_rows(page);
                     Right::Scroll(scroll.keys(rows, in_view))
                 }

@@ -11,7 +11,7 @@ use crate::scroll::Scroll;
 
 pub use facts::{
     AirportFacts, Facts, Lights, RUNWAYS, Reference, RunwayFacts, SERVICES, Service, Traffic,
-    UserFacts,
+    UserFacts, VRPS, VrpEntry,
 };
 
 /// A page with what is known of a waypoint.
@@ -31,6 +31,8 @@ pub(crate) enum InfoPage {
     Services(Subject, Scroll),
     /// All that is known of one of them, by its place.
     Service(Subject, usize),
+    /// The visual reporting points near an airport (sec. 7.2.9).
+    Vrps(Waypoint, Scroll),
     /// The page of an airspace (sec. 12.8).
     Airspace(AirspaceSector),
 }
@@ -57,7 +59,18 @@ impl InfoPage {
             | Self::Runway(waypoint, _)
             | Self::Runways(waypoint, ..)
             | Self::Services(Subject::Airport(waypoint), _)
-            | Self::Service(Subject::Airport(waypoint), _) => Some(waypoint),
+            | Self::Service(Subject::Airport(waypoint), _)
+            | Self::Vrps(waypoint, _) => Some(waypoint),
+        }
+    }
+
+    /// The scroll state of a list page.
+    pub(crate) const fn scroll_mut(&mut self) -> Option<&mut Scroll> {
+        match self {
+            Self::Runways(.., scroll) | Self::Services(_, scroll) | Self::Vrps(_, scroll) => {
+                Some(scroll)
+            }
+            _ => None,
         }
     }
 
@@ -110,8 +123,8 @@ impl InfoKey {
     }
 }
 
-/// A key of the page of an airport (fig. 7-4). Those for helipads and for the visual points near
-/// it are missing: no figure shows where they stand.
+/// A key of the page of an airport (fig. 7-4). Helipads are omitted (no navdata record type);
+/// exact placement of `Vrps` in the four-by-two grid is assumed because fig. 7-4 shows seven keys.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum AirportKey {
     /// More of it.
@@ -120,6 +133,8 @@ pub enum AirportKey {
     Procedures,
     /// Its runways.
     Runways,
+    /// Visual reporting points near it (sec. 7.2.9).
+    Vrps,
     /// It on a map.
     Preview,
     /// Its frequencies.
@@ -132,10 +147,11 @@ pub enum AirportKey {
 
 impl AirportKey {
     /// Every key, row by row.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Info,
         Self::Procedures,
         Self::Runways,
+        Self::Vrps,
         Self::Preview,
         Self::Services,
         Self::Weather,
@@ -148,6 +164,7 @@ impl AirportKey {
             Self::Info => "Info",
             Self::Procedures => "Procedures",
             Self::Runways => "Runways",
+            Self::Vrps => "VRPs",
             Self::Preview => "Preview",
             Self::Services => "FREQ",
             Self::Weather => "WX Data",
@@ -183,6 +200,8 @@ pub enum InfoTouch {
     More(usize),
     /// The frequency on the page with all that is known of it.
     Detailed,
+    /// A visual reporting point in the nearest-VRP list, by its row in view.
+    Vrp(usize),
 }
 
 impl Navigator {

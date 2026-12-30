@@ -86,6 +86,10 @@ impl Navigator {
             (InfoPage::Service(_, nth), InfoTouch::Detailed) => {
                 self.load(self.service(nth).map(|service| service.frequency))
             }
+            (InfoPage::Vrps(_, scroll), InfoTouch::Vrp(line)) => {
+                let vrp = self.vrp_place(scroll, line).ok_or(Refused::KeyInhibited)?;
+                self.show_info(vrp.waypoint)
+            }
             _ => Err(Refused::KeyInhibited),
         }
     }
@@ -95,6 +99,7 @@ impl Navigator {
         match key {
             AirportKey::Info => self.airport_facts().is_some(),
             AirportKey::Runways => self.runway_count() > 0,
+            AirportKey::Vrps => self.vrp_count() > 0,
             AirportKey::Services => self.service_count() > 0,
             _ => true,
         }
@@ -107,6 +112,7 @@ impl Navigator {
         self.open_page_of(match key {
             AirportKey::Info => InfoPage::Airport(airport),
             AirportKey::Runways => InfoPage::Runway(airport, 0),
+            AirportKey::Vrps => InfoPage::Vrps(airport, Scroll::default()),
             AirportKey::Services => {
                 InfoPage::Services(Subject::Airport(airport), Scroll::default())
             }
@@ -167,11 +173,27 @@ impl Navigator {
         Some((nth, self.service(nth)?))
     }
 
+    pub(crate) fn vrp(&self, nth: usize) -> Option<&super::VrpEntry> {
+        self.airport_facts()?.vrps.iter().flatten().nth(nth)
+    }
+
+    pub(crate) fn vrp_count(&self) -> usize {
+        let vrps = self.airport_facts().map(|airport| &airport.vrps);
+        vrps.map_or(0, |vrps| vrps.iter().flatten().count())
+    }
+
+    fn vrp_place(&self, scroll: Scroll, line: usize) -> Option<&super::VrpEntry> {
+        let first = scroll.first(self.vrp_count(), LINES_IN_VIEW);
+        let nth = first.checked_add(line).filter(|_| line < LINES_IN_VIEW)?;
+        self.vrp(nth)
+    }
+
     /// The rows of the list that `page` has, and how many of them are in view.
     pub(crate) fn info_rows(&self, page: InfoPage) -> [usize; 2] {
         match page {
             InfoPage::Runways(..) => [self.runway_count(), LINES_IN_VIEW],
             InfoPage::Services(..) => [self.service_count(), LINES_IN_VIEW],
+            InfoPage::Vrps(..) => [self.vrp_count(), LINES_IN_VIEW],
             _ => [0, 0],
         }
     }

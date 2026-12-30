@@ -11,7 +11,7 @@ use sim3x_avionics::regions;
 use sim3x_avionics::suite::fms::Fms;
 use sim3x_navigator::{
     AirportFacts, Facts, Lights, Navigator, Place, RunwayFacts, Service, Side, Text, Traffic,
-    UserFacts, Waypoint, WaypointKind,
+    UserFacts, VRPS, VrpEntry, Waypoint, WaypointKind,
 };
 
 use super::kinds::{cut, notes};
@@ -104,7 +104,7 @@ fn facts(asked: Waypoint, fms: &Fms, utc_s: Option<f64>, db: &dyn NavDb) -> Fact
         city,
         class: cut(class.map_or("", reaches)),
         khz: point.khz,
-        airport: airport.map(|airport| of(&airport, utc_s)),
+        airport: airport.map(|airport| of(&airport, utc_s, db)),
         ..nothing
     }
 }
@@ -188,9 +188,17 @@ const fn reaches(class: StationClass) -> &'static str {
     }
 }
 
-fn of(airport: &Airport, utc_s: Option<f64>) -> AirportFacts {
+fn of(airport: &Airport, utc_s: Option<f64>, db: &dyn NavDb) -> AirportFacts {
     let mut runways = airport.runways.iter().map(runway);
     let mut services = airport.frequencies.iter().filter_map(service);
+    let near = db.nearest(PointKind::VisualPoint, airport.point.at, VRPS);
+    let mut vrps = near.iter().filter_map(|point| {
+        let found = place(point)?;
+        Some(VrpEntry {
+            waypoint: found.waypoint,
+            name: found.name,
+        })
+    });
     AirportFacts {
         elevation_ft: airport.point.elevation_ft,
         fuel: fuel(airport),
@@ -200,6 +208,7 @@ fn of(airport: &Airport, utc_s: Option<f64>) -> AirportFacts {
         }),
         runways: core::array::from_fn(|_| runways.next()),
         services: core::array::from_fn(|_| services.next()),
+        vrps: core::array::from_fn(|_| vrps.next()),
     }
 }
 
