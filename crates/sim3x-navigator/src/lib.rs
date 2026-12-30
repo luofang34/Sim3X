@@ -14,12 +14,10 @@
 
 mod action;
 mod adjust;
-mod channels;
 mod choices;
 mod clock;
 mod database;
 mod day;
-mod dial;
 mod elapsed;
 mod field;
 mod find;
@@ -55,7 +53,6 @@ mod stations;
 mod system;
 mod text;
 mod times;
-mod tuner;
 mod units;
 mod user;
 mod view;

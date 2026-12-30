@@ -7,7 +7,7 @@ use crate::home::{
 use crate::info::InfoPage;
 use crate::navigator::Navigator;
 use crate::nearest::{NearestKey, NearestPage};
-use crate::pages::Page;
+use crate::pages::{Page, StartPage};
 use crate::plan::{
     Beside, CatalogPage, DirectTab, FindPage, GuidancePage, PLAN_IN_VIEW, Places, PlanPage,
 };
@@ -220,7 +220,7 @@ impl Navigator {
 
     pub(super) fn right(&self) -> Right {
         match self.shown() {
-            Page::Copyright
+            Page::Start(StartPage::Copyright)
             | Page::Cleaning
             | Page::Capacities
             | Page::Find(_)
@@ -252,8 +252,8 @@ impl Navigator {
             Page::Choice(setting, scroll) => {
                 Right::Scroll(scroll.keys(setting.words().len(), setting.in_view()))
             }
-            Page::Databases | Page::SelfTest => Right::Continue,
-            Page::Updates { chosen } => {
+            Page::Start(StartPage::Databases | StartPage::SelfTest) => Right::Continue,
+            Page::Start(StartPage::Updates { chosen }) => {
                 let offered = self.updates();
                 let mut pairs = offered.iter().zip(chosen);
                 Right::Update(pairs.any(|(update, is_chosen)| is_chosen && update.is_some()))

@@ -11,13 +11,13 @@ use crate::inputs::{Inputs, SharedPlans};
 use crate::keys::Keys;
 use crate::memory::Memory;
 use crate::message::{Messages, Told};
-use crate::pages::{Page, Pages};
+use crate::pages::{Page, Pages, StartPage};
 use crate::plan::PlanRequest;
 use crate::position::{Fix, Navigation};
+use crate::radios::tuner::Tuner;
 use crate::scroll::Scroll;
 use crate::setup::Setup;
 use crate::times::{HOME_HOLD_S, KEYS_LIT_S, TEST_S};
-use crate::tuner::Tuner;
 use crate::user::UserDraft;
 use crate::view::Notice;
 
@@ -109,7 +109,7 @@ impl Session {
     fn starting(keys: Keys) -> Self {
         Self {
             keys,
-            pages: Pages::first(Page::Copyright),
+            pages: Pages::first(Page::Start(StartPage::Copyright)),
             is_started: false,
             offers_every_update: keys.is_down(Key::SmallKnob),
             messages: Messages::NONE,

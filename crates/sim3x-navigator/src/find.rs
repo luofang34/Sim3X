@@ -3,15 +3,15 @@
 use sim3x_lines::Refused;
 
 use crate::action::{FindKey, Touch};
-use crate::dial::FrequencyEntry;
 use crate::frequency::{Frequency, Side};
 use crate::home::{ReminderPage, UtilityPage};
 use crate::name::NameEntry;
 use crate::navigator::Navigator;
 use crate::nearest::NearestPage;
-use crate::pages::{Dial, Draft, Page, Pending, Purpose};
+use crate::pages::{Dial, Draft, Page, Pending, Purpose, StartPage};
 use crate::plan::{FindPage, PlanPage};
 use crate::radios::OwnFrequency;
+use crate::radios::dial::FrequencyEntry;
 use crate::scroll::Scroll;
 use crate::stations::{ENTRIES, Entry, Filter, Offer};
 use crate::text::Text;
@@ -23,7 +23,11 @@ impl Navigator {
     pub(crate) fn touch_radio(&mut self, touch: Touch) -> Result<(), Refused> {
         let side = self.session.tuner.side;
         match touch {
-            Touch::ActiveWindow if self.session.pages.shown != Page::Copyright => self.swap(side),
+            Touch::ActiveWindow
+                if self.session.pages.shown != Page::Start(StartPage::Copyright) =>
+            {
+                self.swap(side)
+            }
             Touch::StandbyWindow => self.open_dial(side),
             Touch::Transfer => self.confirm_or(Pending::Transfer),
             Touch::Monitor => self.touch_monitor(),
@@ -81,7 +85,7 @@ impl Navigator {
     /// not one of the radios already.
     fn open_dial(&mut self, side: Side) -> Result<(), Refused> {
         let shown = self.session.pages.shown;
-        if shown == Page::Copyright || shown.side().is_some() {
+        if shown == Page::Start(StartPage::Copyright) || shown.side().is_some() {
             return Err(Refused::KeyInhibited);
         }
         if self.has_failed(side) {

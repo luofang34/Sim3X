@@ -1,4 +1,8 @@
-//! What is kept of the radios.
+//! What is kept of the radios, and how they are tuned.
+
+pub(crate) mod channels;
+pub(crate) mod dial;
+pub(crate) mod tuner;
 
 use serde::{Deserialize, Serialize};
 use sim3x_lines::{ComChannel, NavChannel, Volume};
