@@ -30,6 +30,8 @@ check() {
 scenes='indicate-.*'
 shared='avionics-(afcs|base|plan|systems)'
 check sim3x-avionics "sim3x-lines|$shared"
+check sim3x-chart "avionics-base|sim-glass|$scenes"
+check sim3x-flight-chart "sim3x-avionics|sim3x-chart|sim3x-lines|$shared|sim-glass|$scenes"
 check sim3x-lines none
 check sim3x-navigator "sim3x-lines|sim3x-tuning"
 check sim3x-second-radio "sim3x-lines|sim3x-tuning"
@@ -40,7 +42,7 @@ check sim3x-transponder "sim3x-lines|sim3x-units"
 check sim3x-tuning sim3x-lines
 check sim3x-unit-faces "sim3x-lines|sim3x-navigator|sim3x-second-radio|sim3x-standby|sim3x-transponder|sim3x-tuning|sim3x-units|avionics-(base|scales|systems)|glass-instruments|sim-glass|$scenes"
 check sim3x-units sim3x-lines
-check sim3x "sim3x-avionics|sim3x-lines|$shared|sim-glass|$scenes"
+check sim3x "sim3x-avionics|sim3x-chart|sim3x-flight-chart|sim3x-lines|$shared|sim-glass|$scenes"
 check sim-air-link none
 
 # Unsafe code is for two crates alone: the plugin that X-Plane loads, and the textures that the

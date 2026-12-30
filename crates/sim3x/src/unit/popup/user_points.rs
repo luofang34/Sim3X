@@ -13,7 +13,7 @@ use super::super::fields::magnetic;
 use super::super::forms::{self, Row, Tile};
 use super::super::position;
 use super::super::style::{bold, distance, signed};
-use super::super::user_symbols;
+use super::super::symbols::user_symbol;
 use super::find;
 
 fn send(command: UserCommand) -> Act {
@@ -108,7 +108,7 @@ pub(super) fn window(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect, id
     let (symbol, name) = head.split_left(72.0);
     let symbol = Rect::new(symbol.x, symbol.y, 66.0, 62.0);
     ui.button_body(symbol, ButtonLook::default());
-    user_symbols::draw(ui.canvas, symbol.centre(), 15.0, point.symbol);
+    user_symbol(ui.canvas, symbol.centre(), 15.0, point.symbol);
     let symbols = PointWindow::Symbols(ident.to_owned());
     ui.hit(symbol, Act::Open(Popup::Point(symbols)));
     let name = Rect::new(name.x, name.y, name.w, 62.0);
@@ -149,7 +149,7 @@ pub(super) fn symbols(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect, i
         let look = ButtonLook::default().selected(symbol == point.symbol);
         ui.button_body(cell, look);
         let middle = cell.centre();
-        user_symbols::draw(ui.canvas, pt(middle.x, middle.y - 12.0), 15.0, symbol);
+        user_symbol(ui.canvas, pt(middle.x, middle.y - 12.0), 15.0, symbol);
         let under = pt(middle.x, cell.bottom() - 16.0);
         ui.canvas
             .text(under, bold(PageCaps::LABEL, Theme::WHITE), symbol.name());

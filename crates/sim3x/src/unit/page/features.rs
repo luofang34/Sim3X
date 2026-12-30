@@ -19,7 +19,7 @@ use super::super::pad::place::unnamed;
 use super::super::painter::SCREEN;
 use super::super::style::bold;
 use super::super::symbols::Ground;
-use super::chart_frame::{Pattern, patterned};
+use super::chart_frame::{MEASURED, patterned};
 use super::picking;
 
 use found::Feature;
@@ -128,7 +128,7 @@ fn chosen(view: &View<'_>, count: usize) -> usize {
 /// The dashed line between the two points a distance is measured between.
 fn measured(c: &mut Canvas<'_>, ends: [Point; 2], ground: Ground) {
     c.path(&ends, 4.0, ground.edge());
-    patterned(c, SCREEN, &ends, Pattern::MEASURED, 2.0, ground.ink());
+    patterned(c, SCREEN, &ends, MEASURED, 2.0, ground.ink());
 }
 
 /// The button that measures from the place of the pointer.

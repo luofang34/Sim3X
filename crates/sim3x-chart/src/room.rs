@@ -6,20 +6,17 @@ use std::collections::BTreeMap;
 
 use sim_glass::{Faces, MapProjection, Point, Rect, pt};
 
-use sim3x_avionics::navdata::NavPoint;
+use avionics_base::navdata::{AirportMark, NavPoint};
 
-use super::super::super::View;
-use super::super::super::detail::Shows;
-use super::super::terrain;
-use super::names::Name;
-use super::{airports, names, points};
+use crate::names::{self, Letters, Name};
+use crate::points::{self, Points};
 
-pub(crate) use plates::Plates;
+pub use plates::Plates;
 
 /// The room that the symbols of a map, their names and the numbers of runways leave for
 /// other lettering, and the names of airports.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct Room {
+pub struct Room {
     inside: Rect,
     taken: Plates,
     /// The names of the plan. They are drawn over all others, so none may stand beneath one.
@@ -49,10 +46,11 @@ struct Ident {
 const BESIDE: f32 = 15.0;
 
 /// The points of the plan and the one flown to, as they are lettered in `faces`.
-fn planned(view: &View<'_>, map: &MapProjection, faces: Option<&Faces>) -> Vec<Ident> {
-    let fms = &view.suite.fms;
-    let direct = fms.leg.iter().filter_map(|leg| leg.to.point());
-    let points = fms.plan.points().chain(direct);
+fn planned<'a>(
+    points: impl Iterator<Item = &'a NavPoint>,
+    map: &MapProjection,
+    faces: Option<&Faces>,
+) -> Vec<Ident> {
     let idents = points.map(|point| {
         let at = map.project(point.at.lat_deg, point.at.lon_deg);
         let usual = points::plan_plate(at, &point.ident, faces);
@@ -66,18 +64,16 @@ fn planned(view: &View<'_>, map: &MapProjection, faces: Option<&Faces>) -> Vec<I
 }
 
 /// The points round the map that have symbols of their own.
-fn others(view: &View<'_>, map: &MapProjection) -> Vec<Ident> {
-    let around = &view.cache.around;
-    let shows = Shows::on(view, map);
-    let airports = around.marks.iter();
+fn others(points: &Points<'_>, map: &MapProjection, letters: &Letters) -> Vec<Ident> {
+    let airports = points.airports.iter();
     let airports = airports.map(|mark| (&mark.point, names::airport_cap(mark)));
-    let navaids = around.navaids.iter();
+    let navaids = points.navaids.iter();
     let navaids = navaids.map(|mark| (&mark.point, names::NAVAID_CAP));
-    let places = around.fixes.iter().chain(&view.suite.fms.user_points);
+    let places = points.fixes.iter().chain(points.stored);
     let places = places.map(|point| (point, names::PLACE_CAP));
     let ident = |(point, cap): (&NavPoint, f32)| {
         let at = map.project(point.at.lat_deg, point.at.lon_deg);
-        let cap = names::chosen(&shows, point.kind, cap);
+        let cap = names::chosen(letters, point.kind, cap);
         let wide = names::wide(&point.ident, cap);
         Ident {
             at,
@@ -95,54 +91,39 @@ pub(super) fn overlap(a: &Rect, b: &Rect) -> bool {
 }
 
 impl Room {
-    /// What the points on `map` and the names of its airports leave.
-    pub(crate) fn on(view: &View<'_>, map: &MapProjection) -> Self {
-        Self::beside(view, map, None)
-    }
-
-    /// The same where the map lies beneath a box that covers a part of it: symbols may stand
-    /// there, but no lettering. The names of the plan are measured in letters of the faces.
-    pub(crate) fn beside(
-        view: &View<'_>,
-        map: &MapProjection,
-        covered: Option<(Rect, &Faces)>,
-    ) -> Self {
-        let mut room = Self::before_names(view, map, covered);
-        room.name_airports(view, map);
-        room
-    }
-
-    /// Gives the other identifiers that are covered and the names of the airports their
+    /// Gives the other identifiers that are covered and the names of the airports `named` their
     /// places.
-    pub(crate) fn name_airports(&mut self, view: &View<'_>, map: &MapProjection) {
+    pub fn name_airports<'a>(
+        &mut self,
+        map: &MapProjection,
+        named: impl Iterator<Item = &'a AirportMark>,
+        letters: &Letters,
+    ) {
         self.place_hidden();
-        self.names = names::placed(view, map, self);
+        self.names = names::placed(map, named, letters, self);
     }
 
-    /// What the points on `map` leave, their identifiers with them, outside of what is
-    /// `covered`. The names of the plan have found their places.
-    pub(crate) fn before_names(
-        view: &View<'_>,
+    /// What the points of the plan, `flown`, and the other `points` on `map` leave, their
+    /// identifiers with them, and what stands on `plates`. The names of the plan have found their
+    /// places. Where the map lies beneath a box that has `covered` a part of it, symbols may stand
+    /// there, but no lettering; the names of the plan are then measured in letters of the faces.
+    pub fn before_names<'a>(
         map: &MapProjection,
+        flown: impl Iterator<Item = &'a NavPoint>,
+        (points, letters): (&Points<'_>, &Letters),
+        plates: impl Iterator<Item = Rect>,
         covered: Option<(Rect, &Faces)>,
     ) -> Self {
-        let planned = planned(view, map, covered.map(|(_, faces)| faces));
-        let others = others(view, map);
+        let planned = planned(flown, map, covered.map(|(_, faces)| faces));
+        let others = others(points, map, letters);
         // A symbol, with its identifier above it.
         let named = planned.iter().chain(&others);
         let named = named.map(|Ident { at, size, .. }| {
             let [wide, _] = *size;
             Rect::centred(pt(at.x, at.y - 9.0), wide, 40.0)
         });
-        let obstacles = Shows::on(view, map).obstacles();
-        let obstacles = view.cache.around.obstacles.iter().filter(|_| obstacles);
-        let tops = obstacles.map(|obstacle| {
-            let at = map.project(obstacle.at.lat_deg, obstacle.at.lon_deg);
-            terrain::obstacle_plate(at, obstacle)
-        });
-        let numbers = airports::number_places(view, map);
         let shown = |rect: &Rect| map.rect.contains(rect.centre());
-        let taken = named.chain(tops).chain(numbers).filter(shown);
+        let taken = named.chain(plates).filter(shown);
         let mut room = Self {
             inside: map.rect.inset(4.0),
             taken: taken.collect(),
@@ -288,12 +269,12 @@ impl Room {
     }
 
     /// Whether the whole of `plate` is on the map and nothing stands there.
-    pub(crate) fn is_free(&self, plate: Rect) -> bool {
+    pub fn is_free(&self, plate: Rect) -> bool {
         self.holds(plate) && self.taken.leave_free(plate)
     }
 
     /// Takes `plate`, unless something stands there.
-    pub(crate) fn take(&mut self, plate: Rect) -> bool {
+    pub fn take(&mut self, plate: Rect) -> bool {
         let free = self.is_free(plate);
         if free {
             self.taken.push(plate);

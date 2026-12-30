@@ -1,148 +1,108 @@
 //! What is drawn over the ground of a map.
 
-mod airports;
-mod airspace;
 mod aloft;
 mod cells;
 pub(crate) mod flown;
-mod lost;
-mod names;
+mod marks;
 mod pilots;
-mod points;
+mod reach;
 mod relief;
 mod reports;
-mod rings;
-mod room;
-mod route;
 mod sky;
-mod surface;
 mod view_ahead;
 
-use sim_glass::{Canvas, MapProjection, PageCaps, Point, Rect, Rgba8, Theme, pt};
+use sim_glass::{Canvas, MapProjection, PageCaps, Rect, Theme};
 
 use sim3x_avionics::Suite;
 use sim3x_avionics::earth::LatLon;
-use sim3x_avionics::navdata::AirwayLevel;
+use sim3x_chart::airspace::{self, Airspace, Laid};
+use sim3x_chart::airways::{self, Airway};
+use sim3x_chart::surface::{self, Part};
+use sim3x_chart::{lost, may_show, traced, tracks};
 
 use super::super::View;
 use super::super::detail::Shows;
-use super::super::style::{bold, narrow};
-use super::super::symbols::{self, Ground};
+use super::super::style::bold;
 
-pub(crate) use airports::{diagrams, extensions};
-pub(crate) use airspace::{
-    airspace_altitudes, airspaces, altitude_places, draw_airspaces, in_scenes,
-};
 pub(crate) use aloft::{barb, temperatures, winds};
 pub(crate) use cells::Shading;
-pub(crate) use lost::{crossed, map as crossed_map};
+pub(crate) use marks::{
+    diagrams, extensions, name_airports, plan, planned, points, room, room_before_names,
+    room_beside,
+};
 pub(crate) use pilots::{pilot_report, pilot_reports, pilot_sign};
-pub(crate) use points::{plan, planned, points};
+pub(crate) use reach::rings;
 pub(crate) use relief::{Bands, relief};
 pub(crate) use reports::{
     bolt, conditions, flag, flight_conditions, metars, report_place, strikes,
 };
-pub(crate) use rings::rings;
-pub(crate) use room::{Plates, Room};
+pub(crate) use sim3x_chart::airspace::{
+    airspace_altitudes, altitude_places, draw_airspaces, in_scenes,
+};
+pub(crate) use sim3x_chart::lost::{crossed, map as crossed_map};
 #[cfg(test)]
-pub(crate) use route::{ARROW_PX, FLOWN_GREY, LEG_PX};
+pub(crate) use sim3x_chart::route::{ARROW_PX, FLOWN_GREY, LEG_PX};
+pub(crate) use sim3x_chart::{Plates, Room};
 pub(crate) use sky::{
     LARGE_DROPS, NOT_COVERED, advisories, advisory_line, chosen_advisory, cloud_colour, ice_colour,
     radar, rain_colour, top_ft, turbulence_colour, weather_cells,
 };
 #[cfg(test)]
 pub(crate) use sky::{UNSEEN, advisory_colour};
-pub(crate) use surface::surface;
 pub(crate) use view_ahead::view_ahead;
 
-/// Outline points nearer than this to the last are left out, pixels.
-const CLOSE_PX: f32 = 2.5;
-
-/// Chain of places on the screen, without those too close together to tell apart.
-fn traced(map: &MapProjection, outline: &[LatLon]) -> Vec<Point> {
-    let mut points: Vec<Point> = Vec::new();
-    for at in outline {
-        let next = map.project(at.lat_deg, at.lon_deg);
-        let apart = points
-            .last()
-            .is_none_or(|last| (last.x - next.x).hypot(last.y - next.y) > CLOSE_PX);
-        if apart {
-            points.push(next);
-        }
-    }
-    points
+/// The airspaces round the map as they fall on it, those that concern the aircraft last.
+pub(crate) fn airspaces<'a>(view: &View<'a>, map: &MapProjection) -> Vec<Laid<'a>> {
+    let suite = view.suite;
+    let altitude = suite.flight.altitude_ft;
+    let altitude = altitude.or(suite.sensed.gps.and_then(|fix| fix.altitude_ft));
+    let altitude = altitude.filter(|_| Shows::on(view, map).sorts_airspace());
+    let spaces = view.cache.around.airspaces.iter().map(|space| Airspace {
+        class: space.class,
+        floor_ft: space.floor_ft,
+        ceiling_ft: space.ceiling_ft,
+        outline: &space.outline,
+    });
+    airspace::airspaces(map, spaces, altitude)
 }
 
-/// Whether any of `points` may show in `rect`.
-fn may_show(points: &[Point], rect: Rect) -> bool {
-    let span = |get: fn(&Point) -> f32| {
-        points
-            .iter()
-            .map(get)
-            .fold([f32::INFINITY, f32::NEG_INFINITY], |[low, high], v| {
-                [low.min(v), high.max(v)]
-            })
-    };
-    let ([x0, x1], [y0, y1]) = (span(|p| p.x), span(|p| p.y));
-    x1 >= rect.x && x0 <= rect.right() && y1 >= rect.y && y0 <= rect.bottom()
-}
-
-/// The airways, the low ones grey and over them the high ones green, with their names
-/// where there is `room`.
+/// The airways round the map, with their names where there is `room`.
 pub(crate) fn airways(c: &mut Canvas<'_>, view: &View<'_>, map: &MapProjection, room: &mut Room) {
-    const GREY: Rgba8 = Rgba8::rgb(176, 182, 188);
-    const DARK_GREY: Rgba8 = Rgba8::rgb(74, 80, 86);
-    const GREEN: Rgba8 = Rgba8::rgb(62, 176, 74);
     let shows = Shows::on(view, map);
-    const PLATE: Rgba8 = Rgba8::rgb(44, 122, 52);
-    let mut names: Vec<([Point; 2], &str, Rgba8)> = Vec::new();
-    for leg in &view.cache.around.airways {
-        let ends = leg.ends.each_ref();
-        let [a, b] = ends.map(|end| map.project(end.at.lat_deg, end.at.lon_deg));
-        if !may_show(&[a, b], map.rect) {
-            continue;
-        }
-        let colour = match (leg.level, shows.ground()) {
-            (AirwayLevel::High, _) => GREEN,
-            (AirwayLevel::Low, Ground::Coloured) => GREY,
-            (AirwayLevel::Low, Ground::White) => DARK_GREY,
-        };
-        c.line(a, b, 1.6, colour);
-        let long = (a.x - b.x).hypot(a.y - b.y) > 60.0;
-        if shows.airway_names() && long {
-            let plate = match leg.level {
-                AirwayLevel::High => PLATE,
-                AirwayLevel::Low => Theme::BLACK,
-            };
-            names.push(([a, b], &leg.route, plate));
-        }
+    let legs = view.cache.around.airways.iter().map(|leg| Airway {
+        route: &leg.route,
+        level: leg.level,
+        ends: leg.ends.each_ref().map(|end| end.at),
+    });
+    let looks = (shows.airway_names(), shows.ground());
+    airways::airways(c, map, legs, looks, room);
+}
+
+/// What a chart marks on the ground of the airports near, where the map is close enough to
+/// show their taxiways. The host draws the pavement itself beneath the map.
+pub(crate) fn surface(c: &mut Canvas<'_>, view: &View<'_>, map: &MapProjection, room: &mut Room) {
+    if !Shows::on(view, map).diagrams() {
+        return;
     }
-    for ([a, b], route, ground) in names {
-        let style = narrow(PageCaps::SMALL, Theme::WHITE);
-        let wide = c.width(style, route) + 6.0;
-        let along = |part: f32| pt(a.x + (b.x - a.x) * part, a.y + (b.y - a.y) * part);
-        let places = [0.5, 0.4, 0.6, 0.3, 0.7].map(along);
-        let mut plates = places.map(|at| Rect::centred(at, wide, 16.0)).into_iter();
-        if let Some(plate) = plates.find(|plate| room.take(*plate)) {
-            c.fill(plate, ground);
-            c.text(plate.centre(), style, route);
-        }
-    }
+    let parts = view.cache.around.surface.iter().map(|part| Part {
+        kind: part.kind,
+        name: &part.name,
+        outlines: &part.outlines,
+    });
+    let parts: Vec<Part<'_, Vec<LatLon>>> = parts.collect();
+    surface::surface(c, map, &parts, room);
 }
 
 /// The aircraft and the vector along its track, or a cross where it was last known to be.
 pub(crate) fn ownship(c: &mut Canvas<'_>, suite: &Suite, map: &MapProjection) {
-    let Some(fix) = suite.sensed.gps else {
-        return lost::draw(c, suite, map);
-    };
-    let at = map.project(fix.at.lat_deg, fix.at.lon_deg);
-    if !map.rect.contains(at) {
-        return;
-    }
-    flown::vector(c, suite, map);
     let heading = suite.sensed.attitude.and_then(|a| a.heading_deg);
-    let nose = heading.map_or(fix.track_deg, |deg| deg + suite.flight.variation_deg);
-    symbols::ownship(c, at, map.screen_angle(nose), 21.0);
+    let nose = |track_deg: f64| heading.map_or(track_deg, |deg| deg + suite.flight.variation_deg);
+    if let Some(fix) = suite.sensed.gps {
+        let at = (fix.at, nose(fix.track_deg));
+        tracks::aircraft(c, map, at, flown::ahead(suite, &fix));
+    } else if let Some(last) = suite.flight.last_fix {
+        lost::aircraft(c, map, last.at, nose(last.track_deg));
+    }
 }
 
 /// The words in place of a map while no position has been received yet.

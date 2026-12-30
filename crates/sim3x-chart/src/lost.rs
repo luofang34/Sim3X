@@ -3,10 +3,10 @@
 
 use sim_glass::{Canvas, Lost, MapProjection, PageCaps, Rect, Theme, pt};
 
-use sim3x_avionics::Suite;
+use avionics_base::earth::LatLon;
 
-use super::super::super::style::bold;
-use super::super::super::symbols;
+use crate::style::bold;
+use crate::symbols;
 
 /// Half the side of the square over the aircraft, pixels.
 const HALF: f32 = 23.0;
@@ -21,7 +21,7 @@ const ON_SMALL: f32 = 6.0;
 const SMALL: f32 = 400.0;
 
 /// The two diagonals of `r` in red.
-pub(crate) fn crossed(c: &mut Canvas<'_>, r: Rect, width: f32) {
+pub fn crossed(c: &mut Canvas<'_>, r: Rect, width: f32) {
     let (left, right) = ([r.x, r.right()], [r.right(), r.x]);
     for [from, to] in [left, right] {
         c.line(pt(from, r.y), pt(to, r.bottom()), width, Theme::RED);
@@ -30,7 +30,7 @@ pub(crate) fn crossed(c: &mut Canvas<'_>, r: Rect, width: f32) {
 
 /// A whole map crossed out. What is drawn on it stays to be read: only the ground beneath it
 /// failed.
-pub(crate) fn map(c: &mut Canvas<'_>, rect: Rect) {
+pub fn map(c: &mut Canvas<'_>, rect: Rect) {
     if rect.w < SMALL {
         return crossed(c, rect.inset(ON_SMALL), ON_SMALL);
     }
@@ -39,21 +39,16 @@ pub(crate) fn map(c: &mut Canvas<'_>, rect: Rect) {
     crossed(c, above.inset(edge), ON_PAGE);
 }
 
-/// The aircraft where it was last known to be, crossed out, with the name of what is
-/// missing.
-pub(super) fn draw(c: &mut Canvas<'_>, suite: &Suite, map: &MapProjection) {
-    let Some(last) = suite.flight.last_fix else {
-        return;
-    };
-    let at = map.project(last.at.lat_deg, last.at.lon_deg);
+/// The aircraft `at` the place where it was last known to be, its nose toward `nose_deg` true,
+/// crossed out, with the name of what is missing.
+pub fn aircraft(c: &mut Canvas<'_>, map: &MapProjection, at: LatLon, nose_deg: f64) {
+    let at = map.project(at.lat_deg, at.lon_deg);
     if !map.rect.contains(at) {
         return;
     }
-    let heading = suite.sensed.attitude.and_then(|a| a.heading_deg);
-    let nose = heading.map_or(last.track_deg, |deg| deg + suite.flight.variation_deg);
     let square = Rect::centred(at, HALF * 2.0, HALF * 2.0);
     c.lost(square, Lost::ON_GROUND, |c| {
-        symbols::ownship(c, at, map.screen_angle(nose), 18.0);
+        symbols::ownship(c, at, map.screen_angle(nose_deg), 18.0);
     });
     let style = bold(PageCaps::TITLE, Theme::YELLOW);
     c.rimmed_text(at, style, (1.5, Theme::BLACK), "GPS");

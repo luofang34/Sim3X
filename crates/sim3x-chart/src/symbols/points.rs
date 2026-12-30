@@ -4,12 +4,9 @@ use std::f32::consts::{FRAC_PI_2, TAU};
 
 use sim_glass::{Canvas, Point, Rgba8, Theme, polar, pt};
 
-use sim3x_avionics::navdata::{
-    Airport, AirportMark, NavDb, NavPoint, NavaidKind, NavaidMark, PointKind, Site, Surface, Usage,
-};
+use avionics_base::navdata::{AirportMark, NavPoint, NavaidKind, PointKind, Site, Surface, Usage};
 
-use super::super::style::bold;
-use super::{square, triangle};
+use crate::style::bold;
 
 /// Blue of an airport with a tower. This, the magenta and the cyan of a navaid are those of the
 /// screens of 190-02472-00 Rev. F, section 5.4; its tables are made for print and are paler.
@@ -32,7 +29,7 @@ const GREY: Rgba8 = Rgba8::rgb(140, 146, 146);
 
 /// What a symbol stands on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Ground {
+pub enum Ground {
     /// Dark or coloured ground.
     Coloured,
     /// The white of a chart for flight by instruments.
@@ -41,7 +38,7 @@ pub(crate) enum Ground {
 
 impl Ground {
     /// What stands out from it: the white of a symbol on dark ground.
-    pub(crate) const fn ink(self) -> Rgba8 {
+    pub const fn ink(self) -> Rgba8 {
         match self {
             Self::Coloured => Theme::WHITE,
             Self::White => Theme::BLACK,
@@ -49,7 +46,7 @@ impl Ground {
     }
 
     /// What sets a line in its ink off from what lies beneath.
-    pub(crate) const fn edge(self) -> Rgba8 {
+    pub const fn edge(self) -> Rgba8 {
         match self {
             Self::Coloured => Theme::BLACK,
             Self::White => Theme::WHITE,
@@ -57,12 +54,27 @@ impl Ground {
     }
 
     /// A shade of it, for what is drawn in its ink.
-    pub(crate) const fn shade(self) -> Rgba8 {
+    pub const fn shade(self) -> Rgba8 {
         match self {
             Self::Coloured => Theme::DARK_SHADE,
             Self::White => Theme::with_alpha(Theme::WHITE, 210),
         }
     }
+}
+
+/// The corners of an upright triangle round `at`, each `half` from it.
+pub fn triangle(at: Point, half: f32) -> [Point; 3] {
+    [0.0_f32, 120.0, 240.0].map(|deg| polar(at, half, deg.to_radians()))
+}
+
+/// The corners of an upright square round `at`, `half` its side.
+pub fn square(at: Point, half: f32) -> [Point; 4] {
+    [
+        pt(at.x - half, at.y - half),
+        pt(at.x + half, at.y - half),
+        pt(at.x + half, at.y + half),
+        pt(at.x - half, at.y + half),
+    ]
 }
 
 /// How the stroke for the runway leans in the symbol of an airport whose runways are not
@@ -72,7 +84,7 @@ const LEANING: f32 = 0.2;
 /// How the stroke for a runway with the true course `course_deg` lies where true north is
 /// `north_rad` clockwise from up. It is drawn in steps of an eighth of a turn: on the
 /// screens of 190-02472-00 Rev. F, section 5.4, one ten degrees off level is level.
-pub(crate) fn stroke(course_deg: Option<f64>, north_rad: f32) -> f32 {
+pub fn stroke(course_deg: Option<f64>, north_rad: f32) -> f32 {
     const STEP_DEG: f64 = 45.0;
     course_deg.map_or(LEANING, |course| {
         let stepped = (course / STEP_DEG).round() * STEP_DEG;
@@ -80,15 +92,9 @@ pub(crate) fn stroke(course_deg: Option<f64>, north_rad: f32) -> f32 {
     })
 }
 
-/// The true course of the longest runway of `airport`.
-pub(crate) fn main_course(airport: &Airport) -> Option<f64> {
-    let [end, _] = &airport.runways.first()?.ends;
-    Some(end.course_deg)
-}
-
 /// An airport. `half` is half the width of one with services; the others are smaller. The
 /// stroke for its runway lies `runway_rad` clockwise from upright.
-pub(crate) fn airport(
+pub fn airport(
     c: &mut Canvas<'_>,
     (at, half): (Point, f32),
     mark: &AirportMark,
@@ -171,7 +177,7 @@ fn anchor(c: &mut Canvas<'_>, at: Point, size: f32) {
 }
 
 /// A navaid, `half` its size.
-pub(crate) fn navaid(c: &mut Canvas<'_>, at: Point, half: f32, kind: NavaidKind, ground: Ground) {
+pub fn navaid(c: &mut Canvas<'_>, at: Point, half: f32, kind: NavaidKind, ground: Ground) {
     let white = ground == Ground::White;
     let body = if white { Theme::WHITE } else { NAVAID };
     let hexagon = |size: f32| -> [Point; 6] {
@@ -293,7 +299,7 @@ fn locator(c: &mut Canvas<'_>, at: Point, half: f32, ground: Ground) {
 }
 
 /// A fix, a reporting point, a stored waypoint or a place, `half` its size.
-pub(crate) fn place(c: &mut Canvas<'_>, at: Point, half: f32, point: &NavPoint, ground: Ground) {
+pub fn place(c: &mut Canvas<'_>, at: Point, half: f32, point: &NavPoint, ground: Ground) {
     match point.kind {
         PointKind::VisualPoint => {
             for step in 0..7_u8 {
@@ -302,7 +308,7 @@ pub(crate) fn place(c: &mut Canvas<'_>, at: Point, half: f32, point: &NavPoint, 
             }
             c.polygon(&triangle(at, half * 0.6), ORANGE);
         }
-        PointKind::User => super::super::user_symbols::draw(c, at, half, point.symbol),
+        PointKind::User => super::user::draw(c, at, half, point.symbol),
         PointKind::City => {
             c.disc(at, half * 0.5, Theme::BLACK);
             c.disc(at, half * 0.36, Theme::WHITE);
@@ -320,62 +326,5 @@ pub(crate) fn place(c: &mut Canvas<'_>, at: Point, half: f32, point: &NavPoint, 
             };
             c.edged_polygon(&flat, body, 1.2, DARK);
         }
-    }
-}
-
-/// How far from a point its mark in the database can be, nautical miles.
-const SAME_NM: f64 = 0.02;
-
-/// Draws what the database knows of `point`, `half` its size, with north up.
-pub(crate) fn known(
-    c: &mut Canvas<'_>,
-    db: &dyn NavDb,
-    place: (Point, f32),
-    point: &NavPoint,
-    ground: Ground,
-) {
-    known_turned(c, db, (place, 0.0), point, ground);
-}
-
-/// The same on a map on which true north is `north_rad` clockwise from up.
-pub(crate) fn known_turned(
-    c: &mut Canvas<'_>,
-    db: &dyn NavDb,
-    ((at, half), north_rad): ((Point, f32), f32),
-    point: &NavPoint,
-    ground: Ground,
-) {
-    /// More than stand at one place.
-    const TOGETHER: usize = 8;
-    let corners = [225.0, 45.0].map(|course| point.at.moved(course, SAME_NM));
-    let same =
-        |other: &NavPoint| other.ident == point.ident && other.at.distance_nm(point.at) < SAME_NM;
-    match point.kind {
-        PointKind::Airport => {
-            let marks = db.airport_marks(corners, TOGETHER);
-            let mark = marks.into_iter().find(|mark| same(&mark.point));
-            let mark = mark.unwrap_or_else(|| unknown(point));
-            let course = db.airport(&point.ident).as_ref().and_then(main_course);
-            airport(c, (at, half), &mark, stroke(course, north_rad), ground);
-        }
-        PointKind::Vor | PointKind::Ndb => {
-            let marks = db.navaid_marks(corners, TOGETHER);
-            let mark = marks.into_iter().find(|mark| same(&mark.point));
-            let kind = mark.unwrap_or_else(|| NavaidMark::of(point.clone())).kind;
-            navaid(c, at, half * 0.8, kind, ground);
-        }
-        _ => place(c, at, half * 0.8, point, ground),
-    }
-}
-
-/// The mark of an airport of which only its point is known.
-pub(super) fn unknown(point: &NavPoint) -> AirportMark {
-    AirportMark {
-        point: point.clone(),
-        site: Site::Land,
-        surface: Surface::Unknown,
-        serviced: false,
-        usage: Usage::Unknown,
-        instrument: None,
     }
 }

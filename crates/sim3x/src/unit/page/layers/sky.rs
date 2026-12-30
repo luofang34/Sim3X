@@ -7,7 +7,7 @@ use sim3x_avionics::sensed::{Advisory, AdvisoryKind, AirmetKind, Weather, Weathe
 
 use super::super::super::painter::SCREEN;
 use super::super::super::style::bold;
-use super::super::chart_frame::{Pattern, patterned, visible_middle};
+use super::super::chart_frame::{WEATHER, patterned, visible_middle};
 use super::cells::{Cells, Shading, cells};
 use super::{may_show, traced};
 
@@ -187,7 +187,7 @@ pub(crate) fn advisory_line(c: &mut Canvas<'_>, points: &[Point], kind: Advisory
     if matches!(kind, AdvisoryKind::FlightRestriction { .. }) {
         c.path(points, 4.0, colour);
     } else {
-        patterned(c, SCREEN, points, Pattern::WEATHER, 3.0, colour);
+        patterned(c, SCREEN, points, WEATHER, 3.0, colour);
     }
 }
 
@@ -233,6 +233,6 @@ pub(crate) fn chosen_advisory(c: &mut Canvas<'_>, map: &MapProjection, advisory:
         c.path(&points, 5.5, colour);
     } else {
         c.path(&points, 10.3, Theme::WHITE);
-        patterned(c, SCREEN, &points, Pattern::WEATHER, 3.8, colour);
+        patterned(c, SCREEN, &points, WEATHER, 3.8, colour);
     }
 }

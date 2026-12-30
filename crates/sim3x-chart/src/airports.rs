@@ -2,15 +2,13 @@
 
 use sim_glass::{Canvas, MapProjection, PageCaps, Point, Rect, Rgba8, Theme, polar};
 
-use sim3x_avionics::earth::FEET_PER_METRE;
-use sim3x_avionics::navdata::{Airport, Runway, RunwayEnd, Surface};
+use avionics_base::earth::FEET_PER_METRE;
+use avionics_base::navdata::{Runway, RunwayEnd, Surface};
 
-use super::super::super::View;
-use super::super::super::detail::Shows;
-use super::super::super::style::{bold, narrow};
-use super::super::super::symbols::Ground;
-use super::super::chart_frame::{dashed, scale_nm};
-use super::room::overlap;
+use crate::lines::{Pattern, patterned};
+use crate::room::overlap;
+use crate::style::{bold, narrow};
+use crate::symbols::Ground;
 
 /// Across the disc a runway's number stands on, pixels.
 const NUMBER_PX: f32 = 20.0;
@@ -26,24 +24,30 @@ const NUMBER_STEP: f32 = 21.0;
 /// of where it would stand alone.
 const FARTHER: [f64; 6] = [1.0, 0.8, 1.2, 0.6, 0.4, 0.2];
 
-/// The runways of the airports near, to scale, where the map is close enough.
-pub(crate) fn diagrams(c: &mut Canvas<'_>, view: &View<'_>, map: &MapProjection) {
-    let shows = Shows::on(view, map);
-    if !shows.pavement() {
-        return;
-    }
-    let airports = &view.cache.around.airports;
-    for runway in airports.iter().flat_map(|airport| &airport.runways) {
+/// The runways that a map shows, lent for one picture.
+#[derive(Debug, Clone, Default)]
+pub struct Runways<'a> {
+    /// Those of the airports near, where the map is close enough to draw them to scale.
+    pub near: Vec<Runway<'a>>,
+    /// The ends whose centre lines are extended.
+    pub extended: Vec<RunwayEnd<'a>>,
+    /// They have their numbers.
+    pub numbered: bool,
+    /// The range of the map, nautical miles.
+    pub range_nm: f64,
+}
+
+/// The runways of the airports near, to scale.
+pub fn diagrams(c: &mut Canvas<'_>, map: &MapProjection, runways: &Runways<'_>, ground: Ground) {
+    for runway in &runways.near {
         pavement(c, runway, map);
     }
-    if shows.runway_numbers() {
-        for (at, number) in numbers(airports, map) {
-            lettered(c, at, number, shows.ground());
-        }
+    for (at, number) in numbers(runways, map) {
+        lettered(c, at, number, ground);
     }
 }
 
-fn pavement(c: &mut Canvas<'_>, runway: &Runway, map: &MapProjection) {
+fn pavement(c: &mut Canvas<'_>, runway: &Runway<'_>, map: &MapProjection) {
     let feet_per_px = map.metres_per_pixel() * FEET_PER_METRE;
     let ends = runway.ends.each_ref();
     let [from, to] = ends.map(|end| map.project(end.threshold.lat_deg, end.threshold.lon_deg));
@@ -74,10 +78,10 @@ fn stood_apart<'a>(
 }
 
 /// The numbers beyond the ends of the runways long enough on the screen to tell them apart.
-fn numbers<'a>(airports: &'a [Airport], map: &MapProjection) -> Vec<(Point, &'a str)> {
-    let runways = airports.iter().flat_map(|airport| &airport.runways);
-    let ends = runways.flat_map(|runway| {
-        let ends = runway.ends.each_ref();
+fn numbers<'a>(runways: &Runways<'a>, map: &MapProjection) -> Vec<(Point, &'a str)> {
+    let numbered = runways.near.iter().filter(|_| runways.numbered);
+    let ends = numbered.flat_map(|runway| {
+        let ends = runway.ends;
         let places = ends.map(|end| map.project(end.threshold.lat_deg, end.threshold.lon_deg));
         let [from, to] = places;
         let apart = (from.x - to.x).hypot(from.y - to.y) >= 40.0;
@@ -87,7 +91,7 @@ fn numbers<'a>(airports: &'a [Airport], map: &MapProjection) -> Vec<(Point, &'a 
     let numbers = ends.map(|(end, place)| {
         let angle = map.screen_angle(end.course_deg + 180.0);
         let out = |step: u8| polar(place, 13.0 + f32::from(step) * NUMBER_STEP, angle);
-        ((0..5).map(out).collect(), end.ident.as_str())
+        ((0..5).map(out).collect(), end.ident)
     });
     stood_apart(numbers, &mut Vec::new())
 }
@@ -97,68 +101,43 @@ fn lettered(c: &mut Canvas<'_>, at: Point, number: &str, ground: Ground) {
     c.text(at, narrow(PageCaps::SMALL, ground.ink()), number);
 }
 
-/// The airport the flight leads to, or the nearest.
-fn led_to<'a>(view: &View<'a>) -> Option<&'a str> {
-    let planned = view.suite.fms.plan.points();
-    let direct = view.suite.fms.leg.iter().filter_map(|leg| leg.to.point());
-    let mut airports = planned.chain(direct).filter(|point| point.is_airport());
-    let nearest = view.suite.nearest_airport.as_ref();
-    let point = airports.next_back().or(nearest)?;
-    Some(&point.ident)
-}
-
-/// The ends of the runways of the airport the flight leads to, where their centre lines are
-/// extended.
-fn extended<'a>(view: &View<'a>, map: &MapProjection) -> impl Iterator<Item = &'a RunwayEnd> {
-    let airports = &view.cache.around.airports;
-    let shown = Shows::on(view, map).runway_extensions();
-    let ident = led_to(view).filter(|_| shown);
-    let airport = ident.and_then(|ident| airports.iter().find(|a| a.point.ident == ident));
-    let runways = airport.into_iter().flat_map(|airport| &airport.runways);
-    runways.flat_map(|runway| &runway.ends)
-}
-
 /// The place `nm` before the threshold of `end`.
-fn before(end: &RunwayEnd, nm: f64, map: &MapProjection) -> Point {
+fn before(end: &RunwayEnd<'_>, nm: f64, map: &MapProjection) -> Point {
     let at = end.threshold.moved(end.course_deg + 180.0, nm);
     map.project(at.lat_deg, at.lon_deg)
 }
 
 /// The numbers along the extended centre lines.
-fn numbers_far<'a>(view: &View<'a>, map: &MapProjection) -> Vec<(Point, &'a str)> {
+fn numbers_far<'a>(runways: &Runways<'a>, map: &MapProjection) -> Vec<(Point, &'a str)> {
     let [bars, most_nm] = NUMBER_AT;
-    let nm = (scale_nm(map) * bars).min(most_nm);
-    let shown = Shows::on(view, map).runway_numbers();
-    let ends = extended(view, map).filter(|_| shown);
+    let nm = (runways.range_nm * bars).min(most_nm);
+    let ends = runways.extended.iter().filter(|_| runways.numbered);
     let numbers = ends.map(|end| {
         let places = FARTHER.map(|part| before(end, nm * part, map));
-        (places.to_vec(), end.ident.as_str())
+        (places.to_vec(), end.ident)
     });
     stood_apart(numbers, &mut Vec::new())
 }
 
 /// The places of all runway numbers on a map.
-pub(crate) fn number_places(view: &View<'_>, map: &MapProjection) -> Vec<Rect> {
-    let shows = Shows::on(view, map);
-    let near = shows.pavement() && shows.runway_numbers();
-    let airports = view.cache.around.airports.as_slice();
-    let near = numbers(if near { airports } else { &[] }, map);
-    let all = near.into_iter().chain(numbers_far(view, map));
+pub fn number_places(runways: &Runways<'_>, map: &MapProjection) -> Vec<Rect> {
+    let near = numbers(runways, map);
+    let all = near.into_iter().chain(numbers_far(runways, map));
     let places = all.map(|(at, _)| Rect::centred(at, NUMBER_PX, NUMBER_PX));
     places.collect()
 }
 
-/// The extended centre lines of the runways of the airport the flight leads to, each with
-/// its number.
-pub(crate) fn extensions(c: &mut Canvas<'_>, view: &View<'_>, map: &MapProjection) {
+/// The extended centre lines of runways, each with its number. No more of a line is drawn than
+/// lies in `window`.
+pub fn extensions(c: &mut Canvas<'_>, map: &MapProjection, runways: &Runways<'_>, window: Rect) {
     const GREEN: Rgba8 = Rgba8::rgb(108, 204, 92);
     const DARK_GREEN: Rgba8 = Rgba8::rgb(28, 58, 28);
-    for end in extended(view, map) {
+    for end in &runways.extended {
         let line = [0.0, EXTENSION_NM].map(|nm| before(end, nm, map));
         c.path(&line, 4.6, DARK_GREEN);
-        dashed(c, &line, 2.4, GREEN);
+        patterned(c, window, &line, Pattern::DASHES, 2.4, GREEN);
     }
-    for (at, number) in numbers_far(view, map) {
+    for (at, number) in numbers_far(runways, map) {
         let style = bold(PageCaps::UNIT, Theme::BLACK);
         let plate = Rect::centred(at, c.width(style, number) + 5.0, 14.0);
         c.fill(plate, Theme::WHITE);

@@ -122,7 +122,9 @@ impl AirportFrequency {
 }
 
 impl RunwayEnd {
-    fn lent(&self) -> lent::RunwayEnd<'_> {
+    /// The same, lent.
+    #[must_use]
+    pub fn lent(&self) -> lent::RunwayEnd<'_> {
         lent::RunwayEnd {
             ident: &self.ident,
             threshold: self.threshold,
@@ -135,7 +137,9 @@ impl RunwayEnd {
 }
 
 impl Runway {
-    fn lent(&self) -> lent::Runway<'_> {
+    /// The same, lent with its ends.
+    #[must_use]
+    pub fn lent(&self) -> lent::Runway<'_> {
         lent::Runway {
             length_ft: self.length_ft,
             width_ft: self.width_ft,

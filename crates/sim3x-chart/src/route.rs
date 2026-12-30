@@ -10,15 +10,13 @@ mod tests;
 
 use sim_glass::{Canvas, MapProjection, Point, Rgba8, Theme, polar, pt};
 
-use sim3x_avionics::earth::{LatLon, METRES_PER_NM};
-use sim3x_avionics::legs::Segment;
-use sim3x_avionics::suite::fms::{Mark, Phase, Stroke};
+use avionics_base::earth::{LatLon, METRES_PER_NM};
+use avionics_base::legs::Segment;
 
-use super::super::super::View;
-use super::super::super::symbols;
+use crate::symbols;
 
 /// Width of the leg being flown and of those behind it in the plan, pixels.
-pub(crate) const LEG_PX: [f32; 2] = [7.0, 3.7];
+pub const LEG_PX: [f32; 2] = [7.0, 3.7];
 /// Width of a leg that lies behind the aircraft, and of the missed approach before it is
 /// begun.
 const THIN_PX: [f32; 2] = [2.3, 1.4];
@@ -30,14 +28,14 @@ const DOTS_PX: [f32; 2] = [4.0, 9.0];
 /// The same of a hold that lies behind the aircraft.
 const FLOWN_DOTS_PX: [f32; 2] = [2.3, 6.5];
 /// Along an arrow and across its base.
-pub(crate) const ARROW_PX: [f32; 2] = [12.0, 7.2];
+pub const ARROW_PX: [f32; 2] = [12.0, 7.2];
 /// From one arrow to the next, and along a heading.
 const ARROW_STEP_PX: [f32; 2] = [14.3, 32.0];
 /// The line beneath the arrows.
 const SPINE_PX: f32 = 3.0;
 
 /// A leg that lies behind the aircraft.
-pub(crate) const FLOWN_GREY: Rgba8 = Rgba8::rgb(190, 194, 188);
+pub const FLOWN_GREY: Rgba8 = Rgba8::rgb(190, 194, 188);
 /// The dark edge round a dot and an arrow. A whole pixel of a line's edge lies on either side
 /// wherever that runs; these are never as long as to need it, and stand too close together
 /// for so wide a one.
@@ -45,6 +43,56 @@ const MARK_EDGE_PX: f32 = 1.0;
 
 /// Degrees of a bend that are drawn as one straight line.
 const ROUND_DEG: f64 = 5.0;
+
+/// What a stroke is made of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mark {
+    /// A line.
+    Line,
+    /// Dots, round a hold that is not flown round now.
+    Dots,
+    /// Arrows, round a hold, into it, and round a procedure turn.
+    Arrows,
+    /// Arrows over a line, inbound to the fix of a hold.
+    Inbound,
+    /// Arrows farther apart, along a heading.
+    Heading,
+}
+
+/// How far the flight has come with a stroke.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Phase {
+    /// It lies behind.
+    Flown,
+    /// It is flown now.
+    Active,
+    /// It is flown later.
+    Ahead,
+    /// It is flown only if the crew begins the missed approach.
+    Missed,
+}
+
+/// A part of a leg that is drawn in one way.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Stroke<'a> {
+    /// What it is made of.
+    pub mark: Mark,
+    /// How far the flight has come with it.
+    pub phase: Phase,
+    /// Its pieces, each beginning where the one before it ends.
+    pub pieces: &'a [Segment],
+}
+
+/// A leg of the plan, lent for one picture.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Leg<'a> {
+    /// What it is drawn with.
+    pub strokes: Vec<Stroke<'a>>,
+    /// Where it ends, and what stands there, if only the crew ends it.
+    pub open_end: Option<(LatLon, &'a str)>,
+    /// It is the leg being flown.
+    pub is_active: bool,
+}
 
 /// The pieces of a stroke as a chain of points on `map`.
 fn way(map: &MapProjection, pieces: &[Segment]) -> Vec<Point> {
@@ -78,10 +126,10 @@ struct Laid {
 /// The `strokes` of a leg on `map`. Arrows that have no room there become a line: those of a
 /// leg that turns too tightly, and those of a part shorter than one of them, which would
 /// reach into the parts beside it. No guide shows a hold that is flown round so small.
-fn laid<'a>(map: &'a MapProjection, strokes: &'a [Stroke]) -> impl Iterator<Item = Laid> + 'a {
+fn laid<'a>(map: &'a MapProjection, strokes: &'a [Stroke<'a>]) -> impl Iterator<Item = Laid> + 'a {
     let is_arrows = |mark: Mark| matches!(mark, Mark::Arrows | Mark::Inbound);
     let arrowed = strokes.iter().filter(move |stroke| is_arrows(stroke.mark));
-    let pieces = arrowed.flat_map(|stroke| &stroke.pieces);
+    let pieces = arrowed.flat_map(|stroke| stroke.pieces);
     let bends = pieces.filter_map(Segment::radius_nm).map(f64::abs);
     // Without a bend the arrows have only each other before and behind them.
     let tightest_nm = bends.fold(f64::INFINITY, f64::min);
@@ -89,7 +137,7 @@ fn laid<'a>(map: &'a MapProjection, strokes: &'a [Stroke]) -> impl Iterator<Item
     let is_tight = across_px < f64::from(turn_px());
     let [step, _] = ARROW_STEP_PX;
     strokes.iter().map(move |stroke| {
-        let way = way(map, &stroke.pieces);
+        let way = way(map, stroke.pieces);
         let has_room = !is_tight && lengths(&way).sum::<f32>() >= step;
         let mark = if is_arrows(stroke.mark) && !has_room {
             Mark::Line
@@ -274,13 +322,12 @@ fn darker(colour: Rgba8) -> Rgba8 {
 
 /// The lines of the plan, the leg being flown over the others. The places where only the crew
 /// ends a leg, with what stands there and whether that leg is flown.
-pub(super) fn route(
+pub(super) fn route<'a>(
     c: &mut Canvas<'_>,
-    view: &View<'_>,
     map: &MapProjection,
-) -> Vec<(Point, &'static str, bool)> {
-    let lines = view.suite.plan_lines();
-    let strokes = lines.iter().flat_map(|line| laid(map, &line.strokes));
+    legs: &[Leg<'a>],
+) -> Vec<(Point, &'a str, bool)> {
+    let strokes = legs.iter().flat_map(|leg| laid(map, &leg.strokes));
     let strokes: Vec<Laid> = strokes.collect();
     let mut on = Strokes { c, map: *map };
     for phase in [Phase::Flown, Phase::Missed, Phase::Ahead, Phase::Active] {
@@ -293,10 +340,10 @@ pub(super) fn route(
             on.put(stroke);
         }
     }
-    let plates = lines.iter().filter_map(|line| {
-        let end = line.pieces.last()?.end();
+    let plates = legs.iter().filter_map(|leg| {
+        let (end, plate) = leg.open_end?;
         let at = map.project(end.lat_deg, end.lon_deg);
-        Some((at, line.plate?, line.is_active))
+        Some((at, plate, leg.is_active))
     });
     plates.collect()
 }

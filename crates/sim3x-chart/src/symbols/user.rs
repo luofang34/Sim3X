@@ -2,16 +2,16 @@
 
 use sim_glass::{Canvas, Point, Rgba8, Theme, pt};
 
-use sim3x_avionics::navdata::UserSymbol;
+use avionics_base::navdata::UserSymbol;
 
-use super::style::bold;
+use crate::style::bold;
 
 const BLUE: Rgba8 = Rgba8::rgb(70, 140, 230);
 const GREY: Rgba8 = Rgba8::rgb(150, 156, 162);
 const TOWN: Rgba8 = Rgba8::rgb(238, 200, 84);
 
 /// Draws one, `half` its size.
-pub(crate) fn draw(c: &mut Canvas<'_>, at: Point, half: f32, symbol: UserSymbol) {
+pub fn draw(c: &mut Canvas<'_>, at: Point, half: f32, symbol: UserSymbol) {
     let place = |x: f32, y: f32| pt(at.x + x * half, at.y + y * half);
     let square = |x: f32, top: f32, bottom: f32| {
         [
