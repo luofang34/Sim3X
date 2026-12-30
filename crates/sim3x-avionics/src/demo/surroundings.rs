@@ -5,7 +5,7 @@ mod weather;
 
 use super::FIELD;
 use crate::earth::LatLon;
-use crate::sensed::{EngineSensors, GroundStation, Satellite, Sensed, Traffic, Weather};
+use crate::sensed::{EngineSensors, GroundStation, Reception, Satellite, Sensed, Traffic, Weather};
 use alloc::borrow::ToOwned;
 use alloc::vec::Vec;
 use libm::sin;
@@ -16,7 +16,7 @@ pub(super) use weather::weather;
 /// Adds what surrounds the aircraft at `now_s` to what it senses.
 pub(super) fn add(mut sensed: Sensed, weather: &Weather, now_s: f64) -> Sensed {
     sensed.engine = engine(now_s);
-    sensed.satellites = satellites();
+    sensed.satellites = satellites(sensed.gps.is_some_and(|fix| fix.augmented));
     if let Some((at, altitude_ft)) = sensed.gps.and_then(|fix| Some((fix.at, fix.altitude_ft?))) {
         let mut heard = traffic(at, altitude_ft, now_s);
         heard.extend(on_the_field(now_s));
@@ -51,29 +51,39 @@ fn engine(now_s: f64) -> EngineSensors {
     }
 }
 
-fn satellites() -> Vec<Satellite> {
+/// Those over the field, where the receiver has corrections or not. The last two send them.
+fn satellites(is_corrected: bool) -> Vec<Satellite> {
     let sky: [[f32; 4]; 12] = [
-        [2.0, 61.0, 40.0, 0.86],
-        [5.0, 34.0, 112.0, 0.71],
-        [7.0, 18.0, 301.0, 0.48],
-        [9.0, 72.0, 205.0, 0.93],
-        [13.0, 27.0, 251.0, 0.64],
-        [15.0, 9.0, 158.0, 0.22],
-        [18.0, 45.0, 331.0, 0.78],
-        [21.0, 52.0, 88.0, 0.82],
-        [26.0, 22.0, 18.0, 0.55],
-        [29.0, 38.0, 176.0, 0.7],
-        [46.0, 33.0, 232.0, 0.74],
-        [48.0, 30.0, 146.0, 0.69],
+        [2.0, 61.0, 40.0, 43.0],
+        [5.0, 34.0, 112.0, 35.5],
+        [7.0, 18.0, 301.0, 24.0],
+        [9.0, 72.0, 205.0, 46.5],
+        [13.0, 27.0, 251.0, 32.0],
+        [15.0, 9.0, 158.0, 11.0],
+        [18.0, 45.0, 331.0, 39.0],
+        [21.0, 52.0, 88.0, 41.0],
+        [26.0, 22.0, 18.0, 27.5],
+        [29.0, 38.0, 176.0, 35.0],
+        [46.0, 33.0, 232.0, 37.0],
+        [48.0, 30.0, 146.0, 34.5],
     ];
-    sky.map(|[prn, elevation_deg, azimuth_deg, signal]| Satellite {
-        prn: prn as u8,
-        elevation_deg,
-        azimuth_deg,
-        signal,
-        used: signal > 0.3,
-    })
-    .to_vec()
+    let seen = |[prn, elevation_deg, azimuth_deg, signal_db_hz]: [f32; 4]| {
+        let mut satellite = Satellite {
+            prn: prn as u8,
+            elevation_deg,
+            azimuth_deg,
+            signal_db_hz: Some(signal_db_hz),
+            reception: if elevation_deg > 10.0 {
+                Reception::Used
+            } else {
+                Reception::Ready
+            },
+            is_corrected: false,
+        };
+        satellite.is_corrected = is_corrected && satellite.gives_distance();
+        satellite
+    };
+    sky.map(seen).to_vec()
 }
 
 /// Aircraft that keep the demonstration company: each circles a place near it.

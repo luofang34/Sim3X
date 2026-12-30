@@ -1,14 +1,14 @@
 use std::vec::Vec;
 
 use super::*;
-use crate::sensed::GpsFix;
+use crate::sensed::{GpsFix, Reception};
 
 /// Satellites in use at these elevations and azimuths, degrees.
 fn sky(at: &[(f32, f32)]) -> Vec<Satellite> {
     let seen = |(elevation_deg, azimuth_deg): &(f32, f32)| Satellite {
         elevation_deg: *elevation_deg,
         azimuth_deg: *azimuth_deg,
-        used: true,
+        reception: Reception::Used,
         ..Satellite::default()
     };
     at.iter().map(seen).collect()
@@ -62,10 +62,27 @@ fn too_few_satellites_and_those_not_in_use_tell_nothing() {
     let mut four = even(4);
     four.truncate(4);
     assert!(accuracy_ft(four.clone(), true) < 99.0);
-    four[1].used = false;
+    four[1].reception = Reception::Ready;
     assert_eq!(accuracy_ft(four, true), 99.0);
     assert_eq!(accuracy_ft(Vec::new(), true), 99.0);
     // All on the horizon: how high the receiver is cannot be told from them.
     let flat = sky(&[(0.0, 0.0), (0.0, 90.0), (0.0, 180.0), (0.0, 270.0)]);
     assert_eq!(accuracy_ft(flat, true), 99.0);
+}
+
+/// A satellite that sends corrections is no fourth one, and tells the place no better.
+#[test]
+fn what_sends_corrections_gives_no_distance() {
+    let sender = Satellite {
+        prn: 46,
+        ..sky(&[(45.0, 200.0)])[0]
+    };
+    let mut five = even(4);
+    let without = horizontal_dilution(five.iter());
+    assert!(without.is_some());
+    five.push(sender);
+    assert_eq!(horizontal_dilution(five.iter()), without);
+    let mut four = even(2);
+    four.push(sender);
+    assert_eq!(horizontal_dilution(four.iter()), None);
 }

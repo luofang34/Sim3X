@@ -7,6 +7,7 @@ mod power;
 mod second_radio_course;
 mod second_radio_light;
 mod second_radio_search;
+mod sky;
 mod sound;
 mod standby;
 mod stations;

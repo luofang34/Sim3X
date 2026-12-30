@@ -435,9 +435,9 @@ impl<E: Equipment> Deck<E> {
     /// What the equipment senses, the satellites by which it knows its place, and the daylight.
     fn sense(&mut self, record: &E::Record, yoke: Yoke, dt_s: f64) -> Sensed {
         let mut sensed = self.equipment.sense(record, yoke, self.uptime_s, dt_s);
-        let place = sensed.gps.as_ref().map(|fix| fix.at).zip(sensed.utc_s);
+        let place = sensed.gps.as_ref().zip(sensed.utc_s);
         sensed.satellites =
-            place.map_or_else(Vec::new, |(at, utc_s)| satellites::in_view(at, utc_s));
+            place.map_or_else(Vec::new, |(fix, utc_s)| satellites::in_view(fix, utc_s));
         // The sun shines on the panel wherever it is, with a receiver that works or without.
         let lit = E::at(record).zip(sensed.utc_s);
         sensed.cockpit_lux = lit.map(|(at, utc_s)| on_the_panel_lux(at, utc_s));

@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::earth::LatLon;
 use crate::refusal::Refusal;
-use crate::sensed::Sensed;
+use crate::sensed::{Reception, Satellite, Sensed};
 
 /// Satellites a position with a height is worked out from.
 const FOR_HEIGHT: usize = 4;
@@ -71,12 +71,17 @@ pub struct Receiver {
 /// Leaves the display's own position without an altitude where its receiver has too few
 /// satellites for one, whatever the host says. One that lists none may still have both.
 pub(super) fn without_height(sensed: &mut Sensed) {
-    let used = sensed.satellites.iter().filter(|seen| seen.used).count();
+    let satellites = sensed.satellites.iter();
+    let used = satellites.filter(|seen| seen.gives_distance()).count();
     if (1..FOR_HEIGHT).contains(&used)
         && let Some(fix) = &mut sensed.gps
     {
         (fix.altitude_ft, fix.vertical_fpm) = (None, None);
     }
+}
+
+fn is_heard(satellite: &Satellite) -> bool {
+    satellite.reception > Reception::Sought
 }
 
 impl Receiver {
@@ -96,7 +101,7 @@ impl Receiver {
                 }
             }
             None if had => GpsState::Lost,
-            None if sensed.satellites.iter().any(|seen| seen.signal > 0.0) => GpsState::Acquiring,
+            None if sensed.satellites.iter().any(is_heard) => GpsState::Acquiring,
             None if self.last_at.is_some() => GpsState::Searching,
             None => GpsState::Autolocate,
         };

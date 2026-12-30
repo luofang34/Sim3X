@@ -159,7 +159,10 @@ fn the_receiver_uses_satellites_only_while_it_has_a_fix() {
     let mut flown = Flown::at(FIELD, 70.0);
     let used = |flown: &Flown| {
         let sky = &flown.deck.suite.sensed.satellites;
-        (sky.len(), sky.iter().filter(|seen| seen.used).count())
+        (
+            sky.len(),
+            sky.iter().filter(|seen| seen.gives_distance()).count(),
+        )
     };
     let (seen, using) = used(&flown);
     assert!(using >= 4 && seen >= using);

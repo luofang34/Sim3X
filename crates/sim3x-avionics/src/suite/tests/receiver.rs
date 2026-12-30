@@ -1,7 +1,7 @@
 //! The words for how far the receiver of the satellites has come.
 
 use super::*;
-use crate::sensed::Satellite;
+use crate::sensed::{Reception, Satellite};
 
 /// What the receiver has at one moment, and the words of the guide for it.
 struct Moment {
@@ -36,8 +36,12 @@ fn the_receiver_says_how_far_it_has_come_in_the_words_of_the_guide() {
         let satellites = (1..=moment.heard).map(|prn| Satellite {
             prn,
             elevation_deg: 40.0,
-            signal: 0.7,
-            used: prn <= moment.used,
+            signal_db_hz: Some(35.0),
+            reception: if prn <= moment.used {
+                Reception::Used
+            } else {
+                Reception::Collecting
+            },
             ..Satellite::default()
         });
         let gps = moment.corrected.map(|augmented| GpsFix {
@@ -57,20 +61,21 @@ fn the_receiver_says_how_far_it_has_come_in_the_words_of_the_guide() {
     }
 }
 
-/// What a host says beside three satellites is not what a receiver could have found.
+/// What a host says beside three satellites is not what a receiver could have found. One that sends
+/// corrections is no fourth.
 #[test]
 fn three_satellites_give_no_altitude_whatever_the_host_says() {
-    for (used, high) in [(0, true), (3, false), (4, true)] {
+    for (used, senders, high) in [(0, 0, true), (3, 0, false), (3, 1, false), (4, 0, true)] {
         let mut flier = Flier::at(270.0, 20.0, 90.0);
         flier.fly(1.0);
         let mut sensed = flier.suite.sensed.clone();
         let seen = |prn| Satellite {
             prn,
-            signal: 0.7,
-            used: true,
+            signal_db_hz: Some(35.0),
+            reception: Reception::Used,
             ..Satellite::default()
         };
-        sensed.satellites = (1..=used).map(seen).collect();
+        sensed.satellites = (1..=used).chain(46..46 + senders).map(seen).collect();
         flier.suite.step(sensed, STEP_S, &flier.world);
         let fix = flier.suite.sensed.gps.unwrap();
         let known = [fix.altitude_ft.is_some(), fix.vertical_fpm.is_some()];

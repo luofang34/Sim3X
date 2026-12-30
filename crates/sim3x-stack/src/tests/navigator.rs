@@ -2,10 +2,9 @@
 
 use alloc::vec::Vec;
 
-use sim3x_avionics::sensed::NavigatorLink;
-use sim3x_avionics::sensed::Satellite;
 use sim3x_avionics::sensed::failures::NavigatorFailure;
 use sim3x_avionics::sensed::units::{ComFault, NavFault};
+use sim3x_avionics::sensed::{NavigatorLink, Reception, Satellite};
 use sim3x_lines::{Latitude, Longitude, Seconds};
 use sim3x_navigator::{Action as Work, Key as Pressed, Knob, Setup, SkyAsked, Touch};
 
@@ -299,8 +298,8 @@ fn a_command_before_the_first_step_is_done() {
     assert_eq!(suite.radios.nav[0].active_khz, 111_700);
 }
 
-/// Of the satellites over the place for which it asks, the unit is told where those stand that a
-/// receiver there would use.
+/// Of the satellites over the place for which it asks, the unit is told where those stand from which
+/// a receiver there would find its place.
 #[test]
 fn the_navigator_is_told_the_sky_for_which_it_asks() {
     let asked = SkyAsked {
@@ -308,13 +307,18 @@ fn the_navigator_is_told_the_sky_for_which_it_asks() {
         longitude: Longitude::new(20.0).unwrap(),
         utc: Seconds::new(1e9).unwrap(),
     };
-    let there = [(3, 80.0, true), (5, 4.0, false), (9, 30.0, true)];
-    let there = there.map(|(prn, elevation_deg, used)| Satellite {
+    let there = [
+        (3, 80.0, Reception::Used),
+        (5, 4.0, Reception::Ready),
+        (9, 30.0, Reception::Used),
+        (46, 40.0, Reception::Used),
+    ];
+    let there = there.map(|(prn, elevation_deg, reception)| Satellite {
         prn,
         elevation_deg,
         azimuth_deg: f32::from(prn) * 10.0,
-        signal: 0.5,
-        used,
+        reception,
+        ..Satellite::default()
     });
     let told = ToNavigator::default().predicting(asked, &there);
     let told = told.predicted.unwrap();

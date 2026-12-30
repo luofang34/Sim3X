@@ -1,6 +1,7 @@
 //! Every failure, on a flight with everything aboard working but the one unit.
 
 mod reference;
+mod satellites;
 mod servos;
 mod silent;
 
@@ -14,7 +15,7 @@ use super::*;
 use crate::aircraft::{AudioPanelKind, CoDetector, Fitted, c172s};
 use crate::command::{Command, RadioCommand, TunerId};
 use crate::demo::{Flier, LOCALIZER_KHZ, VOR_KHZ};
-use crate::sensed::{CYLINDERS, EngineSensors, NavGuidance, NavigatorLink};
+use crate::sensed::{CYLINDERS, EngineSensors, NavGuidance, NavigatorLink, Satellite};
 use crate::suite::afcs::AfcsKey;
 
 /// What is there to be seen of the aircraft's health.

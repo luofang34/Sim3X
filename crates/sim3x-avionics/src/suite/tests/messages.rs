@@ -5,7 +5,7 @@ mod faults;
 use super::*;
 use crate::command::{Setting, VnavCommand};
 use crate::navdata::{Database, Edition, NavDb, NavPoint};
-use crate::sensed::{Fault, FaultKind, Unit};
+use crate::sensed::{Fault, FaultKind, Reception, Unit};
 use crate::suite::fms::{FlightPlan, PlanEdit, PlanLeg, StoredCommand};
 use crate::suite::logs::LogCommand;
 use crate::suite::logs::track::{TRACK_KEPT, TRACKS_SAVED, TrackCommand, TrackPart};
@@ -333,11 +333,11 @@ fn the_receiver_says_how_far_it_has_come() {
         suite.step(sensed.clone(), STEP_S, &EmptyNavDb);
         suite.receiver.state
     };
-    let satellite = |prn, used| crate::sensed::Satellite {
+    let satellite = |prn, reception| crate::sensed::Satellite {
         prn,
         elevation_deg: 40.0,
-        signal: 0.7,
-        used,
+        signal_db_hz: Some(35.0),
+        reception,
         ..crate::sensed::Satellite::default()
     };
     let mut sensed = Sensed::default();
@@ -345,7 +345,9 @@ fn the_receiver_says_how_far_it_has_come() {
     let there = Command::Gps(GpsCommand::Location(FIELD));
     suite.command(there, &EmptyNavDb).unwrap();
     assert_eq!(step(&sensed, &mut suite), GpsState::Searching);
-    sensed.satellites = (1..=3).map(|prn| satellite(prn, false)).collect();
+    sensed.satellites = (1..=3)
+        .map(|prn| satellite(prn, Reception::Collecting))
+        .collect();
     assert_eq!(step(&sensed, &mut suite), GpsState::Acquiring);
     let mut fix = crate::sensed::GpsFix {
         at: FIELD,
@@ -353,12 +355,12 @@ fn the_receiver_says_how_far_it_has_come() {
         ..crate::sensed::GpsFix::default()
     };
     sensed.gps = Some(fix);
-    sensed.satellites = (1..=3).map(|prn| satellite(prn, true)).collect();
+    sensed.satellites = (1..=3).map(|prn| satellite(prn, Reception::Used)).collect();
     let flat = GpsState::Flat { corrected: false };
     assert_eq!(step(&sensed, &mut suite), flat);
     fix.augmented = true;
     sensed.gps = Some(fix);
-    sensed.satellites.push(satellite(4, true));
+    sensed.satellites.push(satellite(4, Reception::Used));
     let full = GpsState::Full { corrected: true };
     assert_eq!(step(&sensed, &mut suite), full);
     assert_eq!(full.text(), "3D Differential");

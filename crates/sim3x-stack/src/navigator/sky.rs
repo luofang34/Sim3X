@@ -1,6 +1,6 @@
 //! What the receiver of the navigator makes of the satellites.
 
-use sim3x_avionics::sensed::{GpsFix, Satellite as Seen, horizontal_dilution};
+use sim3x_avionics::sensed::{GpsFix, Reception, Satellite as Seen, horizontal_dilution};
 use sim3x_lines::{Direction, Seconds};
 use sim3x_navigator::{Provider, Quality, Satellite, Satellites, Tracking};
 
@@ -32,17 +32,29 @@ pub(super) fn received(fix: Option<&GpsFix>, given: &ToNavigator) -> Satellites 
 }
 
 fn satellite(seen: &Seen, fix: Option<&GpsFix>) -> Option<Satellite> {
+    let is_corrected = fix.is_some_and(|fix| fix.augmented);
+    let seen = if is_corrected {
+        *seen
+    } else {
+        seen.without_corrections()
+    };
+    // One that sends them has the sign for it as well (190-01004-03 Rev. P, fig. 15-6).
+    let sends = seen.reception == Reception::Used && seen.sends_corrections();
     Some(Satellite {
         number: seen.prn,
         azimuth: Direction::new(seen.azimuth_deg.into()).ok()?,
         elevation: seen.elevation_deg.into(),
-        strength: seen.signal.into(),
-        tracking: match (seen.used, fix.is_some()) {
-            (true, true) => Tracking::Used,
-            (true, false) => Tracking::Collecting,
-            (false, _) => Tracking::Searching,
+        strength: seen.bar().into(),
+        tracking: match seen.reception {
+            Reception::Sought => Tracking::Searching,
+            Reception::Collecting => Tracking::Collecting,
+            Reception::Excluded => Tracking::Excluded,
+            Reception::Ready => Tracking::Ready,
+            // A unit that has lost its place uses nothing, whatever the others do.
+            Reception::Used if fix.is_none() => Tracking::Collecting,
+            Reception::Used => Tracking::Used,
         },
-        is_corrected: seen.used && fix.is_some_and(|fix| fix.augmented),
+        is_corrected: seen.is_corrected || sends,
     })
 }
 

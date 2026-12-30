@@ -2,6 +2,8 @@
 
 use sim_glass::{Rect, Theme};
 
+use sim3x_avionics::sensed::Reception;
+
 use super::super::album::show_page;
 use super::super::crew::Crew;
 use super::super::painted::Shape;
@@ -62,6 +64,50 @@ fn a_bar_for_each_satellite_stands_over_its_number() {
             let there = mark.middle().x > at && mark.middle().x < at + 40.0;
             mark.shape == Shape::Filled && ends && there && mark.colour != Theme::WINDOW
         });
-        assert_eq!(lit.count() > 0, satellite.signal > 0.0, "{index}");
+        let is_usable = satellite.reception > Reception::Collecting;
+        assert_eq!(lit.count() > 0, is_usable, "{index}");
+    }
+}
+
+/// 190-02472-00 Rev. G, "Viewing GPS receiver status information": the ground under the number is
+/// that of the bar, and there is none before the data are collected.
+#[test]
+fn a_satellite_has_the_colour_of_how_far_the_receiver_is_with_it() {
+    let mut crew = Crew::aboard();
+    show_page(&mut crew, Page::Info);
+    crew.flier.fault = |sensed| {
+        for (satellite, reception) in sensed.satellites.iter_mut().zip([
+            Reception::Sought,
+            Reception::Collecting,
+            Reception::Excluded,
+            Reception::Ready,
+        ]) {
+            satellite.reception = reception;
+        }
+    };
+    crew.pass(0.2);
+    let satellites = crew.flier.suite.sensed.satellites.clone();
+    let grounds = [
+        Theme::BLACK,
+        Theme::BLACK,
+        Theme::DISABLED,
+        Theme::DISABLED,
+        Theme::GREEN,
+    ];
+    let painted = crew.painted();
+    for (satellite, ground) in satellites.iter().zip(grounds) {
+        let words = crew.words(&format!("{:02}", satellite.prn));
+        let on_a_square = words.iter().any(|word| {
+            painted.iter().any(|mark| {
+                let off = [
+                    mark.middle().x - word.at[0].x,
+                    mark.middle().y - word.at[0].y,
+                ];
+                mark.shape == Shape::Filled
+                    && mark.colour == ground
+                    && off.into_iter().all(|off| off.abs() < 1.0)
+            })
+        });
+        assert!(on_a_square, "{satellite:?}");
     }
 }
