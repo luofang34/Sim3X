@@ -8,6 +8,7 @@ use sim3x_avionics::navdata::{
     AirportMark, AirportSize, AirspaceClass, AirwayLevel, NavaidKind, NavaidMark, PointKind,
 };
 use sim3x_avionics::suite::settings::{MapSetup, MapType, Shown, TextSize};
+use sim3x_flight_chart::Wanted;
 
 use super::View;
 use super::act::{Page, Popup};
@@ -130,17 +131,6 @@ impl Shows {
         }
     }
 
-    /// Whether airports of any size are shown.
-    pub(crate) fn airports(&self) -> bool {
-        [AirportSize::Large, AirportSize::Medium, AirportSize::Small]
-            .into_iter()
-            .any(|size| self.airports_of(size))
-    }
-
-    pub(crate) fn airport(&self, mark: &AirportMark) -> bool {
-        self.airports_of(mark.size())
-    }
-
     /// Whether an airport has its name under its identifier.
     pub(crate) fn airport_name(&self, mark: &AirportMark) -> bool {
         let until = match mark.size() {
@@ -148,11 +138,6 @@ impl Shows {
             AirportSize::Small => SMALL_AIRPORT_NAMES,
         };
         !self.small && self.shows(Shown::Auto, until)
-    }
-
-    /// Whether navaids of any kind are shown.
-    pub(crate) fn navaids(&self) -> bool {
-        self.navaids_of(NavaidKind::Vor) || self.navaids_of(NavaidKind::Ndb)
     }
 
     fn navaids_of(&self, kind: NavaidKind) -> bool {
@@ -164,19 +149,6 @@ impl Shows {
         self.shows(self.setup.navaids.of(kind), until)
     }
 
-    pub(crate) fn navaid(&self, mark: &NavaidMark) -> bool {
-        self.navaids_of(mark.kind)
-    }
-
-    /// Whether fixes, visual reporting points or stored waypoints are shown.
-    pub(crate) fn place(&self, kind: PointKind) -> bool {
-        match kind {
-            PointKind::VisualPoint => self.shows(self.setup.airports.visual_points, VISUAL_POINTS),
-            PointKind::User => self.shows(self.setup.navaids.user_points, USER_POINTS),
-            _ => self.shows(self.setup.navaids.fixes, FIXES),
-        }
-    }
-
     /// The size of the letters beside a point of `kind`.
     pub(crate) const fn text(&self, kind: PointKind) -> TextSize {
         match kind {
@@ -185,17 +157,8 @@ impl Shows {
         }
     }
 
-    pub(crate) fn airways(&self, level: AirwayLevel) -> bool {
-        self.setup.navaids.airways.show(level) && self.shows(Shown::Auto, AIRWAYS)
-    }
-
     pub(crate) fn airway_names(&self) -> bool {
         self.shows(Shown::Auto, AIRWAY_NAMES)
-    }
-
-    /// Whether anything is shown for which an airport's runways must be known.
-    pub(crate) fn runways(&self) -> bool {
-        self.pavement() || self.runway_extensions() || self.runway_numbers()
     }
 
     /// Whether airports are drawn as their runways instead of by a symbol.
@@ -211,23 +174,6 @@ impl Shows {
         self.shows(self.setup.airports.runway_numbers, RUNWAY_NUMBERS)
     }
 
-    /// Whether an airport's taxiways, aprons and buildings are shown.
-    pub(crate) fn diagrams(&self) -> bool {
-        self.setup.airports.diagrams && self.shows(Shown::Auto, DIAGRAMS)
-    }
-
-    pub(crate) fn airspace(&self, class: AirspaceClass) -> bool {
-        let until = match class {
-            AirspaceClass::Prohibited => PROHIBITED,
-            AirspaceClass::D
-            | AirspaceClass::Alert
-            | AirspaceClass::TrafficZone
-            | AirspaceClass::MilitaryZone => SMALL_AIRSPACES,
-            _ => LARGE_AIRSPACES,
-        };
-        self.shows(self.setup.airspaces.of(class), until)
-    }
-
     pub(crate) fn altitude_labels(&self) -> bool {
         self.shows(self.setup.airspaces.labels, ALTITUDE_LABELS)
     }
@@ -235,16 +181,6 @@ impl Shows {
     /// Whether airspaces far from the aircraft's altitude are faint.
     pub(crate) fn sorts_airspace(&self) -> bool {
         self.setup.sorts_airspace_by_altitude()
-    }
-
-    pub(crate) fn obstacles(&self) -> bool {
-        if self.without_obstacles {
-            false
-        } else if self.terrain {
-            self.range_nm <= TERRAIN_OBSTACLES_NM
-        } else {
-            self.setup.layers.obstacles && self.range_nm <= OBSTACLES_NM
-        }
     }
 
     /// Whether the circles round the proximity waypoints are shown.
@@ -278,5 +214,67 @@ impl Shows {
             airport_surface: self.diagrams(),
             taxiway_names: self.diagrams(),
         }
+    }
+}
+
+impl Wanted for Shows {
+    fn airports(&self) -> bool {
+        [AirportSize::Large, AirportSize::Medium, AirportSize::Small]
+            .into_iter()
+            .any(|size| self.airports_of(size))
+    }
+
+    fn airport(&self, mark: &AirportMark) -> bool {
+        self.airports_of(mark.size())
+    }
+
+    fn runways(&self) -> bool {
+        self.pavement() || self.runway_extensions() || self.runway_numbers()
+    }
+
+    fn navaids(&self) -> bool {
+        self.navaids_of(NavaidKind::Vor) || self.navaids_of(NavaidKind::Ndb)
+    }
+
+    fn navaid(&self, mark: &NavaidMark) -> bool {
+        self.navaids_of(mark.kind)
+    }
+
+    fn place(&self, kind: PointKind) -> bool {
+        match kind {
+            PointKind::VisualPoint => self.shows(self.setup.airports.visual_points, VISUAL_POINTS),
+            PointKind::User => self.shows(self.setup.navaids.user_points, USER_POINTS),
+            _ => self.shows(self.setup.navaids.fixes, FIXES),
+        }
+    }
+
+    fn airways(&self, level: AirwayLevel) -> bool {
+        self.setup.navaids.airways.show(level) && self.shows(Shown::Auto, AIRWAYS)
+    }
+
+    fn airspace(&self, class: AirspaceClass) -> bool {
+        let until = match class {
+            AirspaceClass::Prohibited => PROHIBITED,
+            AirspaceClass::D
+            | AirspaceClass::Alert
+            | AirspaceClass::TrafficZone
+            | AirspaceClass::MilitaryZone => SMALL_AIRSPACES,
+            _ => LARGE_AIRSPACES,
+        };
+        self.shows(self.setup.airspaces.of(class), until)
+    }
+
+    fn obstacles(&self) -> bool {
+        if self.without_obstacles {
+            false
+        } else if self.terrain {
+            self.range_nm <= TERRAIN_OBSTACLES_NM
+        } else {
+            self.setup.layers.obstacles && self.range_nm <= OBSTACLES_NM
+        }
+    }
+
+    fn diagrams(&self) -> bool {
+        self.setup.airports.diagrams && self.shows(Shown::Auto, DIAGRAMS)
     }
 }

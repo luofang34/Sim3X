@@ -1,16 +1,14 @@
-//! What is on the map.
+//! What the database knows around a map, asked again only when it no longer holds.
 
 use std::collections::BTreeMap;
 
 use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::navdata::{
-    Airport, AirportMark, Airspace, AirwayLeg, AirwayLevel, Ident, NavDb, NavPoint, NavaidMark,
-    Obstacle, PointKind, Surface, SurfaceKind, SurfacePart,
+    Airport, AirportMark, Airspace, AirspaceClass, AirwayLeg, AirwayLevel, Ident, NavDb, NavPoint,
+    NavaidMark, Obstacle, PointKind, Surface, SurfaceKind, SurfacePart,
 };
 
-use super::super::detail::Shows;
-use super::super::state::Sight;
-use super::super::symbols;
+use crate::known::main_course;
 
 /// Seconds what is on the map holds.
 const MAP_S: f64 = 10.0;
@@ -23,35 +21,84 @@ const AIRWAY_LEGS: usize = 300;
 /// The part of half the map's width an airspace must span to be seen.
 const VISIBLE: f64 = 0.03;
 
-/// What is on the map.
-#[derive(Debug, Clone, Default)]
-pub(crate) struct Around {
-    key: Option<([i64; 2], f64, Shows)>,
+/// What a map shows at its range. The rules for it are those of its unit.
+pub trait Wanted: PartialEq {
+    /// Whether airports of any size are shown.
+    fn airports(&self) -> bool;
+    /// Whether this one of them is.
+    fn airport(&self, mark: &AirportMark) -> bool;
+    /// Whether anything is shown for which an airport's runways must be known.
+    fn runways(&self) -> bool;
+    /// Whether navaids of any kind are shown.
+    fn navaids(&self) -> bool;
+    /// Whether this one of them is.
+    fn navaid(&self, mark: &NavaidMark) -> bool;
+    /// Whether fixes or visual reporting points are shown.
+    fn place(&self, kind: PointKind) -> bool;
+    /// Whether airways of this level are shown.
+    fn airways(&self, level: AirwayLevel) -> bool;
+    /// Whether airspaces of this class are shown.
+    fn airspace(&self, class: AirspaceClass) -> bool;
+    /// Whether obstacles are shown.
+    fn obstacles(&self) -> bool;
+    /// Whether an airport's taxiways, aprons and buildings are shown.
+    fn diagrams(&self) -> bool;
+}
+
+/// What is on the map of a unit whose rules are `S`.
+#[derive(Debug, Clone)]
+pub struct Around<S> {
+    key: Option<([i64; 2], f64, S)>,
     at_s: f64,
     /// The airports by what a chart marks them with.
-    pub(crate) marks: Vec<AirportMark>,
+    pub marks: Vec<AirportMark>,
     /// The true courses of the longest runways of those that a stroke marks one on, by their
     /// identifiers.
     courses: BTreeMap<String, f64>,
     /// The same airports whole, where the map shows their runways.
-    pub(crate) airports: Vec<Airport>,
-    pub(crate) navaids: Vec<NavaidMark>,
+    pub airports: Vec<Airport>,
+    /// The navaids by what a chart marks them with.
+    pub navaids: Vec<NavaidMark>,
     /// Intersections and visual reporting points.
-    pub(crate) fixes: Vec<NavPoint>,
+    pub fixes: Vec<NavPoint>,
     /// The low ones first.
-    pub(crate) airways: Vec<AirwayLeg>,
-    pub(crate) airspaces: Vec<Airspace>,
-    pub(crate) obstacles: Vec<Obstacle>,
+    pub airways: Vec<AirwayLeg>,
+    /// The airspaces that are wide enough to be seen.
+    pub airspaces: Vec<Airspace>,
+    /// What stands high above the ground.
+    pub obstacles: Vec<Obstacle>,
     /// The ground of the airports, where the map shows it.
-    pub(crate) surface: Vec<SurfacePart>,
+    pub surface: Vec<SurfacePart>,
 }
 
-impl Around {
-    /// Asks again for what `shows` lets the map show, when it is no longer known.
-    pub(super) fn refresh(&mut self, sight: Sight, shows: Shows, db: &dyn NavDb, now_s: f64) {
-        let Sight {
-            centre, reach_nm, ..
-        } = sight;
+impl<S> Default for Around<S> {
+    fn default() -> Self {
+        Self {
+            key: None,
+            at_s: 0.0,
+            marks: Vec::new(),
+            courses: BTreeMap::new(),
+            airports: Vec::new(),
+            navaids: Vec::new(),
+            fixes: Vec::new(),
+            airways: Vec::new(),
+            airspaces: Vec::new(),
+            obstacles: Vec::new(),
+            surface: Vec::new(),
+        }
+    }
+}
+
+impl<S: Wanted + Copy> Around<S> {
+    /// Asks `db` again for what `shows` lets a map show that reaches so many nautical miles from
+    /// its centre, when it is no longer known. `now_s` is any clock in seconds.
+    pub fn refresh(
+        &mut self,
+        (centre, reach_nm): (LatLon, f64),
+        shows: S,
+        db: &dyn NavDb,
+        now_s: f64,
+    ) {
         // The place in tenths of the range, so small moves ask nothing.
         let step_deg = (reach_nm / 60.0 / 4.0).max(1e-4);
         let place = [
@@ -90,7 +137,7 @@ impl Around {
         };
     }
 
-    fn points(&mut self, corners: [LatLon; 2], shows: &Shows, db: &dyn NavDb) {
+    fn points(&mut self, corners: [LatLon; 2], shows: &S, db: &dyn NavDb) {
         self.marks = if shows.airports() {
             db.airport_marks(corners, AIRPORTS)
         } else {
@@ -101,7 +148,7 @@ impl Around {
         let paved = paved.filter(|mark| mark.surface == Surface::Hard);
         let known = paved.filter_map(|mark| {
             let ident = &mark.point.ident;
-            let course = symbols::main_course(&db.airport(ident)?)?;
+            let course = main_course(&db.airport(ident)?)?;
             Some((ident.to_string(), course))
         });
         self.courses = known.collect();
@@ -139,21 +186,25 @@ impl Around {
         let fixes = through.iter().filter(|point| point.kind == PointKind::Fix);
         self.fixes.extend(fixes.map(|point| (*point).clone()));
     }
+}
 
+impl<S> Around<S> {
     /// The true course of the longest runway of the airport `ident` on the map, where one is
     /// marked with a stroke.
-    pub(crate) fn main_course(&self, ident: &str) -> Option<f64> {
+    #[must_use]
+    pub fn main_course(&self, ident: &str) -> Option<f64> {
         self.courses.get(ident).copied()
     }
 
     /// Whether the database has letters for the taxiways on the map.
-    pub(crate) fn has_taxiway_names(&self) -> bool {
+    #[must_use]
+    pub fn has_taxiway_names(&self) -> bool {
         let mut parts = self.surface.iter();
         parts.any(|part| part.kind == SurfaceKind::TaxiwayName)
     }
 
     /// Every point on the map.
-    pub(crate) fn points_shown(&self) -> impl Iterator<Item = &NavPoint> {
+    pub fn points_shown(&self) -> impl Iterator<Item = &NavPoint> {
         let airports = self.marks.iter().map(|mark| &mark.point);
         let navaids = self.navaids.iter().map(|mark| &mark.point);
         airports.chain(navaids).chain(&self.fixes)

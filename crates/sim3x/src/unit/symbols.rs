@@ -19,7 +19,6 @@ pub(crate) use sim3x_chart::symbols::{
 pub(crate) use answers::answer;
 pub(crate) use known::{known, known_turned};
 pub(crate) use pages::page;
-pub(crate) use sim3x_flight_chart::main_course;
 pub(crate) use spot::Spot;
 pub(crate) use tabs::tab;
 pub(crate) use tools::{Sign, picture, sign};
