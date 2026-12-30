@@ -220,7 +220,7 @@ impl Fms {
     }
 
     /// The display has a plan that it shares and the navigator has not. It comes to a navigator
-    /// that [takes it](NavigatorUnit::takes_plans).
+    /// that [takes it](super::NavigatorUnit::takes_plans).
     #[must_use]
     pub fn offers_plan(&self) -> bool {
         let shares = self.crossfill && self.own.plan.legs.len() > 1;
