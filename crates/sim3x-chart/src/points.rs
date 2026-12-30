@@ -6,7 +6,7 @@ use avionics_base::earth::{LatLon, METRES_PER_NM};
 use avionics_base::navdata::{AirportMark, NavPoint, NavaidKind, NavaidMark, PointKind};
 
 use crate::names::{self, Letters, Name};
-use crate::route::{Leg, route};
+use crate::route::{ActiveLeg, Leg, route};
 use crate::style::{bold, plain};
 use crate::symbols::{self, Ground};
 use crate::{Room, may_show};
@@ -276,19 +276,19 @@ pub fn roses(
 /// north lies there, radians clockwise from up.
 pub type Placing = ((Point, f32), f32);
 
-/// The flight plan along its `legs`, with the names of its `points`, which are lettered where
-/// `room` has a place; with each point comes whether it is the one flown to. What stands at a
-/// point is drawn by `symbol`.
+/// The flight plan along its `legs`, of which the one being flown looks like `active`. The names
+/// of its `points` are lettered where `room` has a place; with each point comes whether it is the
+/// one flown to. What stands at a point is drawn by `symbol`.
 pub fn plan<'a>(
     c: &mut Canvas<'_>,
     map: &MapProjection,
-    legs: &[Leg<'_>],
+    (legs, active): (&[Leg<'_>], ActiveLeg),
     points: impl Iterator<Item = (bool, &'a NavPoint)>,
     room: &Room,
     symbol: impl Fn(&mut Canvas<'_>, Placing, &NavPoint),
 ) {
     let place = |at: LatLon| map.project(at.lat_deg, at.lon_deg);
-    for (at, plate, lit) in route(c, map, legs) {
+    for (at, plate, lit) in route(c, map, (legs, active)) {
         if map.rect.inset(4.0).contains(at) {
             c.disc(at, OPEN_END_PX, Theme::WHITE);
             let above = at.y - OPEN_END_PX - 3.0 - PLATE_TALL / 2.0;
