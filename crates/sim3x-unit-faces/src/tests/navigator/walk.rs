@@ -269,6 +269,7 @@ fn kind_of_utilities(page: &UtilitiesView) -> String {
             format!("prediction{state}")
         }
         UtilitiesView::Reminders(page) => kind_of_reminders(page),
+        UtilitiesView::Checklists(page) => super::checklists::name(page).to_owned(),
         UtilitiesView::Date(page) => page.list.map_or_else(
             || "date".to_owned(),
             |list| {

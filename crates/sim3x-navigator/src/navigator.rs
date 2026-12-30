@@ -6,7 +6,10 @@ use sim3x_tuning::TalkKey;
 use crate::action::Key;
 use crate::database::{Databases, in_use};
 use crate::elapsed::counted;
-use crate::home::{AirPlan, Arrival, Descent, FuelPlan, ReminderDraft, Timer, Trip, TripPlan};
+use crate::home::{
+    AirPlan, Arrival, ChecklistAt, ChecklistRequest, Descent, FuelPlan, ReminderDraft, Timer, Trip,
+    TripPlan,
+};
 use crate::inputs::{Inputs, SharedPlans};
 use crate::keys::Keys;
 use crate::map::MapLook;
@@ -99,6 +102,10 @@ pub(crate) struct Session {
     pub(crate) own_waypoint: Option<UserDraft>,
     /// Outbound hold timer (sec. 6.7).
     pub(crate) hold_timer: HoldTimer,
+    /// Selected checklist group and list (sec. 14.9). Cleared on power cycle.
+    pub(crate) checklist_at: ChecklistAt,
+    /// Pending checklist tick mutation request (sec. 14.9).
+    pub(crate) checklist_request: Option<ChecklistRequest>,
 }
 
 impl Session {
@@ -139,6 +146,8 @@ impl Session {
             draft: ReminderDraft::default(),
             own_waypoint: None,
             hold_timer: HoldTimer::default(),
+            checklist_at: ChecklistAt::default(),
+            checklist_request: None,
         }
     }
 }

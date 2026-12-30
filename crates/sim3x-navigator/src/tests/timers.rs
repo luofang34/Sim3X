@@ -88,6 +88,7 @@ fn a_utility_that_is_not_built_says_so() {
         UtilityKey::Prediction,
         UtilityKey::TripPlan,
         UtilityKey::ScheduledMessages,
+        UtilityKey::Checklists,
         UtilityKey::CleanScreen,
     ];
     for key in keys.filter(|key| !built.contains(key)) {

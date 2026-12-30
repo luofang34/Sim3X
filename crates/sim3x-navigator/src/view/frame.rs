@@ -204,7 +204,10 @@ impl Navigator {
                 | Page::Guidance(GuidancePage::Shown)
                 | Page::Map(MapPage::Shown | MapPage::Panned(_) | MapPage::Editing(_))
                 | Page::User(UserPage::List(_))
-                | Page::Utilities(UtilityPage::Descent(DescentPage::Shown)) => Some(LeftKey::Menu),
+                | Page::Utilities(
+                    UtilityPage::Descent(DescentPage::Shown)
+                    | UtilityPage::Checklist(crate::home::ChecklistPage::List(_)),
+                ) => Some(LeftKey::Menu),
                 Page::User(UserPage::Coordinates(_)) => Some(LeftKey::Format),
                 Page::Plan(PlanPage::Ident(_)) => Some(LeftKey::FindWaypoint),
                 Page::Plan(PlanPage::Direct(page)) if page.tab == DirectTab::Waypoint => {

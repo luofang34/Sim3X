@@ -3,9 +3,10 @@
 use sim3x_lines::Refused;
 
 use super::{
-    AirInput, AirTouch, DatePage, DescentPage, DescentTouch, FuelPage, FuelTouch, PredictionTouch,
-    REMINDER_PLACES, ROWS_IN_VIEW, ReminderPage, ReminderTouch, StretchPage, StretchTouch, TimeOf,
-    TimePage, TimerDirection, TimerTime, TripPlanPage, TripPlanTouch, TripTouch, WhenTouch,
+    AirInput, AirTouch, ChecklistPage, ChecklistTouch, DatePage, DescentPage, DescentTouch,
+    FuelPage, FuelTouch, PredictionTouch, REMINDER_PLACES, ROWS_IN_VIEW, ReminderPage,
+    ReminderTouch, StretchPage, StretchTouch, TimeOf, TimePage, TimerDirection, TimerTime,
+    TripPlanPage, TripPlanTouch, TripTouch, WhenTouch,
 };
 use crate::name::NameEntry;
 use crate::navigator::Navigator;
@@ -114,6 +115,8 @@ pub enum UtilityTouch {
     Prediction(PredictionTouch),
     /// Something that has to do with a message that the crew writes for itself.
     Reminder(ReminderTouch),
+    /// Something that has to do with electronic checklists (sec. 14.9).
+    Checklist(ChecklistTouch),
     /// Something that has to do with a day or a time.
     When(WhenTouch),
     /// 'Compute Data' or 'Edit Input Data'.
@@ -149,6 +152,8 @@ pub(crate) enum UtilityPage {
     Prediction,
     /// The messages that it writes for itself.
     Reminders(ReminderPage),
+    /// Electronic checklists (sec. 14.9).
+    Checklist(ChecklistPage),
     /// The day of something that the crew plans.
     Date(DatePage),
     /// The keypad for its time.
@@ -248,6 +253,11 @@ impl UtilityPage {
             | Self::Descent(DescentPage::Targets(scroll))
             | Self::Stretch(StretchPage::Plans(scroll) | StretchPage::Legs(scroll))
             | Self::Reminders(ReminderPage::List(scroll))
+            | Self::Checklist(
+                ChecklistPage::List(scroll)
+                | ChecklistPage::Groups(scroll)
+                | ChecklistPage::Lists(scroll),
+            )
             | Self::Date(DatePage {
                 list: Some((_, scroll)),
                 ..
@@ -270,26 +280,7 @@ impl Navigator {
             return Err(Refused::KeyInhibited);
         };
         match (page, touch) {
-            (UtilityPage::Menu(_), UtilityTouch::Key(key)) => {
-                let page = match key {
-                    UtilityKey::CleanScreen => {
-                        self.session.pages.open(Page::Cleaning);
-                        return Ok(());
-                    }
-                    UtilityKey::VerticalPlan => UtilityPage::Descent(DescentPage::Shown),
-                    UtilityKey::Timers => UtilityPage::Timers,
-                    UtilityKey::AirData => UtilityPage::Air,
-                    UtilityKey::FuelPlan => UtilityPage::Fuel(FuelPage::Shown),
-                    UtilityKey::TripPlan => UtilityPage::TripPlan(TripPlanPage::Shown),
-                    UtilityKey::Prediction => UtilityPage::Prediction,
-                    UtilityKey::ScheduledMessages => {
-                        UtilityPage::Reminders(ReminderPage::List(Scroll::default()))
-                    }
-                    _ => return self.not_available(),
-                };
-                self.open_utility(page);
-                Ok(())
-            }
+            (UtilityPage::Menu(_), UtilityTouch::Key(key)) => self.open_utility_key(key),
             (UtilityPage::Timers, UtilityTouch::OtherTimers) => {
                 self.turn_to_timers(UtilityPage::Trip)
             }
@@ -334,6 +325,9 @@ impl Navigator {
             (UtilityPage::Reminders(page), UtilityTouch::Reminder(touch)) => {
                 self.touch_reminders(page, touch)
             }
+            (UtilityPage::Checklist(page), UtilityTouch::Checklist(touch)) => {
+                self.touch_checklists(page, touch)
+            }
             (UtilityPage::Reminders(ReminderPage::Draft), UtilityTouch::When(touch))
                 if !self.session.draft.reminder.has_timer() =>
             {
@@ -341,6 +335,30 @@ impl Navigator {
             }
             _ => Err(Refused::KeyInhibited),
         }
+    }
+
+    fn open_utility_key(&mut self, key: UtilityKey) -> Result<(), Refused> {
+        let page = match key {
+            UtilityKey::CleanScreen => {
+                self.session.pages.open(Page::Cleaning);
+                return Ok(());
+            }
+            UtilityKey::VerticalPlan => UtilityPage::Descent(DescentPage::Shown),
+            UtilityKey::Timers => UtilityPage::Timers,
+            UtilityKey::AirData => UtilityPage::Air,
+            UtilityKey::FuelPlan => UtilityPage::Fuel(FuelPage::Shown),
+            UtilityKey::TripPlan => UtilityPage::TripPlan(TripPlanPage::Shown),
+            UtilityKey::Prediction => UtilityPage::Prediction,
+            UtilityKey::ScheduledMessages => {
+                UtilityPage::Reminders(ReminderPage::List(Scroll::default()))
+            }
+            UtilityKey::Checklists => {
+                UtilityPage::Checklist(ChecklistPage::List(Scroll::default()))
+            }
+            _ => return self.not_available(),
+        };
+        self.open_utility(page);
+        Ok(())
     }
 
     fn work_trip_plan(&mut self, touch: UtilityTouch) -> Result<(), Refused> {
@@ -366,6 +384,7 @@ impl Navigator {
             UtilityPage::Reminders(ReminderPage::List(_)) => {
                 [self.reminders().count(), LINES_IN_VIEW]
             }
+            UtilityPage::Checklist(page) => self.checklist_rows(page),
             _ => [0; 2],
         }
     }

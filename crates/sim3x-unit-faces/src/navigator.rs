@@ -13,6 +13,7 @@ mod air;
 mod airspace;
 mod airway;
 mod catalog;
+mod checklists;
 mod column;
 mod columns;
 mod descent;

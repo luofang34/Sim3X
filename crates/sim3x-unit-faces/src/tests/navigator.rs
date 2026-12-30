@@ -8,6 +8,7 @@ mod along;
 mod banner;
 mod bench;
 mod catalog;
+mod checklists;
 mod descent;
 mod direct;
 mod entered;
@@ -76,6 +77,7 @@ fn benches() -> impl Iterator<Item = (String, Bench)> {
         prediction::shots,
         trip_plan::shots,
         catalog::shots,
+        checklists::shots,
         reminders::shots,
         user::shots,
         map::shots,

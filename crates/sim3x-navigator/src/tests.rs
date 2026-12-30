@@ -3,6 +3,7 @@
 extern crate std;
 
 mod air;
+mod checklists;
 mod cleaning;
 mod databases;
 mod dead_reckoning;

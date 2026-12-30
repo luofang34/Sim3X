@@ -64,6 +64,12 @@ impl Stack {
     /// called. The unit shows it if that cannot be done. What lies on its map the `stations` know,
     /// where the crew changes the plan on that.
     pub fn work_plan(&mut self, suite: &mut Suite, stations: &Stations, db: &dyn NavDb) {
+        if let Some(own) = self.navigator.as_mut()
+            && let Some(request) = own.main.unit.take_checklist_request()
+            && let Some(lists) = suite.checks.lists()
+        {
+            own.checklists.apply(lists, request);
+        }
         let done = self.work_request(suite, stations, db);
         // With 'Done' the page is gone, so what was asked comes first.
         let is_same = self.follow_plan_on_map(suite, db);
