@@ -96,6 +96,8 @@ pub struct Installation {
     /// The instant of the last step.
     now: Time,
     clock: Clock,
+    /// The time of day that the satellites last told, and when they did.
+    told_time: Option<(Time, f64)>,
 }
 
 impl Installation {
@@ -123,6 +125,7 @@ impl Installation {
             standby_on_s: uptime_s,
             now: Time::START,
             clock: Clock::new(),
+            told_time: None,
         }
     }
 
@@ -256,12 +259,20 @@ impl Installation {
         // A reference that has failed says nothing, and what it said before is not to stand.
         let works = !sensors.attitudes.is_empty();
         let readings = said.readings();
+        let utc_s = measured::utc_s(said, now);
+        self.told_time = utc_s.map(|utc_s| (now, utc_s)).or(self.told_time);
+        let told_time = self.told_time;
+        // Before it was ever told, the receiver has the time that it kept with the power off.
+        let clock_utc_s = told_time.map_or(sensors.around.utc.unix_seconds(), |(at, utc_s)| {
+            utc_s + measured::since_s(at, now)
+        });
         Primary {
             attitude: measured::attitude(said, now).filter(|_| works),
             air: measured::air(said, now, stall_kt),
             speaks: measured::speaks(said, now),
             fix: measured::fix(said, now, |at| db.variation_deg(at)),
-            utc_s: measured::utc_s(said, now),
+            utc_s,
+            clock_utc_s: Some(clock_utc_s),
             ages: Ages {
                 air_s: measured::age_s(readings.air, now),
                 attitude_s: measured::age_s(readings.attitude, now),
@@ -304,7 +315,7 @@ impl Installation {
         let satellites = satellites::in_view(antenna, world_utc_s, fix.is_some());
         let told = Told {
             standby,
-            ..self.told(&readings, voices.talk, &satellites, db)
+            ..self.told(&readings, voices.talk, &primary, &satellites, db)
         };
         let (attitude, aligning) = self.alignment.step(reference, dt_s);
         let units = RadioUnits {
@@ -369,6 +380,9 @@ struct Primary {
     speaks: bool,
     fix: Option<GpsFix>,
     utc_s: Option<f64>,
+    /// What the clock of the satellite receiver shows, which has a battery and goes on without a
+    /// fix.
+    clock_utc_s: Option<f64>,
     ages: Ages,
 }
 

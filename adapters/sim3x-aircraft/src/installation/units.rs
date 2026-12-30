@@ -10,7 +10,7 @@ use sim3x_avionics::suite::radios::Operation;
 use sim3x_lines::{Radio, Refused, SupplyInput};
 use sim3x_stack::{Feeds, Fitting, Kept, Stack, ToNavigator, ToStandby, Told};
 
-use super::{Installation, Readings, cockpit_lux};
+use super::{Installation, Primary, Readings, cockpit_lux};
 use crate::satellites;
 use crate::voice::Tuned;
 
@@ -101,13 +101,14 @@ impl Installation {
         })
     }
 
-    /// What of `readings` reaches the units, with the keys to `talk` that lead to each radio, the
-    /// `satellites` that a receiver aboard hears now and what the database has for the navigator and
-    /// the second radio.
+    /// What of `readings` reaches the units, with the keys to `talk` that lead to each radio, what
+    /// the `primary` units say, the `satellites` that a receiver aboard hears now and what the
+    /// database has for the navigator and the second radio.
     pub(super) fn told(
         &mut self,
         readings: &Readings<'_>,
         talk: [[bool; 2]; 2],
+        primary: &Primary,
         satellites: &[Satellite],
         db: &dyn NavDb,
     ) -> Told {
@@ -116,7 +117,7 @@ impl Installation {
         let (antenna, around) = (&readings.sensors.antenna, readings.sensors.around);
         let monitored = second.listening.nav_standby_khz;
         let flown = &self.suite.fms.navigator.flown;
-        let clock_utc_s = Some(around.utc.unix_seconds());
+        let clock_utc_s = primary.clock_utc_s;
         let mut navigator = ToNavigator {
             clock_utc_s,
             selected_course_deg: Some(course_deg),

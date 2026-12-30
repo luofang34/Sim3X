@@ -21,6 +21,8 @@ use sim3x_stack::{Fitting, Kept};
 use super::*;
 use crate::satellites;
 
+mod sky;
+
 /// The aeroplane in flight on a live bus, with a navigator among the units beside the display.
 fn fitted() -> Flown {
     let mut flown = Flown::at(FIELD, 70.0);

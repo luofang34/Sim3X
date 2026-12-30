@@ -158,6 +158,8 @@ struct Flown {
     elapsed_s: f64,
     /// The hour the user has chosen for the sky, in place of the flight's own.
     chosen_sky_s: Option<f64>,
+    /// The hour at which the weather is held, in place of the flight's own.
+    held_hour_s: Option<f64>,
     /// When the units that are silent fell so.
     fell_silent: SimInstant,
 }
@@ -215,6 +217,7 @@ impl Flown {
             runway: None,
             elapsed_s: 0.0,
             chosen_sky_s: None,
+            held_hour_s: None,
             fell_silent: SimInstant::START,
         };
         flown.fly(10.0);
@@ -260,7 +263,10 @@ impl Flown {
                 airframe: &airframe,
                 airframe_at: self.now(),
                 antenna: self.antenna(),
-                around: around(&sky, START_UNIX_S + self.elapsed_s),
+                around: around(
+                    &sky,
+                    self.held_hour_s.unwrap_or(START_UNIX_S + self.elapsed_s),
+                ),
                 traffic: &[],
                 weather: &sky,
                 sky: UtcTime::from_unix_seconds(
