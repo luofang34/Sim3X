@@ -4,6 +4,7 @@ use sim3x_lines::{Direction, Refused};
 
 use crate::navigator::Navigator;
 use crate::pages::Page;
+use crate::procedures::{ApproachFix, LoadedProcedure, ProcedureKind, ProcedureWay, Selection};
 use crate::scroll::Scroll;
 
 use super::{AirwayName, AirwayPage, LegCourse, PlanPage, PointName, RowKind, Waypoint};
@@ -66,6 +67,8 @@ pub enum PreviewOf {
         /// Where it is left.
         exit: PointName,
     },
+    /// A procedure of an airport (sec. 6.2 to 6.4).
+    Procedure(ProcedureWay),
 }
 
 /// How long the scale of a map is.
@@ -92,21 +95,28 @@ pub struct Preview {
     pub count: usize,
     /// The place in the list of the first of the rows.
     pub from: usize,
-    /// The points of the way in their order.
+    /// The points of the way in their order. Before those of a procedure in a plan stands a row
+    /// for it (fig. 4-82).
     pub rows: [Option<PreviewRow>; PREVIEW_ROWS],
+    /// The procedures that have such rows, in the order of [`ProcedureKind::ALL`].
+    pub procedures: [Option<LoadedProcedure>; ProcedureKind::ALL.len()],
     /// The map beside them.
     pub map: PreviewMap,
 }
 
-/// A point of the way.
+/// A point of the way, or the procedure to which those behind it belong.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PreviewRow {
     /// What it is called.
     pub ident: PointName,
     /// What it is.
     pub kind: RowKind,
+    /// What it is for, if it is one of the points of an approach that are for something.
+    pub fix: Option<ApproachFix>,
     /// What is flown on a leg that ends at no point.
     pub course: Option<LegCourse>,
+    /// An arc round a station leads there.
+    pub is_arc: bool,
     /// The aircraft flies there now.
     pub is_active: bool,
 }
@@ -132,6 +142,8 @@ pub struct PreviewMark {
     pub at: [f32; 2],
     /// It.
     pub point: PreviewRow,
+    /// It is on another way to the approach than the one that is shown.
+    pub is_aside: bool,
 }
 
 /// A corner of a line on the map.
@@ -143,6 +155,8 @@ pub struct PreviewCorner {
     pub begins: bool,
     /// The leg that is flown leads there.
     pub is_active: bool,
+    /// It is on another way to the approach than the one that is shown (fig. 6-20).
+    pub is_aside: bool,
 }
 
 /// The page.
@@ -163,6 +177,8 @@ pub(crate) enum PreviewWay {
     Stored(u32),
     /// An airway.
     Airway(AirwayPage),
+    /// A procedure.
+    Procedure(Selection),
 }
 
 /// A touch of a key at its right (fig. 4-70).
@@ -179,15 +195,15 @@ impl PreviewOf {
     pub const fn window(self) -> [f32; 2] {
         match self {
             Self::Plan | Self::Stored(_) => [5.0, 4.8],
-            Self::Airway { .. } => [6.0, 4.8],
+            Self::Airway { .. } | Self::Procedure(_) => [6.0, 4.8],
         }
     }
 
-    /// Rows in view beside it (fig. 4-26 and 4-82).
+    /// Rows in view beside it (fig. 4-26, 4-82 and 6-20).
     pub const fn rows_in_view(self) -> usize {
         match self {
             Self::Plan | Self::Stored(_) => 7,
-            Self::Airway { .. } => PREVIEW_IN_VIEW,
+            Self::Airway { .. } | Self::Procedure(_) => PREVIEW_IN_VIEW,
         }
     }
 }
@@ -241,6 +257,7 @@ impl PreviewPage {
         let page = match self.way {
             PreviewWay::Plan => return Some(PreviewOf::Plan),
             PreviewWay::Stored(number) => return Some(PreviewOf::Stored(number)),
+            PreviewWay::Procedure(selection) => return selection.way().map(PreviewOf::Procedure),
             PreviewWay::Airway(page) => page,
         };
         Some(PreviewOf::Airway {
@@ -281,7 +298,7 @@ impl Navigator {
     }
 
     /// Opens the picture of a way.
-    pub(super) fn open_preview(&mut self, way: PreviewWay) {
+    pub(crate) fn open_preview(&mut self, way: PreviewWay) {
         self.open(PlanPage::Preview(PreviewPage::new(way)));
     }
 
@@ -299,8 +316,8 @@ impl Navigator {
         page: PreviewPage,
         touch: PreviewTouch,
     ) -> Result<(), Refused> {
-        // Fig. 4-26 has another key there.
-        let is_there = !matches!(page.way, PreviewWay::Airway(_));
+        // Fig. 4-26 and 6-6 have another key there.
+        let is_there = matches!(page.way, PreviewWay::Plan | PreviewWay::Stored(_));
         let range = self.preview_range(touch).filter(|_| is_there);
         let range = Some(range.ok_or(Refused::KeyInhibited)?);
         let page = PreviewPage { range, ..page };

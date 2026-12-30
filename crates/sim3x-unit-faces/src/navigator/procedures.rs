@@ -2,9 +2,9 @@
 
 use sim_glass::{Align, Canvas, PageCaps, Point, Rect, Rgba8, Text, Theme, Ui, pt};
 use sim3x_navigator::{
-    ChannelView, FlyKey, LoadedProcedure, OptionKey, OptionsView, OverviewView, Procedure,
-    ProcedureKind, ProcedureList, ProcedureListView, ProcedureRow, ProcedureTouch, ProceduresView,
-    SelectionKey, SelectionView, Touch, WindowKey, WindowView,
+    ChannelView, FlyKey, ForRunway, LoadedProcedure, OptionKey, OptionsView, OverviewView,
+    Procedure, ProcedureKind, ProcedureList, ProcedureListView, ProcedureRow, ProcedureTouch,
+    ProceduresView, SelectionKey, SelectionView, Touch, Transition, WindowKey, WindowView,
 };
 
 use super::entered::Around;
@@ -226,6 +226,61 @@ pub(super) fn over_legs(
     };
     canvas.text_fitted(pt(x, key.y + key.h * 0.29), style, room, &first);
     named.draw(canvas, pt(x, key.y + key.h * 0.71), room, Theme::WHITE);
+}
+
+/// What stands in the row over the points of a procedure in the picture of a plan (fig. 4-82).
+pub(super) fn over_points(
+    canvas: &mut Canvas<'_>,
+    row: Rect,
+    kind: ProcedureKind,
+    loaded: &LoadedProcedure,
+) {
+    let (Point { x, y }, room) = (row.centre(), row.w - 12.0);
+    let style = bold(PageCaps::SMALL, Theme::WHITE);
+    let first = format!("{} - {}", kind.as_str(), loaded.airport.as_str());
+    let level = loaded.level.as_ref();
+    let level = level.map_or_else(String::new, |it| format!("{BY_SATELLITES}{}", it.as_str()));
+    let second = format!("{}{level}", loaded.name.as_str());
+    for (y, words) in [(y - 7.0, first), (y + 7.0, second)] {
+        canvas.text_fitted(pt(x, y), style, room, &words);
+    }
+}
+
+/// Writes round `at` what was chosen on the page where a procedure is put together, over the
+/// picture of it: the runway, the transition and its name in the order in which they are flown
+/// (fig. 6-6, 6-13 and 6-20).
+pub(super) fn chosen(canvas: &mut Canvas<'_>, at: Point, room: f32, page: &SelectionView) {
+    let (Some(airport), Some(chosen)) = (&page.airport, &page.chosen) else {
+        return;
+    };
+    let transition = page.transition.as_ref();
+    let transition = transition.filter(|it| **it != Transition::None);
+    let transition = transition.map(Transition::as_str);
+    let runway = page.runway.as_ref().map(ForRunway::as_str);
+    let (airport, name) = (airport.as_str(), Named::of(chosen));
+    let behind = transition.map_or_else(String::new, |it| format!(" - {it}"));
+    let [first, last] = match page.kind {
+        ProcedureKind::Departure => [runway, transition],
+        ProcedureKind::Arrival => [transition, runway],
+        ProcedureKind::Approach => {
+            let before = format!("{airport} - {}", name.before);
+            let named = match name.level {
+                Some(level) => Named {
+                    before,
+                    level: Some(level + &behind),
+                },
+                None => Named {
+                    before: before + &behind,
+                    level: None,
+                },
+            };
+            return named.draw(canvas, at, room, Theme::WHITE);
+        }
+    };
+    let parts = [first, Some(name.before.as_str()), last];
+    let parts: Vec<&str> = parts.into_iter().flatten().collect();
+    let words = format!("{airport} {}", parts.join("."));
+    canvas.text_fitted(at, bold(PageCaps::ROW, Theme::WHITE), room, &words);
 }
 
 /// Where a key of the page stands on which a procedure of `kind` is put together. What is flown

@@ -197,6 +197,17 @@ fn a_hold_is_drawn_round_its_waypoint() {
     assert_eq!(at_bravo.count(), 1);
 }
 
+#[test]
+fn a_point_that_is_passed_twice_is_on_the_map_once() {
+    let mut planning = Planning::with(&["KTST", "BRAVO", "KFAR", "BRAVO", "KTST"]);
+    let preview = planning.look();
+    assert_eq!(preview.count, 5, "the list has it twice");
+    let marks = marks(&preview);
+    let mut idents: Vec<_> = marks.iter().map(|mark| mark.point.ident.as_str()).collect();
+    idents.sort_unstable();
+    assert_eq!(idents, ["BRAVO", "KFAR", "KTST"]);
+}
+
 /// It is longer than the longest scale can show.
 #[test]
 fn the_longest_scale_is_taken_for_a_plan_round_the_world() {

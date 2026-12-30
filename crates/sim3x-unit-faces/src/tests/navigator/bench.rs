@@ -204,6 +204,8 @@ pub(super) struct Bench {
     pub(super) knows_places: bool,
     /// The unit has plans in its memory.
     pub(super) has_catalog: bool,
+    /// What the unit asks is taken and carried out.
+    pub(super) is_heard: bool,
     /// How many satellites stand round any place at any time, beside the one overhead.
     pub(super) satellites_there: u8,
 }
@@ -224,6 +226,7 @@ impl Bench {
             inputs: Box::new(inputs()),
             knows_places: true,
             has_catalog: true,
+            is_heard: true,
             satellites_there: 6,
         };
         bench.wait(STEP_S);
@@ -314,7 +317,9 @@ impl Bench {
                 ..catalog(from)
             });
             self.inputs.user = self.unit.asks_user().map(user::answer);
-            self.unit.take_request();
+            if self.is_heard {
+                self.unit.take_request();
+            }
             self.unit.step(&self.inputs, 0.0);
         }
     }

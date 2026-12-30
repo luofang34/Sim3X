@@ -5,8 +5,9 @@ use sim3x_navigator::{
     AirwayTouch, Annunciations, DescentTouch, DescentView, DirectTouch, Field, FieldData,
     FieldFunction, FieldPage, Filter, Found, FuelView, GuidanceTouch, GuidanceView, HoldTouch, Ink,
     KnobWords, LeftKey, MessageKey, PageView, ParallelTouch, PlanPageView, PlanTouch, PreviewTouch,
-    ProceduresView, RadioWindow, RemindersView, Right, Side, SubKey, SystemKey, SystemPage,
-    TimeView, Touch, TripPlanView, UserTouch, UserView, UtilitiesView, UtilityTouch, View, Written,
+    ProcedureTouch, ProceduresView, RadioWindow, RemindersView, Right, SelectionKey, Side, SubKey,
+    SystemKey, SystemPage, TimeView, Touch, TripPlanView, UserTouch, UserView, UtilitiesView,
+    UtilityTouch, View, Written,
 };
 
 use super::keys::{Key, Look, Sign, Way};
@@ -179,6 +180,18 @@ fn of_a_utility(name: &str, touch: UtilityTouch) -> Vec<Key> {
     vec![Key::words(RIGHT_KEY, name, Touch::Utility(touch))]
 }
 
+/// 'In' and 'Out' of the map (fig. 4-70).
+fn zoom(closer: bool, farther: bool) -> Vec<Key> {
+    let key = |column, words, touch| {
+        let place = RIGHT_KEY.cell([2, 1], [column, 0], 2.0);
+        Key::words(place, words, Touch::Plan(PlanTouch::Preview(touch)))
+    };
+    vec![
+        key(0, "In", PreviewTouch::In).working(closer),
+        key(1, "Out", PreviewTouch::Out).working(farther),
+    ]
+}
+
 fn at_the_right(view: &View) -> Vec<Key> {
     match view.right {
         Right::Empty => Vec::new(),
@@ -217,6 +230,16 @@ fn at_the_right(view: &View) -> Vec<Key> {
             let touch = Touch::Plan(PlanTouch::Airway(AirwayTouch::Load));
             vec![Key::words(RIGHT_KEY, "Load", touch)]
         }
+        Right::LoadProcedure(kind, key) => {
+            // Fig. 6-20 has the word that fig. 6-2 has for an approach in the plan.
+            let does = match key {
+                SelectionKey::LoadAndActivate => "Activate",
+                _ => "Load",
+            };
+            let touch = Touch::Procedures(ProcedureTouch::Selection(key));
+            let words = format!("{does}\n{}", kind.as_str());
+            vec![Key::words(RIGHT_KEY, words, touch)]
+        }
         Right::StoreUser { is_new, works } => {
             let words = if is_new { "Create" } else { "Save" };
             vec![Key::words(RIGHT_KEY, words, Touch::User(UserTouch::Store)).working(works)]
@@ -225,16 +248,7 @@ fn at_the_right(view: &View) -> Vec<Key> {
         Right::GenericTimer => of_a_utility("Generic\nTimer", UtilityTouch::OtherTimers),
         Right::ComputeData => of_a_utility("Compute\nData", UtilityTouch::Compute),
         Right::EditData => of_a_utility("Edit Input\nData", UtilityTouch::Compute),
-        Right::Zoom { closer, farther } => {
-            let key = |column, words, touch| {
-                let place = RIGHT_KEY.cell([2, 1], [column, 0], 2.0);
-                Key::words(place, words, Touch::Plan(PlanTouch::Preview(touch)))
-            };
-            vec![
-                key(0, "In", PreviewTouch::In).working(closer),
-                key(1, "Out", PreviewTouch::Out).working(farther),
-            ]
-        }
+        Right::Zoom { closer, farther } => zoom(closer, farther),
         Right::Map => {
             vec![Key::words(
                 RIGHT_KEY,

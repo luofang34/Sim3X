@@ -5,13 +5,14 @@ use sim3x_lines::Refused;
 use crate::navigator::Navigator;
 use crate::number::NumberEntry;
 use crate::pages::Page;
-use crate::plan::{PlanRequest, Purpose, Waypoint};
+use crate::plan::{PlanPage, PlanRequest, PreviewWay, Purpose, Waypoint};
 use crate::scroll::Scroll;
 use crate::text::Text;
 
 use super::{
     FlyKey, ForRunway, LoadedProcedure, OptionKey, Procedure, ProcedureKind, ProcedureList,
-    ProcedureRequest, ProcedureRow, ProcedureTouch, SelectionKey, Transition, WindowKey,
+    ProcedureRequest, ProcedureRow, ProcedureTouch, ProcedureWay, SelectionKey, Transition,
+    WindowKey,
 };
 
 /// A channel has five figures.
@@ -84,9 +85,9 @@ impl Selection {
         }
     }
 
-    /// The request that puts it into the plan, once nothing is missing.
-    fn request(&self, activates: bool) -> Option<ProcedureRequest> {
-        Some(ProcedureRequest::Load {
+    /// The way along it, once nothing is missing.
+    pub(crate) fn way(&self) -> Option<ProcedureWay> {
+        Some(ProcedureWay {
             airport: self.airport?,
             key: self.chosen?.key,
             transition: match self.transition? {
@@ -99,7 +100,6 @@ impl Selection {
                 None if self.kind == ProcedureKind::Approach => None,
                 None => return None,
             },
-            activates,
         })
     }
 }
@@ -138,10 +138,8 @@ impl Navigator {
             SelectionKey::Procedure => selection.chosen.is_some() || self.procedure_rows() > 0,
             SelectionKey::Transition | SelectionKey::Runway => selection.chosen.is_some(),
             SelectionKey::Channel => selection.airport.is_some(),
-            SelectionKey::Preview | SelectionKey::Load => selection.request(false).is_some(),
-            SelectionKey::LoadAndActivate => {
-                self.edits().is_none() && selection.request(false).is_some()
-            }
+            SelectionKey::Preview | SelectionKey::Load => selection.way().is_some(),
+            SelectionKey::LoadAndActivate => self.edits().is_none() && selection.way().is_some(),
         }
     }
 
@@ -155,8 +153,10 @@ impl Navigator {
     }
 
     pub(crate) fn touch_procedures(&mut self, touch: ProcedureTouch) -> Result<(), Refused> {
-        let Page::Procedures(page) = self.session.pages.shown else {
-            return Err(Refused::KeyInhibited);
+        let page = match self.session.pages.shown {
+            Page::Procedures(page) => page,
+            Page::Plan(PlanPage::Preview(page)) => return self.load_previewed(touch, page.way),
+            _ => return Err(Refused::KeyInhibited),
         };
         match (touch, page) {
             (ProcedureTouch::Kind(kind), ProcedurePage::Overview(airport)) => {
@@ -257,17 +257,45 @@ impl Navigator {
                 self.open_of_procedures(ProcedurePage::Channel(airport, entry));
                 Ok(())
             }
-            SelectionKey::Preview => self.not_available(),
+            SelectionKey::Preview => {
+                self.open_preview(PreviewWay::Procedure(*selection));
+                Ok(())
+            }
             SelectionKey::Load => self.load_procedure(selection, false),
             SelectionKey::LoadAndActivate => self.load_procedure(selection, true),
         }
     }
 
+    /// The key at the right of the picture of a procedure: the one that also has an approach
+    /// flown, as in fig. 6-20, or, for a plan that nobody flies, the one that only loads it.
+    pub(crate) fn key_of_preview(&self, kind: ProcedureKind) -> SelectionKey {
+        match (kind, self.edits()) {
+            (ProcedureKind::Approach, None) => SelectionKey::LoadAndActivate,
+            _ => SelectionKey::Load,
+        }
+    }
+
+    fn load_previewed(&mut self, touch: ProcedureTouch, way: PreviewWay) -> Result<(), Refused> {
+        let PreviewWay::Procedure(selection) = way else {
+            return Err(Refused::KeyInhibited);
+        };
+        let key = self.key_of_preview(selection.kind);
+        if touch != ProcedureTouch::Selection(key) {
+            return Err(Refused::KeyInhibited);
+        }
+        self.work_selection(key, &selection)
+    }
+
     /// The plan is shown once a procedure is on its way into it (sec. 6.4).
     fn load_procedure(&mut self, selection: &Selection, activates: bool) -> Result<(), Refused> {
-        let request = selection.request(activates).ok_or(Refused::KeyInhibited)?;
+        let way = selection.way().ok_or(Refused::KeyInhibited)?;
+        let request = ProcedureRequest::Load { way, activates };
         self.ask_for(PlanRequest::Procedure(request))?;
         self.session.asks_hold = activates;
+        if matches!(self.session.pages.shown, Page::Plan(PlanPage::Preview(_))) {
+            // The page on which it was put together lies behind its picture.
+            self.session.pages.back();
+        }
         while matches!(self.session.pages.shown, Page::Procedures(_)) {
             if !self.session.pages.back() {
                 break;

@@ -4,11 +4,13 @@ use super::*;
 use crate::view::PreviewLine;
 
 /// The whole of `asked`, a way over so many points, on a map whose scale is so long.
-fn picture(asked: PreviewAsked, count: usize, miles: f64) -> Preview {
+pub(in crate::tests) fn picture(asked: PreviewAsked, count: usize, miles: f64) -> Preview {
     let point = |nth: usize| PreviewRow {
         ident: text(&format!("P{nth}")),
         kind: RowKind::Waypoint(WaypointKind::Intersection),
+        fix: None,
         course: None,
+        is_arc: false,
         is_active: nth == 1,
     };
     let mut rows = (asked.from..count).map(point);
@@ -17,6 +19,7 @@ fn picture(asked: PreviewAsked, count: usize, miles: f64) -> Preview {
         count,
         from: asked.from,
         rows: std::array::from_fn(|_| rows.next()),
+        procedures: [None; 3],
         map: PreviewMap {
             range: MapRange::of_at_least(miles),
             marks: [None; PREVIEW_MARKS],
@@ -250,4 +253,25 @@ fn what_is_flown_stands_in_the_list_with_what_ends_it() {
     };
     assert_eq!(told(first), (text("P0"), 128.0));
     assert_eq!(told(second), (Text::EMPTY, 128.0));
+}
+
+/// Fig. 4-82.
+#[test]
+fn a_procedure_in_the_plan_has_a_row_before_its_points() {
+    let mut bench = of_plan(9);
+    let departure = LoadedProcedure {
+        airport: text("KPDX"),
+        name: text("RW10R.LAVAA5.YKM"),
+        level: None,
+    };
+    let preview = bench.inputs.preview.as_mut().unwrap();
+    preview.procedures = [Some(departure), None, None];
+    let row = preview.rows[1].as_mut().unwrap();
+    row.ident = Text::EMPTY;
+    row.kind = RowKind::Procedure(ProcedureKind::Departure);
+    bench.wait(STEP_S);
+    let lines = shown(&bench)
+        .lines
+        .map(|line| line.and_then(|line| line.procedure));
+    assert_eq!(lines[..3], [None, Some(departure), None]);
 }

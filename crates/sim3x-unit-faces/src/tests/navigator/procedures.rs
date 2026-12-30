@@ -113,7 +113,7 @@ pub(super) fn answer(query: ProcedureQuery) -> ProcedureAnswer {
 }
 
 /// The bench with the page of the procedures on its screen.
-fn opened(procedures: Procedures) -> Bench {
+pub(super) fn opened(procedures: Procedures) -> Bench {
     let mut bench = Bench::new();
     bench.has(procedures);
     bench.wait(0.25);
@@ -154,7 +154,7 @@ pub(super) fn hold() -> Bench {
 
 /// Does `touch` once it is seen that the word stands on the key for it. The same word can stand
 /// on another one too.
-fn press_word(bench: &mut Bench, word: &str, touch: Touch) {
+pub(super) fn press_word(bench: &mut Bench, word: &str, touch: Touch) {
     let screen = bench.unit.screen().unwrap();
     let words = ink(bench).words.into_iter().filter(|it| it.text == word);
     let mut places = words.map(|it| it.over.centre());
@@ -174,7 +174,7 @@ fn written_together(shown: &Ink, words: [&str; 3]) -> [Word; 3] {
     })
 }
 
-fn work(bench: &mut Bench, word: &str, touch: ProcedureTouch) {
+pub(super) fn work(bench: &mut Bench, word: &str, touch: ProcedureTouch) {
     press_word(bench, word, Touch::Procedures(touch));
 }
 

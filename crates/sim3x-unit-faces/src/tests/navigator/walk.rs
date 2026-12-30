@@ -5,9 +5,10 @@ use std::collections::VecDeque;
 use sim3x_navigator::{
     Action, AirwayRows, CatalogLine, CatalogView, DescentView, DirectList, DirectView, FuelView,
     GuidanceView, Head, InfoView, Key, Line, NearestList, NearestView, PageView, PlacedBy,
-    PlanLine, PlanListView, PlanPageView, PreviewOf, ProcedureList, ProceduresView, RemindersView,
-    Right, RowKind, Screen, SoughtView, StretchList, StretchMode, StretchView, TimerDirection,
-    Touch, TripPlanView, UserQuestion, UserView, UtilitiesView, WaypointKind, WindowView,
+    PlanLine, PlanListView, PlanPageView, PreviewOf, ProcedureKind, ProcedureList, ProceduresView,
+    RemindersView, Right, RowKind, Screen, SoughtView, StretchList, StretchMode, StretchView,
+    TimerDirection, Touch, TripPlanView, UserQuestion, UserView, UtilitiesView, WaypointKind,
+    WindowView,
 };
 
 use super::Shots;
@@ -379,6 +380,11 @@ fn kind_of_plan(page: &PlanPageView) -> String {
             PreviewOf::Plan => "preview",
             PreviewOf::Stored(_) => "preview_stored",
             PreviewOf::Airway { .. } => "preview_airway",
+            PreviewOf::Procedure(_) => match page.procedure.map(|shown| shown.kind) {
+                Some(ProcedureKind::Approach) => "preview_approach",
+                Some(ProcedureKind::Arrival) => "preview_arrival",
+                _ => "preview_departure",
+            },
         }
         .to_owned(),
         PlanPageView::Catalog(page) => kind_of_catalog(page),
@@ -423,8 +429,7 @@ fn kind_of_catalog(page: &CatalogView) -> String {
 
 /// Each page once, with a unit that shows it.
 pub(super) fn pages() -> Shots {
-    let mut found: Shots = Vec::new();
-    let mut waiting = VecDeque::from([
+    pages_from([
         Bench::starting(),
         Bench::new(),
         nav_side(),
@@ -435,7 +440,13 @@ pub(super) fn pages() -> Shots {
         procedures::hold(),
         with_airway(AirwayRows::Whole, 2),
         banner::in_plan(3),
-    ]);
+    ])
+}
+
+/// Each page that a finger finds from where the `first` ones are.
+pub(super) fn pages_from(first: impl IntoIterator<Item = Bench>) -> Shots {
+    let mut found: Shots = Vec::new();
+    let mut waiting: VecDeque<Bench> = first.into_iter().collect();
     while let Some(bench) = waiting.pop_front() {
         let kind = kind(&bench.unit.screen().unwrap());
         if found.iter().any(|(known, _)| *known == kind) {

@@ -52,6 +52,21 @@ pub(super) fn fix_disc(canvas: &mut Canvas<'_>, at: Point, fix: ApproachFix, col
     canvas.text(at, style, fix.letter());
 }
 
+/// The room that the [`symbol`] of `kind` takes at `at`.
+pub(super) fn room(at: Point, kind: WaypointKind) -> Rect {
+    // How far it reaches to both sides, up and down.
+    let [aside, above, below] = match kind {
+        WaypointKind::Airport => [8.5; 3],
+        WaypointKind::Intersection => [6.1, 7.0, 3.5],
+        WaypointKind::Vor => [8.0, 7.1, 7.1],
+        WaypointKind::Ndb => [7.3; 3],
+        WaypointKind::User => [5.3; 3],
+        // Its ring.
+        WaypointKind::Visual => [10.9; 3],
+    };
+    Rect::new(at.x - aside, at.y - above, 2.0 * aside, above + below)
+}
+
 /// The symbol of a waypoint, simpler than those of the figures: what kind of airport it is they
 /// tell as well, and here nobody does (table 8-19).
 pub(super) fn symbol(canvas: &mut Canvas<'_>, at: Point, kind: WaypointKind) {

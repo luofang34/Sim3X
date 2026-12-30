@@ -3,18 +3,19 @@
 use sim_glass::{Rect, Theme};
 use sim3x_lines::Direction;
 use sim3x_navigator::{
-    AirwayTouch, CourseBy, LegCourse, MapRange, PREVIEW_CORNERS, PREVIEW_MARKS, PlanKey, PlanTouch,
-    Preview, PreviewAsked, PreviewCorner, PreviewMap, PreviewMark, PreviewOf, PreviewRow,
-    PreviewTouch, RowKind, Touch, WaypointKind,
+    AirwayTouch, CourseBy, LegCourse, LoadedProcedure, MapRange, PREVIEW_CORNERS, PREVIEW_MARKS,
+    PlanKey, PlanTouch, Preview, PreviewAsked, PreviewCorner, PreviewMap, PreviewMark, PreviewOf,
+    PreviewRow, PreviewTouch, ProcedureKind, RowKind, Touch, WaypointKind,
 };
 
 use super::super::ink::Ink;
 use super::airway::from_ubg;
 use super::bench::Bench;
+use super::picture;
 use super::planning::{planning, press, press_word};
 use super::route::text;
 use super::{Shots, ink};
-use crate::navigator::{AIRWAY, PLAN};
+use crate::navigator::{AIRWAY, PLACE, PLAN};
 
 /// The points of a way from the south to the north with where they lie, nautical miles from its
 /// middle.
@@ -27,8 +28,19 @@ const WAY: [(&str, WaypointKind, [f32; 2]); 6] = [
     ("KOLM", WaypointKind::Airport, [20.0, 58.0]),
 ];
 
+/// The points of a way in the order in which they get their names: its ends before the others.
+pub(super) fn ends_first<T>(mut points: Vec<T>) -> Vec<T> {
+    if let Some(last) = points.pop() {
+        points.insert(1.min(points.len()), last);
+    }
+    points
+}
+
 /// What the bench has to show: that way, whose leg to the third point is flown in the plan.
 pub(super) fn preview(asked: PreviewAsked) -> Preview {
+    if let PreviewOf::Procedure(way) = asked.of {
+        return picture::preview(asked, way.key.as_str());
+    }
     let is_plan = asked.of == PreviewOf::Plan;
     let range = asked.range.unwrap_or(MapRange::of_at_least(40.0));
     let miles = range.nautical_miles() as f32;
@@ -36,19 +48,31 @@ pub(super) fn preview(asked: PreviewAsked) -> Preview {
         let row = PreviewRow {
             ident: text(ident),
             kind: RowKind::Waypoint(*kind),
+            fix: None,
             course: None,
+            is_arc: false,
             is_active: is_plan && nth == 2,
         };
         (row, at.map(|to| to / miles))
     });
     let mut rows = points.clone().map(|(row, _)| row).skip(asked.from);
-    let mut marks = points.clone().map(|(point, at)| PreviewMark { at, point });
+    let marks = ends_first(points.clone().collect());
+    let (flown, others): (Vec<_>, Vec<_>) = marks.into_iter().partition(|(row, _)| row.is_active);
+    let mut marks = flown
+        .into_iter()
+        .chain(others)
+        .map(|(point, at)| PreviewMark {
+            at,
+            point,
+            is_aside: false,
+        });
     // The leg that is flown is a line of its own.
     let mut corners = points.clone().enumerate().flat_map(|(nth, (row, at))| {
         let corner = |begins, is_active| PreviewCorner {
             at,
             begins,
             is_active,
+            is_aside: false,
         };
         let is_turned = is_plan && (nth == 1 || nth == 2);
         let again = is_turned.then_some(corner(true, false));
@@ -61,6 +85,7 @@ pub(super) fn preview(asked: PreviewAsked) -> Preview {
         count: WAY.len(),
         from: asked.from,
         rows: std::array::from_fn(|_| rows.next()),
+        procedures: [None; 3],
         map: PreviewMap {
             range,
             marks: std::array::from_fn::<_, PREVIEW_MARKS, _>(|_| marks.next()),
@@ -103,8 +128,14 @@ pub(super) fn shots() -> Shots {
     vec![("plan_preview_near".to_owned(), near)]
 }
 
+/// A place of the page on the screen.
+pub(super) fn on_screen(of: Rect) -> Rect {
+    Rect::new(of.x + PLACE.x, of.y + PLACE.y, of.w, of.h)
+}
+
 /// The words that stand on the map `map`.
-fn on_map(page: &Ink, map: Rect) -> Vec<String> {
+pub(super) fn on_map(page: &Ink, map: Rect) -> Vec<String> {
+    let map = on_screen(map);
     let words = page.words.iter();
     let words = words.filter(|word| map.contains(word.over.centre()));
     words.map(|word| word.text.clone()).collect()
@@ -228,4 +259,27 @@ fn what_is_flown_stands_over_what_ends_a_leg_without_a_waypoint() {
     // The two lines stand closer together than two legs.
     assert!(heading.y - before.bottom() > gap, "{before:?} {heading:?}");
     assert!(after.y - end.bottom() > gap, "{end:?} {after:?}");
+}
+
+/// Fig. 4-82.
+#[test]
+fn a_procedure_stands_over_its_points_in_two_lines() {
+    let mut bench = of_plan();
+    let preview = bench.inputs.preview.as_mut().unwrap();
+    preview.procedures[0] = Some(LoadedProcedure {
+        airport: text("KPDX"),
+        name: text("RW10R.LAVAA5.YKM"),
+        level: None,
+    });
+    let row = preview.rows[1].as_mut().unwrap();
+    row.kind = RowKind::Procedure(ProcedureKind::Departure);
+    row.ident = text("");
+    bench.unit.step(&bench.inputs, 0.25);
+    let page = in_list(&ink(&bench));
+    let [before, first, second, after] =
+        ["KSLE", "Departure - KPDX", "RW10R.LAVAA5.YKM", "NOONS"].map(|word| page.word(word).over);
+    for [over, under] in [[before, first], [first, second], [second, after]] {
+        assert!(under.y - over.bottom() > 2.0, "{over:?} {under:?}");
+    }
+    assert!((first.centre().x - second.centre().x).abs() < 1.0);
 }

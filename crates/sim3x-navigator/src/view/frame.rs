@@ -11,7 +11,7 @@ use crate::pages::Page;
 use crate::plan::{
     Beside, CatalogPage, DirectTab, FindPage, GuidancePage, PLAN_IN_VIEW, Places, PlanPage,
 };
-use crate::procedures::ProcedurePage;
+use crate::procedures::{ProcedureKind, ProcedurePage, SelectionKey};
 use crate::scroll::{Scroll, ScrollKeys};
 use crate::system::{SystemKey, SystemPage};
 use crate::user::UserPage;
@@ -144,6 +144,8 @@ pub enum Right {
     Map,
     /// 'Load' (fig. 4-26).
     LoadAirway,
+    /// The key that puts a procedure of this kind into the plan (fig. 6-6, 6-13 and 6-20).
+    LoadProcedure(ProcedureKind, SelectionKey),
     /// 'Trip / DEP Timers' (fig. 14-11).
     TripTimers,
     /// 'Generic Timer' (fig. 14-12).

@@ -14,7 +14,7 @@ mod hold;
 mod info;
 mod nearest;
 mod parallel;
-mod preview;
+pub(super) mod preview;
 mod sought;
 mod told;
 mod user;

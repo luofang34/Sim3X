@@ -86,10 +86,12 @@ fn a_departure_is_put_together_list_by_list() {
     }
     bench.select(SelectionKey::Load);
     let load = ProcedureRequest::Load {
-        airport,
-        key,
-        transition: Some(text("DRYAD")),
-        runway: Some(text("RW25")),
+        way: ProcedureWay {
+            airport,
+            key,
+            transition: Some(text("DRYAD")),
+            runway: Some(text("RW25")),
+        },
         activates: false,
     };
     assert_eq!(bench.requested(), Some(load));
@@ -124,13 +126,10 @@ fn nobody_is_asked_where_there_is_no_choice() {
     let view = selection(&bench);
     assert_eq!(view.chosen, Some(plain()));
     bench.select(SelectionKey::Load);
-    let Some(ProcedureRequest::Load {
-        transition, runway, ..
-    }) = bench.requested()
-    else {
+    let Some(ProcedureRequest::Load { way, .. }) = bench.requested() else {
         panic!("nothing is loaded");
     };
-    assert_eq!((transition, runway), (None, None));
+    assert_eq!((way.transition, way.runway), (None, None));
 }
 
 /// Sec. 6.3: the page comes first, and each key of it leads to its list.
@@ -149,10 +148,12 @@ fn an_arrival_is_put_together_on_its_page() {
     bench.do_it(ProcedureTouch::Choose(1));
     bench.select(SelectionKey::Load);
     let load = ProcedureRequest::Load {
-        airport: text("KTWF"),
-        key: text("MOTIF3"),
-        transition: Some(text("DRYAD")),
-        runway: None,
+        way: ProcedureWay {
+            airport: text("KTWF"),
+            key: text("MOTIF3"),
+            transition: Some(text("DRYAD")),
+            runway: None,
+        },
         activates: false,
     };
     assert_eq!(bench.requested(), Some(load));
