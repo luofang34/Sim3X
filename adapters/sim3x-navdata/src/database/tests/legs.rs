@@ -105,7 +105,7 @@ fn a_leg_that_cannot_be_read_takes_only_the_legs_of_its_own_way() {
     // Its fixes in a row.
     assert_eq!(loaded("I01", Some("BAINS")), "TF TF TF TF TF");
     assert_eq!(loaded("I01", None), "IF CF CF CA DF HM");
-    assert_eq!(loaded("R01", Some("ODESA")), "IF TF TF TF TF CA DF TF TF HM");
+    assert_eq!(loaded("R01", None), "IF TF TF TF CA DF TF TF HM");
 }
 
 #[test]

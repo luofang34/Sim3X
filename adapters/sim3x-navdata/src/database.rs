@@ -138,8 +138,8 @@ impl Sim3xNavDb {
 
     /// The legs of a procedure as they are published, its courses made true.
     ///
-    /// None where there is no such procedure or transition, or where the text file of the
-    /// procedures is not installed.
+    /// None where there is no such procedure or transition, where the airport has no record of the
+    /// runway it is for, or where the text file of the procedures is not installed.
     ///
     /// # Errors
     ///
