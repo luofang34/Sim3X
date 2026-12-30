@@ -3,9 +3,9 @@
 use sim3x_avionics::Suite;
 use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::legs::{Length, Side};
-use sim3x_avionics::navdata::{NavDb, NavPoint};
+use sim3x_avionics::navdata::{Ident, NavDb, NavPoint, PointKind};
 use sim3x_avionics::refusal::Refusal;
-use sim3x_avionics::suite::fms::{CrewHold, FlightPlan, PlanLeg};
+use sim3x_avionics::suite::fms::{CrewHold, FlightPlan, PlanCommand, PlanLeg};
 use sim3x_navigator::{Hand, Hold, HoldAt, HoldLength};
 
 use super::place;
@@ -27,10 +27,30 @@ pub(crate) fn hold_at(
             leg.and_then(PlanLeg::ends_at).cloned()
         }
         HoldAt::Direct(waypoint) => find(waypoint, plan, &suite.fms, db),
+        HoldAt::PresentPosition => None,
     };
     let point = point.ok_or(Refusal::NoSuchWaypoint)?;
     let hold = crew_hold(asked, point.at, now_s, db)?;
     Ok((point, hold))
+}
+
+/// Builds a direct-to-hold command at the aircraft's present position (`P.POS`).
+pub(super) fn hold_here(
+    hold: Hold,
+    (suite, now_s): (&Suite, Option<f64>),
+    db: &dyn NavDb,
+) -> Result<PlanCommand, Refusal> {
+    let here = suite
+        .sensed
+        .navigator
+        .fix
+        .as_ref()
+        .ok_or(Refusal::NothingMeasured)?
+        .at;
+    let ident = Ident::new("P.POS").map_err(|_| Refusal::ValueOutOfRange)?;
+    let point = NavPoint::new(ident, PointKind::User, here);
+    let hold = crew_hold(hold, here, now_s, db)?;
+    Ok(PlanCommand::DirectToHold(point.into(), None, hold))
 }
 
 /// The hold `asked` at the waypoint that lies `at`, made at `now_s`. One with a reminder is refused

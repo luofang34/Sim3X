@@ -250,3 +250,25 @@ fn a_hold_is_looked_at_before_it_is_made() {
         "no clock"
     );
 }
+
+#[test]
+fn hold_here_starts_a_holding_pattern_at_present_position() {
+    let mut planning = Planning::with(&["ALPHA", "BRAVO"]);
+    planning.touch(Touch::Plan(PlanTouch::Menu));
+    planning.touch(Touch::Plan(PlanTouch::Key(
+        sim3x_navigator::PlanKey::HoldHere,
+    )));
+    planning.hold(HoldTouch::Load);
+    let flown = &planning.bench.suite.fms.navigator.flown;
+    assert_eq!(flown.leg.as_ref().map(|leg| leg.to.ident()), Some("P.POS"));
+    // Advance so the aircraft crosses the zero-distance fix and enters the hold pattern.
+    for _ in 0..5 {
+        planning.step();
+    }
+    let flown = &planning.bench.suite.fms.navigator.flown;
+    let fix = planning.bench.suite.sensed.navigator.fix.as_ref();
+    assert!(matches!(
+        flown.hold_outbound(fix),
+        Some(sim3x_avionics::suite::fms::HoldOutbound::Time { .. })
+    ));
+}

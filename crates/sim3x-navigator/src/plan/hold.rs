@@ -46,6 +46,94 @@ choices!(
     }
 );
 
+/// Progress on the outbound portion of an active holding pattern (sec. 6.7).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct HoldProgress {
+    /// True while flying the outbound portion before turning inbound.
+    pub is_outbound: bool,
+    /// Timed leg target or distance leg flown/target.
+    pub leg: HoldLeg,
+}
+
+/// What measures the outbound leg of an active holding pattern.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum HoldLeg {
+    /// Timed leg, target duration.
+    Time(Seconds),
+    /// Distance leg, distance flown outbound and target length.
+    Distance {
+        /// Distance flown on the outbound leg so far.
+        flown: Miles,
+        /// Target outbound length.
+        target: Miles,
+    },
+}
+
+/// What is displayed for an active holding pattern's outbound timer or distance (sec. 6.7).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum HoldShown {
+    /// Elapsed outbound seconds on a timed hold.
+    Time {
+        /// Elapsed time on the outbound leg.
+        elapsed_s: f64,
+        /// True while flying outbound before turning inbound.
+        is_outbound: bool,
+    },
+    /// Distance flown outbound on a distance-based hold.
+    Distance {
+        /// Distance flown outbound so far.
+        flown: Miles,
+        /// True while flying outbound before turning inbound.
+        is_outbound: bool,
+    },
+}
+
+/// Tracks elapsed outbound time on a timed holding pattern (sec. 6.7).
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub(crate) struct HoldTimer {
+    is_running: bool,
+    elapsed_s: f64,
+}
+
+impl HoldTimer {
+    /// Advances the timer while flying outbound on a timed hold, resetting otherwise.
+    pub(crate) fn follow(&mut self, progress: Option<HoldProgress>, step_s: f64) {
+        match progress {
+            Some(HoldProgress {
+                is_outbound: true,
+                leg: HoldLeg::Time(_),
+            }) => {
+                if !self.is_running {
+                    self.elapsed_s = 0.0;
+                    self.is_running = true;
+                }
+                self.elapsed_s += step_s;
+            }
+            _ => {
+                self.is_running = false;
+                self.elapsed_s = 0.0;
+            }
+        }
+    }
+
+    /// What should be displayed for `progress`, if a holding pattern is active.
+    pub(crate) const fn shown(self, progress: Option<HoldProgress>) -> Option<HoldShown> {
+        let Some(progress) = progress else {
+            return None;
+        };
+        Some(match progress.leg {
+            HoldLeg::Time(_) => HoldShown::Time {
+                elapsed_s: self.elapsed_s,
+                is_outbound: progress.is_outbound,
+            },
+            HoldLeg::Distance { flown, .. } => HoldShown::Distance {
+                flown,
+                is_outbound: progress.is_outbound,
+            },
+        })
+    }
+}
+
 /// Whose waypoint has the hold.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum HoldAt {
@@ -53,14 +141,19 @@ pub enum HoldAt {
     Point(PlanPoint),
     /// That on the page for a direct course.
     Direct(Waypoint),
+    /// The aircraft's present position (`P.POS`).
+    PresentPosition,
 }
 
 impl HoldAt {
     /// What the waypoint is called.
-    pub const fn name(self) -> PointName {
+    pub fn name(self) -> PointName {
         match self {
             Self::Point(point) => point.ident,
             Self::Direct(waypoint) => waypoint.ident,
+            Self::PresentPosition => {
+                crate::text::Text::new("P.POS").unwrap_or(crate::text::Text::EMPTY)
+            }
         }
     }
 }
@@ -210,6 +303,27 @@ impl Navigator {
         self.open(PlanPage::Hold(HoldAt::Point(point), page));
     }
 
+    /// Opens it for the aircraft's present position (`P.POS`), defaulting to the current heading
+    /// or track in the crew's angle mode.
+    pub(super) fn open_present_hold(&mut self) {
+        let track = self
+            .position()
+            .and_then(|report| report.track)
+            .and_then(|track| self.angle(track))
+            .map(|angle| angle.direction);
+        let heading = match self.memory.settings.units.angle {
+            crate::units::NavAngle::Magnetic => self.inputs.heading,
+            _ => self
+                .true_heading()
+                .and_then(|heading| self.angle(heading))
+                .map(|angle| angle.direction),
+        };
+        self.open(PlanPage::Hold(
+            HoldAt::PresentPosition,
+            HoldPage::first(heading.or(track)),
+        ));
+    }
+
     /// Opens it for the waypoint on the page for a direct course, with the course to it
     /// (fig. 5-12) or with what was loaded there.
     pub(super) fn open_direct_hold(&mut self, direct: DirectPage) -> Result<(), Refused> {
@@ -252,6 +366,9 @@ impl Navigator {
                 return Ok(());
             }
             HoldTouch::Preview => {
+                if at == HoldAt::PresentPosition {
+                    return Err(Refused::KeyInhibited);
+                }
                 let hold = self.hold_of(&page).ok_or(Refused::KeyInhibited)?;
                 self.open_preview(PreviewWay::Hold(at, hold));
                 return Ok(());
@@ -286,6 +403,7 @@ impl Navigator {
         let hold = self.hold_of(&page).ok_or(Refused::KeyInhibited)?;
         match at {
             HoldAt::Point(point) => self.request(PlanRequest::HoldAt(point, hold)),
+            HoldAt::PresentPosition => self.request(PlanRequest::HoldHere(hold)),
             HoldAt::Direct(_) => {
                 self.session.pages.back();
                 if let Page::Plan(PlanPage::Direct(direct)) = &mut self.session.pages.shown {

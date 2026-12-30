@@ -28,6 +28,7 @@ fn active_leg(phase: &str) -> Leg {
             enroute: Seconds::new(900.0).ok(),
             destination: None,
         }),
+        hold: None,
     }
 }
 

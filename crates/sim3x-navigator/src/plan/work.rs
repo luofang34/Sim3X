@@ -337,6 +337,7 @@ impl Navigator {
             PlanKey::Catalog => self.catalog().is_some(),
             PlanKey::Store => self.catalog().is_some_and(|catalog| catalog.can_store),
             PlanKey::DataFields => true,
+            PlanKey::HoldHere => self.position().is_some(),
         }
     }
 
@@ -367,6 +368,10 @@ impl Navigator {
                 Ok(())
             }
             PlanKey::Store => self.store_plan(),
+            PlanKey::HoldHere => {
+                self.open_present_hold();
+                Ok(())
+            }
         }
     }
 

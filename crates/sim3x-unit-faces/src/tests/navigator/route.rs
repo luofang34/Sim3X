@@ -205,6 +205,7 @@ pub(super) fn leg() -> Leg {
                 enroute: seconds(4_800.0),
             }),
         }),
+        hold: None,
     }
 }
 

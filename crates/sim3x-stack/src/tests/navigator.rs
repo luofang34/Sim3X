@@ -352,6 +352,7 @@ fn dead_reckoning_is_reported_to_the_display() {
             enroute: sim3x_lines::Seconds::new(900.0).ok(),
             destination: None,
         }),
+        hold: None,
     };
     let mut bench = bench();
     bench.told.navigator.leg = Some(leg);

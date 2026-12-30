@@ -2,8 +2,8 @@
 
 use sim_glass::{Canvas, PageCaps, Point, Rect, Rgba8, Theme, pt};
 use sim3x_navigator::{
-    BeginView, EndView, Field, FieldView, GuidanceShown, GuidanceTouch, GuidanceView, LegBegin,
-    LegView, NeedleView, ToFrom, Touch,
+    BeginView, EndView, Field, FieldView, GuidanceShown, GuidanceTouch, GuidanceView, HoldShown,
+    LegBegin, LegView, NeedleView, ToFrom, Touch,
 };
 
 use super::entries::frame;
@@ -111,6 +111,9 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, page: &GuidanceView, writing: &Writi
             if let Some(leg) = &page.leg {
                 points(canvas, leg);
             }
+            if let Some(hold) = page.hold {
+                hold_status(canvas, pt(271.0, 182.0), hold);
+            }
             indicator(canvas, page.needle.as_ref());
         }
         GuidanceView::Menu => title(canvas, GuidanceView::MENU),
@@ -174,6 +177,40 @@ fn point(canvas: &mut Canvas<'_>, centre: Point, shown: &EndView, (room, colour)
     canvas.text_fitted(pt(centre.x - disc / 2.0, centre.y), style, room, ident);
     let at = pt(centre.x + (wide + 1.0) / 2.0, centre.y);
     fix_disc(canvas, at, fix, colour);
+}
+
+/// Formats and draws the active hold outbound timer or distance (sec. 6.7).
+pub(super) fn hold_text(hold: HoldShown) -> (String, Rgba8) {
+    match hold {
+        HoldShown::Time {
+            elapsed_s,
+            is_outbound,
+        } => {
+            let total = elapsed_s.max(0.0).floor() as u32;
+            let words = format!("HLD {}:{:02}", total / 60, total % 60);
+            let colour = if is_outbound {
+                Theme::MAGENTA
+            } else {
+                Theme::WHITE
+            };
+            (words, colour)
+        }
+        HoldShown::Distance { flown, is_outbound } => {
+            let words = format!("HLD {:.1} NM", flown.get());
+            let colour = if is_outbound {
+                Theme::MAGENTA
+            } else {
+                Theme::WHITE
+            };
+            (words, colour)
+        }
+    }
+}
+
+fn hold_status(canvas: &mut Canvas<'_>, at: Point, hold: HoldShown) {
+    let (words, colour) = hold_text(hold);
+    let style = bold(PageCaps::SMALL, colour);
+    canvas.text(at, style, &words);
 }
 
 /// The scale with the needle and the flag that tells to or from (sec. 6). Without guidance

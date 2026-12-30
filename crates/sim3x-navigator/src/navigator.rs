@@ -13,7 +13,7 @@ use crate::map::MapLook;
 use crate::memory::Memory;
 use crate::message::{Messages, Told};
 use crate::pages::{Page, Pages, StartPage};
-use crate::plan::PlanRequest;
+use crate::plan::{HoldTimer, PlanRequest};
 use crate::position::{Fix, Navigation};
 use crate::radios::tuner::Tuner;
 use crate::scroll::Scroll;
@@ -97,6 +97,8 @@ pub(crate) struct Session {
     pub(crate) draft: ReminderDraft,
     /// The waypoint that the crew makes or changes.
     pub(crate) own_waypoint: Option<UserDraft>,
+    /// Outbound hold timer (sec. 6.7).
+    pub(crate) hold_timer: HoldTimer,
 }
 
 impl Session {
@@ -136,6 +138,7 @@ impl Session {
             trip_plan: TripPlan::default(),
             draft: ReminderDraft::default(),
             own_waypoint: None,
+            hold_timer: HoldTimer::default(),
         }
     }
 }
@@ -219,6 +222,8 @@ impl Navigator {
         self.follow_prediction();
         self.follow_messages();
         self.follow_hold();
+        let hold = inputs.leg.as_ref().and_then(|leg| leg.hold);
+        self.session.hold_timer.follow(hold, step_s);
     }
 
     fn lose_power(&mut self) {

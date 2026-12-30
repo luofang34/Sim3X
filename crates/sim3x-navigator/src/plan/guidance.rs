@@ -19,7 +19,7 @@ use crate::scroll::Scroll;
 use crate::system::Setting;
 use crate::text::Text;
 
-use super::{LegCourse, PlanRequest, PointName};
+use super::{HoldProgress, LegCourse, PlanRequest, PointName};
 
 choices!(
     /// What the course indicator of the aircraft shows of this unit (sec. 8.4).
@@ -44,6 +44,8 @@ pub struct Leg {
     pub sequence: Sequence,
     /// How the aircraft is guided along it. None while nobody knows where it is.
     pub guidance: Option<Guidance>,
+    /// Outbound timing or distance state when actively flying a holding pattern (sec. 6.7).
+    pub hold: Option<HoldProgress>,
 }
 
 /// What a leg leads to.

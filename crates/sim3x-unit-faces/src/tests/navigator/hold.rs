@@ -115,9 +115,23 @@ pub(super) fn shots() -> Shots {
     press(&mut set, Touch::Enter);
     vec![
         ("plan_hold_set".to_owned(), set),
+        ("plan_hold_present_pos".to_owned(), at_present_pos()),
         ("plan_direct_hold".to_owned(), loaded_at_direct()),
         ("plan_hold_preview".to_owned(), pictured()),
     ]
+}
+
+fn at_present_pos() -> Bench {
+    let mut bench = planning();
+    bench.inputs.heading = Some(sim3x_lines::Direction::new(270.0).unwrap());
+    bench.wait(0.25);
+    press(&mut bench, Touch::Plan(PlanTouch::Menu));
+    press_word(
+        &mut bench,
+        "Hold at",
+        PlanTouch::Key(sim3x_navigator::PlanKey::HoldHere),
+    );
+    bench
 }
 
 // Fig. 4-30.
@@ -186,4 +200,14 @@ fn a_direct_course_with_a_hold_says_so_on_its_key() {
     assert_eq!(holds(&page), 2);
     assert_eq!(page.word("221\u{b0}").colour, Theme::CYAN);
     press_word(&mut bench, "Activate", direct(DirectTouch::Activate));
+}
+
+#[test]
+fn present_position_hold_dialog_disables_preview() {
+    let bench = at_present_pos();
+    let page = ink(&bench);
+    assert!(page.says("Hold At Present Pos"));
+    assert_eq!(page.word("Hold E of P.POS").colour, Theme::WHITE);
+    assert_eq!(page.word("Preview").colour, Theme::DISABLED);
+    assert_eq!(page.word("Load Hold").colour, Theme::WHITE);
 }

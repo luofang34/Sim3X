@@ -5,8 +5,8 @@ use crate::name::NameEntry;
 use crate::navigator::Navigator;
 use crate::number::NumberEntry;
 use crate::plan::{
-    Beside, IDENT_PLACES, PLAN_IN_VIEW, Place, PlanColumn, PlanKey, PlanNumber, PlanPage,
-    PlanPoint, PlanQuestion, PlanRow, PointName, RowKind, Waypoint, WaypointKey,
+    Beside, HoldShown, IDENT_PLACES, PLAN_IN_VIEW, Place, PlanColumn, PlanKey, PlanNumber,
+    PlanPage, PlanPoint, PlanQuestion, PlanRow, PointName, RowKind, Waypoint, WaypointKey,
 };
 use crate::procedures::{ApproachFix, LoadedProcedure, ProcedureKind};
 use crate::scroll::Scroll;
@@ -75,6 +75,8 @@ pub struct PlanListView {
     pub direct: Option<Waypoint>,
     /// What the two columns of figures show.
     pub columns: [PlanColumn; 2],
+    /// Outbound timer or distance while actively flying a holding pattern (sec. 6.7).
+    pub hold: Option<HoldShown>,
     /// Those in view.
     pub lines: [Option<PlanLine>; PLAN_IN_VIEW],
 }
@@ -386,6 +388,10 @@ impl Navigator {
             ends: plan.map_or([Text::EMPTY; 2], |plan| plan.ends),
             direct: plan.and_then(|plan| plan.direct),
             columns,
+            hold: self
+                .session
+                .hold_timer
+                .shown(self.leg().and_then(|leg| leg.hold)),
             lines: core::array::from_fn(line),
         }
     }

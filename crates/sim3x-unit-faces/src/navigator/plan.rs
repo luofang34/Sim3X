@@ -175,7 +175,7 @@ fn list(canvas: &mut Canvas<'_>, page: &PlanListView, writing: &Writing) {
         match shown {
             PlanLine::Point(shown) => {
                 frame(canvas, line(nth));
-                of_plan(canvas, nth, &shown, writing);
+                of_plan(canvas, nth, &shown, page.hold, writing);
             }
             PlanLine::Head(HeadLine {
                 head: Head::Procedure(kind, loaded),
@@ -215,7 +215,13 @@ fn branches(canvas: &mut Canvas<'_>, page: &PlanListView) {
 }
 
 /// A point of the plan with its figures. The one to which the aircraft flies is magenta.
-fn of_plan(canvas: &mut Canvas<'_>, nth: usize, shown: &PointLine, writing: &Writing) {
+fn of_plan(
+    canvas: &mut Canvas<'_>,
+    nth: usize,
+    shown: &PointLine,
+    hold: Option<sim3x_navigator::HoldShown>,
+    writing: &Writing,
+) {
     let is_next = matches!(shown.leg, Some(LegMark::To | LegMark::Direct));
     let of = |colour| if is_next { Theme::MAGENTA } else { colour };
     let place = point(nth, shown);
@@ -246,6 +252,14 @@ fn of_plan(canvas: &mut Canvas<'_>, nth: usize, shown: &PointLine, writing: &Wri
         style,
         &marks.join(" "),
     );
+    if is_next
+        && shown.kind == RowKind::Hold
+        && let Some(hold) = hold
+    {
+        let (words, colour) = super::guidance::hold_text(hold);
+        let style = bold(PageCaps::SMALL, colour).right();
+        canvas.text_fitted(pt(place.right() - 8.0, place.y + 20.0), style, 96.0, &words);
+    }
     columns::figures(canvas, place.y, &shown.values, is_next, writing);
 }
 
@@ -339,6 +353,7 @@ fn of_menu(page: &PlanMenuView) -> Vec<Key> {
             PlanKey::Preview => place(0, 1),
             PlanKey::ParallelTrack => place(1, 1),
             PlanKey::Invert => place(2, 1),
+            PlanKey::HoldHere => place(0, 2),
             PlanKey::DataFields => {
                 let [left, right] = [place(1, 2), place(2, 2)];
                 Rect::centred(
