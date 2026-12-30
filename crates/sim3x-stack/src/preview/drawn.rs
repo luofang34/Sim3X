@@ -137,7 +137,8 @@ impl Drawn {
         let ways = once(way).chain(asides).zip(points.iter().zip(&lines));
         let ways = ways.enumerate();
         let marks = ways.flat_map(|(nth, (way, told))| marks(way, told, &sheet, nth > 0));
-        let mut marks = marks.filter(|mark| is_on(window, [mark.at; 2]));
+        let marks = marks.filter(|mark| is_on(window, [mark.at; 2]));
+        let mut marks = once_each(marks).into_iter();
         let lined = lines.iter().enumerate();
         let mut corners = lined.flat_map(|(nth, lines)| {
             let corners = corners(lines, &sheet, window).into_iter();
@@ -192,6 +193,20 @@ impl Drawn {
             ..self.map
         }
     }
+}
+
+/// These without those that are there already: a point that is passed twice, such as that of a hold
+/// before an approach and after it, has one sign and one name.
+fn once_each(marks: impl Iterator<Item = PreviewMark>) -> Vec<PreviewMark> {
+    let mut each: Vec<PreviewMark> = Vec::new();
+    for mark in marks {
+        let is_it =
+            |other: &PreviewMark| other.at == mark.at && other.point.ident == mark.point.ident;
+        if !each.iter().any(is_it) {
+            each.push(mark);
+        }
+    }
+    each
 }
 
 /// The points of `way`, which has these rows and lines: the one that is flown to, its ends and
