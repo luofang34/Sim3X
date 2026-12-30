@@ -20,7 +20,7 @@ use crate::text::Text;
 use crate::user::UserPage;
 
 /// How many pages the way back holds. No way down is longer.
-const DEPTH: usize = 18;
+const DEPTH: usize = 22;
 
 /// A page, with what was done on it.
 #[derive(Debug, Clone, Copy, PartialEq)]

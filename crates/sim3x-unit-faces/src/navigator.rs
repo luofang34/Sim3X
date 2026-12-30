@@ -40,6 +40,7 @@ mod settings;
 mod signs;
 mod sky;
 mod slider;
+mod sought;
 mod start;
 mod trip_plan;
 mod user;

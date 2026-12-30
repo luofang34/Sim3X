@@ -10,7 +10,7 @@ use crate::name::NameEntry;
 use crate::navigator::Navigator;
 use crate::nearest::NearestPage;
 use crate::pages::{Dial, Draft, Page, Pending, Purpose};
-use crate::plan::PlanPage;
+use crate::plan::{FindPage, PlanPage};
 use crate::radios::OwnFrequency;
 use crate::scroll::Scroll;
 use crate::stations::{ENTRIES, Entry, Filter, Offer};
@@ -47,7 +47,7 @@ impl Navigator {
                 if matches!(
                     self.session.pages.shown,
                     Page::OwnName(..)
-                        | Page::Plan(PlanPage::Ident(_))
+                        | Page::Plan(PlanPage::Ident(_) | PlanPage::Find(_, FindPage::Words(..)))
                         | Page::Utilities(UtilityPage::Reminders(ReminderPage::Words(_)))
                         | Page::User(UserPage::Name(_))
                 ) =>
@@ -58,6 +58,7 @@ impl Navigator {
             }
             Touch::Sign(sign) => match &mut self.session.pages.shown {
                 Page::OwnName(_, entry) => entry.sign(sign),
+                Page::Plan(PlanPage::Find(_, FindPage::Words(_, entry))) => entry.sign(sign),
                 // An identifier has no blanks.
                 Page::Plan(PlanPage::Ident(page)) if sign != ' ' => page.entry.sign(sign),
                 Page::Utilities(page) => page.words_mut().ok_or(Refused::KeyInhibited)?.sign(sign),

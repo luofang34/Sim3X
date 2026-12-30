@@ -17,6 +17,7 @@ mod prediction;
 mod preview;
 mod procedures;
 mod settings;
+mod sought;
 mod stretch;
 mod trip;
 mod user;

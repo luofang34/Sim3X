@@ -6,8 +6,8 @@ use sim3x_navigator::{
     Action, AirwayRows, CatalogLine, CatalogView, DescentView, DirectList, DirectView, FuelView,
     GuidanceView, Head, InfoView, Key, Line, NearestList, NearestView, PageView, PlacedBy,
     PlanLine, PlanListView, PlanPageView, PreviewOf, ProcedureList, ProceduresView, RemindersView,
-    Right, RowKind, Screen, StretchList, StretchMode, StretchView, TimerDirection, Touch,
-    TripPlanView, UserQuestion, UserView, UtilitiesView, WaypointKind, WindowView,
+    Right, RowKind, Screen, SoughtView, StretchList, StretchMode, StretchView, TimerDirection,
+    Touch, TripPlanView, UserQuestion, UserView, UtilitiesView, WaypointKind, WindowView,
 };
 
 use super::Shots;
@@ -351,6 +351,7 @@ fn kind_of_plan(page: &PlanPageView) -> String {
             if page.has_several { "_several" } else { "" },
         ),
         PlanPageView::Several(_) => "several".to_owned(),
+        PlanPageView::Find(page) => kind_of_sought(page),
         PlanPageView::Direct(page) => match page {
             DirectView::Waypoint { chosen: None, .. } => "direct_empty",
             DirectView::Waypoint { .. } => "direct_waypoint",
@@ -388,6 +389,23 @@ fn kind_of_plan(page: &PlanPageView) -> String {
         .filter(|sign| sign.is_alphanumeric() || "_ ".contains(*sign));
     let name: String = signs.collect();
     format!("plan_{}", name.replace(' ', "_").to_lowercase())
+}
+
+/// The same for a page that finds a waypoint without its identifier.
+fn kind_of_sought(page: &SoughtView) -> String {
+    match page {
+        SoughtView::Menu => "find".to_owned(),
+        SoughtView::Words(page) => {
+            let state = if page.entry.is_changed() {
+                "_entered"
+            } else {
+                ""
+            };
+            let keys = page.keys.name.len();
+            format!("find_by_{}_{keys}{state}", page.label())
+        }
+        SoughtView::List(page) => format!("find_{:?}", page.source),
+    }
 }
 
 /// The same for a page with the plans in memory.
