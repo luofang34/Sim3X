@@ -25,6 +25,7 @@ mod planning;
 mod prediction;
 mod preview;
 mod procedures;
+mod refused;
 mod reminders;
 mod route;
 mod slider;
@@ -64,6 +65,7 @@ pub(super) fn shots(faces: &mut UnitFaces) -> Vec<(String, UnitFrame)> {
         hold::shots,
         airway::shots,
         preview::shots,
+        picture::shots,
         banner::shots,
         utilities::shots,
         air::shots,

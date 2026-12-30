@@ -9,9 +9,9 @@ use sim3x_navigator::{
 };
 
 use super::bench::Bench;
-use super::ink;
 use super::procedures::{opened, press_word, procedures, work};
 use super::route::text;
+use super::{Shots, ink};
 use crate::navigator::AIRWAY;
 
 /// A row of the list, and where its point lies, nautical miles from the middle of the map.
@@ -62,7 +62,7 @@ fn climb(ident: &str, degrees: f64, at: [f32; 2]) -> Row {
     (heading(ident, degrees).0, Some(at))
 }
 
-/// The points of fig. 6-20, and those of fig. 6-6 with a turn onto a heading.
+/// The points of fig. 6-20 and 6-13, and those of fig. 6-6 with a turn onto a heading.
 fn rows(key: &str) -> Vec<Row> {
     if key.starts_with("RNAV") || key.starts_with("ILS") || key.starts_with("VOR") {
         return vec![
@@ -74,6 +74,20 @@ fn rows(key: &str) -> Vec<Row> {
             climb("4700FT", 268.0, [-14.0, 0.0]),
             fix("UYEME", [-23.0, 11.0], ApproachFix::MissedHold),
             (row(text("UYEME"), RowKind::Hold), None),
+        ];
+    }
+    if key.starts_with("MOTIF") {
+        let station = |ident, at, kind| {
+            let (row, at) = point(ident, at);
+            let kind = RowKind::Waypoint(kind);
+            (PreviewRow { kind, ..row }, at)
+        };
+        return vec![
+            station("BDF", [-7.0, -5.0], WaypointKind::Vor),
+            point("MOTIF", [1.0, -4.5]),
+            point("MINOK", [2.5, -1.0]),
+            station("JOT", [3.5, 1.5], WaypointKind::Vor),
+            station("KMDW", [6.0, 5.0], WaypointKind::Airport),
         ];
     }
     vec![
@@ -149,6 +163,22 @@ fn of_approach() -> Bench {
     bench
 }
 
+/// The picture of the arrival for all runways by way of DRYAD.
+fn of_arrival() -> Bench {
+    let mut bench = opened(procedures());
+    let kind = ProcedureTouch::Kind(ProcedureKind::Arrival);
+    work(&mut bench, "Arrival", kind);
+    let list = ProcedureTouch::Selection(SelectionKey::Procedure);
+    work(&mut bench, "Arrival", list);
+    work(&mut bench, "MOTIF3", ProcedureTouch::Choose(2));
+    let transition = ProcedureTouch::Selection(SelectionKey::Transition);
+    work(&mut bench, "Transition", transition);
+    work(&mut bench, "DRYAD", ProcedureTouch::Choose(1));
+    let preview = ProcedureTouch::Selection(SelectionKey::Preview);
+    work(&mut bench, "Preview", preview);
+    bench
+}
+
 /// The picture of the departure from runway 25 by way of DRYAD.
 fn of_departure() -> Bench {
     let mut bench = opened(procedures());
@@ -162,16 +192,28 @@ fn of_departure() -> Bench {
     bench
 }
 
+/// The three of them.
+pub(super) fn shots() -> Shots {
+    vec![
+        ("plan_preview_satellite".to_owned(), of_approach()),
+        ("plan_preview_departure".to_owned(), of_departure()),
+        ("plan_preview_arrival".to_owned(), of_arrival()),
+    ]
+}
+
 /// Fig. 6-20.
 #[test]
 fn the_points_of_an_approach_have_the_discs_of_what_they_are_for() {
     let mut bench = of_approach();
     let page = ink(&bench);
-    for word in ["RNAV 26", " GPS ", "LPV - Vectors", "Sequence", "Hold"] {
-        assert!(
-            page.says(word) || page.says(&format!("KTWF - {word}")),
-            "{word}"
-        );
+    for word in [
+        "KTWF - RNAV 26",
+        " GPS ",
+        "LPV - Vectors",
+        "Sequence",
+        "Hold",
+    ] {
+        assert!(page.says(word), "{word}");
     }
     let list = |word: &str| {
         let words = page.words.iter().filter(|it| it.text == word);
@@ -223,7 +265,7 @@ fn the_points_of_an_approach_have_the_discs_of_what_they_are_for() {
 fn a_departure_stands_beside_its_map_with_its_arcs() {
     let mut bench = of_departure();
     let page = ink(&bench);
-    assert!(page.says("KTWF RW25.SNAKO1.DRYAD") || page.says("KSLE RW25.SNAKO1.DRYAD"));
+    assert!(page.says("KSLE RW25.SNAKO1.DRYAD"));
     let turn = page.word("HDG 285\u{b0}").over;
     assert!(AIRWAY[0].contains(turn.centre()), "{turn:?}");
     // The altitude also stands where it is reached.

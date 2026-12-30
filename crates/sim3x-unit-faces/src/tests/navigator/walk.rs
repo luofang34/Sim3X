@@ -429,8 +429,7 @@ fn kind_of_catalog(page: &CatalogView) -> String {
 
 /// Each page once, with a unit that shows it.
 pub(super) fn pages() -> Shots {
-    let mut found: Shots = Vec::new();
-    let mut waiting = VecDeque::from([
+    pages_from([
         Bench::starting(),
         Bench::new(),
         nav_side(),
@@ -441,7 +440,13 @@ pub(super) fn pages() -> Shots {
         procedures::hold(),
         with_airway(AirwayRows::Whole, 2),
         banner::in_plan(3),
-    ]);
+    ])
+}
+
+/// Each page that a finger finds from where the `first` ones are.
+pub(super) fn pages_from(first: impl IntoIterator<Item = Bench>) -> Shots {
+    let mut found: Shots = Vec::new();
+    let mut waiting: VecDeque<Bench> = first.into_iter().collect();
     while let Some(bench) = waiting.pop_front() {
         let kind = kind(&bench.unit.screen().unwrap());
         if found.iter().any(|(known, _)| *known == kind) {

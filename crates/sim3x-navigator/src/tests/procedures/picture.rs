@@ -8,12 +8,18 @@ const WAY: usize = 1;
 
 /// The page of an approach with everything chosen.
 fn chosen() -> Bench {
-    let mut bench = selecting();
+    let mut bench = opened(nothing_loaded());
+    choose(&mut bench);
+    bench
+}
+
+/// Chooses it, from the page with the procedures of the plan.
+fn choose(bench: &mut Bench) {
+    bench.do_it(ProcedureTouch::Kind(ProcedureKind::Approach));
     bench.select(SelectionKey::Procedure);
     bench.do_it(ProcedureTouch::Choose(0));
     bench.select(SelectionKey::Transition);
     bench.do_it(ProcedureTouch::Choose(WAY));
-    bench
 }
 
 fn way() -> ProcedureWay {
@@ -82,6 +88,28 @@ fn an_approach_is_looked_at_and_activated_from_its_picture() {
     assert!(matches!(page, PageView::Planning(PlanPageView::List(_))));
     bench.touch(Touch::Back).unwrap();
     assert!(matches!(bench.view().page, PageView::Home(_)));
+}
+
+#[test]
+fn its_picture_stays_while_another_request_waits() {
+    let mut bench = chosen();
+    bench.select(SelectionKey::Load);
+    bench.touch(Touch::Back).unwrap();
+    bench.touch(Touch::Home(HomeKey::Procedures)).unwrap();
+    choose(&mut bench);
+    let page = looked_at(&mut bench);
+    let key = SelectionKey::LoadAndActivate;
+    let touch = ProcedureTouch::Selection(key);
+    assert_eq!(bench.of_procedures(touch), REFUSED);
+    let shown = PageView::Planning(PlanPageView::Preview(page));
+    assert_eq!(bench.view().page, shown);
+    let load = |activates| {
+        let way = way();
+        Some(ProcedureRequest::Load { way, activates })
+    };
+    assert_eq!(bench.requested(), load(false), "the first is not lost");
+    bench.select(key);
+    assert_eq!(bench.requested(), load(true));
 }
 
 /// Fig. 6-6 and 6-13.

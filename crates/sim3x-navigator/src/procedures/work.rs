@@ -280,7 +280,7 @@ impl Navigator {
             return Err(Refused::KeyInhibited);
         };
         let key = self.key_of_preview(selection.kind);
-        if touch != ProcedureTouch::Selection(key) || !self.session.pages.back() {
+        if touch != ProcedureTouch::Selection(key) {
             return Err(Refused::KeyInhibited);
         }
         self.work_selection(key, &selection)
@@ -292,6 +292,10 @@ impl Navigator {
         let request = ProcedureRequest::Load { way, activates };
         self.ask_for(PlanRequest::Procedure(request))?;
         self.session.asks_hold = activates;
+        if matches!(self.session.pages.shown, Page::Plan(PlanPage::Preview(_))) {
+            // The page on which it was put together lies behind its picture.
+            self.session.pages.back();
+        }
         while matches!(self.session.pages.shown, Page::Procedures(_)) {
             if !self.session.pages.back() {
                 break;
