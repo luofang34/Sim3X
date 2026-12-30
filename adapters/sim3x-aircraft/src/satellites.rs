@@ -3,7 +3,7 @@
 
 use glam::{DMat3, DVec3};
 use sim_geo::{Geodetic, LocalFrame, geodetic_to_ecef};
-use sim3x_avionics::sensed::Satellite;
+use sim3x_avionics::sensed::{Reception, Satellite};
 use sim3x_navigator::SkyAsked;
 
 const PLANES: u8 = 6;
@@ -29,8 +29,13 @@ pub(crate) fn in_view(antenna: Geodetic, utc_s: f64, fix: bool) -> Vec<Satellite
                 prn: index + 1,
                 elevation_deg: elevation_deg as f32,
                 azimuth_deg: sight.y.atan2(sight.x).to_degrees().rem_euclid(360.0) as f32,
-                signal: (0.25 + 0.7 * elevation_deg.to_radians().sin()) as f32,
-                used: fix && elevation_deg >= MASK_DEG,
+                signal_db_hz: Some((12.5 + 35.0 * elevation_deg.to_radians().sin()) as f32),
+                reception: if fix && elevation_deg >= MASK_DEG {
+                    Reception::Used
+                } else {
+                    Reception::Ready
+                },
+                is_corrected: false,
             })
         })
         .collect()

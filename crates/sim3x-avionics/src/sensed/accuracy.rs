@@ -41,12 +41,17 @@ impl Sensed {
 
 /// How many times the error of a distance to a satellite is in the position over the ground,
 /// for a receiver that finds the time from the same satellites. None where those of `satellites`
-/// that are in use are too few for a height, or stand too close to one plane.
+/// on which it rests are too few for a height, or stand too close to one plane.
 #[must_use]
 pub fn horizontal_dilution<'a>(
     satellites: impl Iterator<Item = &'a Satellite> + Clone,
 ) -> Option<f64> {
-    let used = || satellites.clone().filter(|seen| seen.used).map(toward);
+    let used = || {
+        satellites
+            .clone()
+            .filter(|seen| seen.gives_distance())
+            .map(toward)
+    };
     let count = used().count();
     if count < FOR_HEIGHT {
         return None;

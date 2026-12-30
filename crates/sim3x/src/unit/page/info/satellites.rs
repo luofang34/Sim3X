@@ -6,6 +6,7 @@ use sim_glass::{Canvas, PageCaps, Point, Rect, Rgba8, Theme, Ui, polar, pt};
 
 use sim3x_avionics::Suite;
 use sim3x_avionics::calendar;
+use sim3x_avionics::sensed::{Reception, Satellite};
 use sim3x_avionics::suite::settings::TimeFormat;
 
 use super::super::super::act::Act;
@@ -38,7 +39,27 @@ const PARTS: u8 = 7;
 const BARS: usize = 12;
 /// A bar at its sides and in its middle, of a satellite that is used and of another.
 const USED: [Rgba8; 2] = [Rgba8::rgb(0, 134, 52), Theme::GREEN];
-const HEARD: [Rgba8; 2] = [Rgba8::rgb(104, 106, 108), Rgba8::rgb(172, 174, 176)];
+const USABLE: [Rgba8; 2] = [Rgba8::rgb(104, 106, 108), Rgba8::rgb(172, 174, 176)];
+
+/// The three stages in which the page shows how far the receiver has come with a satellite.
+enum Stage {
+    /// There is no bar.
+    Sought,
+    /// The bar is gray.
+    Usable,
+    /// The bar is green.
+    Used,
+}
+
+/// The guide has a gray bar only once the data are collected. It has no stage for a satellite that
+/// contradicts the others: assumed to be gray, since the receiver has its data.
+fn stage(satellite: &Satellite) -> Stage {
+    match satellite.reception {
+        Reception::Sought | Reception::Collecting => Stage::Sought,
+        Reception::Excluded | Reception::Ready => Stage::Usable,
+        Reception::Used => Stage::Used,
+    }
+}
 
 /// The time with its seconds, as the pilot has set the clock up, and the half of the day.
 fn time(suite: &Suite, utc_s: f64) -> (String, &'static str) {
@@ -129,10 +150,10 @@ fn sky(ui: &mut Ui<'_, '_, Act>, suite: &Suite, centre: Point, radius: f32) {
     for satellite in &suite.sensed.satellites {
         let out = radius * (1.0 - satellite.elevation_deg / 90.0).clamp(0.0, 1.0);
         let at = polar(centre, out, satellite.azimuth_deg.to_radians());
-        let (ground, letters) = match (satellite.used, satellite.signal > 0.0) {
-            (true, _) => (Theme::GREEN, Theme::BLACK),
-            (false, true) => (Theme::DISABLED, Theme::BLACK),
-            (false, false) => (Theme::BLACK, Theme::LABEL),
+        let (ground, letters) = match stage(satellite) {
+            Stage::Used => (Theme::GREEN, Theme::BLACK),
+            Stage::Usable => (Theme::DISABLED, Theme::BLACK),
+            Stage::Sought => (Theme::BLACK, Theme::LABEL),
         };
         let [wide, tall] = SQUARE;
         ui.canvas.fill(Rect::centred(at, wide, tall), ground);
@@ -141,8 +162,7 @@ fn sky(ui: &mut Ui<'_, '_, Act>, suite: &Suite, centre: Point, radius: f32) {
     }
 }
 
-/// A bar of the strength of each satellite: none while the receiver looks for it, gray
-/// when it could be used, green when it is.
+/// A bar of the strength of each satellite that the receiver has.
 fn signals(ui: &mut Ui<'_, '_, Act>, suite: &Suite, area: Rect) {
     let heard = &suite.sensed.satellites;
     let count = heard.len().max(BARS);
@@ -162,11 +182,14 @@ fn signals(ui: &mut Ui<'_, '_, Act>, suite: &Suite, area: Rect) {
             continue;
         };
         ui.canvas.text(at, style, &format!("{:02}", satellite.prn));
-        let tall = area.h * satellite.signal.clamp(0.0, 1.0);
-        if tall > 0.0 {
-            let bar = Rect::new(x, area.bottom() - tall, wide * FILLED, tall);
-            pillar(ui.canvas, bar, if satellite.used { USED } else { HEARD });
-        }
+        let ink = match stage(satellite) {
+            Stage::Used => USED,
+            Stage::Usable => USABLE,
+            Stage::Sought => continue,
+        };
+        let tall = area.h * satellite.bar();
+        let bar = Rect::new(x, area.bottom() - tall, wide * FILLED, tall);
+        pillar(ui.canvas, bar, ink);
     }
 }
 

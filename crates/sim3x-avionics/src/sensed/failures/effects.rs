@@ -309,10 +309,9 @@ impl SatelliteFailure {
                 report(sensed, Unit::Display, FaultKind::ReceiverService);
             }
             Self::ThreeLeft => {
-                let used = sensed.satellites.iter_mut().filter(|sat| sat.used);
-                for satellite in used.skip(3) {
-                    satellite.used = false;
-                    satellite.signal = 0.0;
+                let satellites = sensed.satellites.iter_mut();
+                for satellite in satellites.filter(|sat| sat.gives_distance()).skip(3) {
+                    *satellite = satellite.unheard();
                 }
                 for fix in fixes(sensed) {
                     (fix.altitude_ft, fix.vertical_fpm) = (None, None);
@@ -326,6 +325,9 @@ impl SatelliteFailure {
                 }
             }
             Self::Corrections => {
+                for satellite in &mut sensed.satellites {
+                    *satellite = satellite.without_corrections();
+                }
                 for fix in fixes(sensed) {
                     fix.augmented = false;
                     fix.accuracy_ft = fix.accuracy_ft.max(UNCORRECTED_FT);
@@ -346,8 +348,7 @@ fn lose_position(sensed: &mut Sensed) {
     sensed.gps = None;
     sensed.utc_s = None;
     for satellite in &mut sensed.satellites {
-        satellite.used = false;
-        satellite.signal = 0.0;
+        *satellite = satellite.unheard();
     }
 }
 

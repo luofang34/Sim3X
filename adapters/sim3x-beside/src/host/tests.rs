@@ -470,7 +470,7 @@ fn a_receiver_with_a_position_hears_the_satellites_that_give_it() {
     bench.fly(1.0);
     let used = |bench: &Bench| {
         let heard = &bench.host.suite().sensed.satellites;
-        heard.iter().filter(|heard| heard.used).count()
+        heard.iter().filter(|heard| heard.gives_distance()).count()
     };
     assert!(used(&bench) >= 5, "{}", used(&bench));
     bench.sensed.gps = None;

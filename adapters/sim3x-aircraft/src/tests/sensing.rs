@@ -5,6 +5,7 @@ use sim_core::{AirframeArticulation, EngineReadout};
 use sim_geo::LocalFrame;
 use sim3x_avionics::aircraft::CoDetector;
 use sim3x_avionics::command::{AudioSwitch, RadioCommand};
+use sim3x_avionics::sensed::Satellite;
 use sim3x_avionics::sensed::failures::{AirDataFailure, Failure, StandbyFailure};
 
 use super::*;
@@ -189,7 +190,10 @@ fn the_sky_holds_enough_satellites_everywhere_all_day() {
         for hour in 0..24 {
             let antenna = Geodetic::from_degrees(latitude, -75.0, 0.0);
             let sky = satellites::in_view(antenna, START_UNIX_S + f64::from(hour) * 3_600.0, true);
-            let used = sky.iter().filter(|satellite| satellite.used).count();
+            let used = sky
+                .iter()
+                .filter(|satellite| satellite.gives_distance())
+                .count();
             assert!(
                 (5..=14).contains(&used),
                 "{used} at {latitude} after {hour} h"
@@ -342,7 +346,9 @@ fn before_the_first_fix_there_is_no_time_of_day() {
     let sensed = &flown.deck.suite.sensed;
     assert_eq!((sensed.utc_s, sensed.gps), (None, None));
     assert!(sensed.attitude.is_some() && sensed.cockpit_lux.is_some_and(|lux| lux > 0.0));
-    assert!(!sensed.satellites.is_empty() && !sensed.satellites.iter().any(|seen| seen.used));
+    assert!(
+        !sensed.satellites.is_empty() && !sensed.satellites.iter().any(Satellite::gives_distance)
+    );
     flown.broken.no_fix = false;
     flown.step();
     let told_s = flown.deck.suite.sensed.utc_s.unwrap();

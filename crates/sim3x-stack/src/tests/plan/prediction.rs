@@ -1,6 +1,6 @@
 //! The sky for which the navigator asks (190-01004-03 Rev. P, sec. 14.3).
 
-use sim3x_avionics::sensed::Satellite;
+use sim3x_avionics::sensed::{Reception, Satellite};
 use sim3x_navigator::{PredictionResult, PredictionTouch, UtilitiesView, UtilityKey, UtilityTouch};
 
 use super::*;
@@ -24,11 +24,11 @@ fn the_unit_judges_the_skies_that_it_is_told() {
     planning.touch(predict(PredictionTouch::Compute));
     let there: Vec<_> = (0..8_u8)
         .map(|nth| Satellite {
-            prn: nth,
+            prn: nth + 1,
             azimuth_deg: f32::from(nth) * 45.0,
             elevation_deg: if nth % 2 == 0 { 20.0 } else { 60.0 },
-            signal: 0.5,
-            used: true,
+            reception: Reception::Used,
+            ..Satellite::default()
         })
         .collect();
     let field = planning.world.named("KTST", planning.at()).remove(0).at;

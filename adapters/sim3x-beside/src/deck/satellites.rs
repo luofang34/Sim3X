@@ -11,7 +11,7 @@ mod tests;
 use std::f64::consts::TAU;
 
 use sim3x_avionics::earth::LatLon;
-use sim3x_avionics::sensed::Satellite;
+use sim3x_avionics::sensed::{GpsFix, Reception, Satellite};
 
 const PLANES: u8 = 6;
 const PER_PLANE: u8 = 5;
@@ -24,11 +24,12 @@ const SIDEREAL_DAY_S: f64 = 86_164.1;
 /// Below this elevation the receiver does not use a satellite, degrees.
 const MASK_DEG: f64 = 7.5;
 
-/// The satellites above the horizon of a receiver that has its position, `at`, at the time
-/// `utc_s`, in order of their numbers.
-pub(super) fn in_view(at: LatLon, utc_s: f64) -> Vec<Satellite> {
-    let (sin_lat, cos_lat) = at.lat_deg.to_radians().sin_cos();
-    let (sin_lon, cos_lon) = at.lon_deg.to_radians().sin_cos();
+/// The satellites above the horizon of a receiver that has a `fix` at the time `utc_s`, in order
+/// of their numbers.
+pub(super) fn in_view(fix: &GpsFix, utc_s: f64) -> Vec<Satellite> {
+    let LatLon { lat_deg, lon_deg } = fix.at;
+    let (sin_lat, cos_lat) = lat_deg.to_radians().sin_cos();
+    let (sin_lon, cos_lon) = lon_deg.to_radians().sin_cos();
     let up = [cos_lat * cos_lon, cos_lat * sin_lon, sin_lat];
     let east = [-sin_lon, cos_lon, 0.0];
     let north = [-sin_lat * cos_lon, -sin_lat * sin_lon, cos_lat];
@@ -39,12 +40,18 @@ pub(super) fn in_view(at: LatLon, utc_s: f64) -> Vec<Satellite> {
         let (above, east, north) = (along(up) - EARTH_RADIUS_M, along(east), along(north));
         let elevation = above.atan2(east.hypot(north));
         let elevation_deg = elevation.to_degrees();
+        let is_high_enough = elevation_deg >= MASK_DEG;
         (elevation_deg > 0.0).then(|| Satellite {
             prn: index + 1,
             elevation_deg: elevation_deg as f32,
             azimuth_deg: east.atan2(north).to_degrees().rem_euclid(360.0) as f32,
-            signal: (0.25 + 0.7 * elevation.sin()) as f32,
-            used: elevation_deg >= MASK_DEG,
+            signal_db_hz: Some((12.5 + 35.0 * elevation.sin()) as f32),
+            reception: if is_high_enough {
+                Reception::Used
+            } else {
+                Reception::Ready
+            },
+            is_corrected: is_high_enough && fix.augmented,
         })
     };
     (0..PLANES * PER_PLANE).filter_map(seen).collect()

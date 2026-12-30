@@ -19,6 +19,7 @@ pub mod failures;
 mod faults;
 mod navigator;
 pub mod power;
+mod satellite;
 pub mod units;
 mod validity;
 mod weather;
@@ -30,6 +31,7 @@ pub use climb::Climb;
 pub use data_link::{DataLink, GroundStation, ReceiverState, Traffic, TrafficService};
 pub use faults::{Fault, FaultKind, Unit};
 pub use navigator::{Navigator, NavigatorLink};
+pub use satellite::{Reception, Satellite};
 pub use validity::Ages;
 pub(crate) use validity::ENGINE_S;
 pub use weather::{
@@ -78,21 +80,6 @@ pub struct Attitude {
     pub lateral_g: f64,
     /// Normal acceleration, g, one in level flight.
     pub normal_g: f64,
-}
-
-/// A satellite the receiver tracks.
-#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
-pub struct Satellite {
-    /// Its pseudo-random noise number.
-    pub prn: u8,
-    /// Elevation above the horizon, degrees.
-    pub elevation_deg: f32,
-    /// True azimuth, degrees.
-    pub azimuth_deg: f32,
-    /// Signal strength, zero to one.
-    pub signal: f32,
-    /// It is part of the solution.
-    pub used: bool,
 }
 
 /// The satellite navigation receiver's solution.

@@ -1,5 +1,8 @@
 //! What an aircraft has beside its display, and what a host tells of it.
 
+use alloc::vec::Vec;
+use core::cmp::Reverse;
+
 use serde::{Deserialize, Serialize};
 use sim3x_avionics::sensed::{NavSignal, Satellite, Standby};
 use sim3x_lines::SupplyInput;
@@ -130,22 +133,27 @@ pub struct ToNavigator {
 }
 
 impl ToNavigator {
-    /// It with as many of `satellites` as the unit has places for.
+    /// It with as many of `satellites` as the unit has places for, in the order of their numbers.
+    /// Assumed: those of which its receiver has the least are left out.
     #[must_use]
     pub fn seeing(mut self, satellites: &[Satellite]) -> Self {
+        let mut chosen: Vec<&Satellite> = satellites.iter().collect();
+        chosen.sort_by_key(|satellite| Reverse(satellite.reception));
+        chosen.truncate(SATELLITES);
+        chosen.sort_by_key(|satellite| satellite.prn);
         self.seen = [None; SATELLITES];
-        for (place, satellite) in self.seen.iter_mut().zip(satellites) {
+        for (place, satellite) in self.seen.iter_mut().zip(chosen) {
             *place = Some(*satellite);
         }
         self
     }
 
     /// It with the answer to what the unit has `asked`: the `satellites` there, of which it is told
-    /// those that a receiver would use.
+    /// those from which a receiver would find its place.
     #[must_use]
     pub fn predicting(mut self, asked: SkyAsked, satellites: &[Satellite]) -> Self {
         let mut seen = [None; SATELLITES];
-        let used = satellites.iter().filter(|satellite| satellite.used);
+        let used = satellites.iter().filter(|it| it.gives_distance());
         for (place, satellite) in seen.iter_mut().zip(used) {
             *place = Some(Sight {
                 azimuth_deg: satellite.azimuth_deg,

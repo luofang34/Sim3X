@@ -4,6 +4,7 @@ use sim3x_avionics::command::{Command, Setting};
 use sim3x_avionics::demo::Flier;
 use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::navdata::PointKind;
+use sim3x_avionics::sensed::Reception;
 use sim3x_avionics::suite::load::LoadCommand;
 use sim3x_avionics::suite::logs::LogCommand;
 use sim3x_avionics::suite::logs::track::{TrackCommand, TrackPart};
@@ -231,9 +232,9 @@ pub(super) const SHOTS: &[Shot] = &[
         crew.flier.fault = |sensed| {
             sensed.gps = None;
             for satellite in &mut sensed.satellites {
-                satellite.used = false;
+                satellite.reception = Reception::Ready;
                 if satellite.elevation_deg < 35.0 {
-                    satellite.signal = 0.0;
+                    *satellite = satellite.unheard();
                 }
             }
         };
