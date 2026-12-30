@@ -280,3 +280,4 @@ Configure EmptyWeight: 14 01 00 00 00 00 00 00 00 00
 Configure EmptyArm: 14 02 00 00 00 00 00 00 00 00
 Configure RestoreEmpty: 14 03
 Configure SaveAndReboot: 14 04
+Configure DataLogging: 14 05 00
