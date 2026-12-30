@@ -28,7 +28,7 @@ check() {
 }
 
 scenes='indicate-.*'
-shared='avionics-(afcs|base|plan|systems)'
+shared='avionics-(afcs|base|plan|systems|traffic)'
 check sim3x-avionics "sim3x-lines|$shared"
 check sim3x-chart "avionics-base|sim-glass|$scenes"
 check sim3x-flight-chart "sim3x-avionics|sim3x-chart|sim3x-lines|$shared|sim-glass|$scenes"
