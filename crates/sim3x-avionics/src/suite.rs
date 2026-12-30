@@ -9,6 +9,7 @@ pub mod alerts;
 pub mod beside;
 pub mod checks;
 mod commands;
+pub mod configuration;
 pub mod cross_fill;
 pub mod emergency_glide;
 pub mod engine;

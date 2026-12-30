@@ -1,6 +1,7 @@
 //! Weight and balance: the graph of the envelope, and what each station carries.
 
 mod beside;
+mod configuration;
 
 use sim_glass::{Align, ButtonLook, PageCaps, Point, Rect, Rgba8, Theme, Ui, pt};
 
@@ -13,6 +14,7 @@ use super::super::super::View;
 use super::super::super::act::{Act, Entry, ListId, NumberFor, Popup};
 use super::super::super::forms::{self, Row};
 use super::super::super::style::{LB_PER_KG, bold, signed};
+pub(super) use configuration::draw as configuration;
 
 /// Height of a line about a station, and of what is above and beneath them all.
 const LINE: f32 = 22.0;
@@ -103,7 +105,14 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, body: Rect) {
         format!("Loading - {name}")
     };
     let inside = ui.window(upper, &name, None);
-    graph(ui, suite, inside, balance);
+    told(ui, suite, inside, balance);
+    let plot = Rect::new(
+        inside.x + 62.0,
+        inside.y + 68.0,
+        inside.w - 76.5,
+        inside.h - 85.5,
+    );
+    graph(ui, suite, plot, (suite.load.by_moment, balance));
     let name = if wide { "Stations" } else { "Station" };
     ui.window(lower, name, None);
     if wide {
@@ -133,16 +142,16 @@ fn stations(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, panel: Rect, fuel_gal: Op
         let cell = Rect::new(area.x, cell.y + 4.0, wide, cell.h - 8.0);
         ui.canvas.frame(cell, 1.0, Theme::RULE);
         let Some(index) = line.checked_sub(1) else {
-            let mut empty = vec![
+            let empty = suite.load.empty_aircraft(layout);
+            let mut told = vec![
                 "Aircraft Empty".to_owned(),
-                format!("Arm {:.2}", layout.empty_arm_in),
+                format!("Arm {:.2}", empty.arm_in),
             ];
             if by_moment {
-                let moment = layout.empty_lb * layout.empty_arm_in;
-                empty.push(format!("Moment {}", scale.moment(Some(moment))));
+                told.push(format!("Moment {}", scale.moment(Some(empty.moment()))));
             }
-            empty.push(format!("Weight {}", scale.weight(Some(layout.empty_lb))));
-            lines(ui, cell, Theme::WHITE, &empty);
+            told.push(format!("Weight {}", scale.weight(Some(empty.weight_lb))));
+            lines(ui, cell, Theme::WHITE, &told);
             return;
         };
         let Some(station) = layout.stations.get(index) else {
@@ -261,11 +270,15 @@ impl Axis {
     }
 }
 
-/// The envelope with the balance in it, if there is one.
-fn graph(ui: &mut Ui<'_, '_, Act>, suite: &Suite, area: Rect, balance: Option<Balance>) {
+/// The envelope over arms, or over moments, with the balance in it, if there is one.
+fn graph(
+    ui: &mut Ui<'_, '_, Act>,
+    suite: &Suite,
+    plot: Rect,
+    (by_moment, balance): (bool, Option<Balance>),
+) {
     let scale = Scale::new(suite);
     let layout = &suite.aircraft.mass;
-    let by_moment = suite.load.by_moment;
     let across = |balance: Balance| {
         if by_moment {
             balance.moment() * scale.per_lb
@@ -283,8 +296,6 @@ fn graph(ui: &mut Ui<'_, '_, Act>, suite: &Suite, area: Rect, balance: Option<Ba
         .map(|category| category.envelope.iter().copied().map(corner).collect())
         .collect();
     let corners: Vec<[f64; 2]> = shapes.iter().flatten().copied().collect();
-    told(ui, suite, area, balance);
-    let plot = Rect::new(area.x + 62.0, area.y + 68.0, area.w - 76.5, area.h - 85.5);
     let most = corners.iter().map(|[x, _]| *x).fold(0.0, f64::max);
     let figure = ui
         .canvas

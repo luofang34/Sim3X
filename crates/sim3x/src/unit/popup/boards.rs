@@ -1,5 +1,7 @@
 //! The menus that take a page's place: buttons with the sign and the name of what they open.
 
+mod configuration;
+
 use sim_glass::{ButtonLook, PAGE_BAND, PageCaps, Rect, Rgba8, Theme, Ui, pt};
 
 use sim3x_avionics::command::TunerId;
@@ -9,6 +11,8 @@ use super::super::act::{Act, Entry, HazardWindow, ListId, Page, PlanWindow, Popu
 use super::super::forms;
 use super::super::style::bold;
 use super::super::symbols::{self, Sign};
+
+pub(crate) use configuration::configuration;
 
 /// How many buttons stand side by side.
 const COLUMNS: usize = 4;
@@ -76,19 +80,25 @@ impl Entrance {
     }
 }
 
-/// Draws a menu with its title and the sign before it.
-fn board(
-    ui: &mut Ui<'_, '_, Act>,
-    view: &View<'_>,
-    window: Rect,
-    (title, sign): (&str, Sign),
-    entrances: Vec<Entrance>,
-) {
+/// Begins a page of its own with its title and the sign before it, and returns its body.
+pub(super) fn headed(ui: &mut Ui<'_, '_, Act>, window: Rect, (title, sign): (&str, Sign)) -> Rect {
     let body = ui.page(window, "", Act::Nothing);
     let band = window.split_top(PAGE_BAND).0;
     forms::titled(ui, band, title, sign.wide(), |canvas, at| {
         symbols::sign(canvas, at, sign);
     });
+    body
+}
+
+/// Draws a menu with its title and the sign before it.
+fn board(
+    ui: &mut Ui<'_, '_, Act>,
+    view: &View<'_>,
+    window: Rect,
+    title: (&str, Sign),
+    entrances: Vec<Entrance>,
+) {
+    let body = headed(ui, window, title);
     ui.canvas.fill(body, Theme::BENEATH);
     let rows = entrances.len().div_ceil(COLUMNS);
     let mut entrances = entrances.into_iter().map(Some).collect::<Vec<_>>();

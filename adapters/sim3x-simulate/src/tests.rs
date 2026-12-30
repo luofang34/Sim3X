@@ -16,6 +16,7 @@ mod pictures;
 mod route;
 mod units;
 mod updated;
+mod weighing;
 
 use std::any::Any;
 

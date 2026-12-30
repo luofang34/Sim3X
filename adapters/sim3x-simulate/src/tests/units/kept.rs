@@ -188,8 +188,9 @@ fn the_files_of_a_flight_long_ago_are_read_whole_and_written_alike() {
         include_str!("kept/memory.json"),
         include_str!("kept/units.json"),
     ];
-    // Who is on the intercom, and what the keys and the knob of the audio panel beside the display
-    // set, is not in this file and joins the others where it is written.
+    // Who is on the intercom, what the keys and the knob of the audio panel beside the display set,
+    // and another weight of the empty aircraft than its papers have, is not in this file and joins
+    // the others where it is written.
     let joins = [
         ("\"speaker\":false,", "\"passenger_address\":false,"),
         (
@@ -209,6 +210,7 @@ fn the_files_of_a_flight_long_ago_are_read_whole_and_written_alike() {
                 "\"music\":[[true,true,true],[true,true,true]]},\"manual_squelch\":false"
             ),
         ),
+        ("\"by_moment\":false", ",\"empty\":null"),
     ];
     // It tells how often the recording was asked for, and not what the recorder does.
     let recorder = "\"recorder\":{\"playing\":null,\"beeps\":0}";

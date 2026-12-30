@@ -1,12 +1,15 @@
 //! The display on its screen in the drawn cockpit, with the knobs and keys that are built in.
 
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use sim_core::ControlWork;
 use sim_render::HeadlessGpu;
 use sim3x::face::SCREEN;
 use sim3x_avionics::command::Select;
 use sim3x_avionics::suite::DisplayPower;
+use sim3x_avionics::suite::configuration::ConfigurationCommand;
+use sim3x_panel::pixels_blocking;
 use simulate_app::{
     AvionicsPanel, CockpitScreen, Finger, FingerPhase, PanelFrame, ScreenPicture, ScreenPlace,
     ScreenTouch, Unit,
@@ -290,4 +293,139 @@ fn the_avionics_switch_takes_the_panel_its_power_and_gives_it_back() {
     assert!(sensed(&cockpit.bench).uptime_s < on_for_s, "it starts anew");
     cockpit.draw(From::Seat);
     assert_ne!(cockpit.picture().unwrap().1, dark);
+}
+
+const MENU: &str = "main_display.menu";
+
+impl Cockpit {
+    fn work(&mut self, control: &str, work: ControlWork) {
+        assert!(self.bench.work(control, work), "{control}");
+        self.goes_on();
+    }
+
+    /// Works the switch of the avionics and goes on until its bus has followed.
+    fn switch_avionics(&mut self, detent: u8) {
+        self.work("elec.avionics", ControlWork::ToDetent(detent));
+        for _ in 0..20 {
+            self.goes_on();
+        }
+    }
+
+    /// A frame of the simulator.
+    fn goes_on(&mut self) {
+        fly(&mut self.bench, FRAME_S);
+        self.draw(From::Seat);
+        self.attend();
+    }
+
+    /// Goes on for this long by the clock on the wall, by which a key is held.
+    fn goes_on_for(&mut self, long: Duration) {
+        let began = Instant::now();
+        while began.elapsed() < long {
+            self.goes_on();
+        }
+    }
+
+    fn display(&self) -> DisplayPower {
+        suite(&self.bench).status.display
+    }
+
+    /// Presses `control`, lets go of it and sees what came of that.
+    fn press(&mut self, control: &str) {
+        self.work(control, ControlWork::ToDetent(1));
+        self.work(control, ControlWork::Release);
+        self.goes_on();
+    }
+
+    /// Touches the screen, and says whether it looks otherwise for that.
+    fn changes_with(&mut self, at_px: [f64; 2]) -> bool {
+        let before = self.pixels();
+        assert_eq!(self.tap(at_px), [true; 2]);
+        self.goes_on();
+        self.pixels() != before
+    }
+
+    fn pixels(&self) -> Vec<u8> {
+        let (screen, size) = self.panel.panel().unwrap().screen();
+        pixels_blocking((&self.gpu.device, &self.gpu.queue), screen, size).unwrap()
+    }
+}
+
+/// Longer than a key has to be held.
+const HELD: Duration = Duration::from_millis(900);
+
+/// 190-01115-01 Rev. BA, sec. 31.2, has the key held while the power comes on. A hand that has
+/// only a mouse closes the switch first, and then holds the key.
+#[test]
+fn the_menu_key_held_after_the_switch_or_before_it_leads_to_the_configuration_mode() {
+    for key_first in [false, true] {
+        let mut cockpit = Cockpit::new();
+        cockpit.switch_avionics(0);
+        assert_eq!(cockpit.display(), DisplayPower::Off);
+        if key_first {
+            cockpit.work(MENU, ControlWork::ToDetent(1));
+            cockpit.goes_on_for(HELD);
+            cockpit.switch_avionics(1);
+        } else {
+            cockpit.switch_avionics(1);
+            assert_eq!(cockpit.display(), DisplayPower::On);
+            cockpit.work(MENU, ControlWork::ToDetent(1));
+            cockpit.goes_on_for(HELD);
+        }
+        cockpit.goes_on();
+        let set_up = cockpit.display().configuration();
+        let papers = suite(&cockpit.bench).aircraft.mass.empty_aircraft();
+        assert_eq!(set_up.map(|it| it.empty), Some(papers), "{key_first}");
+        cockpit.work(MENU, ControlWork::Release);
+        // The switch still takes the display its power, and what is not saved goes with it.
+        let weight = Command::Configure(ConfigurationCommand::EmptyWeight(1_712.5));
+        deck_mut(&mut cockpit.bench).command(weight).unwrap();
+        cockpit.switch_avionics(0);
+        assert_eq!(cockpit.display(), DisplayPower::Off);
+        cockpit.switch_avionics(1);
+        assert_eq!(cockpit.display(), DisplayPower::On);
+        assert_eq!(suite(&cockpit.bench).load.empty, None);
+    }
+}
+
+/// Each finger is where the pages of the mode have their buttons, so it finds them only if the
+/// screen in the cockpit shows those pages.
+#[test]
+fn the_empty_aircraft_is_weighed_anew_with_one_hand_in_the_cockpit() {
+    let mut cockpit = Cockpit::new();
+    cockpit.switch_avionics(0);
+    cockpit.switch_avionics(1);
+    cockpit.work(MENU, ControlWork::ToDetent(1));
+    cockpit.goes_on_for(HELD);
+    cockpit.work(MENU, ControlWork::Release);
+    assert!(!cockpit.changes_with([107.0, 130.0]), "a page without use");
+    assert!(cockpit.changes_with([107.0, 304.0]), "that of the weights");
+    let empty_weight = [1_089.0, 143.0];
+    let digits = [
+        [550.0, 252.0],
+        [550.0, 434.0],
+        [640.0, 252.0],
+        [640.0, 524.0],
+    ];
+    let enter = [780.0, 624.0];
+    for button in [empty_weight].into_iter().chain(digits).chain([enter]) {
+        assert!(cockpit.changes_with(button), "{button:?}");
+    }
+    let empty = |cockpit: &Cockpit| {
+        cockpit
+            .display()
+            .configuration()
+            .map(|it| it.empty.weight_lb)
+    };
+    assert_eq!(empty(&cockpit), Some(1_720.0));
+    cockpit.press("main_display.back");
+    assert!(cockpit.changes_with([960.0, 656.0]), "it asks");
+    assert!(cockpit.display().configuration().is_some(), "not yet");
+    assert!(cockpit.changes_with([732.0, 438.0]), "yes");
+    assert!(cockpit.display().is_dark(), "it starts again");
+    fly(&mut cockpit.bench, 26.0);
+    cockpit.goes_on();
+    assert_eq!(cockpit.display(), DisplayPower::On);
+    let weighed = suite(&cockpit.bench).load.empty;
+    assert_eq!(weighed.map(|it| it.weight_lb), Some(1_720.0));
 }

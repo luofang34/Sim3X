@@ -60,7 +60,8 @@ impl DisplayUnit {
         if self.blind && !matches!(input, UnitInput::Key(_) | UnitInput::HoldKey(_)) {
             return out;
         }
-        if !suite.status.display.is_on() {
+        if suite.status.display.is_dark() {
+            out.extend(super::held::while_dark(input, suite));
             return out;
         }
         let now_s = now.as_secs_f64();
@@ -215,6 +216,10 @@ impl DisplayUnit {
 
     /// What `knob` works now.
     pub(super) fn job(&self, knob: Knob, suite: &Suite, now_s: f64) -> KnobJob {
+        // There is no flight to set anything of.
+        if suite.status.display.configuration().is_some() {
+            return KnobJob::Page;
+        }
         let other = KnobJob::Other(suite.settings.pfd.other_knob);
         let left = instruments_left(suite);
         let main_side = (knob == Knob::Left) == left;
@@ -293,7 +298,7 @@ impl DisplayUnit {
             }
             return;
         }
-        let windowed = !self.state.popups.is_empty();
+        let windowed = self.configuring || !self.state.popups.is_empty();
         if self.state.starting && !windowed {
             // The start-up page has nothing to turn to.
             return;
@@ -367,6 +372,13 @@ impl DisplayUnit {
     }
 
     pub(super) fn key(&mut self, key: Key, suite: &Suite, db: &dyn NavDb, out: &mut Vec<Command>) {
+        if self.configuring {
+            // The key leads from a page to the first one (190-01115-01 Rev. BA, sec. 31.4.16).
+            if key == Key::Back && !self.state.popups.is_empty() {
+                self.leave_window(suite, out);
+            }
+            return;
+        }
         if self.key_at_power_on(key, suite, out) {
             return;
         }

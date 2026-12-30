@@ -3,6 +3,7 @@
 use sim3x_avionics::Suite;
 use sim3x_avionics::command::{Command, RadioCommand, Select, Setting, TunerId};
 use sim3x_avionics::suite::afcs::{Afcs, AfcsKey};
+use sim3x_avionics::suite::configuration::ConfigurationCommand;
 
 use super::aboard::{Aboard, Answer};
 use super::arguments::{WalkArguments, walk_command};
@@ -259,6 +260,7 @@ fn a_simulator_gets_nothing_that_flies_sends_or_deletes() {
         Command::Set(Setting::Track(suite.settings.track)),
         Command::Select(Select::Course(90.0)),
         Command::RestartDisplay,
+        Command::Configure(ConfigurationCommand::Enter),
     ];
     for command in held {
         let passage = passage(&command, &suite);

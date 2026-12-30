@@ -85,6 +85,15 @@ fn own(suite: &Suite, index: usize) -> Option<&UserFrequency> {
     suite.radios.user.get(index)
 }
 
+/// `lb` in the unit the crew has chosen.
+fn weight(lb: f64, suite: &Suite) -> f64 {
+    if suite.settings.units.kilograms {
+        lb / LB_PER_KG
+    } else {
+        lb
+    }
+}
+
 fn present_number(number: NumberFor, suite: &Suite, worked: Worked) -> String {
     let engine = &suite.engine;
     let tenth = |value: f64| format!("{value:.1}");
@@ -97,12 +106,18 @@ fn present_number(number: NumberFor, suite: &Suite, worked: Worked) -> String {
         }
         NumberFor::Station(index) => {
             let lb = suite.load.stations_lb.get(index).copied();
-            let pounds = lb.unwrap_or(0.0);
-            tenth(if suite.settings.units.kilograms {
-                pounds / LB_PER_KG
-            } else {
-                pounds
+            tenth(weight(lb.unwrap_or(0.0), suite))
+        }
+        // To the hundredth, or entering what stands there would change it.
+        NumberFor::EmptyWeight => {
+            let set_up = suite.status.display.configuration();
+            set_up.map_or_else(String::new, |set_up| {
+                format!("{:.2}", weight(set_up.empty.weight_lb, suite))
             })
+        }
+        NumberFor::EmptyArm => {
+            let set_up = suite.status.display.configuration();
+            set_up.map_or_else(String::new, |set_up| format!("{:.2}", set_up.empty.arm_in))
         }
         NumberFor::LoadedFuel => {
             let gal = suite.load.fuel_gal.or(engine.fuel_remaining());

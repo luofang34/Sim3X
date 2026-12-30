@@ -29,6 +29,7 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect, tool
         Tool::Databases => ("Database Information", Vec::new()),
         Tool::CrewAlerts => ("CAS Messages", Vec::new()),
         Tool::More => return boards::tools(ui, view, window),
+        Tool::WeightConfiguration => return balance::configuration(ui, view, window),
         Tool::Cleaning { right } => return cleaning::draw(ui, right),
         Tool::FlowCalibration => return fuel_flow::draw(ui, view, window),
         Tool::UpdateDatabases => return databases::updates(ui, view, window),
@@ -74,7 +75,11 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect, tool
         Tool::SaveTrack(part) => track_log::save(ui, view, body, part),
         Tool::SavedTrack(index) => track_log::saved(ui, view, body, index),
         Tool::CrewAlerts => crew_alerts::draw(ui, view, body),
-        Tool::More | Tool::Cleaning { .. } | Tool::UpdateDatabases | Tool::FlowCalibration => {}
+        Tool::More
+        | Tool::WeightConfiguration
+        | Tool::Cleaning { .. }
+        | Tool::UpdateDatabases
+        | Tool::FlowCalibration => {}
     }
 }
 

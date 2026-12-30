@@ -82,6 +82,7 @@ fn hint(unit: &DisplayUnit, knob: Knob, suite: &Suite, now_s: f64) -> [&'static 
             Some(Popup::Pad(_)) => ["Enter", "Cursor"],
             Some(menu) if popup::is_board(menu) => ["Scroll List", "Scroll List"],
             Some(_) => ["Move Selector", "Move Selector"],
+            None if unit.configuring => ["Move Selector", "Move Selector"],
             None if unit.state.starting => ["Continue", "Continue"],
             None if unit.changes_weather() => ["Zoom Map / Push Change Wx", "Select Page"],
             None if unit.maps() => ["Zoom Map", "Select Page"],
@@ -101,12 +102,20 @@ pub(super) fn draw(
     db: &dyn NavDb,
     now_s: f64,
 ) -> Result<UnitFrame, GlassError> {
-    if !suite.status.display.is_on() {
+    if suite.status.display.is_dark() {
         return dark(unit);
     }
-    unit.state.follow(suite, now_s);
-    unit.state.volumes.follow(suite, now_s);
-    unit.cache.refresh(suite, db, &unit.state, now_s);
+    let configuring = suite.status.display.configuration().is_some();
+    if configuring != unit.configuring {
+        // What was open belongs to the other mode.
+        unit.go_dark();
+        unit.configuring = configuring;
+    }
+    if !configuring {
+        unit.state.follow(suite, now_s);
+        unit.state.volumes.follow(suite, now_s);
+        unit.cache.refresh(suite, db, &unit.state, now_s);
+    }
     let hints = [Knob::Left, Knob::Right].map(|knob| hint(unit, knob, suite, now_s));
     let baro_on_knob = unit.baro_on_knob(suite, now_s);
     let view = View {
@@ -123,7 +132,9 @@ pub(super) fn draw(
         .display
         .brightness(sensed.light_bus, sensed.cockpit_lux);
     let alone = suite.aircraft.startup == StartupExtent::Whole;
-    let (projection, top_from) = if view.state.starting && alone {
+    let (projection, top_from) = if configuring {
+        (None, configure(&mut p, &view, hints)?)
+    } else if view.state.starting && alone {
         (None, startup::whole(&mut p, &view)?)
     } else {
         compose(&mut p, &view, hints, baro_on_knob)?
@@ -151,6 +162,27 @@ fn dark(unit: &mut DisplayUnit) -> Result<UnitFrame, GlassError> {
     p.scene(|ui: &mut Ui<'_, '_, Act>| ui.canvas.fill(SCREEN, Theme::BLACK))?;
     p.frame.brightness = 0.0;
     Ok(p.frame)
+}
+
+/// The configuration mode over the whole screen. Returns where the regions of what is on top
+/// begin.
+fn configure(
+    p: &mut Painter<'_>,
+    view: &View<'_>,
+    hints: [[&str; 2]; 2],
+) -> Result<usize, GlassError> {
+    let (body, foot) = SCREEN.split_bottom(data_bar::STATUS_H);
+    p.scene(|ui| popup::configuration(ui, body))?;
+    let mut top_from = 0;
+    for open in &view.state.popups {
+        if !popup::is_page(open) {
+            p.scene(|ui| popup::veil(ui, view))?;
+        }
+        top_from = p.hits.len();
+        p.scene(|ui| popup::draw(ui, view, open))?;
+    }
+    p.scene(|ui| data_bar::hints_only(ui.canvas, foot, hints))?;
+    Ok(top_from)
 }
 
 type Composed = (Option<sim_glass::MapProjection>, usize);
