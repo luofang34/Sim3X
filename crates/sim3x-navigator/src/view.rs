@@ -87,7 +87,10 @@ pub use system::{
     AmountView, ChoiceView, FieldView, GpsStatusView, Line, SettingsView, SystemView,
 };
 pub use trip_plan::{TripPlanResults, TripPlanShown, TripPlanView};
-pub use user::{UserDraftView, UserListView, UserNameView, UserPlaceView, UserPointView, UserView};
+pub use user::{
+    UserCommentView, UserDraftView, UserListView, UserNameView, UserPlaceView, UserPointView,
+    UserView,
+};
 pub use utilities::{TimersView, TripView, UtilitiesView};
 
 // What is typed and moved is written by those who draw it.

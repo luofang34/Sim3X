@@ -11,8 +11,8 @@ use crate::plan::{IDENT_PLACES, PointName, Waypoint};
 use crate::text::Text;
 use crate::units::PositionFormat;
 use crate::user::{
-    CoordinateEntry, PlaceParts, PlacedBy, USER_ROWS, UserAnswer, UserNumber, UserPage,
-    UserQuestion,
+    COMMENT_PLACES, CoordinateEntry, PlaceParts, PlacedBy, USER_ROWS, UserAnswer, UserFilter,
+    UserNumber, UserPage, UserQuestion,
 };
 use crate::view::LINES_IN_VIEW;
 use crate::view::angle::Angle;
@@ -28,14 +28,18 @@ use crate::view::nearest::PlaceLine;
 pub enum UserView {
     /// All of them.
     List(UserListView),
-    /// What can be done with all of them, and whether there is one to take out.
-    Menu(bool),
+    /// What can be done with all of them, whether there is one to take out, and the active filter.
+    Menu(bool, UserFilter),
     /// The question before some are taken out.
     Asks(UserQuestion),
     /// The page on which one is made or changed.
     Draft(UserDraftView),
     /// The keyboard for its name.
     Name(UserNameView),
+    /// The keyboard for its comment.
+    Comment(UserCommentView),
+    /// A preview of the draft waypoint's computed position.
+    Preview(UserDraftView),
     /// Where it lies.
     Place(UserPlaceView),
     /// The keypad for a number.
@@ -99,6 +103,10 @@ pub struct UserDraftView {
     pub name: PointName,
     /// Aircraft land there.
     pub is_airport: bool,
+    /// Whether it is temporary.
+    pub is_temporary: bool,
+    /// Optional crew comment.
+    pub comment: Option<Text<COMMENT_PLACES>>,
     /// Where it lies.
     pub place: UserPlaceView,
     /// How high it lies, feet, if the crew has told that.
@@ -122,6 +130,15 @@ impl UserDraftView {
 pub struct UserNameView {
     /// The name.
     pub entry: NameEntry<IDENT_PLACES>,
+    /// The keys in view.
+    pub keys: KeySet,
+}
+
+/// The keyboard for its comment.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UserCommentView {
+    /// The comment text.
+    pub entry: NameEntry<COMMENT_PLACES>,
     /// The keys in view.
     pub keys: KeySet,
 }
@@ -197,13 +214,18 @@ impl Navigator {
                     }),
                 })
             }
-            UserPage::Menu => UserView::Menu(self.user_count() > 0),
+            UserPage::Menu => UserView::Menu(self.user_count() > 0, self.session.user_filter),
             UserPage::Asks(question) => UserView::Asks(question),
             UserPage::Draft => UserView::Draft(self.user_draft_view()),
             UserPage::Name(entry) => UserView::Name(UserNameView {
                 entry,
                 keys: self.memory.settings.keyboard.keys(self.session.key_set),
             }),
+            UserPage::Comment(entry) => UserView::Comment(UserCommentView {
+                entry,
+                keys: self.memory.settings.keyboard.keys(self.session.key_set),
+            }),
+            UserPage::Preview => UserView::Preview(self.user_draft_view()),
             UserPage::Place => UserView::Place(self.user_place_view()),
             UserPage::Number(number, entry) => UserView::Number(number, entry),
             UserPage::Coordinates(entry) => {
@@ -227,6 +249,8 @@ impl Navigator {
                 .or_else(free)
                 .unwrap_or(PointName::EMPTY),
             is_airport: draft.is_some_and(|draft| draft.is_airport),
+            is_temporary: draft.is_some_and(|draft| draft.is_temporary),
+            comment: draft.and_then(|draft| draft.comment),
             place: self.user_place_view(),
             elevation_ft: draft.and_then(|draft| draft.elevation_ft),
         }

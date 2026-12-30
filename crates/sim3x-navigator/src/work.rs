@@ -351,6 +351,7 @@ impl Navigator {
             Page::Plan(PlanPage::Ident(page)) => page.entry.erase(),
             Page::Plan(PlanPage::Find(_, FindPage::Words(_, entry))) => entry.erase(),
             Page::User(UserPage::Name(entry)) => entry.erase(),
+            Page::User(UserPage::Comment(entry)) => entry.erase(),
             Page::Plan(PlanPage::Number(_, entry))
             | Page::Guidance(GuidancePage::Course(entry))
             | Page::User(UserPage::Number(_, entry)) => {
@@ -390,7 +391,12 @@ impl Navigator {
                 )
                 | Page::Guidance(GuidancePage::Course(_))
                 | Page::Procedures(ProcedurePage::Channel(..))
-                | Page::User(UserPage::Name(_) | UserPage::Number(..) | UserPage::Coordinates(_))
+                | Page::User(
+                    UserPage::Name(_)
+                        | UserPage::Comment(_)
+                        | UserPage::Number(..)
+                        | UserPage::Coordinates(_),
+                )
         ) || matches!(self.session.pages.shown, Page::Utilities(page) if page.has_enter())
     }
 

@@ -53,7 +53,7 @@ impl Navigator {
                     Page::OwnName(..)
                         | Page::Plan(PlanPage::Ident(_) | PlanPage::Find(_, FindPage::Words(..)))
                         | Page::Utilities(UtilityPage::Reminders(ReminderPage::Words(_)))
-                        | Page::User(UserPage::Name(_))
+                        | Page::User(UserPage::Name(_) | UserPage::Comment(_))
                 ) =>
             {
                 let keyboard = self.memory.settings.keyboard;
@@ -67,6 +67,7 @@ impl Navigator {
                 Page::Plan(PlanPage::Ident(page)) if sign != ' ' => page.entry.sign(sign),
                 Page::Utilities(page) => page.words_mut().ok_or(Refused::KeyInhibited)?.sign(sign),
                 Page::User(UserPage::Name(entry)) if sign != ' ' => entry.sign(sign),
+                Page::User(UserPage::Comment(entry)) => entry.sign(sign),
                 _ => Err(Refused::KeyInhibited),
             },
             _ => Err(Refused::KeyInhibited),

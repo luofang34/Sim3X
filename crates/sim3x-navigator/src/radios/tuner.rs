@@ -169,7 +169,12 @@ impl Navigator {
             | Page::Plan(
                 PlanPage::Ident(_) | PlanPage::Number(..) | PlanPage::Find(_, FindPage::Words(..)),
             )
-            | Page::User(UserPage::Name(_) | UserPage::Number(..) | UserPage::Coordinates(_))
+            | Page::User(
+                UserPage::Name(_)
+                | UserPage::Comment(_)
+                | UserPage::Number(..)
+                | UserPage::Coordinates(_),
+            )
             | Page::Guidance(GuidancePage::Course(_))
             | Page::Procedures(ProcedurePage::Channel(..)) => Err(Refused::KeyInhibited),
             Page::Utilities(page) if page.is_typed_on() => Err(Refused::KeyInhibited),

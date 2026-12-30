@@ -25,6 +25,42 @@ pub use draft::{DraftPlace, PlaceParts, PlacedBy, Spot};
 
 /// How many rows of the list the unit is told at a time.
 pub const USER_ROWS: usize = 9;
+/// Maximum length of a user waypoint comment (matches `UserPointView::comment`).
+pub const COMMENT_PLACES: usize = 24;
+
+/// Which subset of user waypoints the menu filter selects (190-01004-03 Rev. P, sec. 7.7).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum UserFilter {
+    /// Every stored user waypoint.
+    #[default]
+    All,
+    /// User waypoints flagged as airports.
+    Airports,
+    /// User waypoints marked temporary.
+    Temporary,
+}
+
+impl UserFilter {
+    /// Advances to the next filter option.
+    #[must_use]
+    pub const fn next(self) -> Self {
+        match self {
+            Self::All => Self::Airports,
+            Self::Airports => Self::Temporary,
+            Self::Temporary => Self::All,
+        }
+    }
+
+    /// Its label on the Filter key.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::All => "All",
+            Self::Airports => "Airports",
+            Self::Temporary => "Temporary",
+        }
+    }
+}
 
 /// What the unit wants to know of the waypoints of the crew.
 #[expect(
@@ -92,6 +128,10 @@ pub struct UserPoint {
     pub place: DraftPlace,
     /// Aircraft land there.
     pub is_airport: bool,
+    /// Whether it is temporary (not meant to be kept permanently).
+    pub is_temporary: bool,
+    /// Optional crew comment shown beneath the identifier.
+    pub comment: Option<Text<COMMENT_PLACES>>,
     /// How high it lies, feet, if the crew has told that.
     pub elevation_ft: Option<f64>,
 }
@@ -110,6 +150,10 @@ pub(crate) enum UserPage {
     Draft,
     /// The keyboard for its name (fig. 7-25).
     Name(NameEntry<IDENT_PLACES>),
+    /// The keyboard for its comment.
+    Comment(NameEntry<COMMENT_PLACES>),
+    /// A preview of the draft waypoint's computed position.
+    Preview,
     /// Where it lies (fig. 7-26).
     Place,
     /// The keypad for a number.
@@ -124,9 +168,12 @@ impl UserPage {
         match self {
             Self::Asks(_) | Self::Draft => true,
             Self::Name(entry) => entry.is_changed(),
+            Self::Comment(entry) => entry.is_changed(),
             Self::Number(_, entry) => entry.is_changed(),
             // Fig. 7-28 has 'Back' there.
-            Self::List(_) | Self::Menu | Self::Place | Self::Coordinates(_) => false,
+            Self::List(_) | Self::Menu | Self::Place | Self::Preview | Self::Coordinates(_) => {
+                false
+            }
         }
     }
 }
@@ -241,6 +288,8 @@ impl Navigator {
                 page,
                 UserPage::Draft
                     | UserPage::Name(_)
+                    | UserPage::Comment(_)
+                    | UserPage::Preview
                     | UserPage::Place
                     | UserPage::Number(..)
                     | UserPage::Coordinates(_)

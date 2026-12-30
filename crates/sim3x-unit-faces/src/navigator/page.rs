@@ -120,6 +120,8 @@ const fn ground(page: &PageView) -> Option<sim_glass::Rgba8> {
             | UserView::Draft(_)
             | UserView::Place(_)
             | UserView::Name(_)
+            | UserView::Comment(_)
+            | UserView::Preview(_)
             | UserView::Number(..)
             | UserView::Coordinates(..),
         )
