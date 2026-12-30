@@ -12,6 +12,7 @@ mod fields;
 mod guidance;
 mod holds;
 mod nearest;
+mod on_map;
 mod parallel;
 mod pointing;
 mod prediction;
@@ -89,7 +90,9 @@ impl Planning {
 
     fn step(&mut self) {
         let (bench, world) = (&mut self.bench, &self.world);
-        bench.stack.work_plan(&mut bench.suite, world);
+        bench
+            .stack
+            .work_plan(&mut bench.suite, &self.stations, world);
         let flown = &bench.suite.fms.navigator.flown;
         let unit = bench.stack.navigator().unwrap();
         let clock = bench.told.navigator.clock_utc_s;

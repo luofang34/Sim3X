@@ -24,6 +24,7 @@ mod work;
 
 use sim3x_lines::{Direction, Height, Latitude, Longitude, Miles};
 
+use crate::map::EditRequest;
 use crate::navigator::Navigator;
 use crate::procedures::{ApproachFix, ProcedureKind, ProcedureRequest, Procedures};
 use crate::text::Text;
@@ -345,6 +346,8 @@ pub enum PlanRequest {
     Catalog(CatalogRequest),
     /// Does something with the waypoints of the crew (sec. 7.7 and 7.8).
     User(UserRequest),
+    /// Changes a copy of the plan on the map (sec. 8.3.3).
+    OnMap(EditRequest),
 }
 
 impl Plan {

@@ -17,6 +17,7 @@ use crate::OnMap;
 use crate::navigator::{ACTIVE, MAP};
 
 mod corners;
+pub(super) mod edit;
 pub(super) mod grounds;
 mod menu;
 pub(super) mod near;
@@ -107,8 +108,9 @@ fn mapping_with(change: impl FnOnce(&mut MapSetup)) -> Bench {
 pub(super) fn kind(page: &MapView) -> String {
     let name = match page {
         MapView::Shown(page) => {
-            let pan = page.pan.as_ref();
-            return format!("map{}", pan.map_or("", pan::kind));
+            let (pan, edit) = (page.pan.as_ref(), page.edit.as_ref());
+            let edited = edit.map_or("", edit::kind);
+            return format!("map{}", pan.map_or(edited, pan::kind));
         }
         MapView::Corners(_) => "corners",
         MapView::Menu(_) => "menu",
@@ -164,6 +166,11 @@ pub(super) fn shots() -> Shots {
         ("moved_to_nothing", pan::moved_to(0)),
         ("taxiing", grounds::taxiing()),
         ("moved_to_hot_spot", grounds::at_hot_spot()),
+        ("edited", edit::editing(edit::Come::Begun)),
+        ("edited_pulled", edit::pulling().bench),
+        ("edited_changed", edit::editing(edit::Come::Changed)),
+        ("edited_several", edit::editing(edit::Come::Several(2))),
+        ("edited_all", edit::editing(edit::Come::Several(6))),
         ("airspaces", zoomed(near::surrounded(|_| {}), Zoom::Out, 2)),
     ];
     let shots = shots.map(|(name, bench)| (format!("map_{name}"), bench));

@@ -10,6 +10,16 @@ use super::command::Here;
 use super::sequence::SequenceEvent;
 use super::{LegKind, Navigation, PlanLeg, PlanSource, Sequence};
 
+/// How far a place is from the straight leg between two others, nautical miles: across from it,
+/// and from its nearer end where the place lies before or behind it.
+#[must_use]
+pub fn off_leg_nm(at: LatLon, [from, to]: [LatLon; 2]) -> f64 {
+    let place = at.about(from, from.course_deg(to));
+    let length = from.distance_nm(to);
+    let beyond = (place.along_nm - length).max(-place.along_nm).max(0.0);
+    place.across_nm.abs() + beyond
+}
+
 impl Navigation {
     pub(super) fn direct_to(
         &mut self,
@@ -91,12 +101,7 @@ impl Navigation {
             .skip(first)
             .filter(|(_, (_, leg))| !leg.is_hold() && (on_missed || !leg.role().is_missed()))
             .filter_map(|(index, (a, b))| Some((index, a.place()?, b.place()?)))
-            .map(|(index, from, to)| {
-                let place = here.about(from, from.course_deg(to));
-                let length = from.distance_nm(to);
-                let beyond = (place.along_nm - length).max(-place.along_nm).max(0.0);
-                (index + 1, place.across_nm.abs() + beyond)
-            })
+            .map(|(index, from, to)| (index + 1, off_leg_nm(here, [from, to])))
             .min_by(|a, b| a.1.total_cmp(&b.1))
             .map(|(index, _)| index)
     }

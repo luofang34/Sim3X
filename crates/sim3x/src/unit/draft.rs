@@ -7,7 +7,7 @@ use sim3x_avionics::command::Command;
 use sim3x_avionics::earth::{LatLon, wrap_180};
 use sim3x_avionics::navdata::{NavDb, NavPoint};
 use sim3x_avionics::refusal::Refusal;
-use sim3x_avionics::suite::fms::{FlightPlan, PlanEdit, PlanLeg};
+use sim3x_avionics::suite::fms::PlanDraft;
 
 use super::act::{Act, DraftAct, Page, PlanWindow, Popup, Tool};
 use super::page::waypoints_at;
@@ -25,12 +25,8 @@ pub(crate) struct Draft {
     pub(crate) worked: Worked,
     /// What the map looked at before.
     look: MapLook,
-    /// The plan with the changes made so far.
-    pub(crate) plan: FlightPlan,
-    /// The changes, in order: saving asks the avionics for each.
-    edits: Vec<PlanEdit>,
-    /// The leg that waypoints go into, by the point it ends at; with none they go to the end.
-    pub(crate) leg: Option<usize>,
+    /// The plan with the changes made so far. Saving asks the avionics for each.
+    pub(crate) changes: PlanDraft,
     /// Several waypoints where the map was touched, for the pilot to say which.
     pub(crate) offered: Option<(LatLon, Vec<NavPoint>)>,
     /// The leg a finger is dragging, and where to.
@@ -42,9 +38,7 @@ impl Draft {
         Some(Self {
             worked,
             look,
-            plan: worked.plan(suite)?.clone(),
-            edits: Vec::new(),
-            leg: None,
+            changes: PlanDraft::of(worked.plan(suite)?.clone()),
             offered: None,
             pulled: None,
         })
@@ -52,51 +46,27 @@ impl Draft {
 
     /// Whether there is anything to save.
     pub(crate) fn changed(&self) -> bool {
-        !self.edits.is_empty()
+        !self.changes.edits().is_empty()
     }
 
     /// The leg nearest to `at` on the screen, if a finger there touches it.
     fn leg_at(&self, map: &MapProjection, at: Point) -> Option<usize> {
-        let place = |of: &NavPoint| map.project(of.at.lat_deg, of.at.lon_deg);
-        let ends = self.plan.legs.iter().map(PlanLeg::ends_at);
-        let legs = (1..).zip(ends.clone().zip(ends.skip(1)));
-        legs.filter_map(|(index, (a, b))| Some((index, apart(at, place(a?), place(b?)))))
-            .filter(|(_, px)| *px < REACH_PX)
-            .min_by(|a, b| a.1.total_cmp(&b.1))
-            .map(|(index, _)| index)
-    }
-
-    /// Where the next waypoint goes.
-    fn place(&self) -> usize {
-        self.leg.unwrap_or(self.plan.legs.len())
-    }
-
-    /// Whether `point` already stands where the next waypoint goes.
-    fn stands(&self, point: &NavPoint) -> bool {
-        let next = self.place();
-        let beside = [next.checked_sub(1), Some(next)];
-        let mut beside = beside.into_iter().flatten();
-        beside.any(|index| {
-            let planned = self.plan.legs.get(index).and_then(PlanLeg::point);
-            planned.is_some_and(|p| p.ident == point.ident && p.at == point.at)
+        self.changes.plan().leg_near(|from, to| {
+            let ends = [from, to].map(|end| map.project(end.lat_deg, end.lon_deg));
+            let px = apart(at, ends);
+            (px < REACH_PX).then_some(f64::from(px))
         })
     }
 
     fn insert(&mut self, point: NavPoint, db: &dyn NavDb) -> Result<(), Refusal> {
-        let edit = PlanEdit::Insert(self.place(), Box::new(point));
-        let mut plan = self.plan.clone();
-        plan.edit(edit.clone(), db)?;
-        self.plan = plan;
-        self.edits.push(edit);
+        self.changes.insert(point, db)?;
         self.offered = None;
-        // What comes next goes between the new waypoint and the end of the old leg.
-        self.leg = self.leg.map(|leg| leg + 1);
         Ok(())
     }
 
     /// The middle of the plan and how far its waypoints are from it at most, nautical miles.
     fn extent(&self) -> Option<(LatLon, f64)> {
-        let places = self.plan.points().map(|point| point.at);
+        let places = self.changes.plan().points().map(|point| point.at);
         let first = places.clone().next()?;
         let span = |of: fn(LatLon, LatLon) -> f64| {
             let offsets = places.clone().map(|at| of(at, first));
@@ -115,7 +85,7 @@ impl Draft {
 }
 
 /// How far `at` is from the line between `a` and `b`, pixels.
-fn apart(at: Point, a: Point, b: Point) -> f32 {
+fn apart(at: Point, [a, b]: [Point; 2]) -> f32 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let long = dx * dx + dy * dy;
     let along = if long > 0.0 {
@@ -143,7 +113,7 @@ impl DisplayUnit {
             DraftAct::Insert(point) => self.draft_insert(*point, db),
             DraftAct::Save => {
                 if let Some(draft) = &self.state.draft {
-                    let edits = draft.edits.iter().cloned();
+                    let edits = draft.changes.edits().iter().cloned();
                     out.extend(edits.map(|edit| draft.worked.edit(edit)));
                 }
                 self.leave_draft();
@@ -214,7 +184,7 @@ impl DisplayUnit {
         };
         let at = map.project(at.lat_deg, at.lon_deg);
         if map.rect.contains(at) {
-            draft.leg = Some(leg);
+            draft.changes.take_leg(Some(leg));
             self.enter_there(at, suite, db);
         }
     }
@@ -226,7 +196,8 @@ impl DisplayUnit {
         match (&mut self.state.draft, leg) {
             (Some(draft), Some(leg)) if there.is_empty() => {
                 draft.offered = None;
-                draft.leg = Some(leg).filter(|leg| draft.leg != Some(*leg));
+                let is_other = draft.changes.leg() != Some(leg);
+                draft.changes.take_leg(is_other.then_some(leg));
             }
             _ => self.enter_there(at, suite, db),
         }
@@ -245,7 +216,7 @@ impl DisplayUnit {
         };
         let [lat, lon] = map.unproject(at);
         let mut there = waypoints_at(&view, &map, LatLon::new(lat, lon));
-        for point in draft.plan.points() {
+        for point in draft.changes.plan().points() {
             let place = map.project(point.at.lat_deg, point.at.lon_deg);
             let near = (place.x - at.x).hypot(place.y - at.y) < REACH_PX;
             if near && !there.iter().any(|known| known.ident == point.ident) {
@@ -272,7 +243,9 @@ impl DisplayUnit {
             self.state.open(Popup::asking(question, act));
             return;
         }
-        let new = there.into_iter().filter(|point| !draft.stands(point));
+        let new = there
+            .into_iter()
+            .filter(|point| !draft.changes.stands(point));
         let new: Vec<NavPoint> = new.collect();
         match new.as_slice() {
             [] => {}

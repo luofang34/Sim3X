@@ -185,6 +185,11 @@ impl Navigator {
             Page::Procedures(page) => page.is_cancelled(),
             Page::Utilities(page) => page.is_changed(),
             Page::User(page) => page.is_cancelled(),
+            // Here it is the other way round (fig. 8-43 and 8-44).
+            Page::Map(MapPage::Editing(_)) => {
+                let answer = self.inputs.in_change();
+                !answer.is_some_and(|answer| answer.is_changed)
+            }
             _ => false,
         };
         Left {
@@ -197,7 +202,7 @@ impl Navigator {
                 Page::Own(_, draft) => draft.place.map(|_| LeftKey::Delete),
                 Page::Plan(PlanPage::List(_) | PlanPage::Catalog(CatalogPage::List(_)))
                 | Page::Guidance(GuidancePage::Shown)
-                | Page::Map(MapPage::Shown | MapPage::Panned(_))
+                | Page::Map(MapPage::Shown | MapPage::Panned(_) | MapPage::Editing(_))
                 | Page::User(UserPage::List(_))
                 | Page::Utilities(UtilityPage::Descent(DescentPage::Shown)) => Some(LeftKey::Menu),
                 Page::User(UserPage::Coordinates(_)) => Some(LeftKey::Format),

@@ -12,7 +12,7 @@ use sim3x_navigator::{MapLooks, MapPageView, MapRange};
 
 use super::super::measured::rimmed;
 use super::marks::{self, Layer};
-use super::{ACTIVE, LENGTH, MAP, OnMap, pan, projection};
+use super::{ACTIVE, LENGTH, MAP, OnMap, edit, pan, projection};
 use crate::faces::bold;
 
 /// How large the aircraft is.
@@ -64,6 +64,9 @@ pub(super) fn draw(
             if let Some(moved) = &page.pan {
                 pan::pointer(canvas, moved, map, on_map);
             }
+            if let Some(changed) = &page.edit {
+                edit::pulled(canvas, changed, map, on_map);
+            }
         });
     })
 }
@@ -90,9 +93,9 @@ fn around(
 }
 
 /// Whether the map of the `page` has the ring round the aircraft. No figure of one that is moved has
-/// it (fig. 8-38 to 8-40).
+/// it (fig. 8-38 to 8-46).
 fn has_ring(page: &MapPageView) -> bool {
-    page.shows.setup().own.ring && page.pan.is_none()
+    page.shows.setup().own.ring && page.pan.is_none() && page.edit.is_none()
 }
 
 fn at(looks: &MapLooks) -> LatLon {

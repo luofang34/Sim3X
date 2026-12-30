@@ -5,11 +5,11 @@ use alloc::vec::Vec;
 
 use sim3x_avionics::earth::wrap_360;
 use sim3x_avionics::navdata::{
-    AirportMark, Airspace, AirspaceClass, AirwayLevel, Around, NavDb, NavPoint, NavaidKind,
-    NavaidMark, PointKind, Site, SurfaceKind, SurfacePart, Wanted,
+    AirportMark, Airspace, AirspaceClass, AirwayLeg, AirwayLevel, Around, NavDb, NavPoint,
+    NavaidKind, NavaidMark, PointKind, Site, SurfaceKind, SurfacePart, Wanted,
 };
 use sim3x_avionics::suite::Suite;
-use sim3x_avionics::suite::fms::Fms;
+use sim3x_avionics::suite::fms::{FlightPlan, Fms, off_leg_nm};
 use sim3x_lines::{Direction, Miles};
 use sim3x_navigator::{
     Airspace as Kind, AirspaceSector, MapShows, MapThing, Navigator, Pointed, Pointing, Waypoint,
@@ -192,6 +192,28 @@ impl Stations {
         })
     }
 
+    /// The waypoints on that map at the place that is `asked` for, with those of a `plan` that is
+    /// drawn there and those that the crew has `stored`.
+    pub(crate) fn points_there(
+        &self,
+        asked: Pointing,
+        plan: &FlightPlan,
+        stored: &[NavPoint],
+    ) -> Vec<NavPoint> {
+        let found = near(&self.on_map.around, asked, plan.points(), stored);
+        found.into_iter().map(|(_, point)| point.clone()).collect()
+    }
+
+    /// The leg of an airway on that map that leads through there, the nearest one.
+    pub(crate) fn airway_there(&self, asked: Pointing) -> Option<&AirwayLeg> {
+        let at = place_on_earth(&asked.at);
+        let legs = self.on_map.around.airways.iter();
+        let legs = legs.map(|leg| (leg, off_leg_nm(at, leg.ends.each_ref().map(|end| end.at))));
+        legs.filter(|(_, nm)| *nm <= asked.within_nm)
+            .min_by(|(_, one), (_, other)| one.total_cmp(other))
+            .map(|(leg, _)| leg)
+    }
+
     /// The airspace on that map that the unit knows as `asked`. The crew can have moved the map far
     /// from the aircraft, and only around that are airspaces watched.
     pub(super) fn airspace_on_map(&self, asked: AirspaceSector) -> Option<&Airspace> {
@@ -237,25 +259,36 @@ fn look(around: &Around<MapRules>, asked: Pointing, fms: &Fms) -> AtPointer {
 
 /// Those of the plan, of the databases and of the crew, each once.
 fn waypoints(around: &Around<MapRules>, asked: Pointing, fms: &Fms) -> Vec<Waypoint> {
-    let at = place_on_earth(&asked.at);
     let planned = fms.navigator.flown.plan.points();
-    let stored: &[NavPoint] = if asked.shows.waypoints(WaypointKind::User) {
-        &fms.user_points
-    } else {
-        &[]
-    };
+    let found = near(around, asked, planned, &fms.user_points);
+    found.into_iter().map(|(waypoint, _)| waypoint).collect()
+}
+
+/// The waypoints within reach of the place that is `asked` for, the nearest first: those that are
+/// `planned`, those of the databases and the `stored` ones of the crew, each once.
+fn near<'a>(
+    around: &'a Around<MapRules>,
+    asked: Pointing,
+    planned: impl Iterator<Item = &'a NavPoint>,
+    stored: &'a [NavPoint],
+) -> Vec<(Waypoint, &'a NavPoint)> {
+    let at = place_on_earth(&asked.at);
+    let shows_stored = asked.shows.waypoints(WaypointKind::User);
+    let stored = stored.iter().filter(|_| shows_stored);
     let all = planned.chain(around.points_shown()).chain(stored);
-    let mut near: Vec<(Waypoint, f64)> = all
+    let mut near: Vec<(Waypoint, &NavPoint, f64)> = all
         .map(|point| (point, at.distance_nm(point.at)))
         .filter(|(_, nm)| *nm <= asked.within_nm)
-        .filter_map(|(point, nm)| Some((waypoint(point)?, nm)))
+        .filter_map(|(point, nm)| Some((waypoint(point)?, point, nm)))
         .collect();
-    near.sort_by(|(_, one), (_, other)| one.total_cmp(other));
-    let mut found: Vec<Waypoint> = Vec::new();
-    for (waypoint, _) in near {
-        let is_it = |other: &Waypoint| (other.ident, other.kind) == (waypoint.ident, waypoint.kind);
+    near.sort_by(|(.., one), (.., other)| one.total_cmp(other));
+    let mut found: Vec<(Waypoint, &NavPoint)> = Vec::new();
+    for (waypoint, point, _) in near {
+        let is_it = |(other, _): &(Waypoint, _)| {
+            (other.ident, other.kind) == (waypoint.ident, waypoint.kind)
+        };
         if !found.iter().any(is_it) {
-            found.push(waypoint);
+            found.push((waypoint, point));
         }
     }
     found

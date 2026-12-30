@@ -118,13 +118,13 @@ fn pointer(page: &Ink) -> Option<Point> {
 }
 
 /// A finger on the screen of a unit.
-struct Hand {
-    bench: Bench,
+pub(super) struct Hand {
+    pub(super) bench: Bench,
     fingers: NavigatorFingers,
 }
 
 impl Hand {
-    fn at(bench: Bench) -> Self {
+    pub(super) fn at(bench: Bench) -> Self {
         Self {
             bench,
             fingers: NavigatorFingers::default(),
@@ -132,7 +132,7 @@ impl Hand {
     }
 
     /// The finger is at `at` now. What it does there is done.
-    fn finger(&mut self, phase: TouchPhase, at: Point) -> Option<Touch> {
+    pub(super) fn finger(&mut self, phase: TouchPhase, at: Point) -> Option<Touch> {
         let screen = self.bench.unit.screen().unwrap();
         let touch = self.fingers.touch(&screen, 1, phase, [at.x, at.y])?;
         self.bench.act(Action::Touch(touch));
@@ -140,17 +140,17 @@ impl Hand {
         Some(touch)
     }
 
-    fn tap(&mut self, at: Point) -> Option<Touch> {
+    pub(super) fn tap(&mut self, at: Point) -> Option<Touch> {
         assert_eq!(self.finger(TouchPhase::Down, at), None);
         self.finger(TouchPhase::Up, at)
     }
 
-    fn ground(&self) -> MapProjection {
+    pub(super) fn ground(&self) -> MapProjection {
         ground(&picture(&self.bench)).1
     }
 }
 
-fn is_at(one: Point, other: Point) -> bool {
+pub(super) fn is_at(one: Point, other: Point) -> bool {
     is_near(one.x.into(), other.x.into()) && is_near(one.y.into(), other.y.into())
 }
 

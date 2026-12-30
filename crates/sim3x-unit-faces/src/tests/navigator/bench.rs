@@ -17,7 +17,7 @@ use super::airway::airways;
 use super::catalog::{catalog, route};
 use super::figures;
 use super::info::facts;
-use super::map::{Around, grounds, near, pan};
+use super::map::{Around, edit, grounds, near, pan};
 use super::prediction;
 use super::preview::preview;
 use super::procedures;
@@ -214,6 +214,8 @@ pub(super) struct Bench {
     pub(super) has_near: bool,
     /// How many things lie at the pointer on it, wherever that is.
     pub(super) things_there: usize,
+    /// How far the crew has come with changing the plan on it.
+    pub(super) has_come: edit::Come,
 }
 
 impl Bench {
@@ -255,6 +257,7 @@ impl Bench {
             satellites_there: 6,
             has_near: false,
             things_there: 2,
+            has_come: edit::Come::default(),
         };
         bench.wait(STEP_S);
         bench.fuel();
@@ -360,6 +363,8 @@ impl Bench {
                 .map(|it| PageAnswer::Procedures(procedures::answer(it))),
             unit.asks_pointed()
                 .map(|it| PageAnswer::Pointed(pan::told(it, self.things_there))),
+            unit.asks_edited()
+                .map(|it| PageAnswer::Edited(edit::told(it, self.has_come))),
         ];
         let mut answers = answers.into_iter().flatten();
         let page = answers.next();
@@ -400,6 +405,7 @@ impl Bench {
         let on_map = OnMap {
             near: near.lent(self.has_near, grounds::are_shown(&screen)),
             chosen: near.chosen(pan::thing(&screen)),
+            pulled: edit::ends(&screen),
             ..around.on_map()
         };
         faces.navigator(&screen, &on_map).unwrap()

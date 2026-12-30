@@ -43,5 +43,6 @@ mod tests;
 
 pub use fitting::{Feeds, Fitting, Kept, ToNavigator, ToSecondRadio, ToStandby, Told};
 pub use listening::Listening;
+pub use plan::PlanOnMap;
 pub use stack::Stack;
 pub use stations::{Area, MapRules, SecondStations, Stations};

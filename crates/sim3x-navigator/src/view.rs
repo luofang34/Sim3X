@@ -58,7 +58,8 @@ pub use info::{
 };
 pub use knobs::KnobWords;
 pub use map::{
-    MapLooks, MapPageView, MapSetupLine, MapSetupView, MapView, OverlaysView, PanKey, PanView,
+    EditView, MapLooks, MapPageView, MapSetupLine, MapSetupView, MapView, OverlaysView, PanKey,
+    PanView,
 };
 pub use nearest::{NearestStations, NearestView, NearestWaypoints, PlaceLine};
 pub use page::{
