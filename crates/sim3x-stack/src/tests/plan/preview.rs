@@ -208,6 +208,22 @@ fn a_point_that_is_passed_twice_is_on_the_map_once() {
     assert_eq!(idents, ["BRAVO", "KFAR", "KTST"]);
 }
 
+#[test]
+fn two_points_with_one_name_are_both_on_the_map() {
+    let mut planning = Planning::with(&["KTST", "BRAVO"]);
+    let here = planning.at();
+    let [bravo, mut far] =
+        ["BRAVO", "KFAR"].map(|ident| planning.world.named(ident, here).remove(0));
+    far.ident = bravo.ident;
+    let insert = PlanEdit::Insert(2, far.into());
+    planning.display(PlanCommand::Edit(insert)).unwrap();
+    let marks = marks(&planning.look());
+    let named = marks
+        .iter()
+        .filter(|mark| mark.point.ident.as_str() == "BRAVO");
+    assert_eq!(named.count(), 2);
+}
+
 /// It is longer than the longest scale can show.
 #[test]
 fn the_longest_scale_is_taken_for_a_plan_round_the_world() {
