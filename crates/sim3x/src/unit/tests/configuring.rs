@@ -110,10 +110,14 @@ fn only_what_can_be_set_up_can_be_opened() {
         let acts = crew.unit.focusable().map(|hit| hit.action.clone());
         acts.collect::<Vec<_>>()
     };
-    let [page, save] = &offered(&crew)[..] else {
+    let [page, data_log, save] = &offered(&crew)[..] else {
         panic!("{:?}", offered(&crew));
     };
     assert_eq!(*page, Act::Open(PAGE));
+    assert_eq!(
+        *data_log,
+        Act::Open(Popup::Tool(Tool::DataLogConfiguration))
+    );
     assert!(matches!(save, Act::Open(Popup::Confirm { .. })));
     crew.tap(&Act::Open(PAGE));
     assert_eq!(
@@ -211,6 +215,19 @@ fn the_way_back_leads_to_the_papers() {
     assert!(!crew.offers(|act| *act == back));
 }
 
+#[test]
+fn data_logging_is_toggled_in_configuration_mode() {
+    let mut crew = in_the_mode(Flier::touring());
+    crew.tap(&Act::Open(Popup::Tool(Tool::DataLogConfiguration)));
+    let disable = Act::Send(Command::Configure(ConfigurationCommand::DataLogging(false)));
+    assert!(crew.offers(|act| *act == disable));
+    crew.tap(&disable);
+    crew.key(Key::Back);
+    save(&mut crew);
+    crew.pass(30.0);
+    assert!(!crew.flier.suite.logs.data_logging);
+}
+
 /// Its cursor is always on something, and there is no flight for a knob to set.
 #[test]
 fn either_knob_moves_the_cursor_and_nothing_of_the_flight() {
@@ -226,9 +243,13 @@ fn either_knob_moves_the_cursor_and_nothing_of_the_flight() {
     for (knob, inner) in [(Knob::Left, true), (Knob::Right, false)] {
         crew.turn(knob, inner, 1);
         crew.press(knob);
+        assert_eq!(crew.top(), Some(&Popup::Tool(Tool::DataLogConfiguration)));
+        crew.key(Key::Back);
+        crew.turn(knob, inner, 2);
+        crew.press(knob);
         assert!(matches!(crew.top(), Some(Popup::Confirm { .. })));
         crew.key(Key::Back);
-        crew.turn(knob, inner, -1);
+        crew.turn(knob, inner, 0);
         crew.press(knob);
         assert_eq!(crew.top(), Some(&PAGE));
         crew.key(Key::Back);

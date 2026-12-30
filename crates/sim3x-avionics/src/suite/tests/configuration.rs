@@ -218,3 +218,27 @@ fn the_units_go_on_beside_the_mode() {
     start(&mut flier);
     assert_eq!(flier.suite.radios.com[0].active_khz, 121_900);
 }
+
+#[test]
+fn data_logging_setting_persists_across_reboot_and_power_cycle() {
+    let mut flier = aboard();
+    assert!(flier.suite.logs.data_logging);
+    assert_eq!(configure(&mut flier, Enter), Ok(()));
+    assert_eq!(
+        configure(&mut flier, ConfigurationCommand::DataLogging(false)),
+        Ok(())
+    );
+    assert!(flier.suite.logs.data_logging, "not saved yet");
+    assert_eq!(configure(&mut flier, SaveAndReboot), Ok(()));
+    start(&mut flier);
+    assert!(!flier.suite.logs.data_logging);
+    assert!(!flier.suite.restarted().logs.data_logging);
+    assert_eq!(configure(&mut flier, Enter), Ok(()));
+    assert_eq!(
+        configure(&mut flier, ConfigurationCommand::DataLogging(true)),
+        Ok(())
+    );
+    assert_eq!(configure(&mut flier, SaveAndReboot), Ok(()));
+    start(&mut flier);
+    assert!(flier.suite.logs.data_logging);
+}

@@ -16,6 +16,8 @@ use crate::refusal::Refusal;
 pub struct Configuration {
     /// The aircraft with nothing aboard.
     pub empty: Balance,
+    /// Whether SD-card flight data logging is enabled (190-02472-00 Rev. F, sec. 8.8).
+    pub data_logging: bool,
 }
 
 /// Something done in the configuration mode, or to get there.
@@ -30,6 +32,8 @@ pub enum ConfigurationCommand {
     EmptyArm(f64),
     /// Both as the papers of the aircraft have them.
     RestoreEmpty,
+    /// Enables or disables SD-card flight data logging (190-02472-00 Rev. F, sec. 8.8).
+    DataLogging(bool),
     /// Keeps what is set up, and starts the display again for the flight.
     SaveAndReboot,
 }
@@ -39,6 +43,7 @@ impl Suite {
     pub(in crate::suite) fn configuration(&self) -> Configuration {
         Configuration {
             empty: self.load.empty_aircraft(&self.aircraft.mass),
+            data_logging: self.logs.data_logging,
         }
     }
 
@@ -67,10 +72,12 @@ impl Suite {
                 set_up.empty.arm_in = within(mass.empty_arms_in(), inches)?;
             }
             ConfigurationCommand::RestoreEmpty => set_up.empty = mass.empty_aircraft(),
+            ConfigurationCommand::DataLogging(on) => set_up.data_logging = on,
             ConfigurationCommand::SaveAndReboot => {
                 // One that is as the papers have it follows them.
                 let is_other = !is_alike(set_up.empty, mass.empty_aircraft());
                 self.load.empty = is_other.then_some(set_up.empty);
+                self.logs.data_logging = set_up.data_logging;
                 self.restart_display();
             }
         }

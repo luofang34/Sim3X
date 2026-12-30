@@ -30,12 +30,30 @@ pub enum LogCommand {
 }
 
 /// The logs, which outlast the power.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Logs {
     /// The flights.
     pub flights: FlightLog,
     /// The flown track and the saved ones.
     pub track: TrackLog,
+    /// Whether SD-card flight data logging is enabled in Configuration Mode
+    /// (190-02472-00 Rev. F, sec. 8.8).
+    #[serde(default = "default_enabled")]
+    pub data_logging: bool,
+}
+
+const fn default_enabled() -> bool {
+    true
+}
+
+impl Default for Logs {
+    fn default() -> Self {
+        Self {
+            flights: FlightLog::default(),
+            track: TrackLog::default(),
+            data_logging: true,
+        }
+    }
 }
 
 /// What the logs follow.

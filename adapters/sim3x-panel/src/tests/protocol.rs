@@ -138,6 +138,6 @@ fn the_version_goes_up_with_every_change_to_what_is_sent() {
     });
     assert_eq!(
         (PROTOCOL.version(), number),
-        (37, 8_968_859_015_432_298_528)
+        (38, 8_836_738_021_146_473_085)
     );
 }

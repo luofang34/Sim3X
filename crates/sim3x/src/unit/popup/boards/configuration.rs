@@ -41,7 +41,7 @@ const PAGES: [(&str, Option<Tool>); 22] = [
     ("COM Radio", None),
     ("Transponder", None),
     ("Data Link", None),
-    ("Data Log", None),
+    ("Data Log", Some(Tool::DataLogConfiguration)),
     ("Engine\n& Airframe", None),
 ];
 

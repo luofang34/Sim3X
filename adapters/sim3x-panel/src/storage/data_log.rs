@@ -82,7 +82,7 @@ impl DataLog {
     /// When the card does not take the row: once for each time the power comes on or a card is
     /// inserted.
     pub(super) fn step_blocking(&mut self, suite: &Suite) -> Result<(), DataLogError> {
-        if !suite.status.display.is_on() || !self.card.is_dir() {
+        if !suite.status.display.is_on() || !suite.logs.data_logging || !self.card.is_dir() {
             self.log = None;
             return Ok(());
         }
