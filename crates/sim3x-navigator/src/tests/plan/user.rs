@@ -29,6 +29,11 @@ fn range(ident: &str) -> Waypoint {
     }
 }
 
+/// The store with so many.
+const fn storing(count: usize) -> UserStore {
+    UserStore { count, room: 3_000 }
+}
+
 /// Told by a radial and a distance.
 fn by_distance() -> PlaceParts {
     PlaceParts {
@@ -49,8 +54,6 @@ impl Bench {
         let search = self.unit.asks_user().unwrap();
         let mut answer = UserAnswer {
             search,
-            count: 2,
-            room: 3_000,
             ends: ["DOCK", "PIER"].map(text),
             rows: [None; USER_ROWS],
             free: text("USR001"),
@@ -60,7 +63,7 @@ impl Bench {
             parts: Some(by_distance()),
         };
         change(&mut answer);
-        self.inputs.user = Some(answer);
+        self.inputs.page = Some(PageAnswer::User(answer));
         self.wait(STEP_S);
     }
 
@@ -71,10 +74,14 @@ impl Bench {
     /// Behind `key` of the menu.
     fn at(key: InfoKey) -> Self {
         let mut bench = Self::new();
+        bench.inputs.user_store = Some(storing(2));
         bench.inputs.variation.deg = Some(-11.0);
         bench.touch(Touch::Home(HomeKey::WaypointInfo)).unwrap();
         bench.touch(Touch::Info(InfoTouch::Menu(key))).unwrap();
-        bench.told_of_user();
+        bench.wait(STEP_S);
+        if key == InfoKey::Create {
+            bench.told_of_user();
+        }
         bench
     }
 
@@ -84,8 +91,7 @@ impl Bench {
         bench.touch(Touch::Info(InfoTouch::Waypoint)).unwrap();
         bench.look_up("DOCK", &[own("DOCK")], None);
         bench.touch(Touch::Enter).unwrap();
-        bench.inputs.facts = Some(stored());
-        bench.told_of_user();
+        bench.tell(stored());
         bench
     }
 
@@ -191,8 +197,7 @@ fn the_page_of_one_tells_from_where_it_is_told_and_how_many_there_are() {
         user: None,
         ..stored()
     };
-    bench.inputs.facts = Some(gone);
-    bench.wait(STEP_S);
+    bench.tell(gone);
     assert_eq!(bench.user(UserTouch::Edit), NOT_THERE);
 }
 
@@ -296,7 +301,8 @@ fn a_name_that_another_has_and_a_full_memory_are_told() {
     bench.tell_of_user(|answer| answer.is_taken = true);
     assert_eq!(bench.user(UserTouch::Store), NOT_THERE);
     assert_eq!(bench.view().notice, Some(Notice::NameTaken));
-    bench.tell_of_user(|answer| answer.count = 3_000);
+    bench.inputs.user_store = Some(storing(3_000));
+    bench.told_of_user();
     assert_eq!(bench.user(UserTouch::Store), NOT_THERE);
     assert_eq!(bench.view().notice, Some(Notice::UserListFull));
     assert_eq!(bench.unit.take_request(), None);
@@ -333,7 +339,6 @@ fn the_list_leads_to_each_and_all_are_taken_out_after_a_question() {
 
     bench.user(UserTouch::ViewAll).unwrap();
     bench.user(UserTouch::Menu).unwrap();
-    bench.told_of_user();
     assert_eq!(bench.user(UserTouch::Filter), NOT_THERE);
     assert_eq!(bench.view().notice, Some(Notice::NotAvailable));
     bench.user(UserTouch::DeleteAll).unwrap();
@@ -344,13 +349,13 @@ fn the_list_leads_to_each_and_all_are_taken_out_after_a_question() {
     bench.user(UserTouch::DeleteAll).unwrap();
     bench.user(UserTouch::Accept).unwrap();
     assert_eq!(asked(&mut bench), UserRequest::DeleteAll);
-    bench.tell_of_user(|answer| answer.count = 0);
+    bench.inputs.user_store = Some(storing(0));
+    bench.told_of_user();
     let UserView::List(list) = view(&bench) else {
         panic!("{:?}", view(&bench));
     };
     assert_eq!(list.ends, None);
     bench.user(UserTouch::Menu).unwrap();
-    bench.tell_of_user(|answer| answer.count = 0);
     assert_eq!(view(&bench), UserView::Menu(false));
     assert_eq!(bench.user(UserTouch::DeleteAll), NOT_THERE);
 

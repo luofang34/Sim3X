@@ -270,7 +270,7 @@ fn a_stored_plan_is_looked_at_while_another_is_flown() {
     planning.stored(CatalogTouch::Plan(1));
     planning.stored(CatalogTouch::Route(RouteKey::Preview));
     let seen = |planning: &Planning| {
-        let preview = planning.bench.told.navigator.preview.unwrap();
+        let preview = planning.preview();
         let rows: Vec<_> = preview.rows.into_iter().flatten().collect();
         assert!(rows.iter().all(|row| !row.is_active), "nobody flies it");
         assert_eq!(preview.map.marks.iter().flatten().count(), rows.len());
@@ -303,7 +303,7 @@ fn a_stored_plan_is_drawn_as_it_would_be_flown() {
     planning.store();
     planning.stored(CatalogTouch::Plan(0));
     planning.stored(CatalogTouch::Route(RouteKey::Preview));
-    let preview = planning.bench.told.navigator.preview.unwrap();
+    let preview = planning.preview();
     let corners = preview.map.corners.iter().flatten();
     assert!(corners.count() > 9, "round the hold: {:?}", preview.map);
 }

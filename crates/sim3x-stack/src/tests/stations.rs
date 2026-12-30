@@ -6,8 +6,8 @@ use std::vec::Vec;
 use sim3x_avionics::earth::wrap_360;
 use sim3x_avionics::navdata::{EmptyNavDb, NavDb, PointKind};
 use sim3x_navigator::{
-    Action as Work, Answer, Entry, Filter, FindKey, Found, Frequency, Key as Pressed, Offer, Query,
-    Setup, Touch,
+    Action as Work, Answer, Entry, Filter, FindKey, Found, Frequency, Key as Pressed, Offer,
+    PageAnswer, Query, Setup, Touch,
 };
 
 use super::*;
@@ -100,7 +100,8 @@ fn an_airport_has_a_list_of_its_frequencies_for_the_radio_that_asks() {
     let mut bench = finding(Filter::ComAirports);
     let mut stations = Stations::default();
     let world = World::country();
-    (bench.told.navigator.answer, _) = asked(&mut stations, &bench, &world);
+    let (answer, _) = asked(&mut stations, &bench, &world);
+    bench.told.navigator.page = answer.map(PageAnswer::Stations);
     bench.step();
     touch(&mut bench, Touch::Line(0));
     let Some(Query::Station(_, station)) = bench.stack.navigator().unwrap().query() else {

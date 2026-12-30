@@ -32,7 +32,7 @@ impl Bench {
         for (place, station) in entries.iter_mut().zip(stations) {
             *place = Some(*station);
         }
-        self.inputs.answer = Some(Answer { query, entries });
+        self.inputs.page = Some(PageAnswer::Stations(Answer { query, entries }));
         self.wait(STEP_S);
     }
 }

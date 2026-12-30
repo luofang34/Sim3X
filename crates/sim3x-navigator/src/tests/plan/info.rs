@@ -89,7 +89,7 @@ impl Bench {
     }
 
     pub(super) fn tell(&mut self, facts: Facts) {
-        self.inputs.facts = Some(facts);
+        self.inputs.page = Some(PageAnswer::Facts(facts));
         self.wait(STEP_S);
     }
 

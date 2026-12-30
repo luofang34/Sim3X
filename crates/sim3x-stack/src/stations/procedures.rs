@@ -30,7 +30,11 @@ struct Known {
 
 impl Stations {
     /// The answer to what `unit` [wants to know](Navigator::asks_procedures) of procedures.
-    pub fn procedures(&mut self, unit: &Navigator, db: &dyn NavDb) -> Option<ProcedureAnswer> {
+    pub(crate) fn procedures(
+        &mut self,
+        unit: &Navigator,
+        db: &dyn NavDb,
+    ) -> Option<ProcedureAnswer> {
         let Some(query) = unit.asks_procedures() else {
             self.procedures = None;
             return None;

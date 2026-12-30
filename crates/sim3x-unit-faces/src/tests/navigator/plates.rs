@@ -87,7 +87,7 @@ fn the_ends_of_an_approach_keep_their_names() {
 /// The plan with nothing on its map but a point in the middle, and with the aircraft.
 fn alone(kind: WaypointKind, aircraft: Option<[f32; 2]>) -> Bench {
     let mut bench = of_plan();
-    let map = &mut bench.inputs.preview.as_mut().unwrap().map;
+    let map = &mut bench.told_picture().map;
     let point = PreviewRow {
         ident: text("ALONE"),
         kind: RowKind::Waypoint(kind),

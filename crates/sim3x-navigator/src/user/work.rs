@@ -182,13 +182,15 @@ impl Navigator {
     fn store_user(&mut self) -> Result<(), Refused> {
         let draft = *self.draft_mut()?;
         let answer = self.user_answer().ok_or(Refused::KeyInhibited)?;
-        let (count, room, is_taken) = (answer.count, answer.room, answer.is_taken);
+        let is_taken = answer.is_taken;
         let name = draft.name.unwrap_or(answer.free);
         let spot = answer.spot.ok_or(Refused::KeyInhibited)?;
         if is_taken {
             return self.say(Notice::NameTaken);
         }
-        if draft.was.is_none() && count >= room {
+        let store = self.inputs.user_store;
+        let is_full = store.is_some_and(|store| store.count >= store.room);
+        if draft.was.is_none() && is_full {
             return self.say(Notice::UserListFull);
         }
         let point = UserPoint {
