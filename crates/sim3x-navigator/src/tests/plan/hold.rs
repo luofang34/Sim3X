@@ -302,3 +302,121 @@ fn a_message_tells_that_the_crew_waits_too_long() {
     bench.wait(STEP_S);
     assert_eq!(bench.messages(), [Message::HoldExpired]);
 }
+
+#[test]
+fn hold_at_present_position_opens_from_menu_and_loads_hold_here() {
+    let mut no_gps = planning(plan(&["KA", "KB"], Some(1)));
+    no_gps.inputs.satellites.report = None;
+    no_gps.inputs.satellites.are_too_few = true;
+    no_gps.wait(6.0);
+    no_gps.plan(PlanTouch::Menu).unwrap();
+    let PageView::Planning(PlanPageView::Menu(menu)) = no_gps.page() else {
+        panic!("{:?}", no_gps.page());
+    };
+    let hold_here = menu
+        .keys
+        .iter()
+        .find(|(key, _)| *key == PlanKey::HoldHere)
+        .unwrap();
+    assert!(!hold_here.1, "disabled without position");
+
+    let mut bench = planning(plan(&["KA", "KB"], Some(1)));
+    bench.inputs.heading = Some(degrees(270.0));
+    bench.wait(STEP_S);
+    bench.plan(PlanTouch::Menu).unwrap();
+    bench.plan(PlanTouch::Key(PlanKey::HoldHere)).unwrap();
+    let view = hold(&bench);
+    assert_eq!(view.title(), HoldView::TITLE_HERE);
+    assert_eq!(view.at, HoldAt::PresentPosition);
+    assert_eq!(view.at.name(), text("P.POS"));
+    assert_eq!(view.page.course, Some(degrees(270.0)));
+    assert_eq!(bench.hold(HoldTouch::Preview), REFUSED);
+    bench.hold(HoldTouch::Load).unwrap();
+    let Some(PlanRequest::HoldHere(asked)) = bench.unit.take_request() else {
+        panic!("expected PlanRequest::HoldHere");
+    };
+    assert_eq!(asked.inbound, degrees(270.0));
+}
+
+// Sec. 6.7
+#[test]
+fn outbound_hold_timer_counts_and_resets_and_shows_on_guidance_and_plan() {
+    use super::guidance::leg;
+    let mut bench = planning(plan(&["KA", "KB"], Some(1)));
+    let timed = |is_outbound: bool| Leg {
+        hold: Some(HoldProgress {
+            is_outbound,
+            leg: HoldLeg::Time(Seconds::new(60.0).unwrap()),
+        }),
+        ..leg()
+    };
+    bench.inputs.leg = Some(timed(true));
+    bench.wait(42.0);
+    let shown = HoldShown::Time {
+        elapsed_s: 42.0,
+        is_outbound: true,
+    };
+    let PageView::Planning(PlanPageView::List(list)) = bench.page() else {
+        panic!("{:?}", bench.page());
+    };
+    assert_eq!(list.hold, Some(shown));
+
+    bench.press(Key::Home).unwrap();
+    bench
+        .touch(Touch::Home(HomeKey::DefaultNavigation))
+        .unwrap();
+    let PageView::Guidance(GuidanceView::Shown(nav)) = bench.page() else {
+        panic!("{:?}", bench.page());
+    };
+    assert_eq!(nav.hold, Some(shown));
+
+    // Turning inbound stops and resets the timer; next outbound pass counts anew.
+    bench.inputs.leg = Some(timed(false));
+    bench.wait(STEP_S);
+    let PageView::Guidance(GuidanceView::Shown(nav)) = bench.page() else {
+        panic!("{:?}", bench.page());
+    };
+    assert_eq!(
+        nav.hold,
+        Some(HoldShown::Time {
+            elapsed_s: 0.0,
+            is_outbound: false,
+        })
+    );
+
+    bench.inputs.leg = Some(timed(true));
+    bench.wait(5.0);
+    let PageView::Guidance(GuidanceView::Shown(nav)) = bench.page() else {
+        panic!("{:?}", bench.page());
+    };
+    assert_eq!(
+        nav.hold,
+        Some(HoldShown::Time {
+            elapsed_s: 5.0,
+            is_outbound: true,
+        })
+    );
+
+    // Distance-based hold passes flown distance through directly.
+    bench.inputs.leg = Some(Leg {
+        hold: Some(HoldProgress {
+            is_outbound: true,
+            leg: HoldLeg::Distance {
+                flown: Miles::new(2.4).unwrap(),
+                target: Miles::new(4.0).unwrap(),
+            },
+        }),
+        ..leg()
+    });
+    bench.wait(STEP_S);
+    let PageView::Guidance(GuidanceView::Shown(nav)) = bench.page() else {
+        panic!("{:?}", bench.page());
+    };
+    assert_eq!(
+        nav.hold,
+        Some(HoldShown::Distance {
+            flown: Miles::new(2.4).unwrap(),
+            is_outbound: true,
+        })
+    );
+}

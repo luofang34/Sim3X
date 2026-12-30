@@ -4,7 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::legs::{Begin, Leg, Length, Side};
+use crate::legs::{Begin, Leg, Length, Segment, Side};
 use crate::navdata::{NavDb, NavPoint};
 use crate::refusal::{PlanRefusal, Refusal};
 use crate::sensed::GpsFix;
@@ -57,7 +57,64 @@ impl PlanLeg {
     }
 }
 
+/// Outbound progress of the active holding pattern (190-01004-03 Rev. P, sec. 6.7).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum HoldOutbound {
+    /// Timed holding leg, target duration in seconds.
+    Time {
+        /// True while flying the outbound portion before turning inbound.
+        is_outbound: bool,
+        /// Target outbound duration, seconds.
+        target_s: f64,
+    },
+    /// Distance-based holding leg, nautical miles.
+    Distance {
+        /// True while flying the outbound portion before turning inbound.
+        is_outbound: bool,
+        /// Distance flown along the outbound straight leg so far, nautical miles.
+        flown_nm: f64,
+        /// Target outbound leg length, nautical miles.
+        target_nm: f64,
+    },
+}
+
 impl Navigation {
+    /// Outbound timing or distance state while actively flying a holding pattern (sec. 6.7).
+    #[must_use]
+    pub fn hold_outbound(&self, fix: Option<&GpsFix>) -> Option<HoldOutbound> {
+        let leg = &self.leg.as_ref()?.to;
+        let Length::Time(target_s) = (match leg.leg().path() {
+            crate::legs::Path::Hold { length, .. } => *length,
+            _ => return None,
+        }) else {
+            let crate::legs::Path::Hold {
+                length: Length::Distance(target_nm),
+                ..
+            } = leg.leg().path()
+            else {
+                return None;
+            };
+            let flown = self.flown.as_ref().filter(|flown| flown.is_holding())?;
+            let is_outbound = !flown.is_turning_back();
+            let flown_nm = match (is_outbound, flown.piece(), fix) {
+                (true, Some(Segment::Line { .. }), Some(fix)) => flown
+                    .located(fix.at)
+                    .map_or(0.0, |located| located.along_nm.max(0.0)),
+                _ => 0.0,
+            };
+            return Some(HoldOutbound::Distance {
+                is_outbound,
+                flown_nm,
+                target_nm: *target_nm,
+            });
+        };
+        let flown = self.flown.as_ref().filter(|flown| flown.is_holding())?;
+        Some(HoldOutbound::Time {
+            is_outbound: !flown.is_turning_back(),
+            target_s,
+        })
+    }
+
     /// The way round the hold `how` at `point`, alone and as this unit would fly it. Nobody flies
     /// it.
     ///

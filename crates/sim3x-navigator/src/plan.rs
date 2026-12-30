@@ -52,7 +52,11 @@ pub(crate) use guidance::GuidancePage;
 pub use guidance::{
     CourseSource, Destination, Guidance, GuidanceTouch, Leg, LegBegin, LegPoint, Sequence, Stop,
 };
-pub use hold::{Hold, HoldAt, HoldLegs, HoldLength, HoldNumber, HoldPage, HoldTouch, HoldWay};
+pub(crate) use hold::HoldTimer;
+pub use hold::{
+    Hold, HoldAt, HoldLeg, HoldLegs, HoldLength, HoldNumber, HoldPage, HoldProgress, HoldShown,
+    HoldTouch, HoldWay,
+};
 pub(crate) use ident::{IdentPage, Purpose};
 pub use keys::{PlanKey, WaypointKey};
 pub use parallel::{Beside, Hand, ParallelEnd, ParallelLimit, ParallelTouch, ParallelTrack};
@@ -311,6 +315,8 @@ pub enum PlanRequest {
     AlongTrack(PlanPoint, i16),
     /// Holds at a point of the plan, or changes how (sec. 4.2.3.1).
     HoldAt(PlanPoint, Hold),
+    /// Holds at the aircraft's present position (`P.POS`).
+    HoldHere(Hold),
     /// Takes a row out (sec. 4.2.1.5).
     Remove(PlanPoint),
     /// Flies along an airway up to a point of it (sec. 4.2.2).

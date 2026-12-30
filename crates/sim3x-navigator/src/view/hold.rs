@@ -14,12 +14,22 @@ pub struct HoldView {
 impl HoldView {
     /// Its title.
     pub const TITLE: &str = "Hold At Waypoint";
+    /// Its title when holding at the aircraft's present position (`P.POS`).
+    pub const TITLE_HERE: &str = "Hold At Present Pos";
     /// The names of the keys that change between two values.
     pub const WAY: &str = "Direction";
     /// The way of the turns.
     pub const TURN: &str = "Turn";
     /// What ends the straight parts.
     pub const LEGS: &str = "Leg Type";
+
+    /// The page title for this hold target.
+    pub const fn title(&self) -> &'static str {
+        match self.at {
+            HoldAt::PresentPosition => Self::TITLE_HERE,
+            HoldAt::Point(_) | HoldAt::Direct(_) => Self::TITLE,
+        }
+    }
 
     /// The turns in words.
     pub const fn turn(&self) -> &'static str {

@@ -394,6 +394,7 @@ fn dead_reckoning_bench() -> Bench {
             enroute: sim3x_lines::Seconds::new(900.0).ok(),
             destination: None,
         }),
+        hold: None,
     };
     bench.inputs.leg = Some(leg);
     bench.wait(0.25);

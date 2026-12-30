@@ -42,6 +42,7 @@ pub(in crate::tests) fn leg() -> Leg {
                 enroute: Seconds::new(4_800.0).ok(),
             }),
         }),
+        hold: None,
     }
 }
 

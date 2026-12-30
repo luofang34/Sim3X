@@ -4,7 +4,7 @@ use crate::field::{Field, FieldPlace};
 use crate::navigator::Navigator;
 use crate::number::NumberEntry;
 use crate::output::ToFrom;
-use crate::plan::{CourseSource, GuidancePage, LegBegin, LegPoint, PointName, Sequence};
+use crate::plan::{CourseSource, GuidancePage, HoldShown, LegBegin, LegPoint, PointName, Sequence};
 use crate::procedures::ApproachFix;
 
 use super::Ink;
@@ -52,6 +52,8 @@ pub struct GuidanceShown {
     pub source_key: Option<bool>,
     /// The word on the key that holds a course, and whether it does something now.
     pub hold_key: (&'static str, bool),
+    /// Outbound timer or distance while actively flying a holding pattern (sec. 6.7).
+    pub hold: Option<HoldShown>,
 }
 
 /// The leg that is flown.
@@ -162,6 +164,7 @@ impl Navigator {
                 .has_course_key
                 .then(|| self.course_source().is_some()),
             hold_key: self.hold_word(),
+            hold: self.session.hold_timer.shown(leg.and_then(|leg| leg.hold)),
         }
     }
 

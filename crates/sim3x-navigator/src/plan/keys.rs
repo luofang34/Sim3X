@@ -43,6 +43,8 @@ pub enum PlanKey {
     ParallelTrack,
     /// Turns it round.
     Invert,
+    /// Enters a holding pattern at the aircraft's present position (`P.POS`).
+    HoldHere,
 }
 
 impl WaypointKey {
@@ -98,13 +100,14 @@ impl WaypointKey {
 
 impl PlanKey {
     /// Every key, as they stand on the page.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Catalog,
         Self::Store,
         Self::Delete,
         Self::Preview,
         Self::ParallelTrack,
         Self::Invert,
+        Self::HoldHere,
         Self::DataFields,
     ];
 
@@ -118,6 +121,7 @@ impl PlanKey {
             Self::Preview => "Preview",
             Self::ParallelTrack => "Parallel Track",
             Self::Invert => "Invert",
+            Self::HoldHere => "Hold at P.POS",
         }
     }
 }

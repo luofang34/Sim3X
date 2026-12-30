@@ -57,7 +57,7 @@ pub use draft::{NavigationDraft, PlanDraft};
 pub use file::FileFault;
 pub use flying::Aboard;
 pub use guidance::{CdiScale, FlightPhase, GpsGuidance, HeadingToFly, Transition, enroute_s};
-pub use holds::CrewHold;
+pub use holds::{CrewHold, HoldOutbound};
 pub use leg::{LegFigures, PlanLeg, PointOrigin};
 pub use lines::{LegLine, OnLine, PlanLines};
 pub use listed::{ListedLeg, leg_end, leg_name, leg_role};

@@ -346,6 +346,7 @@ fn command(
             let (_, hold) = hold_at((HoldAt::Point(point), hold), plan, (suite, now_s), db)?;
             PlanCommand::Edit(PlanEdit::Hold(place(point)?, hold))
         }
+        PlanRequest::HoldHere(hold) => holds::hold_here(hold, (suite, now_s), db)?,
         PlanRequest::DirectTo(waypoint, course, hold) => {
             let point = known(waypoint)?;
             let course = course.map(magnetic);

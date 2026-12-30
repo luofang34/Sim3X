@@ -79,6 +79,7 @@ pub(super) fn shots() -> Shots {
                 ..leg()
             }),
         ),
+        ("holding", holding_shot()),
         ("without_position", without),
         ("without_plan", empty),
     ];
@@ -86,6 +87,26 @@ pub(super) fn shots() -> Shots {
     shots
         .map(|(name, bench)| (format!("guidance_{name}"), bench))
         .collect()
+}
+
+fn holding_shot() -> Bench {
+    use sim3x_navigator::{HoldLeg, HoldProgress};
+    let mut bench = guided(Leg {
+        hold: Some(HoldProgress {
+            is_outbound: true,
+            leg: HoldLeg::Time(sim3x_lines::Seconds::new(60.0).unwrap()),
+        }),
+        ..leg()
+    });
+    bench.wait(42.0);
+    bench
+}
+
+// Sec. 6.7
+#[test]
+fn holding_pattern_displays_outbound_timer_on_default_nav() {
+    let page = ink(&holding_shot());
+    assert_eq!(page.word("HLD 0:42").colour, Theme::MAGENTA);
 }
 
 /// Touches the word and sees that it is the key for `touch`.

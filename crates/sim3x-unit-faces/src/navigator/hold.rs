@@ -2,7 +2,7 @@
 
 use sim_glass::{Canvas, PageCaps, Point, Rect, Theme, pt};
 use sim3x_lines::Miles;
-use sim3x_navigator::{HoldNumber, HoldTouch, HoldView, PlanTouch, Touch};
+use sim3x_navigator::{HoldAt, HoldNumber, HoldTouch, HoldView, PlanTouch, Touch};
 
 use super::keys::{Key, Look};
 use super::writing::sixties;
@@ -42,7 +42,8 @@ pub(super) fn keys(view: &HoldView) -> Vec<Key> {
         ),
         number(key(1, 1), view.length()),
         number(key(2, 1), HoldNumber::Cleared),
-        Key::words(key(0, 2), "Preview", touch(HoldTouch::Preview)).working(page.is_whole()),
+        Key::words(key(0, 2), "Preview", touch(HoldTouch::Preview))
+            .working(page.is_whole() && view.at != HoldAt::PresentPosition),
     ]
 }
 
@@ -76,7 +77,7 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, view: &HoldView) {
     canvas.rounded(PAGE, 8.0, Some(Theme::BLACK), Some((2.0, Theme::EDGE)));
     sign(canvas, SIGN);
     let title = bold(PageCaps::ROW, Theme::WHITE);
-    canvas.text_fitted(TITLE, title, 200.0, HoldView::TITLE);
+    canvas.text_fitted(TITLE, title, 200.0, view.title());
     let from = key(1, 2);
     let words = Rect::new(from.x, from.y + 12.0, KEYS.right() - from.x, from.h - 24.0);
     canvas.rounded(words, 6.0, Some(Theme::BLACK), Some((1.5, Theme::EDGE)));

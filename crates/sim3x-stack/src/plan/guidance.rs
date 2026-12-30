@@ -3,12 +3,14 @@
 
 use sim3x_avionics::Suite;
 use sim3x_avionics::earth::wrap_360;
-use sim3x_avionics::suite::fms::{ActiveLeg, GpsGuidance, LegKind, Navigation, PlanLeg};
+use sim3x_avionics::suite::fms::{
+    ActiveLeg, GpsGuidance, HoldOutbound, LegKind, Navigation, PlanLeg,
+};
 use sim3x_avionics::suite::nav::NavSource;
 use sim3x_lines::{Direction, Miles, Seconds};
 use sim3x_navigator::{
-    CourseSource, Destination, Guidance, Leg, LegBegin, LegPoint, Sequence, SharedPlans, Stop,
-    ToFrom,
+    CourseSource, Destination, Guidance, HoldLeg, HoldProgress, Leg, LegBegin, LegPoint, Sequence,
+    SharedPlans, Stop, ToFrom,
 };
 
 use super::fixes::fix_at;
@@ -37,12 +39,16 @@ impl Stack {
             }
         };
         let next = flown.next_leg();
+        let hold = flown
+            .hold_outbound(suite.sensed.navigator.fix.as_ref())
+            .and_then(hold_progress);
         Some(Leg {
             begin: begin(leg),
             to: point(&leg.to, flown.active_index()),
             next: next.map(|next| point(&next, flown.next_index())),
             sequence: sequence(flown, suite),
             guidance: flown.guidance.and_then(|now| guidance(&now, flown, suite)),
+            hold,
         })
     }
 
@@ -136,6 +142,29 @@ fn direction(deg: f64) -> Option<Direction> {
 
 fn miles(nm: f64) -> Option<Miles> {
     Miles::new(nm).ok()
+}
+
+fn hold_progress(outbound: HoldOutbound) -> Option<HoldProgress> {
+    Some(match outbound {
+        HoldOutbound::Time {
+            is_outbound,
+            target_s,
+        } => HoldProgress {
+            is_outbound,
+            leg: HoldLeg::Time(seconds(target_s)?),
+        },
+        HoldOutbound::Distance {
+            is_outbound,
+            flown_nm,
+            target_nm,
+        } => HoldProgress {
+            is_outbound,
+            leg: HoldLeg::Distance {
+                flown: miles(flown_nm)?,
+                target: miles(target_nm)?,
+            },
+        },
+    })
 }
 
 fn seconds(s: f64) -> Option<Seconds> {
