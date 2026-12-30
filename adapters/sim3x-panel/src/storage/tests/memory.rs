@@ -261,7 +261,7 @@ fn a_file_without_the_time_of_a_clearance_is_read() {
 
 /// A panel whose memory does not say who is on the intercom has the crew on it, as a new one has.
 /// Nor need it say what is heard of what is plugged into the panel, that a beacon is silenced, or
-/// what the keys do that are held and the knob.
+/// what the keys do that are held and the knob. It may tell how often the recording was asked for.
 #[test]
 fn a_file_without_who_is_on_the_intercom_is_read() {
     let now = include_str!("memory.json");
@@ -274,7 +274,8 @@ fn a_file_without_who_is_on_the_intercom_is_read() {
     let passenger = ",\n      \"copilot_is_passenger\": false";
     let gives_way = ",\n      \"telephone_gives_way\": false,\n      \"music_gives_way\": [\n        \
                      false,\n        false\n      ]";
-    let (_, after) = now.split_once("\"played\": 0").unwrap();
+    let recorder = "\"recorder\": {\n        \"playing\": null,\n        \"beeps\": 0\n      }";
+    let (_, after) = now.split_once(recorder).unwrap();
     let (by_knob, _) = after.split_once("\n    },\n    \"transponder\"").unwrap();
     let held = [address, passenger, gives_way, by_knob];
     for lacks in [
@@ -283,7 +284,7 @@ fn a_file_without_who_is_on_the_intercom_is_read() {
         [&held[..], &[places]].concat(),
         [&held[..], &[places, silenced, plugged_in]].concat(),
     ] {
-        let mut older = now.to_owned();
+        let mut older = now.replace(recorder, "\"played\": 3");
         for it in lacks {
             assert!(older.contains(it), "{it}");
             older = older.replace(it, "");

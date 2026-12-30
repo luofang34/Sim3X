@@ -113,7 +113,7 @@ fn a_key_with_one_use_acts_at_once_and_no_more_for_being_held() {
             panel.nav_heard = [true, false];
         }),
         (Marker, |panel| panel.marker_heard = true),
-        (Play, |panel| panel.played = 1),
+        (Play, |panel| panel.recorder.beeps = 1),
         (AudioKey::Squelch, |panel| panel.manual_squelch = true),
     ];
     for (key, does) in uses {

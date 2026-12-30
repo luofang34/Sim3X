@@ -1,4 +1,4 @@
-//! What is spoken on the radios, and what the recorder has of it.
+//! What is spoken on the radios.
 
 use std::vec::Vec;
 
@@ -17,7 +17,6 @@ const FIRST: [Word; 4] = [
     Word::Saying(Saying::Wind),
     Word::Pause,
 ];
-const SECOND: [Word; 3] = [Word::Saying(Saying::Altimeter), Word::Digit(9), Word::Pause];
 
 struct Cabin {
     mixer: Mixer,
@@ -149,51 +148,13 @@ fn a_radio_from_the_right_is_heard_there_first_and_louder() {
     assert!(middle.iter().skip(800).all(|[l, r]| l == r));
 }
 
-/// The first `seconds` of `words` as a radio at full volume gives them.
-fn alone(words: &[Word], seconds: f64) -> Vec<f32> {
-    let mut cabin = Cabin::new();
-    cabin.receive(0, words);
-    cabin.left(seconds)
-}
-
-/// Whether `heard` is `said`, but for the fading at the beginning of each.
-fn is(heard: &[f32], said: &[f32]) -> bool {
-    let pairs = heard.iter().zip(said).skip(200);
-    pairs.clone().count() > 0 && pairs.clone().all(|(a, b)| (a - b).abs() < 0.02)
-}
-
-#[test]
-fn the_recorder_plays_the_last_reception_and_then_the_one_before() {
-    let mut cabin = Cabin::new();
-    for words in [&FIRST[..], &SECOND[..]] {
-        cabin.receive(0, words);
-        cabin.left(1.0);
-        cabin.receive(0, &[]);
-        cabin.left(0.5);
-    }
-    let [first, second] = [alone(&FIRST, 1.0), alone(&SECOND, 1.0)];
-    assert!(!is(&first, &second));
-    cabin.mixer.obey(Order::PlayBack);
-    assert!(is(&cabin.left(0.4), &second));
-    // Pressed again while it plays, it goes on to the one before that.
-    cabin.mixer.obey(Order::PlayBack);
-    assert!(is(&cabin.left(1.0), &first));
-    // It has come to its end, and begins with the last again.
-    assert!(!sounds(&cabin.left(0.5)));
-    cabin.mixer.obey(Order::PlayBack);
-    assert!(is(&cabin.left(0.4), &second));
-}
-
+/// 190-02472-00, "PLAY BUTTON".
 #[test]
 fn two_beeps_say_that_there_is_no_older_recording() {
     let mut cabin = Cabin::new();
-    cabin.receive(0, &FIRST);
-    cabin.left(1.0);
-    cabin.receive(0, &[]);
-    cabin.left(0.2);
-    cabin.mixer.obey(Order::PlayBack);
-    cabin.left(0.2);
-    cabin.mixer.obey(Order::PlayBack);
+    // The radio is silent, which the recorder is not.
+    cabin.held.radios[0].voice = 0.0;
+    cabin.mixer.obey(Order::Beeps(0.8));
     let beeps = cabin.left(1.0);
     let loud = loudness(&beeps, RATE_HZ, 20);
     let begins = loud
@@ -201,38 +162,13 @@ fn two_beeps_say_that_there_is_no_older_recording() {
         .filter(|pair| pair[0] < 0.05 && pair[1] >= 0.05);
     let begins = begins.count() + usize::from(loud[0] >= 0.05);
     assert_eq!(begins, 2, "{loud:?}");
-    // After them it begins with the last again.
-    cabin.mixer.obey(Order::PlayBack);
-    assert!(is(&cabin.left(0.5), &alone(&FIRST, 1.0)));
-}
-
-#[test]
-fn only_the_radio_that_is_talked_on_is_recorded_and_only_a_minute_of_it() {
-    let mut cabin = Cabin::new();
-    cabin.receive(1, &FIRST);
-    cabin.left(1.0);
-    cabin.receive(1, &[]);
-    cabin.left(0.2);
-    cabin.mixer.obey(Order::PlayBack);
-    let beeps = cabin.left(0.3);
-    assert!(!is(&beeps, &alone(&FIRST, 1.0)));
-    cabin.left(1.0);
-
-    cabin.receive(0, &FIRST);
-    cabin.left(75.0);
-    cabin.receive(0, &[]);
-    cabin.left(0.2);
-    cabin.mixer.obey(Order::PlayBack);
-    let again = cabin.left(62.0);
-    let last = again.iter().rposition(|sample| sample.abs() > 0.01);
-    let minute = last.unwrap() as f64 / f64::from(RATE_HZ);
-    assert!((50.0..=60.0).contains(&minute), "{minute} s");
-    // It is the last minute of it and not the first.
-    let whole = alone(&FIRST, 20.0);
-    assert!(is(
-        &again[..RATE_HZ as usize],
-        &whole[15 * RATE_HZ as usize..]
-    ));
+    cabin.mixer.obey(Order::Beeps(0.4));
+    let softer = cabin.left(1.0);
+    let half = beeps.iter().zip(&softer);
+    assert!(
+        half.clone()
+            .all(|(loud, soft)| (loud - 2.0 * soft).abs() < 1e-3)
+    );
 }
 
 #[test]

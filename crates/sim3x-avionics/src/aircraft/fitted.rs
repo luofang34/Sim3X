@@ -45,6 +45,32 @@ impl AudioPanelKind {
     pub const fn is_worked_at_display(self) -> bool {
         matches!(self, Self::Remote)
     }
+
+    /// What its recorder of the radio that is talked on is like.
+    #[must_use]
+    pub const fn recorder(self) -> RecorderKind {
+        match self {
+            // 190-01134-12, "Clearance Recorder and Player".
+            Self::OwnKeys => RecorderKind {
+                holds_s: 150,
+                gives_way: true,
+            },
+            // 190-02472-00, "PLAY BUTTON".
+            Self::None | Self::Remote => RecorderKind {
+                holds_s: 60,
+                gives_way: false,
+            },
+        }
+    }
+}
+
+/// What the recorder of an audio panel is like.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RecorderKind {
+    /// Seconds of reception that it holds.
+    pub holds_s: u16,
+    /// It plays no longer when somebody calls.
+    pub gives_way: bool,
 }
 
 /// What one aircraft has and another one lacks; none of it by default. The display shows
