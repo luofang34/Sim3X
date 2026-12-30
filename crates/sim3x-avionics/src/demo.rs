@@ -236,6 +236,7 @@ impl Flier {
                 track_deg: track,
                 vertical_fpm: Some(self.vs_fpm),
                 accuracy_ft: 10.0,
+                height_accuracy_ft: None,
                 augmented: true,
                 integrity_lost: false,
             }),

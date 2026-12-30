@@ -28,6 +28,7 @@ fn flying(nm: f64, track: f64, altitude_ft: f64) -> GpsFix {
         track_deg: track,
         vertical_fpm: Some(0.0),
         accuracy_ft: 10.0,
+        height_accuracy_ft: None,
         augmented: true,
         integrity_lost: false,
     }
@@ -119,6 +120,7 @@ fn how_far_above_an_airspace_it_is_near_is_for_whoever_asks() {
         track_deg: 90.0,
         vertical_fpm: Some(0.0),
         accuracy_ft: 10.0,
+        height_accuracy_ft: None,
         augmented: true,
         integrity_lost: false,
     };

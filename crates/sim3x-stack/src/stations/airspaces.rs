@@ -127,6 +127,7 @@ fn fix(unit: &Navigator) -> Option<(GpsFix, f64)> {
         track_deg,
         vertical_fpm: None,
         accuracy_ft: 0.0,
+        height_accuracy_ft: None,
         augmented: false,
         integrity_lost: false,
     };

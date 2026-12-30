@@ -330,6 +330,7 @@ impl SatelliteFailure {
             Self::ThreeLeft => {
                 for fix in fixes(sensed) {
                     (fix.altitude_ft, fix.vertical_fpm) = (None, None);
+                    fix.height_accuracy_ft = None;
                     fix.accuracy_ft = fix.accuracy_ft.max(THREE_FT);
                     fix.integrity_lost = true;
                 }
@@ -341,8 +342,12 @@ impl SatelliteFailure {
             }
             Self::Corrections => {
                 for fix in fixes(sensed) {
+                    let before = fix.accuracy_ft;
                     fix.augmented = false;
                     fix.accuracy_ft = fix.accuracy_ft.max(UNCORRECTED_FT);
+                    if fix.accuracy_ft > before {
+                        fix.height_accuracy_ft = None;
+                    }
                 }
             }
         }

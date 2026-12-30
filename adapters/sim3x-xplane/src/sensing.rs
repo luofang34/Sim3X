@@ -207,6 +207,7 @@ fn gps(record: &Record) -> Option<GpsFix> {
         } else {
             UNCORRECTED_FT
         },
+        height_accuracy_ft: None,
         augmented,
         integrity_lost: false,
     })

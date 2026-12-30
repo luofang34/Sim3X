@@ -87,7 +87,10 @@ impl GpsFix {
             && within(self.ground_speed_kt, 0.0, 2_000.0)
             && within(self.track_deg, 0.0, 360.0)
             && self.vertical_fpm.is_none_or(f64::is_finite)
-            && within(self.accuracy_ft, 0.0, f64::MAX);
+            && within(self.accuracy_ft, 0.0, f64::MAX)
+            && self
+                .height_accuracy_ft
+                .is_none_or(|ft| within(ft, 0.0, f64::MAX));
         sound.then_some(self)
     }
 }

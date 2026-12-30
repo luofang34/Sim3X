@@ -172,3 +172,27 @@ fn a_unit_whose_own_receiver_has_failed_hears_no_satellite() {
     let sought = |number| (number, Tracking::Searching, 0.0, false);
     assert_eq!(shown(&bench), [5, 24].map(sought));
 }
+
+#[test]
+fn vertical_uncertainty_uses_reported_height_accuracy_and_falls_back_when_absent() {
+    let mut bench = on_the_page();
+    let fix = bench.readings.navigator.fix.unwrap();
+    bench.readings.navigator.fix = Some(sim3x_avionics::sensed::GpsFix {
+        accuracy_ft: 10.0,
+        height_accuracy_ft: Some(27.5),
+        ..fix
+    });
+    bench.step();
+    let quality = page(&bench).quality.unwrap();
+    assert!((quality.horizontal_ft - 10.0).abs() < 1e-9);
+    assert!((quality.vertical_ft - 27.5).abs() < 1e-9);
+
+    bench.readings.navigator.fix = Some(sim3x_avionics::sensed::GpsFix {
+        accuracy_ft: 10.0,
+        height_accuracy_ft: None,
+        ..fix
+    });
+    bench.step();
+    let quality = page(&bench).quality.unwrap();
+    assert!((quality.vertical_ft - 15.0).abs() < 1e-9);
+}

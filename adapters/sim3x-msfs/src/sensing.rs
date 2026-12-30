@@ -150,6 +150,7 @@ fn gps(record: &Record) -> Option<GpsFix> {
         track_deg: wrap_360(number("GPS GROUND TRUE TRACK")?),
         vertical_fpm: Some(number("VELOCITY WORLD Y")? * 60.0),
         accuracy_ft: GPS_ERROR_FT,
+        height_accuracy_ft: None,
         augmented: true,
         integrity_lost: false,
     })
