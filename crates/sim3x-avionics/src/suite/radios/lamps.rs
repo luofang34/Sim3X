@@ -115,7 +115,8 @@ impl Suite {
     pub fn audio_lamps(&self) -> AudioLamps {
         let on_for_s = self.sensed.uptime_s - self.audio_panel_dark_s;
         let lights = |lamp| self.radios.lights(lamp, &self.sensed);
-        let lamps = Lamps::new(AUDIO_LAMPS, lights, dimmed_by(self.sensed.cockpit_lux));
+        let lamps = Lamps::new(AUDIO_LAMPS, lights, dimmed_by(self.sensed.cockpit_lux))
+            .coloured(|lamp| self.radios.audio.colour(lamp));
         let is_fitted = self.aircraft.fitted.audio_panel.is_fitted();
         if !is_fitted || !self.sensed.audio_panel_works() {
             lamps.dark()

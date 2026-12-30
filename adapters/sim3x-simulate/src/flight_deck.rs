@@ -240,8 +240,7 @@ impl InstalledAvionics for FlightDeck {
             self.learn_time(utc_s as i64);
         }
         let units = &self.installation;
-        let audio = &self.suite().radios.audio;
-        self.lamps = lamps::lit(&units.mode_lamps(), &units.audio_lamps(), audio);
+        self.lamps = lamps::lit(&units.mode_lamps(), &units.audio_lamps());
         // Nobody knows for how long one was held that is free again, so it moves no trim.
         servo_demand(&asked, self.installation.yoke(self.yoke()))
     }

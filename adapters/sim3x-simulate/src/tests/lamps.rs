@@ -1,7 +1,6 @@
 //! The lamps of the mode controller and the audio panel in the cockpit.
 
 use std::collections::BTreeSet;
-use std::iter;
 
 use sim_avionics_bay::PanelLamp;
 use sim_core::ControlWork;
@@ -45,8 +44,7 @@ fn names<const N: usize>(names: [&str; N]) -> BTreeSet<String> {
     names.map(str::to_owned).into()
 }
 
-/// Whatever the deck has for a hand or for the eye stands somewhere on N642SP's panel, but for the
-/// lamps that its model has not got: those are named to the simulator and seen by nobody.
+/// Whatever the deck has for a hand or for the eye stands somewhere on N642SP's panel.
 #[test]
 fn every_control_and_every_lamp_of_the_deck_has_a_place_in_the_cockpit() {
     let named = lamps::named();
@@ -55,11 +53,7 @@ fn every_control_and_every_lamp_of_the_deck_has_a_place_in_the_cockpit() {
     let bench = n642sp(Options::default());
     let unplaced = bench.unplaced();
     assert_eq!(unplaced.controls, [""; 0]);
-    let bars = (1..=8).map(|bar| format!("audio_panel.scale_{bar}"));
-    let expected: Vec<_> = iter::once("audio_panel.marker".to_owned())
-        .chain(bars)
-        .collect();
-    assert_eq!(unplaced.lamps, expected);
+    assert_eq!(unplaced.lamps, [""; 0]);
     // A lamp is beside the key of the same name; the markers and the scale have none.
     for lamp in named {
         let has_key = bench.standing(&lamp.id()).is_some();

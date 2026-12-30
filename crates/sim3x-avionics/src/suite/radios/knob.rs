@@ -9,6 +9,7 @@ use super::keys::AudioKey;
 use super::lamps::AudioLamp;
 use super::mix::Seat;
 use super::panel::{AudioPanel, turn};
+use crate::suite::lamps::LampColour;
 
 /// What a hand does with the knob.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -289,14 +290,14 @@ impl AudioPanel {
         }
     }
 
-    /// Whether the light of `lamp` is blue when it is lit, and not white: the lamps that tell who
-    /// hears the telephone or the music ("Blue-Select Mode").
-    #[must_use]
-    pub fn is_blue(&self, lamp: AudioLamp) -> bool {
-        let Cursor::Distribution(..) = self.cursor else {
-            return false;
-        };
-        matches!(lamp, AudioLamp::Intercom(_)) || self.cursor.lamp() == Some(lamp)
+    /// The colour of `lamp`: blue for those that tell who hears the telephone or the music
+    /// ("Blue-Select Mode").
+    pub(super) fn colour(&self, lamp: AudioLamp) -> LampColour {
+        let tells = matches!(lamp, AudioLamp::Intercom(_)) || self.cursor.lamp() == Some(lamp);
+        match self.cursor {
+            Cursor::Distribution(..) if tells => LampColour::Blue,
+            _ => LampColour::White,
+        }
     }
 
     fn given_mut(&mut self, at: AudioKey) -> Option<&mut [bool; 3]> {
