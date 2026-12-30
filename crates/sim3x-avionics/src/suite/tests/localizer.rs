@@ -86,3 +86,23 @@ fn what_the_crew_chooses_stays() {
     flier.send(Command::Plan(PlanCommand::VectorsToFinal));
     assert_eq!(put(&mut flier, 9.0, 0.0), NavSource::Vloc(0));
 }
+
+/// Navigator's guide, "CDI Scale Selection".
+#[test]
+fn a_navigator_that_is_set_to_manual_leaves_the_needle_to_the_crew() {
+    let mut flier = on_vectors();
+    flier.suite.fms.navigator.captures_localizer = false;
+    for before_nm in [14.0, 8.0, 2.5] {
+        assert_eq!(put(&mut flier, before_nm, 0.0), NavSource::Gps);
+    }
+    assert_eq!(flier.suite.nav.localizer_switch, LocalizerSwitch::Due);
+    let localizer = NavSource::Vloc(0);
+    flier.send(Command::Nav(NavCommand::Source(localizer)));
+    assert_eq!(put(&mut flier, 2.2, 0.0), localizer);
+
+    let mut flier = on_vectors();
+    flier.suite.fms.navigator.captures_localizer = false;
+    assert_eq!(put(&mut flier, 9.0, 0.0), NavSource::Gps);
+    flier.suite.fms.navigator.captures_localizer = true;
+    assert_eq!(put(&mut flier, 8.0, 0.0), localizer);
+}

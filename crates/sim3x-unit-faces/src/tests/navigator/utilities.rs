@@ -8,6 +8,7 @@ use sim3x_navigator::{
 };
 
 use super::bench::Bench;
+use super::entered::shows;
 use super::planning::press;
 use super::walk::touches;
 use super::{Shots, ink, touched};
@@ -241,12 +242,16 @@ fn the_preset_is_written_as_a_time_while_it_is_typed() {
     let mut bench = timing();
     work(&mut bench, UtilityTouch::Preset);
     assert!(ink(&bench).says("00:30:00"));
-    for (digit, written) in [(1, "00:00:01"), (3, "00:00:13"), (0, "00:01:30")] {
+    for (digit, written, marks) in [
+        (1, "00:00:01", "dddddddl"),
+        (3, "00:00:13", "ddddddtl"),
+        (0, "00:01:30", "ddddtttl"),
+    ] {
         press(&mut bench, Touch::Digit(digit));
-        assert!(ink(&bench).says(written), "{written}");
+        shows(&bench, written, marks);
     }
     for _ in 0..3 {
         press(&mut bench, Touch::Erase);
     }
-    assert!(ink(&bench).says("__:__:__"));
+    shows(&bench, "00:00:00", "dddddddl");
 }

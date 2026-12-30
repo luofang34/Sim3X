@@ -9,6 +9,7 @@ use sim3x_navigator::{
 
 use super::super::ink::{Ink, Word};
 use super::bench::Bench;
+use super::entered::shows;
 use super::planning::press;
 use super::{PageView, ink, touched};
 
@@ -316,7 +317,8 @@ fn what_has_the_channel_stands_under_its_field() {
     assert!(ink(&bench).says("Not found"));
     press_word(&mut bench, "1", Touch::Digit(1));
     let shown = ink(&bench);
-    assert!(shown.says("56311") && shown.says("RNAV 26") && shown.says("LPV"));
+    assert!(shown.says("RNAV 26") && shown.says("LPV"));
+    shows(&bench, "56311", "ttttl");
     press_word(&mut bench, "Enter", Touch::Enter);
     assert_eq!(ink(&bench).word("56311   W26A").colour, Theme::CYAN);
 }

@@ -337,8 +337,9 @@ fn a_frequency_goes_to_the_radio_it_is_for() {
     bench.touch(Touch::Down).unwrap();
     assert_eq!(services(&bench), ["Unicom", "Departure", "ILS 26"]);
     let keys = ScrollKeys {
-        up: true,
-        down: false,
+        first: 1,
+        in_view: 3,
+        rows: 4,
     };
     assert_eq!(bench.view().right, Right::Scroll(keys));
     bench.info(InfoTouch::Service(2)).unwrap();

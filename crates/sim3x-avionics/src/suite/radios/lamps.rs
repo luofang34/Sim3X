@@ -28,19 +28,20 @@ pub enum AudioLamp {
     Telephone,
     /// A source of music, 0 or 1, lit likewise.
     Music(u8),
-    /// The recording of what was received, of which the avionics know when it begins and not
-    /// whether it still plays.
+    /// What was received before is played.
     Recording,
-    /// The squelch of the intercom set by hand, which the avionics have not.
+    /// The squelch of the intercom is set by hand.
     Squelch,
     /// The marker beacons are listened to, also while the one that is received is silenced.
     MarkerAudio,
     /// The marker beacon being received: 0 outer, 1 middle, 2 inner.
     Marker(u8),
+    /// A bar of the scale beside the knob, from 0 at the bottom to 7.
+    Scale(u8),
 }
 
 /// The lamps of the panel.
-pub const AUDIO_LAMPS: [AudioLamp; 20] = [
+pub const AUDIO_LAMPS: [AudioLamp; 28] = [
     AudioLamp::Microphone(0),
     AudioLamp::Microphone(1),
     AudioLamp::Radio(TunerId::Com(0)),
@@ -61,6 +62,14 @@ pub const AUDIO_LAMPS: [AudioLamp; 20] = [
     AudioLamp::Marker(0),
     AudioLamp::Marker(1),
     AudioLamp::Marker(2),
+    AudioLamp::Scale(0),
+    AudioLamp::Scale(1),
+    AudioLamp::Scale(2),
+    AudioLamp::Scale(3),
+    AudioLamp::Scale(4),
+    AudioLamp::Scale(5),
+    AudioLamp::Scale(6),
+    AudioLamp::Scale(7),
 ];
 
 /// How the lamps of the audio panel are lit.
@@ -71,6 +80,9 @@ impl Radios {
     fn lights(&self, lamp: AudioLamp, sensed: &Sensed) -> bool {
         let is_on = |of: [bool; 2], n: u8| of.get(usize::from(n)) == Some(&true);
         let audio = &self.audio;
+        if let Some(is_lit) = audio.lit_by_knob(lamp, flashes(sensed.uptime_s)) {
+            return is_lit;
+        }
         match lamp {
             AudioLamp::Microphone(n) => {
                 audio.keys(n) && (!sensed.is_talk_key_held(n) || flashes(sensed.uptime_s))
@@ -87,7 +99,10 @@ impl Radios {
             AudioLamp::Marker(beacon) => sensed.marker == Some(beacon),
             AudioLamp::Telephone => audio.telephone_heard,
             AudioLamp::Music(n) => is_on(audio.music_heard, n),
-            AudioLamp::Auxiliary | AudioLamp::Recording | AudioLamp::Squelch => false,
+            AudioLamp::Squelch => audio.manual_squelch,
+            AudioLamp::Scale(n) => audio.has_bar(n),
+            AudioLamp::Recording => audio.recorder.playing.is_some(),
+            AudioLamp::Auxiliary => false,
         }
     }
 }

@@ -65,7 +65,7 @@ fn a_unit_stands_in_smaller_letters_on_the_line_of_its_figures() {
         ("map", map, &[" NM"]),
         ("air", air::told(), &[" FT", " KT", "C"]),
         ("worked out", air::worked_out(air::told()), &[" FT", " KT"]),
-        ("setting", air::setting(), &[" IN"]),
+        ("setting", air::untouched_setting(), &[" IN"]),
         ("fuel", fuel(), &[" GAL"]),
         ("descent", descent::begun(), &[" FT", " FPM", " NM"]),
         ("arrival", prediction::begun(), &[" UTC"]),

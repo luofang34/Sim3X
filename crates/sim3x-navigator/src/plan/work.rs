@@ -3,7 +3,7 @@
 use sim3x_lines::Refused;
 
 use crate::navigator::Navigator;
-use crate::number::NumberEntry;
+use crate::number::{COURSE_PLACES, NumberEntry};
 use crate::pages::Page;
 use crate::scroll::Scroll;
 use crate::view::{LINES_IN_VIEW, Notice};
@@ -69,9 +69,15 @@ pub enum PlanNumber {
 }
 
 impl PlanNumber {
-    /// Whether its keypad has a point.
-    pub const fn has_point(self) -> bool {
-        matches!(self, Self::Hold(_, HoldNumber::Distance))
+    /// Its keypad, on which `now` stands.
+    const fn entry(self, now: Option<f64>) -> NumberEntry {
+        match self {
+            Self::Course | Self::AlongTrack(_) => NumberEntry::new(now, COURSE_PLACES),
+            Self::Offset => NumberEntry::new(now, [2, 0]),
+            Self::Hold(_, HoldNumber::Course) => NumberEntry::new(now, COURSE_PLACES),
+            Self::Hold(_, HoldNumber::Time | HoldNumber::Cleared) => NumberEntry::of_time(now, 2),
+            Self::Hold(_, HoldNumber::Distance) => NumberEntry::new(now, [2, 1]),
+        }
     }
 }
 
@@ -404,7 +410,7 @@ impl Navigator {
 
     /// Opens the keypad for `number`, which `is` there until another is entered.
     pub(super) fn open_number(&mut self, number: PlanNumber, is: Option<f64>) {
-        self.open(PlanPage::Number(number, NumberEntry::new(is)));
+        self.open(PlanPage::Number(number, number.entry(is)));
     }
 
     /// 'Enter' on the keypad for a number.

@@ -185,8 +185,6 @@ pub struct NumberView {
     pub unit: FuelUnit,
     /// The keys 'Full' and 'Tabs' are there.
     pub has_capacities: bool,
-    /// The key with the point is there.
-    pub has_point: bool,
 }
 
 /// The window with the capacities.
@@ -270,7 +268,6 @@ impl Navigator {
                 entry,
                 unit: self.memory.settings.units.fuel,
                 has_capacities: field == FuelField::OnBoard,
-                has_point: field == FuelField::Flow,
             }),
             Page::Capacities => PageView::Capacities(CapacitiesView {
                 full: self.fuel_key(FuelField::Full),

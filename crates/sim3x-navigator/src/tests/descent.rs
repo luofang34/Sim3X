@@ -278,11 +278,12 @@ fn the_crew_chooses_one_of_the_waypoints_that_are_left() {
     work(&mut bench, DescentTouch::Target).unwrap();
     assert_eq!(bench.unit.airway_rows(), AirwayRows::Unmarked);
     assert_eq!(targets(&bench), ["KBBB", "KCCC", "KDDD"]);
-    let both = ScrollKeys {
-        up: false,
-        down: true,
+    let keys = ScrollKeys {
+        first: 0,
+        in_view: 3,
+        rows: 4,
     };
-    assert_eq!(bench.view().right, Right::Scroll(both));
+    assert_eq!(bench.view().right, Right::Scroll(keys));
     // There is one more behind those in view.
     assert_eq!(work(&mut bench, DescentTouch::Line(3)), REFUSED);
     bench.touch(Touch::Down).unwrap();

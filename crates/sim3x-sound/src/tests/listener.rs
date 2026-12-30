@@ -8,10 +8,10 @@ use sim3x_avionics::demo::{Flier, STEP_S};
 use sim3x_avionics::sensed::Word;
 use sim3x_avionics::suite::afcs::AfcsKey;
 use sim3x_avionics::suite::alerts::{Alerts, Sound};
-use sim3x_avionics::suite::radios::AudioKey;
 
 use crate::{Held, LetGo, Levels, Listener, Marker, Message, Order, Stalling, Station};
 
+mod recorder;
 mod wires;
 
 /// How often the avionics are listened to: at every second of their steps, so that they fly for as
@@ -429,40 +429,6 @@ fn the_other_radio_falls_silent_while_the_one_in_use_receives() {
     flier.send(Command::Radio(sides));
     let sides = radios(&mut flier).map(|radio| radio.from_deg);
     assert_eq!(sides, [Some(-30.0), Some(30.0)]);
-}
-
-#[test]
-fn the_recording_is_asked_for_with_every_press() {
-    let mut flier = Flier::at(270.0, 20.0, 90.0);
-    let mut listener = following(&flier);
-    let mut asked = |flier: &mut Flier, presses: u32| {
-        for _ in 0..presses {
-            flier.send(Command::Radio(RadioCommand::PlayBack));
-        }
-        flier.fly(FRAME_S);
-        orders(&mut listener, flier).contains(&Order::PlayBack)
-    };
-    assert!(!asked(&mut flier, 0));
-    assert!(asked(&mut flier, 1));
-    assert!(!asked(&mut flier, 0));
-    assert!(asked(&mut flier, 1));
-}
-
-/// The recorder follows the radio that is talked on otherwise.
-#[test]
-fn what_is_received_is_recorded_while_the_crew_speaks_to_the_passengers() {
-    let mut flier = Flier::at(270.0, 20.0, 90.0);
-    let mut listener = following(&flier);
-    let mut recorded = |flier: &mut Flier, is_in| {
-        let key = RadioCommand::Key(AudioKey::Speaker, is_in);
-        flier.send(Command::Radio(key));
-        flier.fly(2.2);
-        held(&orders(&mut listener, flier)).unwrap().talked_on
-    };
-    assert_eq!(recorded(&mut flier, true), Some(0));
-    let mix = flier.suite.audio_mix();
-    assert_eq!(mix.headsets[0].talks_on, None);
-    assert_eq!(recorded(&mut flier, false), Some(0));
 }
 
 /// The display makes the tones: without power it makes none, and tells none later. The radios

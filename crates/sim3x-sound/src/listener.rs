@@ -1,9 +1,10 @@
 //! Follows what the avionics give to hear.
 
 use sim3x_avionics::Suite;
+use sim3x_avionics::command::TunerId;
 use sim3x_avionics::suite::alerts::Sound;
 use sim3x_avionics::suite::flight::INCIDENCE;
-use sim3x_avionics::suite::radios::{AudioSource, Headset};
+use sim3x_avionics::suite::radios::{AudioSource, Headset, Heard};
 
 use crate::held::{Held, LetGo, Marker, Stalling, Standing};
 use crate::mixer::{Levels, Order};
@@ -31,8 +32,8 @@ struct Followed {
     heard: u32,
     /// The avionics' time, seconds.
     uptime_s: f64,
-    /// How often the crew has asked for the recording.
-    played: u32,
+    /// How often the recorder has beeped.
+    beeps: u32,
     receiving: [Receiving; 2],
 }
 
@@ -42,7 +43,8 @@ enum Receiving {
     /// Nothing is known of it.
     #[default]
     Unknown,
-    Told(Option<Message>),
+    /// This, and so many seconds after it was said.
+    Told(Option<Message>, f64),
 }
 
 impl Listener {
@@ -79,7 +81,7 @@ impl Listener {
             source,
             heard: last,
             uptime_s: f64::NEG_INFINITY,
-            played: suite.radios.audio.played,
+            beeps: suite.radios.audio.recorder.beeps,
             receiving: [Receiving::Unknown; 2],
         });
         for (serial, sound) in suite.alerts.sounds_after(now.heard) {
@@ -108,38 +110,43 @@ impl Followed {
         last.wrapping_sub(self.heard).cast_signed() >= 0 && (0.0..=STALE_S).contains(&later_s)
     }
 
-    /// Orders what the communication radios receive, when that is something else, and the
-    /// recording when the crew asks for it.
+    /// Orders what the communication radios receive, when that is something else, or what the
+    /// recorder plays in the place of one, and its beeps.
     fn follow_radios(&mut self, suite: &Suite, give: &mut impl FnMut(Order) -> bool) {
         let [headset, ..] = suite.audio_mix().headsets;
         for (radio, receiving) in (0_u8..).zip(&mut self.receiving) {
-            let message = received(suite, &headset, radio);
+            let (message, late_s) = heard_on(suite, &headset, radio);
             let order = Order::Receive {
                 radio,
                 message,
                 // Every airport reads its broadcast out all the time: whoever tunes it hears
                 // it from somewhere in the middle.
-                from_s: suite.sensed.uptime_s,
+                from_s: suite.sensed.uptime_s - late_s,
             };
-            let told = Receiving::Told(message);
+            let told = Receiving::Told(message, late_s);
             if *receiving != told && give(order) {
                 *receiving = told;
             }
         }
-        let played = suite.radios.audio.played;
-        if self.played != played && give(Order::PlayBack) {
-            self.played = played;
+        let beeps = suite.radios.audio.recorder.beeps;
+        let own = headset.radio.map(TunerId::Com);
+        let own = own.and_then(|radio| suite.radios.tuner(radio));
+        let volume = own.map_or(0.0, |tuner| tuner.volume);
+        if self.beeps != beeps && give(Order::Beeps(volume)) {
+            self.beeps = beeps;
         }
     }
 }
 
-/// The broadcast that `radio` gives now: that on its active frequency, or else that on the
-/// standby frequency while it is listened to.
-fn received(suite: &Suite, headset: &Headset, radio: u8) -> Option<Message> {
-    let broadcasts = suite.sensed.broadcasts.get(usize::from(radio))?;
-    let active = Message::of(&broadcasts.active);
-    let monitored = headset.level(AudioSource::Monitored(radio)) > 0.0;
-    active.or_else(|| Message::of(&broadcasts.standby).filter(|_| monitored))
+/// What is said on `radio` in `headset`, and how many seconds ago that was: what the recorder plays,
+/// or else the broadcast that the radio gives now.
+fn heard_on(suite: &Suite, headset: &Headset, radio: u8) -> (Option<Message>, f64) {
+    let playing = suite.radios.audio.recorder.playing.as_ref();
+    let playing = playing.filter(|_| headset.radio == Some(radio));
+    playing.map_or_else(
+        || (Message::of(suite.radios.said_on(&suite.sensed, radio)), 0.0),
+        |playing| (Message::of(&playing.words), playing.late_s),
+    )
 }
 
 /// How loud `radio` is in `headset`, and from where.
@@ -147,10 +154,17 @@ fn radio(headset: &Headset, radio: u8) -> Radio {
     let com = AudioSource::Com(radio);
     let monitored = headset.level(AudioSource::Monitored(radio));
     let placed = headset.hears.iter().find(|heard| heard.source == com);
+    // What is recorded is the radio of whoever wears it.
+    let is_own = headset.radio == Some(radio);
+    let recording = headset
+        .hears
+        .iter()
+        .find(|heard| is_own && heard.source == AudioSource::Recording);
+    let recorded = recording.map_or(0.0, Heard::level);
     Radio {
-        voice: headset.level(com).max(monitored),
+        voice: headset.level(com).max(monitored).max(recorded),
         noise: headset.level(AudioSource::Noise(radio)),
-        from_deg: placed.and_then(|heard| heard.from_deg),
+        from_deg: recording.or(placed).and_then(|heard| heard.from_deg),
     }
 }
 

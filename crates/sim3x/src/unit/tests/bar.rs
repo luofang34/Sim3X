@@ -163,7 +163,8 @@ fn the_audio_panel_selects_splits_and_listens() {
     crew.tap(&switch(AudioSwitch::Split));
     assert!(!audio(&crew).keys(1));
     crew.tap(&send(RadioCommand::PlayBack));
-    assert_eq!(audio(&crew).played, 1, "the recording is asked for");
+    let recorder = &audio(&crew).recorder;
+    assert_eq!(recorder.beeps, 1, "it is asked for, and has nothing");
     crew.tap(&switch(AudioSwitch::Marker));
     crew.tap(&Act::Open(Popup::Radio(RadioWindow::MoreRadios)));
     for one in [

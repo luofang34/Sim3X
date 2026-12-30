@@ -251,6 +251,7 @@ impl Suite {
             glidepath,
             is_glidepath_lost: fms.glidepath_lost(),
             is_localizer_ahead: has_localizer
+                && fms.navigator.captures_localizer
                 && nav.source == NavSource::Gps
                 && nav.localizer_switch != LocalizerSwitch::ByHand,
             has_changed_to_localizer: nav.localizer_switch == LocalizerSwitch::Automatic,

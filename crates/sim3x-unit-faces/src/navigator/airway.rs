@@ -22,7 +22,7 @@ const BELOW: Rect = Rect::new(84.0, 164.0, 380.0, 72.0);
 const GAP: f32 = 12.0;
 /// The window with a list, its title and its rows (fig. 4-23).
 const WINDOW: Rect = Rect::new(144.0, 2.0, 260.0, 248.0);
-const LIST: Rect = Rect::new(152.0, 28.0, 244.0, 216.0);
+pub(super) const LIST: Rect = Rect::new(152.0, 28.0, 244.0, 216.0);
 /// What stands in the place of an airway or of a point that is not chosen yet.
 const EMPTY: &str = "_____";
 

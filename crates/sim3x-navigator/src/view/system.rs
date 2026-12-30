@@ -14,12 +14,12 @@ use crate::satellites::{Provider, Quality, SATELLITES, Satellite, Solution};
 use crate::settings::Airspace;
 use crate::system::{Amount, Setting, SubKey, Switch, SystemKey, SystemPage};
 use crate::units::{AltitudeUnit, NavAngle};
+use crate::view::LINES_IN_VIEW;
 use crate::view::page::{DatabaseLine, PageView};
 
-/// Values of a list in view at once. Assumed.
-pub(crate) const CHOICES_IN_VIEW: usize = 4;
-/// The same of the list for a column beside the points of the plan (fig. 4-55).
-const COLUMNS_IN_VIEW: usize = 3;
+/// Values of a list in view at once: as many as other rows (fig. 4-55, 15-22 and 15-43), and all
+/// four of the list of the surfaces, whose rows are lower (fig. 15-26).
+const CHOICES_IN_VIEW: usize = 4;
 /// Lines that a page has at most.
 const LINES: usize = 8;
 
@@ -85,8 +85,8 @@ impl Setting {
     /// How many values of its list are in view at once.
     pub const fn in_view(self) -> usize {
         match self {
-            Self::PlanColumn(_) => COLUMNS_IN_VIEW,
-            _ => CHOICES_IN_VIEW,
+            Self::Surface => CHOICES_IN_VIEW,
+            _ => LINES_IN_VIEW,
         }
     }
 }
@@ -220,13 +220,7 @@ impl Navigator {
                     units.filter_map(|(name, answers)| name.map(|name| Line::Unit(name, answers))),
                 )
             }
-            SystemKey::Setup => filled([
-                Line::Page(SubKey::Course),
-                Line::Page(SubKey::DateTime),
-                Line::Page(SubKey::NearestAirport),
-                Line::Page(SubKey::Radios),
-                Line::Next(Switch::Keyboard, "Keyboard", settings.keyboard.as_str()),
-            ]),
+            SystemKey::Setup => self.setup_lines(),
             SystemKey::Alerts => filled([
                 Line::Switch(Switch::Arrival, "Arrival", settings.alerts.arrival),
                 self.amount_line(Amount::Proximity, "Proximity"),
@@ -263,6 +257,22 @@ impl Navigator {
         Line::Choice(setting, name, words.copied().unwrap_or_default())
     }
 
+    /// The figures have no unit with a display. That the key for its plans stands where fig. 15-20
+    /// has the one for a second navigator is assumed.
+    fn setup_lines(&self) -> [Option<Line>; LINES] {
+        let keyboard = self.memory.settings.keyboard.as_str();
+        let plans = Line::Switch(Switch::TakesPlans, "External FPL XFILL", self.takes_plans());
+        let lines = [
+            Some(Line::Page(SubKey::Course)),
+            Some(Line::Page(SubKey::DateTime)),
+            Some(Line::Page(SubKey::NearestAirport)),
+            Some(Line::Page(SubKey::Radios)),
+            self.setup.takes_plans.map(|_| plans),
+            Some(Line::Next(Switch::Keyboard, "Keyboard", keyboard)),
+        ];
+        filled(lines.into_iter().flatten())
+    }
+
     /// In the order of fig. 15-41 and 15-44. That the pressure and the temperature follow is
     /// assumed: they do in the table of the guide.
     fn unit_lines(&self) -> [Option<Line>; LINES] {
@@ -282,7 +292,14 @@ impl Navigator {
         let settings = &self.memory.settings;
         let product = &self.setup.product;
         match key {
-            SubKey::Course => filled([self.choice_line(Setting::Scale, "CDI Scale")]),
+            SubKey::Course => filled([
+                self.choice_line(Setting::Scale, "CDI Scale"),
+                Line::Next(
+                    Switch::LocalizerCapture,
+                    "ILS CDI Capture",
+                    settings.localizer.as_str(),
+                ),
+            ]),
             SubKey::DateTime => filled([
                 Line::Clock(self.clock()),
                 self.amount_line(Amount::LocalOffset, "Local Offset"),

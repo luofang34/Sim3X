@@ -81,6 +81,7 @@ impl PlanRefusal {
             Self::NavigatorOnly => "Select FPL Source External for procedures",
             Self::NavigatorLost => "External GPS navigator not available",
             Self::NavigatorOff => "The GPS navigator is not working",
+            Self::NavigatorDeclines => "External FPL XFILL is off at the navigator",
             Self::NavigatorScale => "The GPS navigator sets the CDI scale",
             Self::PutAside => "Flight plan not available in an emergency glide",
             Self::WaypointExists => "Waypoint Already Exists",

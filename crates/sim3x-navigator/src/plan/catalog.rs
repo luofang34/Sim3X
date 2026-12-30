@@ -235,7 +235,7 @@ impl Navigator {
     /// the one before it, of which it may be a copy (fig. 4-63).
     pub(crate) fn catalog_top(&self) -> Scroll {
         let newest = self.catalog().and_then(|catalog| catalog.newest);
-        Scroll::at(newest.map_or(0, |newest| newest.saturating_sub(1)))
+        Scroll::round(newest)
     }
 
     /// The first row in view of the list that the crew has `moved`.

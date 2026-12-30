@@ -7,7 +7,8 @@ use sim3x_avionics::suite::fms::{ActiveLeg, GpsGuidance, LegKind, Navigation, Pl
 use sim3x_avionics::suite::nav::NavSource;
 use sim3x_lines::{Direction, Miles, Seconds};
 use sim3x_navigator::{
-    CourseSource, Destination, Guidance, Leg, LegBegin, LegPoint, Sequence, Stop, ToFrom,
+    CourseSource, Destination, Guidance, Leg, LegBegin, LegPoint, Sequence, SharedPlans, Stop,
+    ToFrom,
 };
 
 use super::fixes::fix_at;
@@ -43,6 +44,19 @@ impl Stack {
             sequence: sequence(flown, suite),
             guidance: flown.guidance.and_then(|now| guidance(&now, flown, suite)),
         })
+    }
+
+    /// What the display has for the navigator of the plan that its own receiver flies. It says
+    /// nothing before it has started.
+    #[must_use]
+    pub fn shared_plans(&self, suite: &Suite) -> SharedPlans {
+        if !suite.status.display.is_on() || !suite.fms.reaches_navigator() {
+            SharedPlans::Silent
+        } else if suite.fms.offers_plan() {
+            SharedPlans::Offered
+        } else {
+            SharedPlans::InStep
+        }
     }
 
     /// What the needle of the display follows of the navigator: its plan, its receiver, or

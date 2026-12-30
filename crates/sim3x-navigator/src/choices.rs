@@ -1,16 +1,38 @@
 //! Settings that are one of a few values with names.
 
 /// Writes an enumeration whose values have words on the screen. The first of them is the one
-/// that holds until somebody chooses.
+/// that holds until somebody chooses, if none is named: `Name = Value { ... }`.
 macro_rules! choices {
-    ($(#[$doc:meta])* $name:ident { $($(#[$about:meta])* $value:ident => $words:expr,)+ }) => {
+    (
+        $(#[$doc:meta])* $name:ident {
+            $(#[$first_about:meta])* $first:ident => $first_words:expr,
+            $($(#[$about:meta])* $value:ident => $words:expr,)*
+        }
+    ) => {
+        choices!(
+            $(#[$doc])* $name = $first {
+                $(#[$first_about])* $first => $first_words,
+                $($(#[$about])* $value => $words,)*
+            }
+        );
+    };
+    (
+        $(#[$doc:meta])* $name:ident = $usual:ident {
+            $($(#[$about:meta])* $value:ident => $words:expr,)+
+        }
+    ) => {
         $(#[$doc])*
         #[derive(
-            Debug, Clone, Copy, PartialEq, Eq, Hash, Default, serde::Serialize, serde::Deserialize,
+            Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize,
         )]
         pub enum $name {
-            #[default]
             $($(#[$about])* $value,)+
+        }
+
+        impl Default for $name {
+            fn default() -> Self {
+                Self::$usual
+            }
         }
 
         impl $name {

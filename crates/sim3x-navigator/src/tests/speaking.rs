@@ -11,7 +11,7 @@ fn heard(bench: &Bench) -> Option<Heard> {
 fn a_brief_press_of_the_volume_knob_opens_the_squelch_and_closes_it() {
     let mut speech = Bench::new();
     speech.press(Key::VolumeKnob).unwrap();
-    speech.inputs.com_heard = [Some(com(118_000)), None];
+    speech.inputs.received.com = [Some(com(118_000)), None];
     speech.wait(STEP_S);
     let sound = speech.unit.com_sound().unwrap();
     assert!(!sound.has_noise, "somebody speaks");
@@ -30,7 +30,7 @@ fn rx_and_tx_stand_beside_the_name_while_it_receives_or_sends() {
     let mut bench = Bench::new();
     let sign = |bench: &Bench| bench.window().sign.map(RadioSign::as_str);
     assert_eq!(sign(&bench), None);
-    bench.inputs.com_heard = [None, Some(com(118_000))];
+    bench.inputs.received.com = [None, Some(com(118_000))];
     bench.wait(STEP_S);
     assert_eq!(sign(&bench), Some("RX"));
     bench.inputs.talks = true;
@@ -40,7 +40,7 @@ fn rx_and_tx_stand_beside_the_name_while_it_receives_or_sends() {
     bench.press(Key::SmallKnob).unwrap();
     assert_eq!(sign(&bench), None, "the receiver has no such sign");
     bench.inputs = healthy();
-    bench.inputs.com_heard = [Some(com(124_850)), None];
+    bench.inputs.received.com = [Some(com(124_850)), None];
     bench.wait(STEP_S);
     assert_eq!(heard(&bench), None, "nobody listens to the standby");
 }
@@ -64,7 +64,7 @@ fn mon_hears_the_standby_until_somebody_speaks_on_the_active_frequency() {
         ([standby, active], Some(Heard::Active)),
         ([standby, None], Some(Heard::Standby)),
     ] {
-        bench.inputs.com_heard = on_air;
+        bench.inputs.received.com = on_air;
         bench.wait(STEP_S);
         assert_eq!(heard(&bench), expected);
     }

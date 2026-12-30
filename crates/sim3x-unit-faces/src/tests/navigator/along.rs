@@ -4,6 +4,7 @@ use sim_glass::Theme;
 use sim3x_navigator::{PlanTouch, Touch, WaypointKey};
 
 use super::bench::Bench;
+use super::entered::shows;
 use super::ink;
 use super::planning::{planning, press, press_word};
 
@@ -21,11 +22,11 @@ fn the_side_is_a_key_and_a_sign() {
     let page = ink(&bench);
     assert!(page.says("Along Track Offset"));
     assert_eq!(page.word("Before").colour, Theme::CYAN);
-    assert!(page.says("-000 NM"));
+    shows(&bench, "-000 NM", "tddlttt");
     press(&mut bench, Touch::Digit(4));
-    assert!(ink(&bench).says("-004 NM"));
+    shows(&bench, "-004 NM", "tddlttt");
     press_word(&mut bench, "Mode", PlanTouch::Mode);
     let page = ink(&bench);
     assert!(page.says("After"));
-    assert!(page.says("+004 NM"));
+    shows(&bench, "+004 NM", "tddlttt");
 }

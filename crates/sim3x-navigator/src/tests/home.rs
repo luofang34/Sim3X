@@ -19,7 +19,7 @@ fn two_rows_of_four_keys_are_in_view_and_down_brings_the_third() {
     let mut bench = Bench::new();
     let refused = Err(Refused::KeyInhibited);
     let ways = |bench: &Bench| match bench.view().right {
-        Right::Scroll(keys) => [keys.up, keys.down],
+        Right::Scroll(keys) => [keys.up(), keys.down()],
         other => panic!("{other:?}"),
     };
     assert_eq!(names(&bench), [FIRST, SECOND]);

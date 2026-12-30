@@ -8,6 +8,7 @@ use sim3x_navigator::{
 
 use super::super::ink::Ink;
 use super::bench::Bench;
+use super::entered::shows;
 use super::route::waypoint;
 use super::{PageView, Shots, faces, ink, touched};
 
@@ -144,10 +145,8 @@ fn what_completes_an_identifier_is_dimmed_and_the_nearest_is_a_key() {
     for sign in "KP".chars() {
         press(&mut bench, Touch::Sign(sign));
     }
-    let shown = ink(&bench);
-    assert_eq!(shown.word("KP").colour, Theme::CYAN);
-    assert_eq!(shown.word("AE").colour, Theme::DISABLED);
-    assert!(shown.says("Snohomish Co"));
+    shows(&bench, "KPAE__", "ttldtt");
+    assert!(ink(&bench).says("Snohomish Co"));
     press_word(&mut bench, "KPDX", PlanTouch::Predicted);
     let PageView::Planning(PlanPageView::List(list)) = bench.page() else {
         panic!("{:?}", bench.page());

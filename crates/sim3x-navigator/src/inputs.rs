@@ -32,10 +32,8 @@ pub struct Inputs {
     pub selected_course: Option<Direction>,
     /// The talk key is held.
     pub talks: bool,
-    /// The channels for speech on which somebody is received.
-    pub com_heard: [Option<ComChannel>; 2],
-    /// What the receiver for navigation gets.
-    pub nav_received: Option<NavSignal>,
+    /// What its receivers get.
+    pub received: Reception,
     /// What the databases answer to what the unit asks.
     pub answer: Option<Answer>,
     /// The nearest stations with the frequencies that it looks up.
@@ -49,6 +47,8 @@ pub struct Inputs {
     pub leg: Option<Leg>,
     /// The answer to [`Navigator::asks_legs`](crate::Navigator::asks_legs).
     pub legs: [Option<LegMore>; LegsAsked::COUNT],
+    /// What comes from the display that shares its plans.
+    pub shared_plans: SharedPlans,
     /// What the course indicator shows of this unit. None while it shows another one.
     pub course_source: Option<CourseSource>,
     /// What the databases answer to the waypoint that it looks for.
@@ -93,14 +93,14 @@ impl Inputs {
             pressure_altitude: None,
             selected_course: None,
             talks: false,
-            com_heard: [None; 2],
-            nav_received: None,
+            received: Reception::NONE,
             answer: None,
             found: [None; 4],
             plan: None,
             catalog: None,
             leg: None,
             legs: [None; LegsAsked::COUNT],
+            shared_plans: SharedPlans::Silent,
             course_source: None,
             places: None,
             airways: None,
@@ -133,6 +133,35 @@ impl Variation {
     pub const NONE: Self = Self {
         deg: None,
         is_unsure: false,
+    };
+}
+
+/// What comes from the display in the same panel that shares its plans.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SharedPlans {
+    /// Nothing: it has no power, or the line is broken.
+    #[default]
+    Silent,
+    /// It has no plan that the unit has not.
+    InStep,
+    /// It has one that the unit has not taken.
+    Offered,
+}
+
+/// What the receivers of the unit get.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Reception {
+    /// The channels for speech on which somebody is heard.
+    pub com: [Option<ComChannel>; 2],
+    /// What the receiver for navigation gets.
+    pub nav: Option<NavSignal>,
+}
+
+impl Reception {
+    /// Nothing is on the air.
+    pub const NONE: Self = Self {
+        com: [None; 2],
+        nav: None,
     };
 }
 

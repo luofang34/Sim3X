@@ -7,6 +7,7 @@ use sim3x_navigator::{
 };
 
 use super::direct::of_plan;
+use super::entered::Around;
 use super::entries::{ROWS, row, shown};
 use super::keys::{Key, Look};
 use super::measured::measured;
@@ -157,10 +158,7 @@ fn keypad(
     is_minus: bool,
     writing: &Writing,
 ) {
-    let value = entry.value();
-    let value = value.map_or_else(
-        || DASHES.to_owned(),
-        |value| writing.of_descent(number, value, is_minus),
-    );
-    pads::entry(canvas, number.as_str(), &value, entry.is_changed());
+    let around = Around::unit(writing.unit_of_descent(number));
+    let around = around.after(if is_minus { "-" } else { "" });
+    pads::entry(canvas, number.as_str(), entry, around);
 }

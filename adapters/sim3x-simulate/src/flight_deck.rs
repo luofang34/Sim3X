@@ -14,7 +14,7 @@ use sim_avionics_bay::{
 use sim_core::{TICKS_PER_SECOND, TickSpan};
 use sim3x::face::{Handle, Move};
 use sim3x_aircraft::{Cockpit, Installation, servo_demand};
-use sim3x_avionics::command::{Command, NavCommand, RadioCommand, Select};
+use sim3x_avionics::command::{Command, NavCommand, Select};
 use sim3x_avionics::sensed::Yoke;
 use sim3x_avionics::sensed::failures::{Failure, Listed};
 use sim3x_avionics::suite::afcs::{AfcsKey, Lateral};
@@ -99,7 +99,7 @@ impl FlightDeck {
             on_audio: OnAudioPanel::told(&signals),
             on_units: OnUnits::told(&beside, &signals),
             buses,
-            lamps: lamps::Lit::default(),
+            lamps: lamps::DARK,
             steps: 0,
         }
     }
@@ -212,8 +212,8 @@ impl InstalledAvionics for FlightDeck {
         if self.built_in.step(readings.signals) {
             self.ask(Command::Afcs(AfcsKey::TakeoffGoAround));
         }
-        for (key, is_in) in self.on_audio.moved(readings.signals) {
-            self.ask(Command::Radio(RadioCommand::Key(key, is_in)));
+        for moved in self.on_audio.moved(readings.signals) {
+            self.ask(Command::Radio(moved));
         }
         let units = self.installation.stack_mut();
         self.on_units.step(readings.signals, units);
@@ -240,7 +240,8 @@ impl InstalledAvionics for FlightDeck {
             self.learn_time(utc_s as i64);
         }
         let units = &self.installation;
-        self.lamps = lamps::lit(&units.mode_lamps(), &units.audio_lamps());
+        let audio = &self.suite().radios.audio;
+        self.lamps = lamps::lit(&units.mode_lamps(), &units.audio_lamps(), audio);
         // Nobody knows for how long one was held that is free again, so it moves no trim.
         servo_demand(&asked, self.installation.yoke(self.yoke()))
     }

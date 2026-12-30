@@ -7,7 +7,7 @@ use crate::action::Key;
 use crate::database::{Databases, in_use};
 use crate::elapsed::counted;
 use crate::home::{AirPlan, Arrival, Descent, FuelPlan, ReminderDraft, Timer, Trip, TripPlan};
-use crate::inputs::Inputs;
+use crate::inputs::{Inputs, SharedPlans};
 use crate::keys::Keys;
 use crate::memory::Memory;
 use crate::message::{Messages, Told};
@@ -61,6 +61,8 @@ pub(crate) struct Session {
     pub(crate) messages: Messages,
     pub(crate) fix: Fix,
     pub(crate) had_card: bool,
+    /// The display that shares its plans was there.
+    pub(crate) had_display: bool,
     pub(crate) notice: Option<Notice>,
     pub(crate) tuner: Tuner,
     /// Where the keyboard was swept to.
@@ -110,6 +112,7 @@ impl Session {
             messages: Messages::NONE,
             fix: Fix::default(),
             had_card: false,
+            had_display: false,
             notice: None,
             tuner: Tuner::default(),
             key_set: 0,
@@ -191,6 +194,7 @@ impl Navigator {
             }
         };
         self.session.had_card |= inputs.card.is_some();
+        self.session.had_display |= inputs.shared_plans != SharedPlans::Silent;
         let is_silent = inputs.faults.satellites.is_silent;
         let fix = &mut self.session.fix;
         fix.follow(&inputs.satellites, is_silent, step_s);

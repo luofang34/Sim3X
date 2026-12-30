@@ -5,9 +5,10 @@ use sim3x_navigator::{
     HomeView, Line, SettingsView, SubKey, Switch, SystemKey, SystemPage, SystemView, Touch,
 };
 
-use super::entries::{self, GAP, ROW_PITCH, ROWS, frame, row};
+use super::entries::{self, ROWS, frame, row};
 use super::keys::{Key, Look, Way};
 use super::measured::measured;
+use super::slider::Window;
 use super::start::{check, database, part, part_with_name_in_the_middle};
 use super::writing::{Writing, in_lines};
 use crate::faces::bold;
@@ -17,8 +18,12 @@ pub(super) const TITLE: Point = pt(274.0, 14.0);
 /// The keys of the Home page and of the System page.
 const TILES: Rect = Rect::new(79.0, 29.0, 385.0, 214.0);
 const TILE_GAP: f32 = 15.0;
-/// How far apart their two rows are.
-pub(super) const TILE_PITCH: f32 = (TILES.h + TILE_GAP) / 2.0;
+/// Their window. The slider stands at the edge of the page (fig. 15-1).
+pub(super) const ROWS_OF_TILES: Window = Window {
+    rows: TILES,
+    gap: TILE_GAP,
+    beside: 8.0,
+};
 /// What stands on the other pages, and how wide a key is that has a row to itself.
 const BODY: Rect = Rect::new(78.0, 30.0, 392.0, 218.0);
 const ALONE: f32 = 250.0;
@@ -31,8 +36,8 @@ const UNITS: Rect = Rect::new(114.0, 28.0, 320.0, 220.0);
 const PROVIDERS: Rect = Rect::new(134.0, 28.0, 280.0, 220.0);
 /// What is left between such a frame and its keys, at the sides and over them.
 const WITHIN: [f32; 2] = [16.0, 5.0];
-/// How far apart those keys are.
-const KEY_PITCH: f32 = (UNITS.h - 2.0 * WITHIN[1] + GAP) / 3.0;
+/// How far their slider is from them, inside the frame (fig. 15-41).
+const SLIDER: f32 = 11.0;
 /// The part of a row that tells whether a unit answers (fig. 15-9).
 const STATUS: f32 = 84.0;
 /// The part of the page 'Alerts' for the arrival, and the key under it (fig. 15-35).
@@ -94,12 +99,16 @@ const fn listed(page: SystemPage) -> Option<Rect> {
     }
 }
 
-/// How far apart the lines of `page` are that a finger moves.
-pub(super) const fn pitch(page: SystemPage) -> Option<f32> {
-    match (page.in_view(), listed(page)) {
-        (Some(_), Some(_)) => Some(KEY_PITCH),
-        (Some(_), None) => Some(ROW_PITCH),
-        (None, _) => None,
+/// The window of the lines of `page`, if they are a list.
+pub(super) fn window(page: SystemPage) -> Window {
+    let Some(frame) = listed(page) else {
+        return Window::of(ROWS);
+    };
+    let [beside, over] = WITHIN;
+    let (wide, high) = (frame.w - 2.0 * beside, frame.h - 2.0 * over);
+    Window {
+        beside: SLIDER,
+        ..Window::of(Rect::new(frame.x + beside, frame.y + over, wide, high))
     }
 }
 
@@ -112,12 +121,7 @@ fn versions(count: usize) -> Rect {
 /// Where the `nth` of `count` lines of `page` stands.
 fn place(page: SystemPage, count: usize, nth: usize) -> Rect {
     if let Some(in_view) = page.in_view() {
-        let rows = listed(page).map_or(ROWS, |frame| {
-            let [beside, over] = WITHIN;
-            let (wide, high) = (frame.w - 2.0 * beside, frame.h - 2.0 * over);
-            Rect::new(frame.x + beside, frame.y + over, wide, high)
-        });
-        return row(rows, in_view, nth);
+        return row(window(page).rows, in_view, nth);
     }
     match (page, nth) {
         (SystemPage::Main(SystemKey::SystemStatus), 0) => SYSTEM_INFO,
@@ -197,6 +201,7 @@ pub(super) fn of_page(page: &SettingsView, writing: &Writing) -> Vec<Key> {
             Line::Switch(switch, name, is_on) => {
                 let name = match switch {
                     Switch::Airspace(_) => two_names(name),
+                    Switch::TakesPlans => in_lines(name),
                     _ => (*name).to_owned(),
                 };
                 let look = Look::Switch(name, *is_on);

@@ -59,9 +59,9 @@ pub enum Order {
         /// Seconds since its beginning.
         from_s: f64,
     },
-    /// Plays what was last received on the radio that is talked on once more; while it
-    /// plays, what was received before that.
-    PlayBack,
+    /// Beeps twice at this volume, from zero to one: the recorder of the audio panel has nothing
+    /// older.
+    Beeps(f32),
 }
 
 /// A sound that is heard now.
@@ -213,7 +213,7 @@ impl Mixer {
                 message,
                 from_s,
             } => self.voices.receive(radio, message, from_s, &self.bank),
-            Order::PlayBack => self.voices.play(&self.bank),
+            Order::Beeps(volume) => self.voices.beep(volume),
         }
     }
 

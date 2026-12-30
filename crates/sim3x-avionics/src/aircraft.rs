@@ -16,7 +16,7 @@ mod strip;
 mod total_time;
 
 pub use c172s::{c172s, c172s_with_glide};
-pub use fitted::{AudioPanelKind, CoDetector, Fitted};
+pub use fitted::{AudioPanelKind, CoDetector, Fitted, RecorderKind};
 pub use load_dial::LoadDial;
 pub use n642sp::n642sp;
 pub use probes::{EngineProbes, ExhaustProbes, TooManyCylinders};

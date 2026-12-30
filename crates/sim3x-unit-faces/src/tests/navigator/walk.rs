@@ -6,8 +6,8 @@ use sim3x_navigator::{
     Action, AirwayRows, CatalogLine, CatalogView, DescentView, DirectList, DirectView, FuelView,
     GuidanceView, Head, InfoView, Key, Line, NearestList, NearestView, PageView, PlanLine,
     PlanListView, PlanPageView, PreviewOf, ProcedureList, ProceduresView, RemindersView, Right,
-    RowKind, Screen, ScrollKeys, StretchList, StretchMode, StretchView, TimerDirection, Touch,
-    TripPlanView, UtilitiesView, WaypointKind, WindowView,
+    RowKind, Screen, StretchList, StretchMode, StretchView, TimerDirection, Touch, TripPlanView,
+    UtilitiesView, WaypointKind, WindowView,
 };
 
 use super::Shots;
@@ -109,7 +109,7 @@ fn kind(screen: &Screen) -> String {
         }
         PageView::OwnName(page) => return format!("name_{}", page.keys.name.len()),
         PageView::Home(_) | PageView::System(_) => match view.right {
-            Right::Scroll(ways) if ways.up => "down".to_owned(),
+            Right::Scroll(ways) if ways.up() => "down".to_owned(),
             _ => String::new(),
         },
         PageView::Settings(page) => moved(view.right, page.lines[0]),
@@ -125,9 +125,9 @@ fn kind(screen: &Screen) -> String {
 fn moved(right: Right, first: Option<Line>) -> String {
     match (right, first) {
         (
-            Right::Scroll(ScrollKeys { up: true, .. }),
+            Right::Scroll(ways),
             Some(Line::Choice(_, name, _) | Line::Amount(_, name, ..) | Line::Switch(_, name, _)),
-        ) => format!("from {name}"),
+        ) if ways.up() => format!("from {name}"),
         _ => String::new(),
     }
 }

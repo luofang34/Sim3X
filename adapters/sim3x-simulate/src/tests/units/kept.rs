@@ -13,7 +13,8 @@ use sim3x_avionics::navdata::{Ident, NavPoint, PointKind};
 use sim3x_avionics::suite::fms::{Catalog, CatalogPlan, FlightPlan, NavigatorCommand, PlanCommand};
 use sim3x_avionics::suite::memory::Memory;
 use sim3x_navigator::{
-    Action, HomeKey, PlanKey, PlanTouch, ReminderTouch, Reminders, Touch, UtilityKey, UtilityTouch,
+    Action, CourseScale, HomeKey, PlanKey, PlanTouch, PositionFormat, ReminderTouch, Reminders,
+    TimeFormat, Touch, UtilityKey, UtilityTouch,
 };
 use sim3x_second_radio::VorInfo;
 use sim3x_stack::Kept;
@@ -187,8 +188,8 @@ fn the_files_of_a_flight_long_ago_are_read_whole_and_written_alike() {
         include_str!("kept/memory.json"),
         include_str!("kept/units.json"),
     ];
-    // Who is on the intercom, and what the keys of the audio panel beside the display select, is not
-    // in this file and joins the others where it is written.
+    // Who is on the intercom, and what the keys and the knob of the audio panel beside the display
+    // set, is not in this file and joins the others where it is written.
     let joins = [
         ("\"speaker\":false,", "\"passenger_address\":false,"),
         (
@@ -199,11 +200,24 @@ fn the_files_of_a_flight_long_ago_are_read_whole_and_written_alike() {
                 "\"telephone_gives_way\":false,\"music_gives_way\":[false,false],"
             ),
         ),
+        (
+            "\"played\":0",
+            concat!(
+                ",\"volumes\":{\"marker\":0.7,\"speaker\":1.0,\"auxiliary\":0.7,",
+                "\"telephone\":0.7,\"music\":[0.7,0.7],\"squelch\":0.5},",
+                "\"distribution\":{\"telephone\":[true,true,true],",
+                "\"music\":[[true,true,true],[true,true,true]]},\"manual_squelch\":false"
+            ),
+        ),
     ];
-    read_and_written::<Memory>("memory", memory, &joined(memory, &joins));
-    // Neither are what is set on the pages of the transponder, the values on the navigator's page
-    // with the guidance and beside its plan, its timers, its descent and its messages at a time, and
-    // what the second radio keeps besides what is there of it.
+    // It tells how often the recording was asked for, and not what the recorder does.
+    let recorder = "\"recorder\":{\"playing\":null,\"beeps\":0}";
+    let written = joined(memory, &joins).replace("\"played\":0", recorder);
+    read_and_written::<Memory>("memory", memory, &written);
+    // Neither are what is set on the pages of the transponder, how the navigator brings the needle
+    // to a localizer, whether it takes the plans of the display, the values on its page with the
+    // guidance and beside its plan, its timers, its descent and its messages at a time, and what
+    // the second radio keeps besides what is there of it.
     let recent = format!(",\"recent\":[{}null]", "null,".repeat(19));
     let own = format!("{recent}{}", recent.replace("recent", "own"));
     let values = [
@@ -218,6 +232,10 @@ fn the_files_of_a_flight_long_ago_are_read_whole_and_written_alike() {
     let columns = "\"plan_columns\":[\"DesiredTrack\",\"Distance\"]";
     let guidance = format!(",\"navigation_fields\":[{}],{columns}", values.join(","));
     let joins = [
+        (
+            "\"scale\":\"Auto\"",
+            ",\"localizer\":\"Auto\",\"takes_plans\":null",
+        ),
         ("\"field\":{\"Data\":\"Enroute\"}", guidance.as_str()),
         (
             "\"providers\":[true,true,true,true]}",
@@ -264,6 +282,28 @@ fn the_files_of_a_flight_long_ago_are_read_whole_and_written_alike() {
         let aside = folder.path().join(name).with_extension("unusable.json");
         assert!(!aside.exists(), "{name}");
     }
+}
+
+/// Where a value stands in its list is not kept, so that the lists can be put in another order.
+#[test]
+fn what_was_chosen_from_a_list_is_read_by_its_name() {
+    let kept = include_str!("kept/units.json");
+    let chosen = [
+        ("\"scale\":\"Auto\"", "\"scale\":\"One\""),
+        ("\"time_format\":\"Utc\"", "\"time_format\":\"Local24\""),
+        ("\"position\":\"Minutes\"", "\"position\":\"British\""),
+    ];
+    let text = chosen.iter().fold(kept.to_owned(), |text, (new, set)| {
+        assert_eq!(text.matches(new).count(), 1, "{new}");
+        text.replace(new, set)
+    });
+    let folder = tempfile::tempdir().unwrap();
+    std::fs::write(folder.path().join("units.json"), text).unwrap();
+    let kept = units(&n642sp(in_folder(folder.path()))).kept();
+    let settings = kept.navigator.unwrap().settings;
+    assert_eq!(settings.scale, CourseScale::One);
+    assert_eq!(settings.time_format, TimeFormat::Local24);
+    assert_eq!(settings.units.position, PositionFormat::British);
 }
 
 /// The names of the plans that the navigator keeps.

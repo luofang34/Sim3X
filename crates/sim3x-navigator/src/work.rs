@@ -346,13 +346,10 @@ impl Navigator {
     /// Not every keypad has a point.
     fn type_point(&mut self) -> Result<(), Refused> {
         match &mut self.session.pages.shown {
-            Page::Fuel(FuelField::Flow, entry) => entry.point(),
-            Page::Amount(amount, entry, _) if amount.has_point() => entry.point(),
-            Page::Plan(PlanPage::Number(number, entry)) if number.has_point() => entry.point(),
-            Page::Utilities(page) => {
-                let entry = page.entry_mut().filter(|entry| entry.has_point());
-                entry.ok_or(Refused::KeyInhibited)?.point()
-            }
+            Page::Fuel(_, entry)
+            | Page::Amount(_, entry, _)
+            | Page::Plan(PlanPage::Number(_, entry)) => entry.point(),
+            Page::Utilities(page) => page.entry_mut().ok_or(Refused::KeyInhibited)?.point(),
             _ => Err(Refused::KeyInhibited),
         }
     }
@@ -407,7 +404,7 @@ impl Navigator {
         if self.session.pages.shown != place {
             return Err(Refused::KeyInhibited);
         }
-        let entry = NumberEntry::new(self.fuel(field));
+        let entry = NumberEntry::new(self.fuel(field), field.places());
         self.session.pages.open(Page::Fuel(field, entry));
         Ok(())
     }

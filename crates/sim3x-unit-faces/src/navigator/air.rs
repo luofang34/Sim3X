@@ -5,6 +5,7 @@ use sim3x_navigator::{
     AirInput, AirResultsView, AirTouch, AirView, NumberEntry, Touch, UtilityTouch,
 };
 
+use super::entered::Around;
 use super::keys::{Key, Look};
 use super::pads;
 use super::planning::{cell, named, only_for_planning};
@@ -97,6 +98,7 @@ pub(super) fn entry(
     is_minus: bool,
     writing: &Writing,
 ) {
-    let value = writing.of_air(input, number.value(), is_minus);
-    pads::entry(canvas, input.as_str(), &value, number.is_changed());
+    let around = Around::unit(writing.unit_of_air(input));
+    let around = around.after(if is_minus { "-" } else { "" });
+    pads::entry(canvas, input.as_str(), number, around);
 }

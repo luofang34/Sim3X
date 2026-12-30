@@ -1,6 +1,7 @@
 //! The lamps of the mode controller and the audio panel in the cockpit.
 
 use std::collections::BTreeSet;
+use std::iter;
 
 use sim_avionics_bay::PanelLamp;
 use sim_core::ControlWork;
@@ -44,8 +45,8 @@ fn names<const N: usize>(names: [&str; N]) -> BTreeSet<String> {
     names.map(str::to_owned).into()
 }
 
-/// Whatever the deck has for a hand or for the eye stands somewhere on N642SP's panel, but for a
-/// lamp that its model has not got: that one is named to the simulator and seen by nobody.
+/// Whatever the deck has for a hand or for the eye stands somewhere on N642SP's panel, but for the
+/// lamps that its model has not got: those are named to the simulator and seen by nobody.
 #[test]
 fn every_control_and_every_lamp_of_the_deck_has_a_place_in_the_cockpit() {
     let named = lamps::named();
@@ -54,11 +55,18 @@ fn every_control_and_every_lamp_of_the_deck_has_a_place_in_the_cockpit() {
     let bench = n642sp(Options::default());
     let unplaced = bench.unplaced();
     assert_eq!(unplaced.controls, [""; 0]);
-    assert_eq!(unplaced.lamps, ["audio_panel.marker"]);
-    // A lamp is beside the key of the same name; the markers have none.
+    let bars = (1..=8).map(|bar| format!("audio_panel.scale_{bar}"));
+    let expected: Vec<_> = iter::once("audio_panel.marker".to_owned())
+        .chain(bars)
+        .collect();
+    assert_eq!(unplaced.lamps, expected);
+    // A lamp is beside the key of the same name; the markers and the scale have none.
     for lamp in named {
         let has_key = bench.standing(&lamp.id()).is_some();
-        assert_eq!(has_key, !lamp.name.starts_with("marker_"), "{}", lamp.id());
+        let is_alone = ["marker_", "scale_"]
+            .iter()
+            .any(|of| lamp.name.starts_with(of));
+        assert_eq!(has_key, !is_alone, "{}", lamp.id());
     }
 }
 
@@ -156,6 +164,8 @@ fn the_keys_of_the_audio_panel_light_their_lamps() {
         "music1",
         "music2",
         "music1",
+        "squelch",
+        "squelch",
     ] {
         press_in_cockpit(&mut bench, key);
         if !expected.remove(key) {
@@ -168,10 +178,37 @@ fn the_keys_of_the_audio_panel_light_their_lamps() {
         assert!(expected.remove(off) && expected.insert(on.to_owned()));
     }
     // Those that have no light for want of what they select, and the radio that is talked on.
-    for key in ["mic_com2", "hear_auxiliary", "play", "squelch"] {
+    for key in ["mic_com2", "hear_auxiliary", "play"] {
         press_in_cockpit(&mut bench, key);
         assert_eq!(lit_beside(&bench), expected, "{key}");
     }
+}
+
+/// 190-01134-12, "Blue-Select Mode": while it is chosen who hears the telephone, the lamps above the
+/// places shine in blue, and with that of the telephone no other.
+#[test]
+fn the_lamps_that_tell_who_hears_the_telephone_are_blue() {
+    let mut bench = n642sp(Options::default());
+    fly(&mut bench, 0.2);
+    let blue = |bench: &Bench| {
+        let lights = bench.avionics().unwrap().lamps().iter();
+        let blue = lights.zip(lamps::named()).filter(|(light, _)| {
+            let [red, _, blue] = light.colour;
+            blue > red
+        });
+        blue.map(|(_, lamp)| lamp.name).collect::<BTreeSet<_>>()
+    };
+    assert_eq!(blue(&bench), names([]));
+    press_in_cockpit(&mut bench, "audio_push");
+    let places = [
+        "intercom_pilot",
+        "intercom_copilot",
+        "intercom_passengers",
+        "telephone",
+    ];
+    assert_eq!(blue(&bench), names(places));
+    press_in_cockpit(&mut bench, "audio_push");
+    assert_eq!(blue(&bench), names([]));
 }
 
 /// Presses a key of the audio panel, which is wired to the deck without a screen.

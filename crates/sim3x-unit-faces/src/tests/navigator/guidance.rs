@@ -9,6 +9,7 @@ use sim3x_navigator::{
 
 use super::super::ink::{Ink, Shape};
 use super::bench::Bench;
+use super::entered::shows;
 use super::planning::press;
 use super::route::{leg, text};
 use super::{PageView, Shots, ink, touched};
@@ -211,7 +212,7 @@ fn a_course_that_is_held_stands_before_the_point() {
     for digit in [2, 7, 4] {
         press(&mut bench, Touch::Digit(digit));
     }
-    assert_eq!(ink(&bench).word("274\u{b0}").colour, Theme::CYAN);
+    shows(&bench, "274\u{b0}", "ttlt");
     press(&mut bench, Touch::Enter);
     let held = Direction::new(289.0).unwrap();
     bench.inputs.leg = Some(with(Sequence::Held(held)));

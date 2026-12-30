@@ -64,19 +64,79 @@ fn enter(bench: &mut Bench, amount: Amount, digits: &[u8]) -> Result<(), Refused
 fn the_scale_of_the_course_indicator_is_chosen_from_four() {
     let mut bench = on(SETUP, Some(SubKey::Course));
     assert_eq!(settings(&bench).scale, CourseScale::Auto);
-    let words = ["Auto", "0.30 NM", "1.00 NM", "2.00 NM"];
+    let words = ["0.30 NM", "1.00 NM", "2.00 NM", "Auto"];
     assert_eq!(Setting::Scale.words(), words);
-    choose(&mut bench, Setting::Scale, 1).unwrap();
+    choose(&mut bench, Setting::Scale, 0).unwrap();
     assert_eq!(settings(&bench).scale.widest_nm(), Some(0.3));
     let line = Line::Choice(Setting::Scale, "CDI Scale", "0.30 NM");
-    assert_eq!(lines(&bench), [line]);
-    let widest = [None, Some(0.3), Some(1.0), Some(2.0)];
+    assert_eq!(lines(&bench)[0], line);
+    let widest = [Some(0.3), Some(1.0), Some(2.0), None];
     assert!(
         CourseScale::ALL
             .iter()
             .map(|scale| scale.widest_nm())
             .eq(widest)
     );
+}
+
+// Fig. 15-21.
+#[test]
+fn a_touch_changes_how_the_needle_comes_to_a_localizer() {
+    let mut bench = on(SETUP, Some(SubKey::Course));
+    let key = Switch::LocalizerCapture;
+    for words in ["Auto Switch", "Manual", "Auto Switch"] {
+        let line = Line::Next(key, "ILS CDI Capture", words);
+        assert_eq!(lines(&bench)[1..], [line]);
+        bench.touch(Touch::Switch(key)).unwrap();
+    }
+    assert_eq!(settings(&bench).localizer, LocalizerCapture::Manual);
+}
+
+// Fig. 15-22 and 15-26. In the figures of all the lists whose chosen value is neither the first nor
+// the last, it stands in the middle.
+#[test]
+fn a_list_of_values_opens_round_the_one_that_holds() {
+    let mut bench = on(SETUP, Some(SubKey::Course));
+    let words = |bench: &Bench| match bench.view().page {
+        PageView::Choice(page) => page
+            .lines
+            .map(|line| line.map_or("", |(_, words, _)| words)),
+        page => panic!("{page:?}"),
+    };
+    let scale = Touch::Setting(Setting::Scale);
+    bench.touch(scale).unwrap();
+    assert_eq!(
+        words(&bench),
+        ["1.00 NM", "2.00 NM", "Auto", ""],
+        "the last"
+    );
+    for place in [0, 1] {
+        bench.touch(Touch::Choice(place)).unwrap();
+        bench.touch(scale).unwrap();
+        assert_eq!(words(&bench), ["0.30 NM", "1.00 NM", "2.00 NM", ""]);
+    }
+    bench.touch(Touch::Choice(2)).unwrap();
+    bench.touch(scale).unwrap();
+    assert_eq!(words(&bench), ["1.00 NM", "2.00 NM", "Auto", ""]);
+
+    let mut bench = on(SETUP, Some(SubKey::NearestAirport));
+    bench.touch(Touch::Setting(Setting::Surface)).unwrap();
+    assert_eq!(words(&bench), ["Any", "Hard Only", "Hard / Soft", "Water"]);
+
+    let mut bench = on(SystemKey::UserFields, None);
+    let place = FieldData::ALL.iter().position(|it| *it == FieldData::Off);
+    bench.touch(Touch::Field).unwrap();
+    bench.touch(Touch::Choice(place.unwrap())).unwrap();
+    bench.touch(Touch::Field).unwrap();
+    assert!(words(&bench).contains(&FieldData::Off.as_str()));
+    bench.touch(Touch::Tab(FieldTab::Page)).unwrap();
+    assert_eq!(
+        words(&bench)[0],
+        FieldTab::Page.words()[0],
+        "none of these holds"
+    );
+    bench.touch(Touch::Tab(FieldTab::Data)).unwrap();
+    assert!(words(&bench).contains(&FieldData::Off.as_str()));
 }
 
 // NSY-037, NSY-038
@@ -122,7 +182,7 @@ fn every_value_of_every_list_can_be_chosen_and_none_beyond() {
 fn a_list_of_settings_moves_and_stays_where_it_was_when_the_crew_comes_back() {
     let mut bench = on(SystemKey::Units, None);
     let keys = |bench: &Bench| match bench.view().right {
-        Right::Scroll(keys) => [keys.up, keys.down],
+        Right::Scroll(keys) => [keys.up(), keys.down()],
         other => panic!("{other:?}"),
     };
     let first = |bench: &Bench| match lines(bench)[..] {
@@ -170,14 +230,14 @@ fn time_comes_from_the_satellites_and_is_written_as_chosen() {
     assert_eq!(written(&bench).as_deref(), Some("25-DEC-26 12:02:05 UTC"));
     enter(&mut bench, Amount::LocalOffset, &[1, 2, 3, 0]).unwrap();
     assert_eq!(written(&bench).as_deref(), Some("25-DEC-26 12:02:05 UTC"));
-    choose(&mut bench, Setting::TimeFormat, 1).unwrap();
+    choose(&mut bench, Setting::TimeFormat, 0).unwrap();
     assert_eq!(written(&bench).as_deref(), Some("26-DEC-26 12:32:05 AM"));
     bench.touch(Touch::Amount(Amount::LocalOffset)).unwrap();
     bench.touch(Touch::OtherSide).unwrap();
     bench.touch(Touch::Enter).unwrap();
     assert_eq!(settings(&bench).offset_min, -750);
     assert_eq!(written(&bench).as_deref(), Some("24-DEC-26 11:32:05 PM"));
-    choose(&mut bench, Setting::TimeFormat, 2).unwrap();
+    choose(&mut bench, Setting::TimeFormat, 1).unwrap();
     assert_eq!(written(&bench).as_deref(), Some("24-DEC-26 23:32:05 LCL"));
     for wrong in [[1, 4, 0, 1], [0, 1, 6, 0]] {
         let refused = enter(&mut bench, Amount::LocalOffset, &wrong);

@@ -194,6 +194,38 @@ fn the_newest_message_stands_at_the_top_and_three_are_in_view() {
     );
 }
 
+// Sec. 16, "FLIGHT PLAN IMPORT"
+#[test]
+fn a_plan_that_the_display_shares_in_vain_is_told_until_the_crew_takes_it() {
+    let table = [
+        (Some(false), SharedPlans::Offered, &[Message::PlansOff][..]),
+        (Some(false), SharedPlans::InStep, &[]),
+        (Some(false), SharedPlans::Silent, &[]),
+        (Some(true), SharedPlans::Offered, &[]),
+        (Some(true), SharedPlans::InStep, &[]),
+        (Some(true), SharedPlans::Silent, &[Message::PlansLost]),
+        (None, SharedPlans::Offered, &[]),
+        (None, SharedPlans::Silent, &[]),
+    ];
+    for (takes_plans, comes, told) in table {
+        let setup = Setup {
+            takes_plans,
+            ..setup()
+        };
+        let mut bench = Bench::of(memory(), setup);
+        assert_eq!(bench.messages(), [], "the display may still be starting");
+        bench.inputs.shared_plans = SharedPlans::InStep;
+        bench.wait(STEP_S);
+        assert_eq!(bench.messages(), []);
+        bench.inputs.shared_plans = comes;
+        bench.wait(STEP_S);
+        assert_eq!(bench.messages(), told, "{takes_plans:?} {comes:?}");
+        bench.inputs.shared_plans = SharedPlans::InStep;
+        bench.wait(STEP_S);
+        assert_eq!(bench.messages(), []);
+    }
+}
+
 // NMS-005
 #[test]
 fn a_message_has_a_title_in_capitals_and_a_text_with_the_name_of_the_setup() {

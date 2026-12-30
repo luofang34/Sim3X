@@ -14,13 +14,13 @@ const DAY_MIN: i64 = 1_440;
 choices!(
     /// How the time is written (NSY-018). That it is in UTC before anybody has chosen is
     /// assumed.
-    TimeFormat {
+    TimeFormat = Utc {
+        /// Local time with twelve hours.
+        Local12 => "Local 12 hour",
+        /// Local time with twenty-four hours.
+        Local24 => "Local 24 hour",
         /// Coordinated universal time.
         Utc => "UTC",
-        /// Local time with twelve hours.
-        Local12 => "Local 12hr",
-        /// Local time with twenty-four hours.
-        Local24 => "Local 24hr",
     }
 );
 

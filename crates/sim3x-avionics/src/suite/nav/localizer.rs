@@ -34,7 +34,7 @@ impl Nav {
     }
 
     /// On an approach with a localizer the needle changes to it on the way to the final fix,
-    /// unless the crew wanted it otherwise.
+    /// unless the crew wanted it otherwise or keeps the navigator from it.
     pub(in crate::suite) fn switch_to_localizer(
         &mut self,
         sensed: &Sensed,
@@ -42,8 +42,8 @@ impl Nav {
         db: &dyn NavDb,
     ) {
         let flown = final_course(sensed, fms, db);
-        let is_shown = self.source == NavSource::Gps;
-        if self.localizer_switch.step(flown.as_ref(), is_shown, &REACH) {
+        let is_left = self.source == NavSource::Gps && fms.navigator.captures_localizer;
+        if self.localizer_switch.step(flown.as_ref(), is_left, &REACH) {
             self.source = NavSource::Vloc(0);
         }
     }

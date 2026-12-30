@@ -87,7 +87,7 @@ fn a_lamp_is_lit_while_what_its_key_selects_is_selected() {
             &[M_1, COM_1, NAV_1, NAV_2, PILOT, COPILOT],
         ),
         (Audio(AudioSwitch::Speaker), &all),
-        // The panel does not know the end of it.
+        // It has nothing to play.
         (RadioCommand::PlayBack, &all),
         (Audio(AudioSwitch::Split), &split),
     ];

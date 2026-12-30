@@ -105,7 +105,7 @@ fn a_key_does_one_thing_when_it_is_pressed_and_another_when_it_is_held() {
 
 #[test]
 fn a_key_with_one_use_acts_at_once_and_no_more_for_being_held() {
-    let uses: [(AudioKey, Does); 4] = [
+    let uses: [(AudioKey, Does); 5] = [
         (AudioKey::Microphone(1), |panel| {
             (panel.mic, panel.com_heard) = (1, [false, true]);
         }),
@@ -113,7 +113,8 @@ fn a_key_with_one_use_acts_at_once_and_no_more_for_being_held() {
             panel.nav_heard = [true, false];
         }),
         (Marker, |panel| panel.marker_heard = true),
-        (Play, |panel| panel.played = 1),
+        (Play, |panel| panel.recorder.beeps = 1),
+        (AudioKey::Squelch, |panel| panel.manual_squelch = true),
     ];
     for (key, does) in uses {
         let mut flier = level();

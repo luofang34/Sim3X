@@ -23,7 +23,7 @@ pub(super) fn localizer(khz: u32, name: &str) -> NavSignal {
 fn receiving() -> Bench {
     let mut bench = Bench::new();
     bench.press(Key::SmallKnob).unwrap();
-    bench.inputs.nav_received = Some(localizer(110_300, "IABC"));
+    bench.inputs.received.nav = Some(localizer(110_300, "IABC"));
     bench.wait(STEP_S);
     bench
 }
@@ -37,7 +37,7 @@ fn a_brief_press_of_the_volume_knob_lets_the_morse_code_through() {
     bench.press(Key::VolumeKnob).unwrap();
     assert_eq!(morse(&bench), Some(ident("IABC")));
     assert!(bench.window().has_ident && !bench.window().has_open_squelch);
-    bench.inputs.nav_received = None;
+    bench.inputs.received.nav = None;
     bench.wait(STEP_S);
     assert_eq!(morse(&bench), None);
     bench.press(Key::VolumeKnob).unwrap();
@@ -60,10 +60,10 @@ fn the_name_of_a_station_stands_there_once_its_code_was_received() {
     speech.press(Key::SmallKnob).unwrap();
     assert_eq!(speech.window().side, Side::Com);
     assert_eq!(speech.window().decoded, None);
-    bench.inputs.nav_received = Some(localizer(110_300, "IXYZ"));
+    bench.inputs.received.nav = Some(localizer(110_300, "IXYZ"));
     bench.wait(STEP_S);
     assert_eq!(bench.window().decoded, None);
-    bench.inputs.nav_received = Some(NavSignal {
+    bench.inputs.received.nav = Some(NavSignal {
         ident: None,
         ..localizer(110_300, "IXYZ")
     });

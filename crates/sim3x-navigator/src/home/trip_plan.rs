@@ -68,7 +68,7 @@ impl Navigator {
         match touch {
             TripPlanTouch::Sensors => plan.uses_sensors = !plan.uses_sensors,
             TripPlanTouch::GroundSpeed if !plan.uses_sensors => {
-                let entry = NumberEntry::limited(self.trip_speed(), SPEED_FIGURES);
+                let entry = NumberEntry::new(self.trip_speed(), SPEED_FIGURES);
                 self.open_utility(UtilityPage::TripPlan(TripPlanPage::GroundSpeed(entry)));
             }
             TripPlanTouch::GroundSpeed => return Err(Refused::KeyInhibited),

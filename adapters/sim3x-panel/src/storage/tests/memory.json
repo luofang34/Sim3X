@@ -480,7 +480,41 @@
         false,
         false
       ],
-      "played": 0
+      "recorder": {
+        "playing": null,
+        "beeps": 0
+      },
+      "volumes": {
+        "marker": 0.7,
+        "speaker": 1.0,
+        "auxiliary": 0.7,
+        "telephone": 0.7,
+        "music": [
+          0.7,
+          0.7
+        ],
+        "squelch": 0.5
+      },
+      "distribution": {
+        "telephone": [
+          true,
+          true,
+          true
+        ],
+        "music": [
+          [
+            true,
+            true,
+            true
+          ],
+          [
+            true,
+            true,
+            true
+          ]
+        ]
+      },
+      "manual_squelch": false
     },
     "transponder": {
       "code": 640,

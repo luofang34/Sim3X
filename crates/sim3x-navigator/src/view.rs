@@ -87,8 +87,6 @@ pub use crate::name::{NAME_PLACES, NameEntry};
 pub use crate::number::NumberEntry;
 pub use crate::scroll::ScrollKeys;
 
-pub(crate) use system::CHOICES_IN_VIEW;
-
 use sim3x_lines::ComSpacing;
 
 use crate::navigator::Navigator;

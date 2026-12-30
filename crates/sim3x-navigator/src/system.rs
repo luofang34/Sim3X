@@ -4,6 +4,7 @@ use crate::choices::choices;
 use crate::clock::TimeFormat;
 use crate::field::{Field, FieldData, FieldFunction, FieldPage, FieldPlace, FieldTab};
 use crate::fuel::FuelUnit;
+use crate::number::NumberEntry;
 use crate::pages::Page;
 use crate::plan::{GuidancePage, PlanColumn, PlanPage};
 use crate::satellites::Provider;
@@ -259,6 +260,10 @@ pub enum Switch {
     Provider(Provider),
     /// 'Restore Defaults' of the field at the right.
     UsualField,
+    /// 'ILS CDI Capture'.
+    LocalizerCapture,
+    /// 'External FPL XFILL'.
+    TakesPlans,
 }
 
 impl Switch {
@@ -266,11 +271,12 @@ impl Switch {
         match self {
             Self::IncludeOwnAirports => SystemPage::Sub(SubKey::NearestAirport),
             Self::Spacing | Self::StationNames => SystemPage::Sub(SubKey::Radios),
-            Self::Keyboard => SystemPage::Main(SystemKey::Setup),
+            Self::Keyboard | Self::TakesPlans => SystemPage::Main(SystemKey::Setup),
             Self::Arrival => SystemPage::Main(SystemKey::Alerts),
             Self::Airspace(_) => SystemPage::Sub(SubKey::AirspaceOptions),
             Self::Provider(_) => SystemPage::Sub(SubKey::Providers),
             Self::UsualField => SystemPage::Main(SystemKey::UserFields),
+            Self::LocalizerCapture => SystemPage::Sub(SubKey::Course),
         }
     }
 }
@@ -306,8 +312,15 @@ impl Amount {
         matches!(self, Self::LocalOffset | Self::Variation)
     }
 
-    /// Whether its keypad has the point.
-    pub const fn has_point(self) -> bool {
-        matches!(self, Self::Proximity)
+    /// Its keypad, on which `now` stands.
+    pub(crate) const fn entry(self, now: f64) -> NumberEntry {
+        let now = Some(now);
+        match self {
+            Self::LocalOffset => NumberEntry::of_time(now, 2),
+            Self::RunwayLength => NumberEntry::new(now, [5, 0]),
+            Self::Proximity => NumberEntry::new(now, [2, 1]),
+            Self::AltitudeBuffer => NumberEntry::new(now, [4, 0]),
+            Self::Variation => NumberEntry::new(now, [3, 0]),
+        }
     }
 }

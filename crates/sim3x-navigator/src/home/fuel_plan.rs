@@ -40,10 +40,10 @@ impl FuelNumber {
     }
 
     /// How many figures it has at most, before the point and after it (fig. 14-30 to 14-32).
-    const fn figures(self) -> [u32; 2] {
+    const fn places(self) -> [u32; 2] {
         match self {
-            Self::OnBoard => [5, 0],
-            Self::Flow => [5, 1],
+            Self::OnBoard => FuelField::OnBoard.places(),
+            Self::Flow => FuelField::Flow.places(),
             Self::GroundSpeed => [3, 0],
         }
     }
@@ -99,7 +99,7 @@ impl Navigator {
         match touch {
             FuelTouch::Sensors => self.session.fuel.uses_sensors = !self.session.fuel.uses_sensors,
             FuelTouch::Number(number) if !self.session.fuel.uses_sensors => {
-                let entry = NumberEntry::limited(self.fuel_in_units(number), number.figures());
+                let entry = NumberEntry::new(self.fuel_in_units(number), number.places());
                 self.open_utility(UtilityPage::Fuel(FuelPage::Number(number, entry)));
             }
             FuelTouch::Number(_) => return Err(Refused::KeyInhibited),

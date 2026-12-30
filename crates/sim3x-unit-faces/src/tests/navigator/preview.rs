@@ -70,7 +70,7 @@ pub(super) fn preview(asked: PreviewAsked) -> Preview {
     }
 }
 
-fn of_plan() -> Bench {
+pub(super) fn of_plan() -> Bench {
     let mut bench = planning();
     press(&mut bench, Touch::Plan(PlanTouch::Menu));
     let key = PlanTouch::Key(PlanKey::Preview);

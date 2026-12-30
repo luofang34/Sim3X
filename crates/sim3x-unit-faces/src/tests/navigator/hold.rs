@@ -7,6 +7,7 @@ use sim3x_navigator::{
 
 use super::super::ink::Ink;
 use super::bench::Bench;
+use super::entered::shows;
 use super::planning::{planning, press, press_word};
 use super::{Shots, ink};
 
@@ -78,10 +79,10 @@ fn a_hold_is_set_with_the_keys_and_told_in_words() {
     assert!(page.says("Hold At Waypoint"));
 
     enter(&mut bench, HoldNumber::Course, &[3, 4, 1]);
-    assert!(ink(&bench).says("341\u{b0}"));
+    shows(&bench, "341\u{b0}", "ttlt");
     press(&mut bench, Touch::Enter);
     enter(&mut bench, HoldNumber::Cleared, &[2, 3, 4, 3]);
-    assert!(ink(&bench).says("23:43 UTC"));
+    shows(&bench, "23:43 UTC", "ttttltttt");
     press(&mut bench, Touch::Enter);
     let page = ink(&bench);
     assert_eq!(page.word("23:43 UTC").colour, Theme::CYAN);
@@ -93,7 +94,7 @@ fn a_hold_is_set_with_the_keys_and_told_in_words() {
     enter(&mut bench, HoldNumber::Distance, &[6]);
     press(&mut bench, Touch::Point);
     press(&mut bench, Touch::Digit(5));
-    assert!(ink(&bench).says("6.5 NM"));
+    shows(&bench, "06.5 NM", "dttlttt");
     press(&mut bench, Touch::Enter);
     press_word(&mut bench, "Load Hold", PlanTouch::Hold(HoldTouch::Load));
 }

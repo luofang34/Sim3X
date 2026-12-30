@@ -230,7 +230,7 @@ fn at_the_right(view: &View) -> Vec<Key> {
             let half = |column| RIGHT_KEY.cell([2, 1], [column, 0], 2.0);
             let up = Key::new(half(0), Look::Arrow(Way::Up, "Up"), Touch::Up);
             let down = Key::new(half(1), Look::Arrow(Way::Down, "Down"), Touch::Down);
-            vec![up.working(ways.up), down.working(ways.down)]
+            vec![up.working(ways.up()), down.working(ways.down())]
         }
     }
 }

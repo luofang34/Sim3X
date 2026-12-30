@@ -37,7 +37,7 @@ choices!(
     }
 );
 choices!(
-    /// How a position is written (NSY-041).
+    /// How a position is written (NSY-041), in the order of sec. 15.7.3.
     PositionFormat {
         /// Degrees with decimals.
         Degrees => "LAT/LON DD.D\u{b0}",
@@ -45,16 +45,16 @@ choices!(
         Minutes => "LAT/LON DD\u{b0}MM.M'",
         /// Degrees, minutes and seconds.
         Seconds => "LAT/LON DD\u{b0}MM'SS\"",
+        /// The British grid.
+        British => "British National Grid",
+        /// The Irish grid.
+        Irish => "Irish National Grid",
+        /// The Swiss grid.
+        Swiss => "Swiss National Grid",
         /// The military grid.
         Mgrs => "MGRS",
         /// The universal grid.
         Utm => "UTM",
-        /// The Swiss grid.
-        Swiss => "Swiss Grid",
-        /// The Irish grid.
-        Irish => "Irish Grid",
-        /// The British grid.
-        British => "British National Grid",
     }
 );
 choices!(

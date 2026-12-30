@@ -5,7 +5,7 @@ use alloc::string::String;
 use serde::{Deserialize, Serialize};
 
 use crate::suite::radios::{
-    AudioKey, Isolation, LinkCommand, TransponderMode, UserFrequencyCommand,
+    AudioKey, AudioKnob, Isolation, LinkCommand, TransponderMode, UserFrequencyCommand,
 };
 
 /// Which tuner.
@@ -40,6 +40,8 @@ pub enum RadioCommand {
     Audio(AudioSwitch),
     /// Presses a key of the audio panel, or lets it go, where that has keys of its own.
     Key(AudioKey, bool),
+    /// Turns or presses the knob of such a panel.
+    Knob(AudioKnob),
     /// Plays what was last received on the radio that is talked on once more; while that
     /// plays, what was received before it.
     PlayBack,

@@ -2,10 +2,11 @@
 
 use sim_glass::{Point, Rect, Theme};
 use sim3x_navigator::{
-    Action, FieldData, HomeKey, PageView, Provider, Screen, Setting, SubKey, Switch, SystemKey,
-    Touch,
+    Action, FieldData, HomeKey, InfoView, PageView, Provider, Screen, Setting, SubKey, Switch,
+    SystemKey, Touch,
 };
 
+use super::super::ink::lies_in;
 use super::bench::Bench;
 use super::planning::press;
 use super::walk::pages;
@@ -34,6 +35,14 @@ fn stand_in_a_column(page: &Ink, words: &[&str]) {
     }
 }
 
+/// One frame stands around all of `words` and leaves room beside them.
+fn stand_in_a_frame(page: &Ink, words: &[&str]) {
+    let grounds = page.fills.iter().filter(|it| it.colour == Theme::BLACK);
+    let mut frames = grounds.map(|it| it.over).filter(|over| over.w < 330.0);
+    let has = |over: Rect| words.iter().all(|word| lies_in(page.word(word).over, over));
+    assert!(frames.any(has), "{words:?}");
+}
+
 // Fig. 15-41 and 15-44.
 #[test]
 fn the_units_are_a_list_of_wide_keys_of_which_three_are_in_view() {
@@ -52,6 +61,7 @@ fn the_units_are_a_list_of_wide_keys_of_which_three_are_in_view() {
         let page = ink(&bench);
         assert!(page.says("System - Units"));
         stand_in_a_column(&page, in_view);
+        stand_in_a_frame(&page, in_view);
         for (nth, name) in names.iter().enumerate() {
             let is_in_view = (first..first + 3).contains(&nth);
             assert_eq!(page.says(name), is_in_view, "{name} from {first}");
@@ -75,11 +85,25 @@ fn the_providers_are_a_list_in_one_column() {
     press(&mut bench, Touch::Sub(SubKey::Providers));
     let page = ink(&bench);
     assert!(page.says("SBAS Providers"));
-    stand_in_a_column(&page, &["WAAS", "EGNOS", "MSAS"]);
+    let in_view = ["WAAS", "EGNOS", "MSAS"];
+    stand_in_a_column(&page, &in_view);
+    stand_in_a_frame(&page, &in_view);
     assert!(!page.says("GAGAN"));
     press(&mut bench, Touch::Down);
     press(&mut bench, Touch::Switch(Switch::Provider(Provider::Gagan)));
     stand_in_a_column(&ink(&bench), &["EGNOS", "MSAS", "GAGAN"]);
+}
+
+// After fig. 15-20, whose keys have room for a short word.
+#[test]
+fn a_long_name_on_a_key_of_the_setup_stands_in_two_lines() {
+    let page = ink(&on(SystemKey::Setup));
+    for [above, below] in [["Nearest", "Airport"], ["External FPL", "XFILL"]] {
+        let [above, below] = [above, below].map(|word| middle(&page, word));
+        assert!((above.x - below.x).abs() < 0.6 && above.y < below.y);
+    }
+    let [plain, long] = ["CDI", "XFILL"].map(|word| page.word(word).over.h);
+    assert!((plain - long).abs() < 0.1, "in letters as large");
 }
 
 // Fig. 15-9.
@@ -218,8 +242,8 @@ fn the_field_at_the_right_is_chosen_where_it_stands() {
     assert!(!ink(&bench).says("OFF"), "on any other page it is empty");
 }
 
-/// Those that open over a page: fig. 3-7, 3-10, 3-13, 3-20, 3-24 and 15-42. The others: fig. 3-8,
-/// 3-9, 3-14 and 16-1.
+/// Those that open over a page: fig. 3-7, 3-10, 3-13, 3-20, 3-24, 7-11 and 15-42. The others:
+/// fig. 3-8, 3-9, 3-14 and 16-1.
 #[test]
 fn a_list_that_opens_over_a_page_has_its_title_in_the_middle() {
     let mut seen = [0_u32; 2];
@@ -232,6 +256,7 @@ fn a_list_that_opens_over_a_page_has_its_title_in_the_middle() {
             | PageView::Find(_)
             | PageView::Station(_)
             | PageView::Details(_)
+            | PageView::Info(InfoView::Services(_))
             | PageView::Own(_) => true,
             PageView::Recent(_)
             | PageView::NearestFrequencies(_)

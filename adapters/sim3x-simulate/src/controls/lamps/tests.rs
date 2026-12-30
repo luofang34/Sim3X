@@ -44,7 +44,7 @@ fn each_lamp_of_the_audio_panel_shows_what_the_key_beside_it_selects() {
             AudioLamp::Telephone => AudioKey::Telephone,
             AudioLamp::Music(n) => AudioKey::Music(n),
             AudioLamp::MarkerAudio => AudioKey::Marker,
-            AudioLamp::Marker(_) => {
+            AudioLamp::Marker(_) | AudioLamp::Scale(_) => {
                 assert_eq!(key_beside(&AUDIO_PANEL_LAMPS, lamp), None);
                 continue;
             }
