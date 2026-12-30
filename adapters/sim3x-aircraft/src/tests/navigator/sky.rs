@@ -177,7 +177,7 @@ fn the_satellites_are_those_of_which_the_receiver_tells() {
         [
             (2, Tracking::Searching, 0.0, false),
             (5, Tracking::Collecting, bar, false),
-            (11, Tracking::Ready, bar, false),
+            (11, Tracking::Ready, bar, true),
             (20, Tracking::Excluded, bar, false),
             (24, Tracking::Used, bar, true),
             (46, Tracking::Used, bar, true),

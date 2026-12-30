@@ -273,14 +273,17 @@ impl Navigator {
     fn bar_state(&self) -> Option<BarState> {
         match self.session.fix.navigation {
             Navigation::WithoutIntegrity => Some(BarState::WithoutIntegrity),
-            Navigation::Working if self.session.is_started => {
-                let phase = self.guidance().map(|guidance| guidance.phase);
-                phase.filter(|phase| !phase.is_empty()).map(BarState::Phase)
-            }
+            Navigation::Working if self.session.is_started => self.phase().map(BarState::Phase),
             Navigation::Working
             | Navigation::Acquiring
             | Navigation::Lost(Loss::TooFewSatellites | Loss::Erroneous | Loss::Receiver) => None,
         }
+    }
+
+    /// The phase of flight in the letters of table 6-1, while there is guidance.
+    fn phase(&self) -> Option<Text<8>> {
+        let phase = self.guidance().map(|guidance| guidance.phase);
+        phase.filter(|phase| !phase.is_empty())
     }
 
     pub(crate) const fn shown(&self) -> Page {

@@ -67,6 +67,7 @@ fn the_page_tells_how_far_the_receiver_is_with_each_satellite() {
         seen(12, Reception::Excluded),
         seen(19, Reception::Ready),
         seen(24, Reception::Used),
+        seen(33, Reception::Ready),
         seen(46, Reception::Used),
     ]);
     bench.step();
@@ -77,16 +78,18 @@ fn the_page_tells_how_far_the_receiver_is_with_each_satellite() {
             (3, Tracking::Searching, 0.0, false),
             (7, Tracking::Collecting, full, false),
             (12, Tracking::Excluded, full, false),
-            (19, Tracking::Ready, full, false),
+            (19, Tracking::Ready, full, true),
             (24, Tracking::Used, full, true),
+            (33, Tracking::Ready, full, false),
             (46, Tracking::Used, full, true),
         ]
     );
     bench.readings.navigator.fix.as_mut().unwrap().augmented = false;
     bench.step();
-    let [.., corrected, sender] = shown(&bench)[..] else {
+    let [.., ready, corrected, _, sender] = shown(&bench)[..] else {
         panic!("too few");
     };
+    assert_eq!(ready, (19, Tracking::Ready, full, false));
     assert_eq!(corrected, (24, Tracking::Used, full, false));
     assert_eq!(sender, (46, Tracking::Ready, full, false));
     bench.readings.navigator.fix = None;

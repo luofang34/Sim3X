@@ -9,6 +9,7 @@ use sim3x_navigator::{
 use super::super::ink::lies_in;
 use super::bench::Bench;
 use super::planning::press;
+use super::route::leg;
 use super::walk::pages;
 use super::{Ink, PLACE, ink, touched};
 
@@ -75,6 +76,59 @@ fn the_units_are_a_list_of_wide_keys_of_which_three_are_in_view() {
     let key = Touch::Setting(Setting::Temperature);
     for x in [at.x - 120.0, at.x + 120.0] {
         assert_eq!(touched(&screen, [x, at.y]), Some(key), "it is wide");
+    }
+}
+
+// Fig. 15-6.
+#[test]
+fn the_phase_of_flight_stands_in_green_under_the_figures_of_the_position() {
+    let mut bench = on(SystemKey::GpsStatus);
+    bench.inputs.leg = None;
+    bench.wait(0.25);
+    let dashes = ink(&bench);
+    assert!(dashes.says("Phase of Flight") && !dashes.says("TERM"));
+    bench.inputs.leg = Some(leg());
+    bench.wait(0.25);
+    let page = ink(&bench);
+    let [figure, name] = ["VFOM", "Phase of Flight"].map(|word| page.word(word).over);
+    let phases = page.words.iter().filter(|word| word.text == "TERM");
+    let mut inside = phases.filter(|word| word.over.y > name.y && word.over.y < 160.0);
+    let phase = inside.next().unwrap();
+    assert_eq!(phase.colour, Theme::GREEN);
+    assert!(figure.bottom() < name.y && name.bottom() < phase.over.y);
+    let lefts = [figure.x, name.x, phase.over.x];
+    assert!(
+        lefts.iter().all(|x| (x - figure.x).abs() < 1.5),
+        "{lefts:?}"
+    );
+    let place = page.word("Position").over;
+    let mut upright = page.fills.iter().filter(|it| it.over.w < 2.0);
+    let line = upright.find(|it| it.over.h > 100.0).unwrap().over;
+    assert!((place.right()..figure.x).contains(&line.x));
+    assert!(line.y < figure.y && line.bottom() > phase.over.bottom());
+}
+
+// Fig. 15-6.
+#[test]
+fn three_lines_stand_behind_the_bars_and_a_full_one_reaches_over_them() {
+    let mut bench = on(SystemKey::GpsStatus);
+    let full = bench.inputs.satellites.seen[0].as_mut().unwrap();
+    full.strength = 1.0;
+    bench.wait(0.25);
+    let page = ink(&bench);
+    let greens = page.fills.iter().filter(|it| it.colour == Theme::GREEN);
+    let bar = greens.map(|it| it.over).find(|over| over.h > 40.0).unwrap();
+    let lines: Vec<f32> = page
+        .fills
+        .iter()
+        .map(|it| it.over)
+        .filter(|over| over.w > 300.0 && over.h < 1.0)
+        .map(|over| (bar.bottom() - over.y) / bar.h)
+        .collect();
+    let expected = [0.75, 0.5, 0.25];
+    assert_eq!(lines.len(), expected.len());
+    for (line, wanted) in lines.into_iter().zip(expected) {
+        assert!((line - wanted).abs() < 0.01, "{line} for {wanted}");
     }
 }
 

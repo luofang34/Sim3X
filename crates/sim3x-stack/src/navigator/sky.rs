@@ -55,8 +55,14 @@ fn satellite(seen: &Seen, fix: Option<&GpsFix>) -> Option<Satellite> {
     } else {
         seen.without_corrections()
     };
-    // One that sends them has the sign for it as well (190-01004-03 Rev. P, fig. 15-6).
-    let sends = seen.reception == Reception::Used && seen.sends_corrections();
+    // Fig. 15-6 of 190-01004-03 Rev. P has the sign on one that is ready as well, and on one that
+    // sends them and is in use. No text of the guide says so.
+    let is_corrected = seen.is_corrected
+        || match seen.reception {
+            Reception::Ready => is_corrected && !seen.sends_corrections(),
+            Reception::Used => seen.sends_corrections(),
+            Reception::Sought | Reception::Collecting | Reception::Excluded => false,
+        };
     Some(Satellite {
         number: seen.prn,
         azimuth: Direction::new(seen.azimuth_deg.into()).ok()?,
@@ -71,6 +77,6 @@ fn satellite(seen: &Seen, fix: Option<&GpsFix>) -> Option<Satellite> {
             Reception::Used if fix.is_none() => Tracking::Collecting,
             Reception::Used => Tracking::Used,
         },
-        is_corrected: seen.is_corrected || sends,
+        is_corrected,
     })
 }

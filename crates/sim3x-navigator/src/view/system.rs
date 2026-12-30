@@ -13,6 +13,7 @@ use crate::place::WrittenAngle;
 use crate::satellites::{Provider, Quality, SATELLITES, Satellite, Solution};
 use crate::settings::Airspace;
 use crate::system::{Amount, Setting, SubKey, Switch, SystemKey, SystemPage};
+use crate::text::Text;
 use crate::units::{AltitudeUnit, NavAngle};
 use crate::view::LINES_IN_VIEW;
 use crate::view::page::{DatabaseLine, PageView};
@@ -102,8 +103,7 @@ pub struct AmountView {
     pub is_minus: Option<bool>,
 }
 
-/// The page with the satellites (NGP-001). The phase of flight is not on it yet: it comes with
-/// the plan.
+/// The page with the satellites (NGP-001).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct GpsStatusView {
     /// The state of the solution.
@@ -112,6 +112,8 @@ pub struct GpsStatusView {
     pub position: Option<[WrittenAngle; 2]>,
     /// How good it is.
     pub quality: Option<Quality>,
+    /// The phase of flight, while there is guidance.
+    pub phase: Option<Text<8>>,
     /// The satellites, for the sky view and the bars.
     pub satellites: [Option<Satellite>; SATELLITES],
 }
@@ -195,6 +197,7 @@ impl Navigator {
             solution: self.solution(),
             position: report.map(|report| self.written(report.latitude, report.longitude)),
             quality: satellites.quality.filter(|_| report.is_some()),
+            phase: self.phase(),
             satellites: if is_silent {
                 [None; SATELLITES]
             } else {

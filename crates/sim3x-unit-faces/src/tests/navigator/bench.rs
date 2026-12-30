@@ -131,7 +131,7 @@ fn seen() -> Vec<Satellite> {
             elevation: if nth % 2 == 0 { 10.0 } else { 48.0 },
             strength: 0.9 - 0.05 * f64::from(nth),
             tracking,
-            is_corrected: tracking == Tracking::Used,
+            is_corrected: matches!(tracking, Tracking::Ready | Tracking::Used),
         })
         .collect()
 }
