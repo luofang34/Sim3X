@@ -29,15 +29,20 @@ use sim3x_avionics::suite::fms::{
 use sim3x_avionics::suite::nav::{NAVIGATOR_RECEIVER, NavSource};
 use sim3x_lines::{Direction, Miles, Seconds};
 use sim3x_navigator::{
-    ActiveRow, AirwayAt, Apart, Beside, CourseBy, CourseSource, LegCourse, Navigator, ParallelEnd,
-    ParallelLimit, ParallelTrack, Plan, PlanPoint, PlanRequest, PointName, RowKind, Text, Waypoint,
+    ActiveRow, AirwayAt, Apart, Beside, CourseBy, CourseSource, HoldAt, LegCourse, Navigator,
+    ParallelEnd, ParallelLimit, ParallelTrack, Plan, PlanPoint, PlanRequest, PointName, RowKind,
+    Text, Waypoint,
 };
 
+pub(crate) use self::holds::hold_at;
 use self::holds::{crew_hold, side};
 use self::rows::{Lines, place_of_airway};
 use crate::Stack;
 use crate::procedures;
 use crate::stations::{cut, find, waypoint, waypoint_kind};
+
+pub(crate) use fixes::fix_in_row;
+pub(crate) use rows::begins;
 
 /// What stands under the fix of a hold. The words are assumed.
 const HOLD: &str = "Holding pattern";
@@ -320,11 +325,8 @@ fn command(
         PlanRequest::Invert => PlanCommand::Edit(PlanEdit::Invert),
         PlanRequest::Delete => PlanCommand::Clear,
         PlanRequest::HoldAt(point, hold) => {
-            let place = place(point)?;
-            let leg = plan.legs.get(place);
-            let at = leg.and_then(PlanLeg::ends_at).map(|point| point.at);
-            let hold = crew_hold(hold, at.ok_or(Refusal::NoSuchWaypoint)?, suite, db)?;
-            PlanCommand::Edit(PlanEdit::Hold(place, hold))
+            let (_, hold) = hold_at((HoldAt::Point(point), hold), plan, suite, db)?;
+            PlanCommand::Edit(PlanEdit::Hold(place(point)?, hold))
         }
         PlanRequest::DirectTo(waypoint, course, hold) => {
             let point = known(waypoint)?;

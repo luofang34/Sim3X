@@ -16,7 +16,7 @@ pub(super) fn fix_at(plan: &FlightPlan, place: usize) -> Option<ApproachFix> {
 
 /// The same for the row of that leg. That of a hold leaves it to the row of its point, if that is
 /// the one before it (fig. 6-20).
-pub(super) fn fix_in_row(plan: &FlightPlan, place: usize) -> Option<ApproachFix> {
+pub(crate) fn fix_in_row(plan: &FlightPlan, place: usize) -> Option<ApproachFix> {
     let fix = fix_at(plan, place)?;
     let before = held_from(plan, place).and_then(|point| fix_at(plan, point));
     (before != Some(fix)).then_some(fix)

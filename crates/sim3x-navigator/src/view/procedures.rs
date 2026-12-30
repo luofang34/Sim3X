@@ -147,17 +147,9 @@ impl Navigator {
                     keys: FlyKey::ALL.map(|key| (key, self.can_fly(key))),
                 })
             }
-            ProcedurePage::Selection(selection) => ProceduresView::Selection(SelectionView {
-                kind: selection.kind,
-                airport: selection.airport,
-                chosen: selection.chosen,
-                transition: selection.transition,
-                runway: selection.runway,
-                keys: SelectionKey::ALL.map(|key| {
-                    let works = self.selection_key_works(&selection, key);
-                    key.is_for(selection.kind).then_some((key, works))
-                }),
-            }),
+            ProcedurePage::Selection(selection) => {
+                ProceduresView::Selection(self.selection_view(&selection))
+            }
             ProcedurePage::List(list, scroll) => {
                 ProceduresView::List(self.procedure_list_view(list, scroll))
             }
@@ -184,6 +176,20 @@ impl Navigator {
             ProcedurePage::Removes(kind) => {
                 ProceduresView::Removes(kind, self.procedures().loaded(kind))
             }
+        }
+    }
+
+    pub(super) fn selection_view(&self, selection: &Selection) -> SelectionView {
+        SelectionView {
+            kind: selection.kind,
+            airport: selection.airport,
+            chosen: selection.chosen,
+            transition: selection.transition,
+            runway: selection.runway,
+            keys: SelectionKey::ALL.map(|key| {
+                let works = self.selection_key_works(selection, key);
+                key.is_for(selection.kind).then_some((key, works))
+            }),
         }
     }
 

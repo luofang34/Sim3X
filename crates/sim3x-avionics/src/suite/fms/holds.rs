@@ -57,6 +57,26 @@ impl PlanLeg {
     }
 }
 
+impl Navigation {
+    /// The way round the hold `how` at `point`, alone and as this unit would fly it. Nobody flies
+    /// it.
+    ///
+    /// # Errors
+    ///
+    /// Why nobody can fly it.
+    pub fn round_hold(
+        &self,
+        point: NavPoint,
+        how: CrewHold,
+        db: &dyn NavDb,
+    ) -> Result<Self, Refusal> {
+        let mut way = self.emptied();
+        way.plan.legs.push(PlanLeg::to(point));
+        way.plan.hold_at(0, how, db)?;
+        Ok(way)
+    }
+}
+
 impl FlightPlan {
     /// Lets the aircraft hold at the waypoint that the leg `index` ends at, or changes the hold
     /// the crew has made there.

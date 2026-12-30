@@ -2,7 +2,9 @@
 
 use sim_glass::Theme;
 use sim3x_navigator::{
-    Action, DirectTouch, HoldNumber, HoldTouch, Key, PlanTouch, Touch, WaypointKey,
+    Action, DirectTouch, HoldNumber, HoldTouch, Key, MapRange, PlanTouch, PointName, Preview,
+    PreviewAsked, PreviewCorner, PreviewMap, PreviewMark, PreviewRow, RowKind, Touch, WaypointKey,
+    WaypointKind,
 };
 
 use super::super::ink::Ink;
@@ -55,6 +57,55 @@ fn loaded_at_direct() -> Bench {
     bench
 }
 
+/// What the bench has to show of a hold at `ident`: one from the west with turns to the right.
+pub(super) fn preview(asked: PreviewAsked, ident: PointName) -> Preview {
+    let row = |kind| PreviewRow {
+        ident,
+        kind,
+        fix: None,
+        course: None,
+        is_arc: false,
+        is_active: false,
+    };
+    let point = row(RowKind::Waypoint(WaypointKind::Airport));
+    // The turn at the point is about the middle of its right end, and the other at its left.
+    let bend = |from: u8, middle: f32| {
+        (0..=12_u8).map(move |nth| {
+            let turned = f32::from(from) * 180.0 + f32::from(nth) * 15.0;
+            let (east, north) = turned.to_radians().sin_cos();
+            [middle + east * 0.7, north * 0.7]
+        })
+    };
+    let places = [[-2.0, 0.7]].into_iter();
+    let places = places.chain(bend(0, 1.3)).chain(bend(1, -2.0));
+    let mut corners = places.enumerate().map(|(nth, at)| PreviewCorner {
+        at,
+        begins: nth == 0,
+        is_active: false,
+        is_aside: false,
+    });
+    let mut rows = [point, row(RowKind::Hold)].into_iter().skip(asked.from);
+    let mark = PreviewMark {
+        at: [1.3, 0.7],
+        point,
+        is_aside: false,
+    };
+    let mut marks = [mark].into_iter();
+    Preview {
+        of: asked.of,
+        count: 2,
+        from: asked.from,
+        rows: std::array::from_fn(|_| rows.next()),
+        procedures: [None; 3],
+        map: PreviewMap {
+            range: MapRange::of_at_least(1.5),
+            marks: std::array::from_fn(|_| marks.next()),
+            corners: std::array::from_fn(|_| corners.next()),
+            aircraft: None,
+        },
+    }
+}
+
 /// The pages with what the crew has set.
 pub(super) fn shots() -> Shots {
     let mut set = at_waypoint();
@@ -65,6 +116,7 @@ pub(super) fn shots() -> Shots {
     vec![
         ("plan_hold_set".to_owned(), set),
         ("plan_direct_hold".to_owned(), loaded_at_direct()),
+        ("plan_hold_preview".to_owned(), pictured()),
     ]
 }
 
@@ -90,12 +142,37 @@ fn a_hold_is_set_with_the_keys_and_told_in_words() {
 
     press_word(&mut bench, "Leg Type", PlanTouch::Hold(HoldTouch::Legs));
     let page = ink(&bench);
-    assert_eq!(page.word("Load Hold").colour, Theme::DISABLED);
+    for word in ["Load Hold", "Preview"] {
+        assert_eq!(page.word(word).colour, Theme::DISABLED, "{word}");
+    }
     enter(&mut bench, HoldNumber::Distance, &[6]);
     press(&mut bench, Touch::Point);
     press(&mut bench, Touch::Digit(5));
     shows(&bench, "06.5 NM", "dttlttt");
     press(&mut bench, Touch::Enter);
+    press_word(&mut bench, "Load Hold", PlanTouch::Hold(HoldTouch::Load));
+}
+
+/// The picture of one at a waypoint of the plan.
+fn pictured() -> Bench {
+    let mut bench = at_waypoint();
+    enter(&mut bench, HoldNumber::Course, &[3, 4, 1]);
+    press(&mut bench, Touch::Enter);
+    let touch = PlanTouch::Hold(HoldTouch::Preview);
+    press_word(&mut bench, "Preview", touch);
+    bench
+}
+
+/// Its picture has its waypoint, its line and the key that loads it.
+#[test]
+fn a_hold_has_a_picture() {
+    let mut bench = pictured();
+    let page = ink(&bench);
+    let count = |text: &str| page.words.iter().filter(|word| word.text == text).count();
+    for word in ["Hold At Waypoint", "Sequence", "Hold", "1.5 NM"] {
+        assert_eq!(count(word), 1, "{word}");
+    }
+    assert_eq!(count("KTTD"), 2, "in the list and on the map");
     press_word(&mut bench, "Load Hold", PlanTouch::Hold(HoldTouch::Load));
 }
 

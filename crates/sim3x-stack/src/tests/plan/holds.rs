@@ -157,3 +157,50 @@ fn without_a_clock_nothing_can_be_reminded_of() {
     planning.hold(HoldTouch::Load);
     assert_eq!(planning.holds().len(), 1);
 }
+
+/// It is drawn as it would be flown, and nobody has made it yet.
+#[test]
+fn a_hold_is_looked_at_before_it_is_made() {
+    let mut planning = Planning::with(&["ALPHA", "BRAVO", "CHARL"]);
+    // No clock is needed to draw one with a reminder.
+    planning.bench.readings.utc_s = None;
+    planning.step();
+    planning.open_hold(1);
+    planning.number(HoldNumber::Course, &[0, 9, 0]);
+    planning.hold(HoldTouch::Legs);
+    planning.number(HoldNumber::Distance, &[4]);
+    planning.number(HoldNumber::Cleared, &[7, 0, 0]);
+    planning.hold(HoldTouch::Preview);
+    let preview = planning.bench.told.navigator.preview.unwrap();
+    let rows = preview.rows.iter().flatten();
+    let rows: Vec<_> = rows.map(|row| (row.ident.as_str(), row.kind)).collect();
+    let fix = RowKind::Waypoint(WaypointKind::Intersection);
+    assert_eq!(rows, [("BRAVO", fix), ("BRAVO", RowKind::Hold)]);
+    assert_eq!(planning.holds(), []);
+
+    // To the west of the point where it comes from, and to the south with turns to the right.
+    let marks: Vec<_> = preview.map.marks.iter().flatten().collect();
+    assert_eq!(marks.len(), 1, "a hold is at its point");
+    let [east, north] = marks[0].at;
+    let miles = preview.map.range.nautical_miles();
+    let corners = preview.map.corners.iter().flatten();
+    let away = corners.map(|to| [east - to.at[0], north - to.at[1]].map(f64::from));
+    let away: Vec<_> = away.map(|to| to.map(|to| to * miles)).collect();
+    let most = |side: usize| away.iter().map(|to| to[side]).fold(f64::MIN, f64::max);
+    let least = |side: usize| away.iter().map(|to| to[side]).fold(f64::MAX, f64::min);
+    assert!((4.0..7.0).contains(&most(0)), "{}", most(0));
+    assert!((0.5..4.0).contains(&most(1)), "{}", most(1));
+    assert!(least(1) > -0.5, "{}", least(1));
+    assert!(preview.map.aircraft.is_none());
+
+    // The databases are not asked again in every step.
+    planning.world.variation_deg = 90.0;
+    planning.step();
+    assert_eq!(planning.bench.told.navigator.preview.unwrap(), preview);
+    planning.hold(HoldTouch::Load);
+    assert_eq!(
+        planning.view().notice,
+        Some(Notice::NotPossible),
+        "no clock"
+    );
+}

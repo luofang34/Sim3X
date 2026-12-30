@@ -3,8 +3,8 @@
 use super::{eastbound, idents, insert_airport};
 use crate::aircraft::{GlideControl, Navigators, OwnProcedures};
 use crate::command::Command;
-use crate::demo::{FIELD, Flier, Procedure, point};
-use crate::legs::{Code, Fix, Given, Leg, Path};
+use crate::demo::{FIELD, Flier, Procedure, World, point};
+use crate::legs::{Code, Fix, Given, Leg, Path, Segment};
 use crate::navdata::{
     ApproachGuidance, FixRole, PointKind, ProcedureHead, ProcedureKind, ProcedureLeg,
 };
@@ -377,4 +377,31 @@ fn the_internal_receiver_flies_no_approach() {
     assert_eq!(flier.ask(vectors.clone()), refused);
     flier.send(source(PlanSource::Navigator));
     assert_eq!(flier.ask(vectors), Ok(()));
+}
+
+/// Nobody flies it, and the plan stays as it is.
+#[test]
+fn a_procedure_is_put_together_without_a_plan() {
+    let flier = arriving();
+    let fms = &flier.suite.fms;
+    let along = |key| fms.along_procedure(("KTST", key), Some("ALPHA"), &flier.world);
+    let way = along("R09").unwrap();
+    let points = way.plan.legs.iter().map(|leg| leg.ident().to_owned());
+    let points: Vec<_> = points.collect();
+    assert_eq!(points, ["ALPHA", "INTER", "FINAL", "RW09", "MISSD"]);
+    assert_eq!(way.active_index(), None);
+    assert_eq!(along("NONE").unwrap_err(), Refusal::NoSuchProcedure);
+    assert_eq!(idents(&flier), ["ALPHA", "BRAVO", "CHARL", "KTST"]);
+
+    // Round the field, as it would be flown.
+    let coded = World::coded();
+    let way = fms.along_procedure(("KTST", "R09Y"), Some("NORTH"), &coded);
+    let lines = flier.suite.lines_along(&way.unwrap());
+    let pieces = lines.iter().flat_map(|line| &line.strokes);
+    let mut pieces = pieces.flat_map(|stroke| &stroke.pieces);
+    let is_arc = |piece: &Segment| match piece {
+        Segment::Arc { radius_nm, .. } => (radius_nm - 12.0).abs() < 0.1,
+        Segment::Line { .. } => false,
+    };
+    assert!(pieces.any(is_arc), "{lines:?}");
 }

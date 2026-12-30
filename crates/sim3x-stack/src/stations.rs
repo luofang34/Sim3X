@@ -17,14 +17,14 @@ use alloc::vec::Vec;
 
 use sim3x_avionics::earth::{LatLon, wrap_180, wrap_360};
 use sim3x_avionics::navdata::{Airport, AirportFrequency, Ident, NavDb, NavPoint, PointKind};
-use sim3x_avionics::suite::fms::{FlightPlan, Navigation};
+use sim3x_avionics::suite::fms::FlightPlan;
 use sim3x_lines::{ComChannel, Direction, Miles, NavChannel, StationIdent};
 use sim3x_navigator::{
     AirwayList, AirwayRow, Answer, ENTRIES, Entry, Facts, Filter, Found, Frequency, LegsAsked,
-    Navigator, Offer, Places, PreviewOf, Query, Side, UserAnswer, Waypoint,
+    Navigator, Offer, Places, Query, Side, UserAnswer, Waypoint,
 };
 
-use crate::preview::KeptMap;
+use crate::preview::{KeptMap, Looked};
 use heights::{Along, Heights};
 use kinds::{kind, notes};
 use legs::Cleared;
@@ -94,8 +94,8 @@ pub struct Stations {
     places: Option<(LatLon, Places)>,
     /// The list for an airway that was asked for last.
     airways: Option<(AirwayList, Vec<AirwayRow>)>,
-    /// The way along an airway or by a stored plan of which a picture was asked for last.
-    pub(crate) way: Option<(PreviewOf, Navigation)>,
+    /// The way of which a picture was asked for last, if it was not that of the plan.
+    pub(crate) way: Option<Looked>,
     /// The map of the last picture.
     pub(crate) map: KeptMap,
     /// The waypoint that was asked about last, and what is known of it, without the way to it.

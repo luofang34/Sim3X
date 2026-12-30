@@ -15,6 +15,7 @@ mod banner;
 mod beside;
 mod courses;
 mod fixes;
+mod picture;
 mod routes;
 
 pub(super) use routes::coded;

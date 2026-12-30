@@ -61,6 +61,24 @@ impl FlightPlan {
 }
 
 impl Navigation {
+    /// The way along the procedure that the databases call `key`, alone and as this unit would
+    /// load it. Nobody flies it.
+    ///
+    /// # Errors
+    ///
+    /// Why it cannot be loaded.
+    pub fn along_procedure(
+        &self,
+        (airport, key): (&str, &str),
+        transition: Option<&str>,
+        db: &dyn NavDb,
+    ) -> Result<Self, Refusal> {
+        let chosen = (airport.into(), key.into(), transition.map(String::from));
+        let mut way = self.emptied();
+        way.plan.load_chosen(chosen, self.loading(), db)?;
+        Ok(way)
+    }
+
     fn takes_procedures(&self) -> Result<(), Refusal> {
         let taken = (self.flies_procedures || self.final_course_only).then_some(());
         taken.ok_or(PlanRefusal::NavigatorOnly.into())

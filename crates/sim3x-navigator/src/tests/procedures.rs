@@ -3,6 +3,7 @@
 use super::plan::{REFUSED, place, plan, text};
 use super::*;
 
+mod picture;
 mod reached;
 mod routes;
 mod window;
@@ -262,13 +263,13 @@ fn it_is_loaded_or_loaded_and_flown() {
             bench.select(SelectionKey::Transition);
             bench.do_it(ProcedureTouch::Choose(line));
             bench.select(key);
-            let load = ProcedureRequest::Load {
+            let way = ProcedureWay {
                 airport: text("KTWF"),
                 key: text("R01"),
                 transition,
                 runway: None,
-                activates,
             };
+            let load = ProcedureRequest::Load { way, activates };
             assert_eq!(bench.requested(), Some(load));
             let page = bench.view().page;
             assert!(matches!(page, PageView::Planning(PlanPageView::List(_))));

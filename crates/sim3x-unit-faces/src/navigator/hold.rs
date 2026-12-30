@@ -42,7 +42,7 @@ pub(super) fn keys(view: &HoldView) -> Vec<Key> {
         ),
         number(key(1, 1), view.length()),
         number(key(2, 1), HoldNumber::Cleared),
-        Key::words(key(0, 2), "Preview", touch(HoldTouch::Preview)),
+        Key::words(key(0, 2), "Preview", touch(HoldTouch::Preview)).working(page.is_whole()),
     ]
 }
 
