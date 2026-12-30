@@ -5,6 +5,8 @@ use crate::earth::LatLon;
 use crate::refusal::PlanRefusal;
 use crate::suite::fms::PlanDraft;
 
+mod tried;
+
 /// A plan of three waypoints along the parallel of the airport.
 fn begun() -> PlanDraft {
     PlanDraft::of(eastbound().suite.fms.plan.clone())
