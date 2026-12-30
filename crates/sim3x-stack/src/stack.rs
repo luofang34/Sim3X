@@ -8,7 +8,7 @@ use sim3x_avionics::sensed::{Navigator, Sensed};
 use sim3x_avionics::suite::beside::{Beside, BuiltIn};
 use sim3x_avionics::suite::fms::{Here, NavigatorView, PlanRequest, Told as Aboard};
 use sim3x_avionics::suite::radios::{RadioView, Radios};
-use sim3x_lines::{Radio, RadioRequest, Refused, SupplyInput};
+use sim3x_lines::{Radio, RadioRequest, Refused, Seconds, SupplyInput};
 use sim3x_navigator::Navigator as OwnNavigator;
 use sim3x_second_radio::SecondRadio;
 use sim3x_standby::StandbyDisplay;
@@ -114,6 +114,13 @@ impl Stack {
         self.navigator.as_mut().map(|own| &mut own.main.unit)
     }
 
+    /// The time by which the navigator reminds its crew: that of its own clock, or what the display
+    /// was `told` where nobody tells the unit of one.
+    pub(crate) fn reminds_by(&self, told: Option<f64>) -> Option<f64> {
+        let own = self.navigator().and_then(OwnNavigator::event_clock);
+        own.map(Seconds::get).or(told)
+    }
+
     /// The second radio, if the aircraft has one of its own.
     #[must_use]
     pub fn second_radio(&self) -> Option<&SecondRadio> {
@@ -202,6 +209,10 @@ impl Beside for Stack {
         if let Some(own) = &self.navigator {
             settings::told(&own.main.unit, heard);
         }
+        let told = Aboard {
+            utc_s: self.reminds_by(told.utc_s),
+            ..told
+        };
         BuiltIn.guide(heard, sensed, told);
     }
 

@@ -81,7 +81,8 @@ impl Stack {
     ) -> Result<(), Refusal> {
         let nothing = FlightPlan::default();
         let plan = self.stored_plan(number).unwrap_or(&nothing);
-        let command = command(request, plan, suite, db)?;
+        let now_s = self.reminds_by(suite.sensed.utc_s);
+        let command = command(request, plan, (suite, now_s), db)?;
         let own = self.navigator.as_mut().ok_or(PlanRefusal::NavigatorOff)?;
         match command {
             Command::Navigator(NavigatorCommand::Plan(PlanCommand::Edit(edit))) => {

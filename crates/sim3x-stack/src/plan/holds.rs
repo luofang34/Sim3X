@@ -13,11 +13,12 @@ use crate::stations::find;
 
 const DAY_S: f64 = 86_400.0;
 
-/// The waypoint `at` which the crew makes the hold `asked`, and that in the terms of the display.
+/// The waypoint `at` which the crew makes the hold `asked`, and that in the terms of the display, now
+/// that the navigator has the time `now_s`.
 pub(crate) fn hold_at(
     (at, asked): (HoldAt, Hold),
     plan: &FlightPlan,
-    suite: &Suite,
+    (suite, now_s): (&Suite, Option<f64>),
     db: &dyn NavDb,
 ) -> Result<(NavPoint, CrewHold), Refusal> {
     let point = match at {
@@ -28,19 +29,19 @@ pub(crate) fn hold_at(
         HoldAt::Direct(waypoint) => find(waypoint, plan, &suite.fms, db),
     };
     let point = point.ok_or(Refusal::NoSuchWaypoint)?;
-    let hold = crew_hold(asked, point.at, suite, db)?;
+    let hold = crew_hold(asked, point.at, now_s, db)?;
     Ok((point, hold))
 }
 
-/// The hold `asked` at the waypoint that lies `at`. One with a reminder is refused while no clock
-/// is known, for the crew would wait for it in vain.
+/// The hold `asked` at the waypoint that lies `at`, made at `now_s`. One with a reminder is refused
+/// while no clock is known, for the crew would wait for it in vain.
 pub(super) fn crew_hold(
     asked: Hold,
     at: LatLon,
-    suite: &Suite,
+    now_s: Option<f64>,
     db: &dyn NavDb,
 ) -> Result<CrewHold, Refusal> {
-    let cleared_s = match (asked.cleared_min, suite.sensed.utc_s) {
+    let cleared_s = match (asked.cleared_min, now_s) {
         (None, _) => None,
         (Some(minutes), Some(now_s)) => Some(next(f64::from(minutes) * 60.0, now_s)),
         (Some(_), None) => return Err(Refusal::NothingMeasured),

@@ -91,8 +91,9 @@ pub(crate) struct ReminderDraft {
 }
 
 impl Navigator {
-    /// The present moment, with which an event is compared.
-    pub(crate) fn event_clock(&self) -> Option<Seconds> {
+    /// The present moment by the clock in its receiver, which goes on without satellites. What is
+    /// to be told at a time is told by it.
+    pub fn event_clock(&self) -> Option<Seconds> {
         self.inputs.satellites.clock
     }
 
