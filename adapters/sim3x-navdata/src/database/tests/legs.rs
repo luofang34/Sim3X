@@ -84,6 +84,30 @@ fn a_procedure_is_loaded_by_its_published_legs_or_else_by_its_fixes() {
     );
 }
 
+/// A new cycle can have a record that nobody can read. It takes the legs of the ways it is in, and
+/// not those of the whole country.
+#[test]
+fn a_leg_that_cannot_be_read_takes_only_the_legs_of_its_own_way() {
+    const HOLD: &str = "HADINK6PC0EE AL   HF IL";
+    let text = published_text(CYCLE);
+    let damaged = text.replacen(HOLD, &HOLD.replace("HF", "XX"), 1);
+    assert_ne!(damaged, text);
+    let db = Sim3xNavDb::new(Parts {
+        service_levels: Some(damaged.into_bytes()),
+        ..parts()
+    });
+    let db = db.expect("all but one leg is readable");
+    let loaded = |key: &str, transition| {
+        let legs = db.procedure("KILG", key, transition);
+        let codes = legs.iter().map(|to| to.leg.code().letters());
+        codes.collect::<Vec<_>>().join(" ")
+    };
+    // Its fixes in a row.
+    assert_eq!(loaded("I01", Some("BAINS")), "TF TF TF TF TF");
+    assert_eq!(loaded("I01", None), "IF CF CF CA DF HM");
+    assert_eq!(loaded("R01", Some("ODESA")), "IF TF TF TF TF CA DF TF TF HM");
+}
+
 #[test]
 fn the_antenna_of_a_localizer_stands_where_the_text_has_it() {
     const WILMINGTON: LatLon = LatLon::new(39.691_24, -75.601_30);
