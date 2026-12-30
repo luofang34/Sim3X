@@ -18,6 +18,10 @@ fn uncorrected(sensed: &mut Sensed) {
     sensed.gps.iter_mut().for_each(|fix| fix.augmented = false);
 }
 
+fn no_altitude(sensed: &mut Sensed) {
+    sensed.gps.iter_mut().for_each(|fix| fix.altitude_ft = None);
+}
+
 fn unbounded(sensed: &mut Sensed) {
     let fixes = sensed.gps.iter_mut();
     fixes.for_each(|fix| fix.integrity_lost = true);
@@ -189,4 +193,48 @@ fn the_displays_own_receiver_goes_on_with_lateral_guidance() {
     flier.fly(1.0);
     assert_eq!(label(&flier), "LNAV");
     assert!(flier.suite.nav.cdi.is_guided() && flier.suite.fms.glidepath_lost());
+}
+
+/// Navigator's guide, "Flying the LP Approach": losing advisory vertical guidance on LP+V must
+/// not downgrade or end the lateral LP approach.
+#[test]
+fn lp_plus_v_without_altitude_keeps_lateral_guidance_and_drops_vertical() {
+    for before_nm in [1.0, 0.3] {
+        let mut flier = Flier::at(270.0, 20.0, 90.0);
+        flier.world = with_guidance(ApproachGuidance::LpPlusV);
+        let mut flier = inbound(flier, "MORE", before_nm);
+        if before_nm < 0.5 {
+            assert!(flier.fly_until(60.0, |f| f.suite.fms.past_final_fix()));
+            flier.fly(0.5);
+        }
+        assert_eq!(label(&flier), "LP+V", "before_nm={before_nm}");
+        assert!(flier.suite.fms.glidepath.is_some(), "before_nm={before_nm}");
+        flier.fault = no_altitude;
+        flier.fly(1.0);
+        let fms = &flier.suite.fms;
+        assert_eq!(label(&flier), "LP+V", "before_nm={before_nm}");
+        assert!(flier.suite.nav.cdi.is_guided(), "before_nm={before_nm}");
+        assert!(fms.guidance.is_some(), "before_nm={before_nm}");
+        assert!(fms.glidepath.is_none(), "before_nm={before_nm}");
+        assert!(!fms.glidepath_lost(), "before_nm={before_nm}");
+        assert!(fms.navigator.messages.is_empty(), "before_nm={before_nm}");
+    }
+}
+
+#[test]
+fn lpv_without_altitude_still_loses_approved_vertical_level() {
+    let mut flier = by_navigator("R09", 1.0);
+    assert_eq!(label(&flier), "LPV");
+    flier.fault = no_altitude;
+    flier.fly(0.1);
+    assert!(tells(&flier, NavigatorMessage::Downgraded));
+    assert_eq!(label(&flier), "LNAV");
+
+    let mut flier = by_navigator("R09", 0.3);
+    assert!(flier.fly_until(60.0, |f| f.suite.fms.past_final_fix()));
+    flier.fly(0.5);
+    flier.fault = no_altitude;
+    flier.fly(0.1);
+    assert!(tells(&flier, NavigatorMessage::ApproachEnded));
+    assert!(!flier.suite.nav.cdi.is_guided());
 }

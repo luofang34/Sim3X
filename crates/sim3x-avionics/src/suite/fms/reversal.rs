@@ -36,8 +36,23 @@ impl Navigation {
         if active.to.turns_round() {
             return !self.is_turning_back();
         }
-        let index = self.active_index().filter(|_| !self.on_vectors());
-        index.is_some_and(|index| self.turns_round_at(index))
+        let Some(index) = self.active_index().filter(|_| !self.on_vectors()) else {
+            return false;
+        };
+        self.turns_round_at(index) || self.leads_into_reversal(index, &active.to)
+    }
+
+    /// The leg after `index` is a course reversal at the same fix as `to`, so entering it keeps
+    /// the phase terminal rather than flashing approach before the reversal turn.
+    fn leads_into_reversal(&self, index: usize, to: &PlanLeg) -> bool {
+        let Some(next) = self.plan.legs.get(index + 1) else {
+            return false;
+        };
+        next.turns_round()
+            && to
+                .ends_at()
+                .zip(next.ends_at())
+                .is_some_and(|(a, b)| is_at(a, b))
     }
 
     fn turns_round_at(&self, index: usize) -> bool {
