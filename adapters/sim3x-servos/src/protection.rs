@@ -1,7 +1,7 @@
 //! The push of envelope protection.
 
 use sim3x_avionics::sensed::Sensed;
-use sim3x_avionics::suite::afcs::{EnvelopePush, Push};
+use sim3x_avionics::suite::afcs::{EnvelopePush, share_of};
 
 use crate::Gains;
 use crate::law::Step;
@@ -49,7 +49,7 @@ impl Protection {
     pub fn push(&mut self, asked: &EnvelopePush, sensed: &Sensed, dt_s: f64) -> Option<[f64; 2]> {
         let step = Step::of(sensed, self.before, &self.gains, dt_s);
         let asked = [asked.roll, asked.pitch];
-        let most = asked.map(|push| push.as_ref().map_or(0.0, Push::share).min(self.limit));
+        let most = asked.map(|push| push.as_ref().map_or(0.0, share_of).min(self.limit));
         let is_felt = most.iter().any(|share| *share >= LEAST);
         let Some(step) = step.filter(|_| is_felt && !sensed.on_ground) else {
             *self = Self::new(self.gains).limited(self.limit);

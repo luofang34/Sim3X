@@ -64,7 +64,7 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, scene: &Scene<'_>, roll: f32) {
         }
     }
     // They say where the servos begin to push, so they go while these cannot.
-    if scene.suite.protection_watches() {
+    if scene.suite.afcs.shown().protection.watches {
         limits(canvas, scene, &at);
     }
 }
@@ -73,8 +73,9 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, scene: &Scene<'_>, roll: f32) {
 /// stand, and whether it is pushing: where it starts to push, and on the side that was
 /// crossed where it lets go while it does (190-02291-02, section 7).
 pub(super) fn limits_deg(suite: &Suite) -> ([f64; 2], bool) {
-    let [on, off] = suite.aircraft.autopilot.protected_bank_deg;
-    match suite.afcs.protection.push().roll {
+    let stability = suite.aircraft.autopilot.stability;
+    let [on, off] = stability.map_or([0.0; 2], |of| [of.bank_deg.from, of.bank_deg.until]);
+    match suite.afcs.shown().protection.push.roll {
         None => ([on, on], false),
         // It pushes back to a bank on the side that was crossed.
         Some(push) if push.toward_deg < 0.0 => ([off, on], true),

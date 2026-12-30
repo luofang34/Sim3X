@@ -74,7 +74,7 @@ fn the_tape_the_flags_and_the_bug_are_in_the_unit_of_the_aircraft() {
     assert_eq!(crew.words("MPH").len(), 2);
     let above = |word: &Mark| word.at[0].y < tape.y && word.at[0].x < tape.right();
     assert!(crew.words("KT").iter().any(above));
-    let held = crew.flier.suite.afcs.reference.ias_kt * MPH_PER_KT;
+    let held = crew.flier.suite.afcs.reference().unwrap().number() * MPH_PER_KT;
     let held = |by: f64| format!("{:.0}", held + by);
     assert_eq!(crew.words(&held(0.0)).len(), 2);
     crew.flier.send(Command::Afcs(AfcsKey::Wheel(-1)));

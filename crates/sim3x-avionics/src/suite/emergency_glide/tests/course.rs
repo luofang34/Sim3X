@@ -171,8 +171,8 @@ fn what_the_crew_has_chosen_stays_and_nothing_is_said() {
     let suite = &flier.suite;
     assert_eq!(destination(&flier), Some("KTST"));
     assert_eq!(suite.nav.source, source);
-    assert_eq!(suite.afcs.lateral, Lateral::Heading);
-    assert_eq!(suite.afcs.engaged, before.afcs.engaged);
+    assert_eq!(suite.afcs.lateral(), Some(Lateral::Heading));
+    assert_eq!(suite.afcs.is_engaged(), before.afcs.is_engaged());
     assert_eq!(suite.radios.com, before.radios.com);
     assert_eq!(suite.fms.recent, before.fms.recent);
 }

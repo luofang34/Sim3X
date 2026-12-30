@@ -29,7 +29,7 @@ fn meeting(along_deg: f64, angle_deg: f64, out_nm: f64, fault: fn(&mut Sensed)) 
     flier.fly(1.0);
     press(
         &mut flier,
-        &[AfcsKey::Autopilot, AfcsKey::Altitude, AfcsKey::Nav],
+        &[AfcsKey::Autopilot, AfcsKey::Altitude, AfcsKey::Navigation],
     );
     flier
 }
@@ -50,7 +50,11 @@ fn a_localizer_is_not_flown_far_beyond_when_the_wind_carries_the_turn_over_it() 
             flier.fly(1.0);
             most_m = most_m.max(beyond_m(&flier));
         }
-        assert_eq!(flier.suite.afcs.lateral, Lateral::Localizer, "{angle_deg}");
+        assert_eq!(
+            flier.suite.afcs.lateral(),
+            Some(Lateral::Localizer),
+            "{angle_deg}"
+        );
         assert!(most_m < 40.0, "at {angle_deg}: {most_m} m");
     }
 }
@@ -68,7 +72,7 @@ fn a_turn_onto_a_localizer_ends_on_it() {
     ] {
         for &angle_deg in angles_deg {
             let mut flier = meeting(along_deg, angle_deg, out_nm, |_| {});
-            assert!(flier.fly_until(120.0, |flier| flier.suite.afcs.lateral == mode));
+            assert!(flier.fly_until(120.0, |flier| flier.suite.afcs.lateral() == Some(mode)));
             let mut away_s = 0;
             for second in 1..=120 {
                 flier.fly(1.0);

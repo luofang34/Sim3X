@@ -363,7 +363,10 @@ fn a_failed_pitch_trim_is_told_whatever_the_autopilot_does() {
     crew.flier.send(Command::Afcs(AfcsKey::Altitude));
     crew.flier.thrust = 0.0;
     crew.pass(45.0);
-    assert_eq!(crew.flier.suite.afcs.limit, Some(SpeedLimit::Minimum));
+    assert_eq!(
+        crew.flier.suite.afcs.shown().speed.beyond,
+        Some(SpeedLimit::Slowest)
+    );
     assert!(plate(&crew), "with the speed at its limit");
     // Out of trim and at a limit of the speed are two things to do something about.
     let shown = (0..10).any(|_| {

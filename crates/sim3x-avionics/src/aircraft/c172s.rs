@@ -5,10 +5,11 @@
 //! empty weight and arm are those of the aircraft's own papers where they are known, and
 //! else of a well-equipped example.
 
+use super::autopilot::C172S;
 use super::{
-    Aircraft, AutopilotFit, AutopilotLimits, BandKind, Category, EngineLimits, EngineProbes,
-    EngineStrip, Gauge, GlideControl, LoadDial, MassLayout, Navigators, OwnProcedures, ScaleBand,
-    SpeedFlag, SpeedMarks, SpeedUnit, StartupExtent, Station, StationKind,
+    Aircraft, BandKind, Category, EngineLimits, EngineProbes, EngineStrip, Gauge, GlideControl,
+    LoadDial, MassLayout, Navigators, OwnProcedures, ScaleBand, SpeedFlag, SpeedMarks, SpeedUnit,
+    StartupExtent, Station, StationKind,
 };
 use crate::checklists::{CheckItem, Checklist, Checklists, ListGroup, Placing};
 use crate::suite::settings::DataBarSetup;
@@ -414,28 +415,7 @@ pub fn c172s(registration: &str) -> Aircraft {
             audio_panel: super::AudioPanelKind::Remote,
             ..super::Fitted::default()
         },
-        autopilot: AutopilotLimits {
-            // The supplement of the autopilot gives the fastest from the speed never to be
-            // exceeded: 10 knots less, and on again at 15 less. A pilot who flies by hand is
-            // pushed back at one more.
-            speed_kt: [60.0, 153.0],
-            recovered_speed_kt: [65.0, 148.0],
-            pitch_deg: [-15.0, 20.0],
-            bank_deg: 30.0,
-            attitude_deg: [50.0, 75.0],
-            takeoff_pitch_deg: 7.0,
-            climb_kt: 74.0,
-            fit: AutopilotFit {
-                yaw_damper: false,
-                level_key: true,
-                track_mode: true,
-                takeoff_mode: true,
-                flies_go_around: true,
-            },
-            protected_bank_deg: [45.0, 30.0],
-            protected_pitch_deg: [-15.0, 20.0],
-            protected_speed_kt: [50.0, 164.0],
-        },
+        autopilot: C172S,
         mass: mass(registration),
         checklists: checklists(registration),
     }

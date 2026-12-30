@@ -155,8 +155,8 @@ fn the_tablet_hands_its_autopilot_to_the_panels() {
     fly(&mut bench, 1.0);
     assert!(!bench.tablet_flies());
     let afcs = &suite(&bench).afcs;
-    assert!(afcs.engaged);
+    assert!(afcs.is_engaged());
     // It turns onto the first leg when it comes near it.
-    assert!([Some(afcs.lateral), afcs.lateral_armed].contains(&Some(Lateral::Gps)));
+    assert!([afcs.lateral(), afcs.lateral_armed()].contains(&Some(Lateral::Gps)));
     assert_eq!(on_panel(&bench), ["ENO", "KPHL"]);
 }

@@ -45,16 +45,16 @@ fn servos_without_power_do_not_follow_an_attitude_that_stands_still() {
     ] {
         together.press(command);
     }
-    together.until(5, |suite| suite.afcs.engaged);
+    together.until(5, |suite| suite.afcs.is_engaged());
     // The nose is on its way up.
     together.fly(0.6);
     let farthest = fly_unpowered(&mut together, 12.0);
     assert!(farthest < 12.0, "{farthest}");
     let dark = together.shown();
-    assert!(!dark.status.display.is_on() && !dark.afcs.engaged);
+    assert!(!dark.status.display.is_on() && !dark.afcs.is_engaged());
 
     together.flightgear.tree.set(VOLTS, 24.0);
     let back = together.until(5, |suite| suite.status.display.is_on());
-    assert!(!back.afcs.engaged && back.sensed.attitude.is_none());
+    assert!(!back.afcs.is_engaged() && back.sensed.attitude.is_none());
     assert!(back.status.aligning, "the reference finds its level anew");
 }

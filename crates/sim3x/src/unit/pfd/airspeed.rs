@@ -8,7 +8,7 @@ use sim_glass::{
 
 use sim3x_avionics::Suite;
 use sim3x_avionics::aircraft::SpeedMarks;
-use sim3x_avionics::suite::afcs::Vertical;
+use sim3x_avionics::suite::afcs::Reference;
 
 use super::super::act::Act;
 use super::super::drum::{self, Window};
@@ -273,9 +273,10 @@ fn listed(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
 
 /// The airspeed the director holds, knots.
 pub(super) fn held_kt(suite: &Suite) -> Option<f64> {
-    let afcs = &suite.afcs;
-    let holds = afcs.director && matches!(afcs.vertical, Vertical::Airspeed | Vertical::Glide);
-    holds.then_some(afcs.reference.ias_kt)
+    match suite.afcs.reference() {
+        Some(Reference::Airspeed(kt)) => Some(kt),
+        _ => None,
+    }
 }
 
 /// The airspeed the director holds: a bug on the scale, and its figure above.

@@ -72,11 +72,10 @@ impl Suite {
         self.darken(DisplayPower::Starting { left_s: START_S });
     }
 
-    /// The flight director is part of the display, and goes with it. So does what the display
-    /// was doing with its card.
+    /// What the display was doing with its card goes with it. So does the flight director, which
+    /// the autopilot learns with its next step.
     fn darken(&mut self, display: DisplayPower) {
         self.status.display = display;
-        self.afcs.lose_display();
         self.fms.card.job = None;
         self.updates.break_off();
     }
@@ -89,7 +88,7 @@ impl Suite {
         core::mem::swap(&mut suite.afcs, &mut self.afcs);
         // The servos flew on. Whether they protect the envelope is the display's to say, which
         // always starts with it.
-        suite.afcs.protection.enabled = true;
+        suite.press_afcs(AfcsKey::Protection(true)).ok();
         core::mem::swap(&mut suite.fms.navigator, &mut self.fms.navigator);
         // The external navigator leads the glide, and has put the plan of the crew aside.
         core::mem::swap(&mut suite.emergency_glide, &mut self.emergency_glide);

@@ -254,7 +254,7 @@ pub(super) const SHOTS: &[Shot] = &[
         descend(crew, 6.5);
         fly(
             crew,
-            &[AfcsKey::Autopilot, AfcsKey::Nav, AfcsKey::VerticalNav],
+            &[AfcsKey::Autopilot, AfcsKey::Navigation, AfcsKey::Descent],
             1.0,
         );
         crew.flier.send(Command::Select(Select::Altitude(1_200.0)));

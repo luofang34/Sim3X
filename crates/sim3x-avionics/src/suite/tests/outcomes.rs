@@ -6,7 +6,7 @@ use crate::command::{CheckCommand, VnavCommand};
 use crate::demo::LOCALIZER_KHZ;
 use crate::navdata::Database;
 use crate::refusal::{DirectorRefusal, Refusal};
-use crate::suite::afcs::{AfcsKey, Lateral, Vertical};
+use crate::suite::afcs::{Afcs, AfcsKey, Lateral, Vertical};
 use crate::suite::engine::EngineCommand;
 use crate::suite::fms::{FlightPlan, PlanEdit, PlanLeg, StoredCommand};
 use crate::suite::load::LoadCommand;
@@ -19,12 +19,12 @@ const KEYS: [AfcsKey; 20] = [
     AfcsKey::Level,
     AfcsKey::Heading,
     AfcsKey::Track,
-    AfcsKey::Nav,
+    AfcsKey::Navigation,
     AfcsKey::Approach,
     AfcsKey::Altitude,
     AfcsKey::VerticalSpeed,
     AfcsKey::Airspeed,
-    AfcsKey::VerticalNav,
+    AfcsKey::Descent,
     AfcsKey::Wheel(1),
     AfcsKey::Wheel(-1),
     AfcsKey::Bank(1),
@@ -32,8 +32,8 @@ const KEYS: [AfcsKey; 20] = [
     AfcsKey::YawDamper,
     AfcsKey::TakeoffGoAround,
     AfcsKey::Disconnect,
-    AfcsKey::Protection,
-    AfcsKey::Nav,
+    AfcsKey::Protection(false),
+    AfcsKey::Navigation,
 ];
 
 fn profile(rate_fpm: f64) -> VnavProfile {
@@ -121,7 +121,7 @@ fn inbound(on_path: bool) -> Flier {
     if on_path {
         flier.send(Command::Afcs(AfcsKey::Autopilot));
         flier.send(Command::Afcs(AfcsKey::Altitude));
-        let met = |f: &Flier| f.suite.afcs.vertical == Vertical::Glideslope;
+        let met = |f: &Flier| f.suite.afcs.vertical() == Some(Vertical::Glideslope);
         assert!(flier.fly_until(1_500.0, met));
     }
     flier
@@ -139,7 +139,7 @@ fn descending(along: bool) -> Flier {
     flier.send(Command::Vnav(VnavCommand::Set(Some(descent))));
     flier.fly(1.0);
     if along {
-        flier.send(Command::Afcs(AfcsKey::Nav));
+        flier.send(Command::Afcs(AfcsKey::Navigation));
         flier.fly(1.0);
     }
     flier
@@ -211,6 +211,7 @@ fn conditions() -> Vec<Flier> {
     steep.fly(8.0);
     made.push(steep);
     let mut starting = level();
+    starting.suite.afcs = Afcs::of(&starting.suite.aircraft);
     starting.uptime_s = 1.0;
     starting.fly(1.0);
     made.push(starting);
@@ -281,7 +282,7 @@ fn a_refused_command_changes_nothing() {
 fn a_command_finds_what_the_one_before_it_changed() {
     let mut flier = Flier::at(270.0, 20.0, 90.0);
     flier.send(Command::Plan(PlanCommand::Clear));
-    let nav = Command::Afcs(AfcsKey::Nav);
+    let nav = Command::Afcs(AfcsKey::Navigation);
     assert_eq!(flier.ask(nav.clone()), Err(Refusal::NoGuidance));
     let mut plan = FlightPlan::default();
     for bearing in [270.0, 90.0] {
@@ -292,5 +293,5 @@ fn a_command_finds_what_the_one_before_it_changed() {
     assert_eq!(flier.ask(Command::Plan(replace)), Ok(()));
     assert_eq!(flier.ask(nav), Ok(()));
     let afcs = &flier.suite.afcs;
-    assert!(afcs.lateral == Lateral::Gps || afcs.lateral_armed == Some(Lateral::Gps));
+    assert!(afcs.lateral() == Some(Lateral::Gps) || afcs.lateral_armed() == Some(Lateral::Gps));
 }

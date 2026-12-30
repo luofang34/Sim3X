@@ -3,7 +3,7 @@
 use sim_glass::{Canvas, FlightCaps, GroupId, LayerId, Point, Rect, Rgba8, Theme, Ui, pt};
 
 use sim3x_avionics::Suite;
-use sim3x_avionics::suite::afcs::Vertical;
+use sim3x_avionics::suite::afcs::Reference;
 use sim3x_avionics::suite::nav::{Vdi, VerticalKind};
 use sim3x_avionics::suite::vnav::{FULL_SCALE_FT, VnavPath};
 
@@ -130,9 +130,10 @@ fn climbed(ui: &mut Ui<'_, '_, Act>, scene: &Scene<'_>) {
 
 /// The vertical speed the director holds, feet per minute.
 pub(super) fn held_fpm(suite: &Suite) -> Option<f64> {
-    let afcs = &suite.afcs;
-    let holds = afcs.director && afcs.vertical == Vertical::VerticalSpeed;
-    holds.then_some(afcs.reference.vs_fpm)
+    match suite.afcs.reference() {
+        Some(Reference::VerticalSpeed(fpm)) => Some(fpm),
+        _ => None,
+    }
 }
 
 /// The vertical speed the descent of the plan asks for, feet per minute.

@@ -6,7 +6,7 @@ use sim3x_avionics::Command;
 use sim3x_avionics::command::{Select, VnavCommand};
 use sim3x_avionics::demo::Flier;
 use sim3x_avionics::navdata::NavDb;
-use sim3x_avionics::suite::afcs::{AfcsKey, Vertical};
+use sim3x_avionics::suite::afcs::{Afcs, AfcsKey, Vertical};
 use sim3x_avionics::suite::fms::PlanCommand;
 use sim3x_avionics::suite::vnav::VnavProfile;
 
@@ -164,7 +164,7 @@ fn each_mode_stands_in_its_part_white_while_it_waits_and_green_in_use() {
     for key in [
         AfcsKey::Autopilot,
         AfcsKey::Heading,
-        AfcsKey::Nav,
+        AfcsKey::Navigation,
         AfcsKey::VerticalSpeed,
     ] {
         press(&mut crew, key);
@@ -226,9 +226,9 @@ fn a_descent_is_white_until_its_path_is_met_and_green_on_it() {
     crew.pass(0.3);
     for key in [
         AfcsKey::Autopilot,
-        AfcsKey::Nav,
+        AfcsKey::Navigation,
         AfcsKey::Altitude,
-        AfcsKey::VerticalNav,
+        AfcsKey::Descent,
     ] {
         press(&mut crew, key);
     }
@@ -236,7 +236,7 @@ fn a_descent_is_white_until_its_path_is_met_and_green_on_it() {
         let seen = looks_in(&mut crew, Part::Vertical, word);
         assert_eq!(seen, [(colour, None)], "{word}");
     }
-    let on_path = |flier: &Flier| flier.suite.afcs.vertical == Vertical::Profile;
+    let on_path = |flier: &Flier| flier.suite.afcs.vertical() == Some(Vertical::Descent);
     assert!(crew.flier.fly_until(300.0, on_path));
     // For ten seconds a change that came by itself flashes.
     crew.pass(11.0);
@@ -249,6 +249,7 @@ fn a_descent_is_white_until_its_path_is_met_and_green_on_it() {
 fn the_test_of_the_servos_is_told_in_black_on_white() {
     let mut crew = full();
     crew.flier.uptime_s = 1.0;
+    crew.flier.suite.afcs = Afcs::of(&crew.flier.suite.aircraft);
     crew.pass(0.1);
     let seen = looks(&mut crew, "PFT");
     assert_eq!(seen, [(Theme::BLACK, Some(Theme::WHITE))]);
@@ -273,7 +274,7 @@ fn an_altitude_flashes_in_green_as_it_is_captured_and_as_it_is_held() {
         press(&mut crew, key);
     }
     let in_mode = |crew: &mut Crew, mode: Vertical| {
-        let mode = move |flier: &Flier| flier.suite.afcs.vertical == mode;
+        let mode = move |flier: &Flier| flier.suite.afcs.vertical() == Some(mode);
         assert!(crew.flier.fly_until(300.0, mode));
     };
     let figures = |crew: &Crew| {
@@ -345,12 +346,12 @@ fn the_limits_of_envelope_protection_are_green_and_shown_while_it_can_push() {
             |crew| crew.flier.servos.disconnect_held = true,
             0,
         ),
-        ("off", |crew| press(crew, AfcsKey::Protection), 0),
+        ("off", |crew| press(crew, AfcsKey::Protection(false)), 0),
         (
             "on again",
             |crew| {
-                press(crew, AfcsKey::Protection);
-                press(crew, AfcsKey::Protection);
+                press(crew, AfcsKey::Protection(false));
+                press(crew, AfcsKey::Protection(true));
             },
             2,
         ),

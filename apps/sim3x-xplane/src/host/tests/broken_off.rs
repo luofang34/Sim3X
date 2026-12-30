@@ -88,7 +88,7 @@ fn an_xplane_that_stutters_does_not_cost_the_autopilot() {
     }
     assert!(together.suite().sensed.attitude.is_some());
     together.fly(1.0);
-    assert!(together.suite().afcs.engaged);
+    assert!(together.suite().afcs.is_engaged());
     assert_eq!(together.servos()[0], 1.0);
 }
 
@@ -112,7 +112,7 @@ fn an_xplane_that_loads_does_not_cost_the_autopilot() {
         assert!(together.suite().sensed.attitude.is_some());
     }
     together.fly(1.0);
-    assert!(together.suite().afcs.engaged);
+    assert!(together.suite().afcs.is_engaged());
     assert_eq!(together.servos()[0], 1.0);
 }
 
@@ -136,10 +136,10 @@ fn an_xplane_that_loads_for_long_is_said_not_to_answer_until_it_does() {
         together.stand_still();
     }
     assert!(!together.is_shown_within(HIDDEN), "it still looks alive");
-    assert!(together.suite().afcs.engaged);
+    assert!(together.suite().afcs.is_engaged());
     together.fly(FRAME_S);
     assert!(together.is_shown_within(PATIENCE), "it answers again");
-    assert!(together.suite().afcs.engaged);
+    assert!(together.suite().afcs.is_engaged());
 }
 
 /// A crew sees flags, and no attitude in between.
@@ -206,7 +206,7 @@ fn an_xplane_that_flew_on_meanwhile_has_nothing_made_up_for() {
     assert!((-0.35..0.0).contains(&servos[1]), "{servos:?}");
     assert!((together.xplane.get(TRIM) - trim).abs() < 0.005);
     together.fly(10.0);
-    assert!(together.suite().afcs.engaged);
+    assert!(together.suite().afcs.is_engaged());
     assert!(together.xplane.roll_deg.abs() < 10.0);
 }
 
@@ -224,7 +224,7 @@ fn an_xplane_that_was_closed_is_not_waited_for() {
         together.stand_still();
     }
     assert!(together.suite().sensed.attitude.is_none());
-    assert!(!together.suite().afcs.engaged);
+    assert!(!together.suite().afcs.is_engaged());
 }
 
 /// It flies on, and nobody would hear of it.
@@ -244,7 +244,7 @@ fn an_xplane_that_has_forgotten_who_asked_is_told_again() {
     }
     assert!(together.now - first < Duration::from_secs(4));
     together.fly(1.0);
-    assert!(together.suite().afcs.engaged);
+    assert!(together.suite().afcs.is_engaged());
 }
 
 #[test]
@@ -260,7 +260,7 @@ fn an_xplane_that_hangs_is_told_from_one_that_loads() {
     assert!(together.suite().sensed.attitude.is_none());
     together.now += Duration::from_secs(3);
     together.turn_alone();
-    assert!(!together.suite().afcs.engaged);
+    assert!(!together.suite().afcs.is_engaged());
 }
 
 /// As the README has it.
@@ -289,7 +289,7 @@ fn an_xplane_that_is_started_again_is_asked_again() {
     together.now += Duration::from_secs(3);
     together.listen();
     together.fly(1.0);
-    assert!(!together.suite().afcs.engaged, "it is another flight");
+    assert!(!together.suite().afcs.is_engaged(), "it is another flight");
     assert_eq!(together.servos(), [0.0; 3]);
     assert!(together.suite().sensed.attitude.is_some());
 }
@@ -325,7 +325,7 @@ fn the_servos_are_off_in_the_frame_in_which_the_power_goes() {
     together.xplane.volts = [24.0; 2];
     together.fly(1.0);
     assert!(together.suite().status.display.is_on());
-    assert!(!together.suite().afcs.engaged);
+    assert!(!together.suite().afcs.is_engaged());
     assert!(together.suite().status.aligning);
     assert_eq!(together.servos(), [0.0; 3]);
 }
@@ -339,7 +339,7 @@ fn a_bus_that_fails_alone_costs_nothing() {
         together.fly(2.0);
         let suite = together.suite();
         assert!(
-            suite.status.display.is_on() && suite.afcs.engaged,
+            suite.status.display.is_on() && suite.afcs.is_engaged(),
             "{volts:?}"
         );
         assert_eq!(suite.sensed.engine.volts, Some(shown));

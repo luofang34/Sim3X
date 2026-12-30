@@ -28,7 +28,7 @@ use crate::sensed::NavigatorLink;
 use crate::sun::is_down;
 
 use super::Suite;
-use super::afcs::GlideModes;
+use super::afcs;
 use super::alerts::Sound;
 use super::beside::Beside;
 use super::fms::Replaced;
@@ -247,9 +247,7 @@ impl Suite {
             nm.is_some_and(|nm| nm <= HANDS_ON_NM)
         });
         if !near && self.status.display.is_on() {
-            let mut afcs = self.afcs.clone();
-            afcs.engage_for_glide(&self.situation());
-            self.go_on_with(afcs);
+            self.tell_autopilot(afcs::Event::Glide(afcs::Glide::Engages));
         }
         Ok(())
     }
@@ -259,13 +257,10 @@ impl Suite {
         let to = landing.filter(|to| self.route_to(&to.airport, db, beside).is_ok());
         // A dark display has no flight director.
         if self.status.display.is_on() {
-            let mut afcs = self.afcs.clone();
-            let modes = GlideModes {
+            self.tell_autopilot(afcs::Event::Glide(afcs::Glide::Begins {
                 along_plan: to.is_some(),
-                ias_kt: self.aircraft.glide_kt,
-            };
-            afcs.begin_glide(modes, &self.situation());
-            self.go_on_with(afcs);
+                airspeed_kt: self.aircraft.glide_kt,
+            }));
         }
         let station = to.as_ref().and_then(|to| db.airport(&to.airport.ident));
         let khz = station.as_ref().and_then(Airport::called).map(|f| f.khz);
@@ -325,7 +320,7 @@ impl Suite {
             to: airport.is_some(),
             place,
             above_ground_ft: self.flight.above_ground_ft,
-            coupled: self.afcs.engaged,
+            coupled: self.afcs.is_engaged(),
             left_ft: self.emergency_glide.active.as_ref().and_then(|a| a.left_ft),
         }
     }

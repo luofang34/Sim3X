@@ -5,8 +5,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::earth::wrap_360;
 
-use super::afcs::SelectedHeading;
-
 /// Standard altimeter setting, inches of mercury.
 pub const STANDARD_INHG: f64 = 29.92;
 /// Largest altitude that can be selected, feet.
@@ -65,14 +63,6 @@ impl Selections {
         let turned = f64::from(clicks);
         self.heading_deg = compass(self.heading_deg + turned);
         self.heading_turn_deg += turned;
-    }
-
-    /// The heading as the autopilot takes it.
-    pub(super) const fn selected_heading(&self) -> SelectedHeading {
-        SelectedHeading {
-            deg: self.heading_deg,
-            turn_deg: self.heading_turn_deg,
-        }
     }
 
     /// Selects the altitude `ft`.

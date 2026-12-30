@@ -70,7 +70,7 @@ impl<E: Equipment> Deck<E> {
     /// ours flies, it is one of the panel's.
     pub(super) fn take_key(&mut self, rival: bool) {
         let was_on = std::mem::replace(&mut self.hands.rival, rival);
-        if rival && !was_on && self.suite.afcs.engaged {
+        if rival && !was_on && self.suite.afcs.is_engaged() {
             self.command(Command::Afcs(AfcsKey::Autopilot));
             self.hands.answered = true;
         }

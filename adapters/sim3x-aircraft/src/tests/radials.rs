@@ -38,9 +38,9 @@ fn inbound(out_nm: f64, [steady_m_s, swell_m_s]: [f64; 2]) -> Flown {
     flown.fly(0.1);
     flown.send(Command::Select(Select::CentreCourse));
     flown.engage_level();
-    flown.press(AfcsKey::Nav);
+    flown.press(AfcsKey::Navigation);
     flown.fly(90.0);
-    assert_eq!(flown.deck.suite.afcs.lateral, Lateral::Vor);
+    assert_eq!(flown.deck.suite.afcs.lateral(), Some(Lateral::Vor));
     flown
 }
 
@@ -83,7 +83,7 @@ fn a_radial_is_followed_within_half_a_dot_in_every_wind() {
             let mut flown = inbound(out_nm, wind);
             let mut off = 0.0_f64;
             fly_until(&mut flown, until_nm, |suite| {
-                assert_eq!(suite.afcs.lateral, Lateral::Vor, "{wind:?}");
+                assert_eq!(suite.afcs.lateral(), Some(Lateral::Vor), "{wind:?}");
                 off = off.max(needle(suite));
             });
             assert!(off < HALF_A_DOT, "{off} of full scale in {wind:?}");
@@ -97,9 +97,9 @@ fn behind_the_station_the_radial_is_met_again() {
     for wind in WINDS.into_iter().filter(|[_, swell_m_s]| *swell_m_s == 0.0) {
         let mut flown = inbound(5.0, wind);
         let mut modes = Vec::new();
-        fly_until(&mut flown, -4.0, |suite| modes.push(suite.afcs.lateral));
+        fly_until(&mut flown, -4.0, |suite| modes.push(suite.afcs.lateral()));
         modes.dedup();
-        let passed = [Lateral::Vor, Lateral::Roll, Lateral::Vor];
+        let passed = [Lateral::Vor, Lateral::Roll, Lateral::Vor].map(Some);
         assert_eq!(modes, passed, "{wind:?}");
         let off = needle(&flown.deck.suite);
         assert!(off < HALF_A_DOT, "{off} of full scale in {wind:?}");

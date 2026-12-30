@@ -15,7 +15,7 @@ fn turning_by_heading() -> Flier {
 /// The autopilot turns back to a course the aircraft was blown off to the left.
 fn turning_back(start: fn() -> Flier) -> Flier {
     let mut flier = start();
-    press_all(&mut flier, &[AfcsKey::Autopilot, AfcsKey::Nav]);
+    press_all(&mut flier, &[AfcsKey::Autopilot, AfcsKey::Navigation]);
     flier.fly(1.0);
     flier.heading_true -= 60.0;
     flier
@@ -47,13 +47,13 @@ fn whatever_is_lost_in_a_turn_the_wings_are_levelled() {
         ),
     ] {
         flier.fly(6.0);
-        assert_eq!(flier.suite.afcs.lateral, lost);
+        assert_eq!(flier.suite.afcs.lateral(), Some(lost));
         assert!(flier.roll_deg > 10.0, "{lost:?}: {}", flier.roll_deg);
         lose(&mut flier);
         flier.fly(0.1);
-        assert_eq!(flier.suite.afcs.lateral, Lateral::Roll, "{lost:?}");
-        let flashes = flier.suite.afcs.flashing.lost_lateral;
-        assert_eq!(flashes.map(|(mode, _)| mode), Some(lost));
+        assert_eq!(flier.suite.afcs.lateral(), Some(Lateral::Roll), "{lost:?}");
+        let flashes = flashing(&flier).lost_lateral;
+        assert_eq!(flashes.map(|lost| lost.mode), Some(lost));
         flier.fly(10.0);
         assert!(flier.roll_deg.abs() < 1.0, "{lost:?}: {}", flier.roll_deg);
     }
@@ -64,10 +64,10 @@ fn coupled() -> Flier {
     let mut flier = on_localizer();
     press_all(
         &mut flier,
-        &[AfcsKey::Autopilot, AfcsKey::Altitude, AfcsKey::Nav],
+        &[AfcsKey::Autopilot, AfcsKey::Altitude, AfcsKey::Navigation],
     );
     flier.fly(2.0);
-    assert_eq!(flier.suite.afcs.lateral, Lateral::Localizer);
+    assert_eq!(flier.suite.afcs.lateral(), Some(Lateral::Localizer));
     flier
 }
 
@@ -80,16 +80,16 @@ fn a_localizer_is_let_go_by_each_change_of_the_frequency_in_use() {
         for command in commands {
             assert_eq!(flier.ask(Command::Radio(command.clone())), Ok(()));
         }
-        let at_once = flier.suite.afcs.lateral;
+        let at_once = flier.suite.afcs.lateral();
         flier.fly(5.0);
-        [at_once, flier.suite.afcs.lateral]
+        [at_once, flier.suite.afcs.lateral()]
     };
     for commands in [
         &[RadioCommand::Swap(first)][..],
         &[RadioCommand::Swap(first), RadioCommand::Swap(first)],
         &[RadioCommand::Active(first, LOCALIZER_KHZ)],
     ] {
-        assert_eq!(change(commands), [Lateral::Roll; 2], "{commands:?}");
+        assert_eq!(change(commands), [Some(Lateral::Roll); 2], "{commands:?}");
     }
     for command in [
         RadioCommand::Standby(first, 113_000),
@@ -98,7 +98,7 @@ fn a_localizer_is_let_go_by_each_change_of_the_frequency_in_use() {
         RadioCommand::Active(second, LOCALIZER_KHZ),
     ] {
         let kept = change(core::slice::from_ref(&command));
-        assert_eq!(kept, [Lateral::Localizer; 2], "{command:?}");
+        assert_eq!(kept, [Some(Lateral::Localizer); 2], "{command:?}");
     }
 }
 
@@ -112,19 +112,23 @@ fn a_radio_that_is_heard_again_gives_back_a_radial_and_no_localizer() {
             (on_radial, Lateral::Vor, true),
         ] {
             let mut flier = start();
-            press_all(&mut flier, &[AfcsKey::Autopilot, AfcsKey::Nav]);
+            press_all(&mut flier, &[AfcsKey::Autopilot, AfcsKey::Navigation]);
             flier.fly(2.0);
-            assert_eq!(flier.suite.afcs.lateral, followed);
+            assert_eq!(flier.suite.afcs.lateral(), Some(followed));
             assert!(flier.failures.switch(failure, true));
             flier.fly(crate::demo::STEP_S);
             let afcs = &flier.suite.afcs;
-            assert_eq!(afcs.lateral, Lateral::Roll, "{failure} {followed:?}");
-            assert_eq!(afcs.lateral_armed, waits.then_some(followed), "{failure}");
+            assert_eq!(
+                afcs.lateral(),
+                Some(Lateral::Roll),
+                "{failure} {followed:?}"
+            );
+            assert_eq!(afcs.lateral_armed(), waits.then_some(followed), "{failure}");
             assert!(flier.failures.switch(failure, false));
             flier.fly(5.0);
             let back = if waits { followed } else { Lateral::Roll };
-            assert_eq!(flier.suite.afcs.lateral, back, "{failure}");
-            assert!(flier.suite.afcs.engaged, "{failure}");
+            assert_eq!(flier.suite.afcs.lateral(), Some(back), "{failure}");
+            assert!(flier.suite.afcs.is_engaged(), "{failure}");
         }
     }
 }

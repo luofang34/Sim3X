@@ -8,6 +8,7 @@ use alloc::vec::Vec;
 use crate::earth::wrap_180;
 
 use super::Suite;
+use super::afcs::inputs::Given;
 use super::afcs::plan_turn_deg;
 use super::alerts::AlertLevel;
 use super::fms::PlanSource;
@@ -71,7 +72,11 @@ impl Suite {
     #[must_use]
     pub fn gps_turn_deg(&self) -> Option<f64> {
         let followed = self.nav.source == NavSource::Gps;
-        plan_turn_deg(&self.situation()).filter(|_| followed)
+        let now = self.afcs.now();
+        let inputs = &self.inputs(now);
+        // The plan is followed by the same rule for an autopilot of another maker.
+        let of = self.aircraft.autopilot.checked().ok()?;
+        plan_turn_deg(&Given { now, inputs }, &of).filter(|_| followed)
     }
 
     /// The error in heading an autopilot of another maker is told to take out, degrees, right

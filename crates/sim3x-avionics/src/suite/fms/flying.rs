@@ -2,12 +2,12 @@
 
 use libm::tan;
 
-use crate::aircraft::AutopilotLimits;
 use crate::earth::{LatLon, wrap_180};
 use crate::legs::{Begin, Flown, Leg, Moving, Pace, Pair, Turning, Wind};
 use crate::navdata::FixRole;
 use crate::sensed::{Attitude, GpsFix};
-use crate::suite::afcs::{Followed, plan_bank_deg};
+use crate::suite::afcs::installation::BankLimits;
+use crate::suite::afcs::plan_bank_deg;
 use crate::suite::flight::FlightData;
 
 use super::{ActiveLeg, Navigation, PlanLeg, PlanSource, Sequence, Transition};
@@ -47,7 +47,7 @@ pub struct Aboard<'a> {
     /// What the display works out of its flight.
     pub flight: &'a FlightData,
     /// How steeply it may be flown.
-    pub autopilot: &'a AutopilotLimits,
+    pub banks: &'a BankLimits,
     /// Its true heading, degrees.
     pub heading_deg: Option<f64>,
 }
@@ -55,13 +55,13 @@ pub struct Aboard<'a> {
 impl<'a> Aboard<'a> {
     pub(in crate::suite) fn of(
         flight: &'a FlightData,
-        autopilot: &'a AutopilotLimits,
+        banks: &'a BankLimits,
         attitude: Option<Attitude>,
     ) -> Self {
         let magnetic_deg = attitude.and_then(|attitude| attitude.heading_deg);
         Self {
             flight,
-            autopilot,
+            banks,
             heading_deg: magnetic_deg.map(|deg| deg + flight.variation_deg),
         }
     }
@@ -131,15 +131,12 @@ impl Navigation {
     /// How steeply the active leg may be flown at `airspeed_kt`, in level flight without
     /// wind.
     pub(super) fn pace_at(&self, airspeed_kt: f64, aboard: Aboard<'_>) -> Pace {
-        let followed = Followed {
-            steers_by_bank: self.source == PlanSource::Navigator,
-            tas_kt: airspeed_kt,
-        };
+        let steers_by_bank = self.source == PlanSource::Navigator;
         Pace {
             airspeed_kt,
             wind: Wind::default(),
             climb_ft_nm: 0.0,
-            limit_deg: plan_bank_deg(followed, aboard.autopilot),
+            limit_deg: plan_bank_deg(airspeed_kt, steers_by_bank, aboard.banks),
             turning: self.turning(),
         }
     }

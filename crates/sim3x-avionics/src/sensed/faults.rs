@@ -9,6 +9,8 @@ use super::Sensed;
 
 /// A unit on the avionics network.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+// The one that the autopilot reads has the same name, and what is sent is told apart by names.
+#[serde(rename = "NetworkUnit")]
 pub enum Unit {
     /// The display itself.
     Display,

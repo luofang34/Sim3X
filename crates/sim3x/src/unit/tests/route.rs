@@ -123,7 +123,7 @@ fn a_hold_flown_round_is_magenta_arrows_alone() {
     let mut crew = arriving("R09Y", "INTER", [240.0, 13.5, 30.0]);
     ask(&mut crew, PlanCommand::ActivateLeg(1));
     ask(&mut crew, PlanCommand::Suspend);
-    for key in [AfcsKey::Autopilot, AfcsKey::Nav, AfcsKey::Altitude] {
+    for key in [AfcsKey::Autopilot, AfcsKey::Navigation, AfcsKey::Altitude] {
         crew.flier.send(Command::Afcs(key));
         crew.pass(0.5);
     }

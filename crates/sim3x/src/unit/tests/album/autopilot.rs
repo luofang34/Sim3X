@@ -4,7 +4,7 @@
 use sim3x_avionics::Command;
 use sim3x_avionics::command::{RadioCommand, Select, TunerId, VnavCommand};
 use sim3x_avionics::demo::{FIELD, Flier, LOCALIZER_KHZ};
-use sim3x_avionics::suite::afcs::{AfcsKey, Lateral, Vertical};
+use sim3x_avionics::suite::afcs::{Afcs, AfcsKey, Lateral, Vertical};
 use sim3x_avionics::suite::fms::PlanCommand;
 use sim3x_avionics::suite::vnav::VnavProfile;
 
@@ -51,9 +51,9 @@ fn everything_armed(crew: &mut Crew) {
     descent_to(crew, "I09");
     let keys = [
         AfcsKey::Autopilot,
-        AfcsKey::Nav,
+        AfcsKey::Navigation,
         AfcsKey::VerticalSpeed,
-        AfcsKey::VerticalNav,
+        AfcsKey::Descent,
         AfcsKey::Approach,
     ];
     fly(crew, &keys, 12.0);
@@ -93,7 +93,7 @@ pub(super) const SHOTS: &[Shot] = &[
             crew,
             &[
                 AfcsKey::Autopilot,
-                AfcsKey::Nav,
+                AfcsKey::Navigation,
                 AfcsKey::Airspeed,
                 AfcsKey::YawDamper,
             ],
@@ -107,7 +107,8 @@ pub(super) const SHOTS: &[Shot] = &[
         let keys = [AfcsKey::Autopilot, AfcsKey::Heading];
         fly(crew, &keys, 0.1);
         fly(crew, &[AfcsKey::VerticalSpeed, AfcsKey::Wheel(5)], 0.1);
-        let captured = |flier: &Flier| flier.suite.afcs.vertical == Vertical::SelectedCapture;
+        let captured =
+            |flier: &Flier| flier.suite.afcs.vertical() == Some(Vertical::SelectedCapture);
         crew.flier.fly_until(120.0, captured);
         crew.pass(1.0);
     }),
@@ -158,7 +159,7 @@ pub(super) const SHOTS: &[Shot] = &[
     }),
     ("06-afcs-navigation-lost", |crew| {
         full(crew);
-        fly(crew, &[AfcsKey::Autopilot, AfcsKey::Nav], 30.0);
+        fly(crew, &[AfcsKey::Autopilot, AfcsKey::Navigation], 30.0);
         crew.flier.gps = false;
         crew.pass(3.0);
     }),
@@ -199,9 +200,9 @@ pub(super) const SHOTS: &[Shot] = &[
         descent_to(crew, "R09");
         let keys = [
             AfcsKey::Autopilot,
-            AfcsKey::Nav,
+            AfcsKey::Navigation,
             AfcsKey::Altitude,
-            AfcsKey::VerticalNav,
+            AfcsKey::Descent,
             AfcsKey::Approach,
         ];
         fly(crew, &keys, 2.0);
@@ -225,7 +226,7 @@ pub(super) const SHOTS: &[Shot] = &[
         crew.flier.send(Command::Select(Select::Heading(241.0)));
         let keys = [AfcsKey::Autopilot, AfcsKey::Heading, AfcsKey::Altitude];
         fly(crew, &keys, 0.1);
-        fly(crew, &[AfcsKey::Nav], 1.0);
+        fly(crew, &[AfcsKey::Navigation], 1.0);
     }),
     ("06-afcs-minimum-speed", |crew| {
         full(crew);
@@ -262,7 +263,7 @@ pub(super) const SHOTS: &[Shot] = &[
         fly(crew, &[AfcsKey::Autopilot, AfcsKey::VerticalSpeed], 0.1);
         fly(crew, &[AfcsKey::Wheel(6)], 1.0);
         crew.flier.thrust += 1.0;
-        let held = |flier: &Flier| flier.suite.afcs.vertical == Vertical::Altitude;
+        let held = |flier: &Flier| flier.suite.afcs.vertical() == Some(Vertical::Altitude);
         crew.flier.fly_until(120.0, held);
         crew.pass(1.0);
     }),
@@ -271,14 +272,14 @@ pub(super) const SHOTS: &[Shot] = &[
         full(crew);
         crew.flier.send(Command::Select(Select::Course(40.0)));
         fly(crew, &[AfcsKey::Autopilot, AfcsKey::Heading], 1.0);
-        fly(crew, &[AfcsKey::Nav], 2.0);
+        fly(crew, &[AfcsKey::Navigation], 2.0);
     }),
     ("06-afcs-vor-lost", |crew| {
         vor(crew);
         full(crew);
         crew.flier.send(Command::Select(Select::CentreCourse));
-        fly(crew, &[AfcsKey::Autopilot, AfcsKey::Nav], 2.0);
-        let flown = |flier: &Flier| flier.suite.afcs.lateral == Lateral::Vor;
+        fly(crew, &[AfcsKey::Autopilot, AfcsKey::Navigation], 2.0);
+        let flown = |flier: &Flier| flier.suite.afcs.lateral() == Some(Lateral::Vor);
         crew.flier.fly_until(600.0, flown);
         crew.pass(12.0);
         crew.flier.fault = |sensed| sensed.nav = [None, None];
@@ -287,7 +288,7 @@ pub(super) const SHOTS: &[Shot] = &[
     ("06-afcs-preflight-test", |crew| {
         full(crew);
         crew.flier.uptime_s = 0.0;
-        crew.flier.suite.afcs = Default::default();
+        crew.flier.suite.afcs = Afcs::of(&crew.flier.suite.aircraft);
         crew.pass(1.0);
     }),
     ("06-afcs-no-attitude", |crew| {
@@ -321,13 +322,13 @@ pub(super) const SHOTS: &[Shot] = &[
         full(crew);
         let keys = [
             AfcsKey::Autopilot,
-            AfcsKey::Nav,
+            AfcsKey::Navigation,
             AfcsKey::Altitude,
-            AfcsKey::VerticalNav,
+            AfcsKey::Descent,
         ];
         crew.flier.send(Command::Select(Select::Altitude(1_200.0)));
         fly(crew, &keys, 1.0);
-        let met = |flier: &Flier| flier.suite.afcs.vertical == Vertical::Profile;
+        let met = |flier: &Flier| flier.suite.afcs.vertical() == Some(Vertical::Descent);
         crew.flier.fly_until(600.0, met);
         crew.pass(12.0);
         crew.flier.send(Command::Vnav(VnavCommand::Set(None)));

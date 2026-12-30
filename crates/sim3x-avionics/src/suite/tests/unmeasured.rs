@@ -49,9 +49,9 @@ fn the_autopilot_flies_on_without_a_temperature() {
         flier.send(Command::Select(Select::Heading(heading)));
         flier.fly(60.0);
         let afcs = &flier.suite.afcs;
-        assert!(afcs.engaged);
-        assert_eq!(afcs.lateral, Lateral::Heading);
-        assert_eq!(afcs.vertical, Vertical::Altitude);
+        assert!(afcs.is_engaged());
+        assert_eq!(afcs.lateral(), Some(Lateral::Heading));
+        assert_eq!(afcs.vertical(), Some(Vertical::Altitude));
         assert!(
             (flier.heading() - heading).abs() < 2.0,
             "{}",

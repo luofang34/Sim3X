@@ -3,6 +3,7 @@
 use crate::command::{RadioCommand, TunerId};
 use crate::refusal::Refusal;
 use crate::suite::Suite;
+use crate::suite::afcs::Event;
 use crate::suite::beside::Beside;
 use crate::suite::nav::{NavSource, SourceKind};
 
@@ -12,9 +13,7 @@ impl Suite {
             && n == selected
             && self.nav.cdi.kind != SourceKind::Gps
         {
-            let mut afcs = self.afcs.clone();
-            afcs.station_tuned(&self.situation());
-            self.afcs = afcs;
+            self.tell_autopilot(Event::StationTuned);
         }
     }
 

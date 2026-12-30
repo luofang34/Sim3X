@@ -33,7 +33,7 @@ fn along(legs: Vec<PlanLeg>) -> Flier {
         .unwrap();
     flier.fly(0.1);
     flier.send(Command::Afcs(AfcsKey::Autopilot));
-    flier.send(Command::Afcs(AfcsKey::Nav));
+    flier.send(Command::Afcs(AfcsKey::Navigation));
     flier
 }
 
@@ -138,7 +138,7 @@ fn a_hold_is_entered_afresh_when_a_glide_is_cancelled() {
     assert_eq!(index(&flier), 1);
     let guidance = flier.suite.fms.guidance.unwrap();
     assert!(guidance.across_nm.is_some(), "{guidance:?}");
-    flier.send(Command::Afcs(AfcsKey::Nav));
+    flier.send(Command::Afcs(AfcsKey::Navigation));
     assert!(flier.fly_until(300.0, is_holding));
     assert!(flier.suite.fms.is_suspended());
     flier.fly(TWICE_ROUND_S);
@@ -314,7 +314,7 @@ fn on_arc() -> Flier {
     crew(&mut flier, PlanCommand::ActivateLeg(1));
     flier.fly(0.1);
     flier.send(Command::Afcs(AfcsKey::Autopilot));
-    flier.send(Command::Afcs(AfcsKey::Nav));
+    flier.send(Command::Afcs(AfcsKey::Navigation));
     flier.fly(20.0);
     flier
 }

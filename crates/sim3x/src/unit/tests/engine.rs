@@ -348,7 +348,7 @@ fn the_hours_stand_at_the_foot_of_the_page() {
 #[test]
 fn alerts_that_find_no_room_are_read_in_a_window() {
     let mut crew = Crew::aboard();
-    crew.flier.send(Command::Afcs(AfcsKey::Protection));
+    crew.flier.send(Command::Afcs(AfcsKey::Protection(false)));
     crew.flier.fault = |sensed| {
         let engine = &mut sensed.engine;
         engine.oil_psi = Some(12.0);

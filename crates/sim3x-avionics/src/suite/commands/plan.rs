@@ -3,6 +3,7 @@
 use crate::navdata::NavDb;
 use crate::refusal::{PlanRefusal, Refusal};
 use crate::suite::Suite;
+use crate::suite::afcs::Event;
 use crate::suite::beside::Beside;
 use crate::suite::emergency_glide::Ending;
 use crate::suite::fms::{FlightPlan, Fms, Here, NavigatorCommand, PlanCommand};
@@ -99,9 +100,7 @@ impl Suite {
         self.show_missed(on_approach, beside);
         if switched {
             self.navigate(beside);
-            let mut afcs = self.afcs.clone();
-            afcs.source_chosen(true, &self.situation());
-            self.afcs = afcs;
+            self.tell_autopilot(Event::SourceChosen { from_plan: true });
         }
     }
 

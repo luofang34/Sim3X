@@ -106,7 +106,7 @@ impl Flight {
         };
         self.written_s = at_s;
         let far = attitude.roll_deg.abs() > 45.0 || attitude.pitch_deg.abs() > 20.0;
-        self.lost |= self.host.suite().afcs.engaged && (far || air.ias_kt < 75.0);
+        self.lost |= self.host.suite().afcs.is_engaged() && (far || air.ias_kt < 75.0);
         writeln!(
             self.record,
             "{at_s:.2},{:.2},{:.2},{:.2},{:.1},{:.1},{:.0},{:.2},{:.3},{},{phase}",
@@ -118,7 +118,7 @@ impl Flight {
             air.vs_fpm,
             attitude.turn_rate_dps,
             attitude.lateral_g,
-            self.host.suite().afcs.engaged,
+            self.host.suite().afcs.is_engaged(),
         )
         .unwrap();
     }
@@ -208,7 +208,7 @@ fn checks(flight: &mut Flight) -> Vec<&'static str> {
     ] {
         flight.press(command);
     }
-    let engaged = flight.run("engage", 5.0, |suite| suite.afcs.engaged);
+    let engaged = flight.run("engage", 5.0, |suite| suite.afcs.is_engaged());
     check("the autopilot engages", engaged);
     flight.run("settle", 20.0, |_| false);
     let held_ft = altitude(flight.suite());
@@ -238,7 +238,7 @@ fn checks(flight: &mut Flight) -> Vec<&'static str> {
     flight.lost = false;
 
     flight.press(Command::Afcs(AfcsKey::Disconnect));
-    let off = flight.run("release", 5.0, |suite| !suite.afcs.engaged);
+    let off = flight.run("release", 5.0, |suite| !suite.afcs.is_engaged());
     let moved = flight.frames[1];
     flight.run("released", 3.0, |_| false);
     let [heard, moved_since] = flight.frames;

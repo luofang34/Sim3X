@@ -77,7 +77,7 @@ fn check(rows: &[Row]) {
 
 fn status_box(flier: &Flier) -> String {
     let afcs = &flier.suite.afcs;
-    let status = match afcs.status() {
+    let status = match AutopilotStatus::from(&afcs.shown()) {
         AutopilotStatus::Testing => "PFT",
         AutopilotStatus::Failed => "red AP",
         AutopilotStatus::NoDirector => "AFCS",
@@ -86,29 +86,30 @@ fn status_box(flier: &Flier) -> String {
         AutopilotStatus::Engaged => "AP",
         AutopilotStatus::Off => "",
     };
-    if !afcs.director {
+    let Some(director) = afcs.director() else {
         return status.to_owned();
-    }
+    };
+    let flashing = director.flashing;
     let mut lateral = String::new();
-    if let Some(armed) = afcs.lateral_armed {
+    if let Some(armed) = director.lateral_armed {
         lateral += &format!("[{}] ", lateral_word(armed));
     }
-    if let Some((lost, _)) = afcs.flashing.lost_lateral {
-        lateral += &format!("{}! ", lateral_word(lost));
+    if let Some(lost) = flashing.lost_lateral {
+        lateral += &format!("{}! ", lateral_word(lost.mode));
     }
-    lateral += lateral_word(afcs.lateral);
-    if afcs.flashing.lateral_s > 0.0 {
+    lateral += lateral_word(director.lateral);
+    if flashing.lateral.is_some() {
         lateral.push('*');
     }
     let mut vertical = String::new();
-    if let Some((lost, _)) = afcs.flashing.lost_vertical {
-        vertical += &format!("{}! ", vertical_word(lost));
+    if let Some(lost) = flashing.lost_vertical {
+        vertical += &format!("{}! ", vertical_word(lost.mode));
     }
-    vertical += vertical_word(afcs.vertical);
-    if afcs.flashing.vertical_s > 0.0 {
+    vertical += vertical_word(director.vertical);
+    if flashing.vertical.is_some() {
         vertical.push('*');
     }
-    for armed in afcs.vertical_armed() {
+    for armed in director.vertical_armed.modes() {
         vertical += &format!(" [{}]", vertical_word(armed));
     }
     format!("{status} | {lateral} | {vertical}")
@@ -212,9 +213,9 @@ pub(super) fn descent(selected_ft: f64) -> Flier {
         &mut flier,
         &[
             AfcsKey::Autopilot,
-            AfcsKey::Nav,
+            AfcsKey::Navigation,
             AfcsKey::Altitude,
-            AfcsKey::VerticalNav,
+            AfcsKey::Descent,
         ],
     );
     flier
@@ -249,16 +250,16 @@ pub(super) fn to_the_runway(to_ft: f64) -> Flier {
     descend_to(&mut flier, "RW09", to_ft);
     press(
         &mut flier,
-        &[AfcsKey::Autopilot, AfcsKey::Altitude, AfcsKey::Nav],
+        &[AfcsKey::Autopilot, AfcsKey::Altitude, AfcsKey::Navigation],
     );
     flier.fly(0.2);
     flier
 }
 
 pub(super) fn until_vertical(flier: &mut Flier, seconds: f64, mode: Vertical) {
-    flier.fly_until(seconds, |f| f.suite.afcs.vertical == mode);
+    flier.fly_until(seconds, |f| f.suite.afcs.vertical() == Some(mode));
 }
 
 fn until_lateral(flier: &mut Flier, seconds: f64, mode: Lateral) {
-    flier.fly_until(seconds, |f| f.suite.afcs.lateral == mode);
+    flier.fly_until(seconds, |f| f.suite.afcs.lateral() == Some(mode));
 }

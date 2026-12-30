@@ -2,13 +2,14 @@
 
 use crate::command::AlertCommand;
 use crate::suite::Suite;
+use crate::suite::afcs::AfcsKey;
 
 impl Suite {
     pub(in crate::suite) fn command_alert(&mut self, alert: AlertCommand) {
         match alert {
             AlertCommand::Acknowledge => {
                 self.alerts.acknowledge();
-                self.afcs.acknowledge();
+                self.press_afcs(AfcsKey::Acknowledge).ok();
             }
             AlertCommand::SeeMessages => self.alerts.see_messages(),
             AlertCommand::SilenceTerrain => {

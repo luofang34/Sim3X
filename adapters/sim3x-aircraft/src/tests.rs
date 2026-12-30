@@ -419,6 +419,6 @@ impl Flown {
         self.press(AfcsKey::Heading);
         self.press(AfcsKey::Altitude);
         self.step();
-        assert!(self.deck.suite.afcs.engaged, "the autopilot engaged");
+        assert!(self.deck.suite.afcs.is_engaged(), "the autopilot engaged");
     }
 }

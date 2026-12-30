@@ -259,7 +259,7 @@ impl Bench {
         assert!(bench.controls().is_empty());
         bench.command(Command::Afcs(AfcsKey::Autopilot));
         bench.fly(1.0);
-        assert!(bench.host.suite().afcs.engaged);
+        assert!(bench.host.suite().afcs.is_engaged());
         assert_eq!(bench.controls(), [true]);
         bench
     }
@@ -311,7 +311,7 @@ fn the_pilot_has_the_controls_back_when_the_servos_let_go() {
     bench.clock_s += FRAME.as_secs_f64();
     assert_eq!(bench.hear(bench.record(true)), Stepped::Heard);
     bench.fly(1.0);
-    assert!(!bench.host.suite().afcs.engaged);
+    assert!(!bench.host.suite().afcs.is_engaged());
     assert_eq!(bench.controls(), [true, false], "and is told so once");
 }
 
@@ -323,7 +323,7 @@ fn a_dead_disconnect_switch_leaves_the_servos_at_work() {
         bench.clock_s += FRAME.as_secs_f64();
         bench.hear(bench.record(true));
     }
-    assert!(bench.host.suite().afcs.engaged);
+    assert!(bench.host.suite().afcs.is_engaged());
     assert_eq!(bench.controls(), [true], "nobody lets go");
 }
 
@@ -334,7 +334,7 @@ fn a_shorted_disconnect_switch_gives_the_pilot_the_controls() {
     assert_eq!(bench.controls(), [true, false]);
     bench.command(Command::Afcs(AfcsKey::Autopilot));
     bench.fly(1.0);
-    assert!(!bench.host.suite().afcs.engaged, "and it stays off");
+    assert!(!bench.host.suite().afcs.is_engaged(), "and it stays off");
     assert_eq!(bench.controls(), [true, false]);
 }
 
@@ -349,7 +349,10 @@ fn a_pause_that_is_told_of_stops_the_avionics_and_fails_no_sensor() {
     assert_eq!(*bench.host.suite(), before);
     assert_eq!(bench.controls(), [true, false]);
     bench.fly(1.0);
-    assert!(bench.host.suite().afcs.engaged, "it goes on where it was");
+    assert!(
+        bench.host.suite().afcs.is_engaged(),
+        "it goes on where it was"
+    );
     assert_eq!(bench.controls(), [true, false, true]);
 }
 
@@ -384,7 +387,7 @@ fn another_flight_begins_with_the_controls_at_the_pilot() {
     let mut bench = Bench::engaged();
     bench.clock_s = 1.0;
     bench.fly(1.0);
-    assert!(!bench.host.suite().afcs.engaged);
+    assert!(!bench.host.suite().afcs.is_engaged());
     assert_eq!(bench.controls(), [true, false]);
 }
 

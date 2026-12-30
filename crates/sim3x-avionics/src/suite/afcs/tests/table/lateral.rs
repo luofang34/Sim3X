@@ -4,7 +4,7 @@ use super::*;
 use crate::refusal::DirectorRefusal;
 
 fn nav(flier: &mut Flier) {
-    press(flier, &[AfcsKey::Autopilot, AfcsKey::Nav]);
+    press(flier, &[AfcsKey::Autopilot, AfcsKey::Navigation]);
 }
 
 #[test]
@@ -43,7 +43,7 @@ fn a_course_is_followed_until_its_source_is_gone() {
                 f.fly(0.5);
                 f.gps = true;
                 f.fly(0.5);
-                press(f, &[AfcsKey::Nav]);
+                press(f, &[AfcsKey::Navigation]);
                 f.fly(0.1);
             },
             "AP | GPS | PIT [ALTS]",
@@ -87,7 +87,7 @@ fn a_lost_course_is_armed_again_from_beside_it() {
             f.at = f.at.moved(0.0, 4.0);
             f.fly(0.5);
             assert_eq!(status_box(f), "AP | GPS! ROL | PIT [ALTS]");
-            press(f, &[AfcsKey::Nav]);
+            press(f, &[AfcsKey::Navigation]);
             f.fly(0.1);
         },
         "AP | [GPS] ROL | PIT [ALTS]",
@@ -259,7 +259,7 @@ fn the_key_of_a_lost_lateral_mode_ends_its_flashing_with_nothing_to_follow() {
                 nav(f);
                 f.gps = false;
                 f.fly(0.1);
-                press(f, &[AfcsKey::Nav]);
+                press(f, &[AfcsKey::Navigation]);
             },
             "AP | ROL | PIT [ALTS]",
         ),
@@ -308,7 +308,7 @@ fn the_key_of_a_lost_lateral_mode_ends_its_flashing_with_nothing_to_follow() {
             |f| {
                 press(f, &[AfcsKey::Autopilot, AfcsKey::Heading]);
                 without_heading(f);
-                press(f, &[AfcsKey::Nav]);
+                press(f, &[AfcsKey::Navigation]);
             },
             "AP | [GPS] ROL | PIT [ALTS]",
         ),
@@ -319,7 +319,7 @@ fn the_key_of_a_lost_lateral_mode_ends_its_flashing_with_nothing_to_follow() {
 fn waiting(mut flier: Flier) -> Flier {
     press(
         &mut flier,
-        &[AfcsKey::Autopilot, AfcsKey::Heading, AfcsKey::Nav],
+        &[AfcsKey::Autopilot, AfcsKey::Heading, AfcsKey::Navigation],
     );
     flier.fly(0.1);
     flier
@@ -442,14 +442,22 @@ fn the_approach_key_takes_off_the_course_it_has_chosen() {
             301,
             on_radial,
             |f| {
-                press(f, &[AfcsKey::Autopilot, APR, AfcsKey::Nav, AfcsKey::Nav]);
+                press(
+                    f,
+                    &[
+                        AfcsKey::Autopilot,
+                        APR,
+                        AfcsKey::Navigation,
+                        AfcsKey::Navigation,
+                    ],
+                );
                 f.ask(Command::Afcs(APR)).ok();
             },
             "AP | VOR | PIT [ALTS]",
         ),
     ]);
     let mut flier = on_radial();
-    press(&mut flier, &[AfcsKey::Autopilot, AfcsKey::Nav]);
+    press(&mut flier, &[AfcsKey::Autopilot, AfcsKey::Navigation]);
     let refused = Err(DirectorRefusal::NoPath.into());
     assert_eq!(flier.ask(Command::Afcs(APR)), refused);
 }

@@ -4,7 +4,7 @@ use super::*;
 use crate::command::Setting;
 use crate::refusal::Refusal;
 use crate::sensed::failures::Failure;
-use crate::suite::afcs::{AfcsKey, Disconnect, Lateral, Vertical};
+use crate::suite::afcs::{AfcsKey, Lateral, Vertical};
 use crate::suite::settings::{EngineSetup, FuelUsedReset};
 use crate::suite::timers::TimerCommand;
 
@@ -90,14 +90,17 @@ fn the_autopilot_lets_go_with_the_display_and_can_be_taken_back_without_a_direct
         flier.send(Command::Afcs(key));
     }
     flier.fly(1.0);
-    assert!(flier.suite.afcs.engaged);
+    assert!(flier.suite.afcs.is_engaged());
     power(&mut flier, false);
     let afcs = &flier.suite.afcs;
-    assert_eq!((afcs.engaged, afcs.director), (false, false));
-    assert_eq!(afcs.disconnect, Some(Disconnect::Automatic));
+    assert_eq!(
+        (afcs.is_engaged(), afcs.director().is_some()),
+        (false, false)
+    );
+    assert_eq!(afcs.disconnected().map(|how| how.by_itself), Some(true));
     for key in [
         AfcsKey::Heading,
-        AfcsKey::Nav,
+        AfcsKey::Navigation,
         AfcsKey::Approach,
         AfcsKey::Director,
         AfcsKey::VerticalSpeed,
@@ -117,15 +120,15 @@ fn the_autopilot_lets_go_with_the_display_and_can_be_taken_back_without_a_direct
     }
     flier.fly(5.0);
     let afcs = &flier.suite.afcs;
-    assert!(afcs.engaged && afcs.commands.is_some());
+    assert!(afcs.is_engaged() && afcs.director().and_then(|on| on.commands).is_some());
     assert_eq!(
-        (afcs.lateral, afcs.vertical),
-        (Lateral::Roll, Vertical::Altitude)
+        (afcs.lateral(), afcs.vertical()),
+        (Some(Lateral::Roll), Some(Vertical::Altitude))
     );
     // It flies on when the display is back, and takes every key again.
     power(&mut flier, true);
     start(&mut flier);
-    assert!(flier.suite.afcs.engaged);
+    assert!(flier.suite.afcs.is_engaged());
     assert_eq!(flier.ask(Command::Afcs(AfcsKey::Heading)), Ok(()));
 }
 
@@ -137,7 +140,7 @@ fn envelope_protection_is_on_again_once_the_display_has_started() {
     let off = |flier: &Flier| {
         let mut crew = flier.suite.alerts.crew.iter();
         let told = crew.any(|alert| alert.text == "ESP OFF");
-        assert_eq!(told, !flier.suite.afcs.protection.enabled);
+        assert_eq!(told, !flier.suite.afcs.shown().protection.is_on);
         told
     };
     for restart in [
@@ -147,7 +150,7 @@ fn envelope_protection_is_on_again_once_the_display_has_started() {
             power(flier, true);
         },
     ] {
-        flier.send(Command::Afcs(AfcsKey::Protection));
+        flier.send(Command::Afcs(AfcsKey::Protection(false)));
         flier.fly(1.0);
         assert!(off(&flier));
         restart(&mut flier);

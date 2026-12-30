@@ -153,9 +153,9 @@ impl Flight {
         }
     }
 
-    fn told(&self) -> (Lateral, Vertical, &StandIn) {
+    fn told(&self) -> (Option<Lateral>, Option<Vertical>, &StandIn) {
         let afcs = &self.deck.suite().afcs;
-        (afcs.lateral, afcs.vertical, &self.xplane)
+        (afcs.lateral(), afcs.vertical(), &self.xplane)
     }
 
     /// What the first receiver has of the localizer and the glide slope toward the east.
@@ -220,7 +220,7 @@ fn heading_and_altitude_are_reached_and_held() {
             Command::Afcs(AfcsKey::Wheel(7)),
             Command::Select(Select::Heading(130.0)),
         ]);
-        flight.until(120.0, |flight| flight.told().1 == Vertical::Altitude);
+        flight.until(120.0, |flight| flight.told().1 == Some(Vertical::Altitude));
         flight.fly(60.0);
         // From here on it only holds what it has.
         let until_s = flight.xplane.clock_s + 60.0;
@@ -268,7 +268,7 @@ fn an_instrument_approach_is_flown_down_to_the_runway() {
             Command::Afcs(AfcsKey::Altitude),
             Command::Afcs(AfcsKey::Approach),
         ]);
-        let on_path = (Lateral::Localizer, Vertical::Glideslope);
+        let on_path = (Some(Lateral::Localizer), Some(Vertical::Glideslope));
         flight.until(240.0, |flight| {
             let (lateral, vertical, _) = flight.told();
             (lateral, vertical) == on_path
@@ -315,12 +315,12 @@ fn the_disconnect_on_the_yoke_works_without_a_panel() {
         flight.xplane.set(BUTTONS, 0.0);
         flight.fly(1.0);
         let afcs = &flight.deck.suite().afcs;
-        assert!(!afcs.engaged && afcs.disconnect.is_some());
+        assert!(!afcs.is_engaged() && afcs.disconnected().is_some());
         // The key silences the alert first, and engages when it is pushed once more.
         for engages in [false, true] {
             flight.press(&[Command::Afcs(AfcsKey::Autopilot)]);
             flight.fly(1.0);
-            assert!(flight.deck.suite().afcs.disconnect.is_none());
+            assert!(flight.deck.suite().afcs.disconnected().is_none());
             assert_eq!(flight.deck.has_controls(), engages, "{clock_s} {gaps_s:?}");
         }
     }
@@ -336,8 +336,12 @@ fn the_next_press_of_the_disconnect_on_the_yoke_silences_the_alert() {
             flight.xplane.set(BUTTONS, number);
             flight.fly(1.0);
             let afcs = &flight.deck.suite().afcs;
-            assert!(!afcs.engaged, "{clock_s} {gaps_s:?}");
-            assert_eq!(afcs.disconnect.is_some(), alerts, "{clock_s} {gaps_s:?}");
+            assert!(!afcs.is_engaged(), "{clock_s} {gaps_s:?}");
+            assert_eq!(
+                afcs.disconnected().is_some(),
+                alerts,
+                "{clock_s} {gaps_s:?}"
+            );
         }
     }
 }
@@ -350,7 +354,7 @@ fn the_trim_switch_on_the_yoke_disconnects_and_x_plane_alone_moves_the_trim() {
         flight.fly(2.0);
         flight.xplane.set(BUTTONS, number);
         flight.fly(0.1);
-        assert!(!flight.deck.suite().afcs.engaged);
+        assert!(!flight.deck.suite().afcs.is_engaged());
         let stood = flight.xplane.get(TRIM);
         flight.fly(1.0);
         assert!(flight.deck.suite().sensed.servos.trim_switch);
@@ -375,19 +379,21 @@ fn the_go_around_button_of_the_aircraft_works_without_a_panel_and_once_a_press()
         flight.fly(2.0);
         flight.xplane.set(BUTTONS, 8.0);
         flight.fly(0.5);
-        let goes_around = (Lateral::GoAround, Vertical::GoAround);
+        let goes_around = (Some(Lateral::GoAround), Some(Vertical::GoAround));
         let told = flight.told();
         assert_eq!((told.0, told.1), goes_around, "{clock_s} {gaps_s:?}");
         assert!(flight.deck.has_controls(), "{clock_s} {gaps_s:?}");
         // The button is still held as the pilot goes on to something else.
         flight.press(&[Command::Afcs(AfcsKey::Heading)]);
         flight.fly(1.0);
-        assert_eq!(flight.told().0, Lateral::Heading, "{clock_s} {gaps_s:?}");
+        let lateral = flight.told().0;
+        assert_eq!(lateral, Some(Lateral::Heading), "{clock_s} {gaps_s:?}");
         flight.xplane.set(BUTTONS, 0.0);
         flight.fly(0.5);
         flight.xplane.set(BUTTONS, 8.0);
         flight.fly(0.5);
-        assert_eq!(flight.told().0, Lateral::GoAround, "{clock_s} {gaps_s:?}");
+        let lateral = flight.told().0;
+        assert_eq!(lateral, Some(Lateral::GoAround), "{clock_s} {gaps_s:?}");
     }
 }
 

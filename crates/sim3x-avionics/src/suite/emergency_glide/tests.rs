@@ -156,7 +156,7 @@ fn it_flies_straight_to_the_airport_at_the_best_speed() {
     flier.send(Command::Afcs(AfcsKey::Heading));
     flier.send(Command::Select(Select::Altitude(4_000.0)));
     flier.fly(1.0);
-    assert!(!flier.suite.afcs.engaged);
+    assert!(!flier.suite.afcs.is_engaged());
     ask(&mut flier, Activate).unwrap();
 
     let suite = &flier.suite;
@@ -166,16 +166,16 @@ fn it_flies_straight_to_the_airport_at_the_best_speed() {
     assert_eq!(suite.fms.leg.as_ref().unwrap().to.ident(), "KTST");
     assert!(suite.fms.plan.legs.is_empty());
     let afcs = &suite.afcs;
-    assert!(afcs.engaged && afcs.director);
+    assert!(afcs.is_engaged() && afcs.director().is_some());
     assert_eq!(
-        (afcs.lateral, afcs.vertical),
-        (Lateral::Gps, Vertical::Glide)
+        (afcs.lateral(), afcs.vertical()),
+        (Some(Lateral::Gps), Some(Vertical::Glide))
     );
-    assert_eq!(afcs.vertical_armed().count(), 0);
-    assert_eq!(afcs.lateral_armed, None);
-    let limits = suite.aircraft.autopilot.speed_kt;
-    let wanted = suite.aircraft.glide_kt.max(limits[0]);
-    assert!((afcs.reference.ias_kt - wanted).abs() < 1e-9);
+    assert_eq!(afcs.vertical_armed().modes().count(), 0);
+    assert_eq!(afcs.lateral_armed(), None);
+    let slowest = suite.aircraft.autopilot.ranges.airspeed_kt.least;
+    let wanted = suite.aircraft.glide_kt.max(slowest);
+    assert!((afcs.reference().unwrap().number() - wanted).abs() < 1e-9);
     let tower = flier.world.airport("KTST").unwrap().called().unwrap().khz;
     assert_eq!(suite.radios.com[0].standby_khz, tower);
     // The airport is east, and the nose points north by east.
@@ -185,8 +185,8 @@ fn it_flies_straight_to_the_airport_at_the_best_speed() {
     flier.fly(240.0);
     assert!(flier.altitude_ft < 3_800.0, "{}", flier.altitude_ft);
     let suite = &flier.suite;
-    assert_eq!(suite.afcs.vertical, Vertical::Glide);
-    assert_eq!(suite.afcs.limit, None);
+    assert_eq!(suite.afcs.vertical(), Some(Vertical::Glide));
+    assert_eq!(suite.afcs.shown().speed.beyond, None);
     let ias = suite.sensed.air.unwrap().ias_kt;
     assert!((ias - wanted).abs() < 2.0, "{ias}");
     let across_nm = suite.fms.guidance.unwrap().across_nm.unwrap();
@@ -254,8 +254,8 @@ fn near_the_airport_the_servos_are_left_alone() {
             flier.send(Command::Afcs(AfcsKey::Autopilot));
         }
         ask(&mut flier, Activate).unwrap();
-        assert_eq!(flier.suite.afcs.engaged, coupled || nm > 2.0, "{nm}");
-        assert_eq!(flier.suite.afcs.vertical, Vertical::Glide);
+        assert_eq!(flier.suite.afcs.is_engaged(), coupled || nm > 2.0, "{nm}");
+        assert_eq!(flier.suite.afcs.vertical(), Some(Vertical::Glide));
         let away = Away::of(miles(&flier));
         let heard = WhereTo { hour: 9, away };
         let first = match nm > 2.0 {
@@ -277,12 +277,12 @@ fn without_an_airport_it_glides_straight_on() {
     assert_eq!(destination(&flier), None);
     assert_eq!(last_sound(&flier), Sound::NoAirports);
     let suite = &flier.suite;
-    assert!(suite.afcs.engaged);
+    assert!(suite.afcs.is_engaged());
     assert_eq!(
-        (suite.afcs.lateral, suite.afcs.vertical),
-        (Lateral::Roll, Vertical::Glide)
+        (suite.afcs.lateral(), suite.afcs.vertical()),
+        (Some(Lateral::Roll), Some(Vertical::Glide))
     );
-    assert!(suite.afcs.reference.roll_deg.abs() < 1e-9);
+    assert!(suite.afcs.director().unwrap().kept_bank_deg.unwrap().abs() < 1e-9);
     assert_eq!(suite.radios.com[0].standby_khz, GUARD_KHZ);
     assert_eq!(suite.fms.plan, plan.plan);
     assert_eq!(suite.fms.leg, plan.leg);
@@ -304,7 +304,16 @@ fn a_glide_turns_to_the_airport_with_the_steepest_bank_of_the_director() {
     let mut steepest = 0.0_f64;
     for _ in 0..200 {
         flier.fly(0.1);
-        steepest = steepest.max(flier.suite.afcs.commands.unwrap().roll_deg.abs());
+        steepest = steepest.max(
+            flier
+                .suite
+                .afcs
+                .director()
+                .and_then(|on| on.commands)
+                .unwrap()
+                .roll_deg
+                .abs(),
+        );
     }
     assert!((steepest - 30.0).abs() < 1e-6, "{steepest}");
 }

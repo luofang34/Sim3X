@@ -233,13 +233,13 @@ fn the_button_on_the_yoke_lets_the_autopilot_go() {
     let key = Command::Afcs(AfcsKey::Autopilot);
     deck_mut(&mut bench).command(key).unwrap();
     fly(&mut bench, 0.2);
-    assert!(suite(&bench).afcs.engaged);
+    assert!(suite(&bench).afcs.is_engaged());
     assert!(bench.work("yoke.disconnect", ControlWork::ToDetent(1)));
     fly(&mut bench, 0.2);
     assert!(deck(&bench).unwrap().yoke().disconnect);
     assert!(bench.work("yoke.disconnect", ControlWork::Release));
     fly(&mut bench, 0.2);
-    assert!(!suite(&bench).afcs.engaged);
+    assert!(!suite(&bench).afcs.is_engaged());
     assert!(!deck(&bench).unwrap().yoke().disconnect);
 }
 

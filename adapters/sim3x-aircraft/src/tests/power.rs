@@ -42,7 +42,7 @@ fn a_dead_bus_takes_the_displays_and_the_servos_away() {
     flown.fly(1.0);
     let suite = &flown.deck.suite;
     assert_eq!(suite.status.display, DisplayPower::Off);
-    assert!(!suite.afcs.engaged);
+    assert!(!suite.afcs.is_engaged());
     assert!(!flown.is_flown());
     let tune = Command::Afcs(AfcsKey::Autopilot);
     assert!(!flown.deck.lets_through(&tune));
@@ -73,7 +73,7 @@ fn the_avionics_start_again_with_what_they_keep() {
         Reversion::Standby,
         "it has a battery"
     );
-    assert!(!suite.afcs.engaged, "the crew engages it again");
+    assert!(!suite.afcs.is_engaged(), "the crew engages it again");
     assert_eq!(suite.radios.com[0].active_khz, 124_350);
     assert_eq!(suite.selections.baro_inhg, STANDARD_INHG, "set anew");
     flown.step();

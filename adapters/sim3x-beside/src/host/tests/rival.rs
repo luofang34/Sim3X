@@ -1,7 +1,5 @@
 //! The key of the simulator's own autopilot, pressed while that of the avionics flies.
 
-use sim3x_avionics::suite::afcs::Disconnect;
-
 use super::*;
 
 impl Bench {
@@ -11,8 +9,8 @@ impl Bench {
         self.rival = rival;
         self.fly(1.0);
         let afcs = &self.host.suite().afcs;
-        let alerts = matches!(afcs.disconnect, Some(Disconnect::Manual(_)));
-        (afcs.engaged, alerts, self.fake.0.borrow().turned_off)
+        let alerts = afcs.disconnected().is_some_and(|how| !how.by_itself);
+        (afcs.is_engaged(), alerts, self.fake.0.borrow().turned_off)
     }
 }
 
@@ -34,7 +32,7 @@ fn a_press_in_a_pause_counts_when_the_flight_goes_on() {
     for _ in 0..10 {
         bench.hear(Heard::Paused);
     }
-    assert!(bench.host.suite().afcs.engaged);
+    assert!(bench.host.suite().afcs.is_engaged());
     assert_eq!(bench.after(true), (false, true, 1));
 }
 

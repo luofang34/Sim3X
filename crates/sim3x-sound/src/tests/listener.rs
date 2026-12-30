@@ -6,7 +6,7 @@ use sim3x_avionics::Command;
 use sim3x_avionics::command::{AudioSwitch, RadioCommand, Select, TunerId};
 use sim3x_avionics::demo::{Flier, STEP_S};
 use sim3x_avionics::sensed::Word;
-use sim3x_avionics::suite::afcs::{AfcsKey, Disconnect};
+use sim3x_avionics::suite::afcs::AfcsKey;
 use sim3x_avionics::suite::alerts::{Alerts, Sound};
 
 use crate::{Held, LetGo, Levels, Listener, Marker, Message, Order, Stalling, Station};
@@ -181,11 +181,14 @@ fn an_autopilot_that_drops_out_is_held_until_it_is_acknowledged() {
     let mut flier = Flier::at(270.0, 20.0, 90.0);
     flier.send(Command::Afcs(AfcsKey::Autopilot));
     flier.fly(20.0);
-    assert!(flier.suite.afcs.engaged);
+    assert!(flier.suite.afcs.is_engaged());
     let mut listener = following(&flier);
     flier.fault = |sensed| sensed.attitude = None;
     flier.fly(FRAME_S);
-    assert_eq!(flier.suite.afcs.disconnect, Some(Disconnect::Automatic));
+    assert_eq!(
+        flier.suite.afcs.disconnected().map(|how| how.by_itself),
+        Some(true)
+    );
     let first = orders(&mut listener, &flier);
     assert!(!played(&first).contains(&Sound::Disconnect));
     assert_eq!(held(&first).unwrap().disconnect, Some(LetGo::ByItself));
@@ -435,11 +438,14 @@ fn a_dark_display_is_silent() {
     let mut flier = Flier::at(270.0, 20.0, 90.0);
     flier.send(Command::Afcs(AfcsKey::Autopilot));
     flier.fly(1.0);
-    assert!(flier.suite.afcs.engaged);
+    assert!(flier.suite.afcs.is_engaged());
     let mut listener = following(&flier);
     assert!(flier.failures.switch("display-power", true));
     flier.fly(0.2);
-    assert_eq!(flier.suite.afcs.disconnect, Some(Disconnect::Automatic));
+    assert_eq!(
+        flier.suite.afcs.disconnected().map(|how| how.by_itself),
+        Some(true)
+    );
     flier.suite.alerts.play(Sound::Traffic);
     let dark = orders(&mut listener, &flier);
     assert_eq!(played(&dark), []);

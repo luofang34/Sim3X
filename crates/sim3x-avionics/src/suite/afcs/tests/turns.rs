@@ -30,17 +30,17 @@ fn receivers_and_bugs_are_followed_at_the_standard_rate() {
     let cases: [Case; 5] = [
         ("heading", on_course, &[AfcsKey::Heading], turned),
         ("track", on_course, &[AfcsKey::Track], turned),
-        ("VOR", on_radial, &[AfcsKey::Nav], blown),
+        ("VOR", on_radial, &[AfcsKey::Navigation], blown),
         (
             "LOC",
             || at_localizer(270.0, 9.0, 90.0),
-            &[AfcsKey::Nav],
+            &[AfcsKey::Navigation],
             blown,
         ),
         (
             "BC",
             || at_localizer(270.0, 9.0, 270.0),
-            &[AfcsKey::Nav],
+            &[AfcsKey::Navigation],
             blown,
         ),
     ];
@@ -78,7 +78,7 @@ fn the_plan_of_a_navigator_is_followed_by_bank() {
         flier.send(Command::Plan(PlanCommand::Source(source)));
         press(
             &mut flier,
-            &[AfcsKey::Autopilot, AfcsKey::Altitude, AfcsKey::Nav],
+            &[AfcsKey::Autopilot, AfcsKey::Altitude, AfcsKey::Navigation],
         );
         flier
     };
@@ -115,7 +115,7 @@ fn a_course_is_met_at_an_angle_of_45_degrees() {
     let mut flier = on_course();
     press(
         &mut flier,
-        &[AfcsKey::Autopilot, AfcsKey::Altitude, AfcsKey::Nav],
+        &[AfcsKey::Autopilot, AfcsKey::Altitude, AfcsKey::Navigation],
     );
     // Set down four miles beside the course.
     flier.at = flier.at.moved(0.0, 4.0);

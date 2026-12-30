@@ -1,4 +1,5 @@
-use super::{AfcsKey, Disconnect, Lateral, Vertical};
+use super::{Afcs, AfcsKey, EnvelopePush, Flashing, Lateral, Vertical};
+use crate::aircraft::{SpeedUnit, c172s, c172s_with_glide, n642sp};
 use crate::command::{Command, NavCommand, RadioCommand, Select, TunerId, VnavCommand};
 use crate::demo::{FIELD, FIELD_FT, Flier, LOCALIZER_KHZ, VOR_KHZ, point};
 use crate::earth::wrap_180;
@@ -9,12 +10,13 @@ use crate::suite::nav::{NavSource, SourceKind};
 use crate::suite::vnav::VnavProfile;
 use alloc::borrow::ToOwned;
 use alloc::boxed::Box;
+use core::time::Duration;
 
 mod approaches;
 mod attitudes;
 mod beams;
-mod bits;
 mod corners;
+mod flights;
 mod lamps;
 mod limits;
 mod losses;
@@ -22,7 +24,6 @@ mod met;
 mod protection;
 mod references;
 mod speeds;
-mod states;
 mod table;
 mod takeoff;
 mod trim;
@@ -32,8 +33,15 @@ fn press(flier: &mut Flier, key: AfcsKey) {
     flier.send(Command::Afcs(key));
 }
 
+/// The active modes. The director has to be on.
 fn modes(flier: &Flier) -> (Lateral, Vertical) {
-    (flier.suite.afcs.lateral, flier.suite.afcs.vertical)
+    let director = flier.suite.afcs.director().unwrap();
+    (director.lateral, director.vertical)
+}
+
+/// What the director flashes.
+fn flashing(flier: &Flier) -> Flashing {
+    flier.suite.afcs.director().unwrap_or_default().flashing
 }
 
 fn heard(flier: &Flier, sound: Sound) -> bool {
@@ -49,18 +57,31 @@ fn load(flier: &mut Flier, key: &str) {
     }));
 }
 
+/// An installation that the autopilot refuses leaves an aircraft without one.
+#[test]
+fn every_aircraft_with_an_autopilot_of_its_own_is_flown_by_its_values() {
+    use SpeedUnit::{KilometresPerHour, Knots, MilesPerHour};
+    for mut aircraft in [c172s("N1"), c172s_with_glide("N1"), n642sp()] {
+        for unit in [Knots, MilesPerHour, KilometresPerHour] {
+            aircraft.speed_unit = unit;
+            assert!(aircraft.has_own_autopilot());
+            assert!(Afcs::of(&aircraft).autopilot.is_some(), "{unit:?}");
+        }
+    }
+}
+
 #[test]
 fn engages_in_roll_and_pitch_hold() {
     let mut flier = Flier::at(270.0, 20.0, 90.0);
     press(&mut flier, AfcsKey::Autopilot);
-    assert!(flier.suite.afcs.engaged && flier.suite.afcs.director);
+    assert!(flier.suite.afcs.is_engaged() && flier.suite.afcs.director().is_some());
     assert_eq!(modes(&flier), (Lateral::Roll, Vertical::Pitch));
     // There is no altitude to level off at until one is selected.
-    assert_eq!(flier.suite.afcs.altitude_armed, None);
+    assert_eq!(flier.suite.afcs.vertical_armed().altitude, None);
     flier.send(Command::Select(Select::Altitude(5_000.0)));
     flier.fly(0.1);
     assert_eq!(
-        flier.suite.afcs.altitude_armed,
+        flier.suite.afcs.vertical_armed().altitude,
         Some(Vertical::SelectedCapture)
     );
 }
@@ -100,6 +121,28 @@ fn heading_turns_the_way_the_bug_was_turned() {
     assert!(flier.roll_deg.abs() < 2.0);
 }
 
+/// The aircraft turns by more than half a circle with the bug where it was. The heading key then
+/// goes on to it, and does not take the whole turn back.
+#[test]
+fn heading_goes_on_the_shorter_way_after_a_long_turn_in_roll_hold() {
+    let mut flier = Flier::at(270.0, 20.0, 90.0);
+    flier.send(Command::Select(Select::HeadingToCurrent));
+    flier.roll_deg = 20.0;
+    flier.fly(0.1);
+    press(&mut flier, AfcsKey::Autopilot);
+    // South first, or the turn could have been the other one.
+    for passed_deg in [180.0, 290.0] {
+        let passes = |f: &Flier| wrap_180(f.heading_true - passed_deg).abs() < 3.0;
+        assert!(flier.fly_until(60.0, passes), "{passed_deg}");
+    }
+    press(&mut flier, AfcsKey::Heading);
+    flier.fly(10.0);
+    assert!(flier.roll_deg > 10.0, "turns back: {}", flier.roll_deg);
+    flier.fly(60.0);
+    let off = wrap_180(flier.heading() - flier.suite.selections.heading_deg);
+    assert!(off.abs() < 1.5, "{off}");
+}
+
 #[test]
 fn climbs_to_the_selected_altitude_and_holds_it() {
     let mut flier = Flier::at(270.0, 40.0, 90.0);
@@ -109,14 +152,15 @@ fn climbs_to_the_selected_altitude_and_holds_it() {
     press(&mut flier, AfcsKey::Wheel(6));
     flier.thrust += 1.3;
     flier.fly(20.0);
-    let wanted = flier.suite.afcs.reference.vs_fpm;
+    let wanted = flier.suite.afcs.reference().unwrap().number();
     assert!((flier.vs_fpm - wanted).abs() < 60.0, "{}", flier.vs_fpm);
     let captured = flier.fly_until(200.0, |f| {
-        f.suite.afcs.vertical == Vertical::SelectedCapture
+        f.suite.afcs.vertical() == Some(Vertical::SelectedCapture)
     });
     assert!(captured);
-    assert!(flier.suite.afcs.flashing.vertical_s > 9.0);
-    assert!(flier.fly_until(60.0, |f| f.suite.afcs.vertical == Vertical::Altitude));
+    assert!(flashing(&flier).vertical.unwrap() < Duration::from_secs(1));
+    assert!(flier.fly_until(60.0, |f| f.suite.afcs.vertical()
+        == Some(Vertical::Altitude)));
     let mut highest: f64 = 0.0;
     for _ in 0..60 {
         flier.fly(1.0);
@@ -127,14 +171,32 @@ fn climbs_to_the_selected_altitude_and_holds_it() {
     assert!((altitude - 4_500.0).abs() < 25.0, "{altitude}");
 }
 
+/// The crew begins a slow descent when it is almost at the altitude that it has selected.
+#[test]
+fn a_slow_descent_from_near_the_selected_altitude_levels_off_there() {
+    let mut flier = Flier::at(270.0, 40.0, 90.0);
+    let selected_ft = 3_000.0;
+    flier.send(Command::Select(Select::Altitude(selected_ft)));
+    flier.altitude_ft = selected_ft + 45.0;
+    flier.fly(0.5);
+    press(&mut flier, AfcsKey::Autopilot);
+    press(&mut flier, AfcsKey::VerticalSpeed);
+    press(&mut flier, AfcsKey::Wheel(-1));
+    assert_eq!(modes(&flier).1, Vertical::VerticalSpeed);
+    flier.fly(60.0);
+    let off_ft = flier.altitude_ft - selected_ft;
+    assert_eq!(modes(&flier).1, Vertical::Altitude, "{off_ft} ft off");
+    assert!(off_ft.abs() < 20.0, "{off_ft}");
+}
+
 #[test]
 fn altitude_hold_moves_no_further_than_the_wheel_allows() {
     let mut flier = Flier::at(270.0, 40.0, 90.0);
     press(&mut flier, AfcsKey::Altitude);
     press(&mut flier, AfcsKey::Wheel(50));
-    assert!((flier.suite.afcs.reference.altitude_ft - 3_200.0).abs() < 1.0);
+    assert!((flier.suite.afcs.reference().unwrap().number() - 3_200.0).abs() < 1.0);
     press(&mut flier, AfcsKey::Altitude);
-    assert_eq!(flier.suite.afcs.vertical, Vertical::Pitch);
+    assert_eq!(flier.suite.afcs.vertical(), Some(Vertical::Pitch));
 }
 
 #[test]
@@ -143,7 +205,7 @@ fn airspeed_hold_descends_at_the_speed() {
     flier.send(Command::Select(Select::Altitude(1_000.0)));
     press(&mut flier, AfcsKey::Autopilot);
     press(&mut flier, AfcsKey::Airspeed);
-    let reference = flier.suite.afcs.reference.ias_kt;
+    let reference = flier.suite.afcs.reference().unwrap().number();
     flier.thrust -= 0.8;
     flier.fly(60.0);
     let ias = flier.suite.sensed.air.unwrap().ias_kt;
@@ -171,12 +233,12 @@ fn follows_the_plan_in_a_crosswind() {
     assert!(flier.suite.fms.leg.is_some());
     flier.fly(0.1);
     press(&mut flier, AfcsKey::Autopilot);
-    press(&mut flier, AfcsKey::Nav);
-    assert_eq!(flier.suite.afcs.lateral, Lateral::Roll);
-    assert_eq!(flier.suite.afcs.lateral_armed, Some(Lateral::Gps));
+    press(&mut flier, AfcsKey::Navigation);
+    assert_eq!(flier.suite.afcs.lateral(), Some(Lateral::Roll));
+    assert_eq!(flier.suite.afcs.lateral_armed(), Some(Lateral::Gps));
     press(&mut flier, AfcsKey::Heading);
     flier.send(Command::Select(Select::Heading(130.0)));
-    assert!(flier.fly_until(300.0, |f| f.suite.afcs.lateral == Lateral::Gps));
+    assert!(flier.fly_until(300.0, |f| f.suite.afcs.lateral() == Some(Lateral::Gps)));
     flier.fly(240.0);
     let across = flier.suite.fms.guidance.unwrap().across_nm.unwrap();
     assert!(across.abs() < 0.03, "{across}");
@@ -200,14 +262,19 @@ fn flies_an_ils_to_the_runway() {
     flier.send(Command::Select(Select::Heading(135.0)));
     press(&mut flier, AfcsKey::Altitude);
     press(&mut flier, AfcsKey::Approach);
-    assert_eq!(flier.suite.afcs.lateral_armed, Some(Lateral::Localizer));
-    assert_eq!(flier.suite.afcs.path_armed, Some(Vertical::Glideslope));
+    assert_eq!(flier.suite.afcs.lateral_armed(), Some(Lateral::Localizer));
+    assert_eq!(
+        flier.suite.afcs.vertical_armed().path,
+        Some(Vertical::Glideslope)
+    );
     assert!(
-        flier.fly_until(400.0, |f| f.suite.afcs.lateral == Lateral::Localizer),
+        flier.fly_until(400.0, |f| f.suite.afcs.lateral()
+            == Some(Lateral::Localizer)),
         "localizer"
     );
     assert!(
-        flier.fly_until(600.0, |f| f.suite.afcs.vertical == Vertical::Glideslope),
+        flier.fly_until(600.0, |f| f.suite.afcs.vertical()
+            == Some(Vertical::Glideslope)),
         "glide slope"
     );
     flier.thrust -= 1.0;
@@ -228,9 +295,13 @@ fn flies_a_satellite_approach_after_activation() {
     press(&mut flier, AfcsKey::Autopilot);
     press(&mut flier, AfcsKey::Altitude);
     press(&mut flier, AfcsKey::Approach);
-    assert_eq!(flier.suite.afcs.path_armed, Some(Vertical::Glidepath));
+    assert_eq!(
+        flier.suite.afcs.vertical_armed().path,
+        Some(Vertical::Glidepath)
+    );
     assert!(
-        flier.fly_until(1_500.0, |f| f.suite.afcs.vertical == Vertical::Glidepath),
+        flier.fly_until(1_500.0, |f| f.suite.afcs.vertical()
+            == Some(Vertical::Glidepath)),
         "{:?} {:?}",
         modes(&flier),
         flier.suite.fms.glidepath
@@ -264,23 +335,25 @@ fn descends_on_the_vertical_profile() {
     flier.send(Command::Select(Select::Altitude(1_500.0)));
     flier.fly(0.2);
     press(&mut flier, AfcsKey::Autopilot);
-    press(&mut flier, AfcsKey::Nav);
+    press(&mut flier, AfcsKey::Navigation);
     press(&mut flier, AfcsKey::Altitude);
-    press(&mut flier, AfcsKey::VerticalNav);
-    assert!(flier.suite.afcs.descent_armed.is_some());
-    assert!(flier.fly_until(1_200.0, |f| f.suite.afcs.vertical == Vertical::Profile));
+    press(&mut flier, AfcsKey::Descent);
+    assert!(flier.suite.afcs.vertical_armed().descent);
+    assert!(flier.fly_until(1_200.0, |f| f.suite.afcs.vertical()
+        == Some(Vertical::Descent)));
     assert_eq!(
-        flier.suite.afcs.altitude_armed,
-        Some(Vertical::ProfileCapture)
+        flier.suite.afcs.vertical_armed().altitude,
+        Some(Vertical::DescentCapture)
     );
     flier.thrust -= 0.8;
     flier.fly(60.0);
     let above = flier.suite.vnav.path.unwrap().above_ft.unwrap();
     assert!(above.abs() < 60.0, "{above}");
     assert!(flier.fly_until(600.0, |f| {
-        f.suite.afcs.vertical == Vertical::ProfileCapture
+        f.suite.afcs.vertical() == Some(Vertical::DescentCapture)
     }));
-    assert!(flier.fly_until(60.0, |f| f.suite.afcs.vertical == Vertical::Altitude));
+    assert!(flier.fly_until(60.0, |f| f.suite.afcs.vertical()
+        == Some(Vertical::Altitude)));
     flier.thrust += 0.8;
     flier.fly(20.0);
     assert!(
@@ -302,18 +375,17 @@ fn a_lost_signal_reverts_to_wings_level() {
     flier.send(Command::Select(Select::CentreCourse));
     flier.fly(0.1);
     press(&mut flier, AfcsKey::Autopilot);
-    press(&mut flier, AfcsKey::Nav);
+    press(&mut flier, AfcsKey::Navigation);
     flier.fly(1.0);
-    assert_eq!(flier.suite.afcs.lateral, Lateral::Vor);
+    assert_eq!(flier.suite.afcs.lateral(), Some(Lateral::Vor));
     flier.send(Command::Radio(RadioCommand::Active(
         TunerId::Nav(0),
         113_000,
     )));
-    assert_eq!(flier.suite.afcs.lateral, Lateral::Roll);
-    let lost = flier.suite.afcs.flashing.lost_lateral.unwrap();
-    assert_eq!(lost.0, Lateral::Vor);
+    assert_eq!(flier.suite.afcs.lateral(), Some(Lateral::Roll));
+    assert_eq!(flashing(&flier).lost_lateral.unwrap().mode, Lateral::Vor);
     flier.fly(11.0);
-    assert_eq!(flier.suite.afcs.flashing.lost_lateral, None);
+    assert_eq!(flashing(&flier).lost_lateral, None);
     assert!(flier.roll_deg.abs() < 1.0);
 }
 
@@ -322,20 +394,17 @@ fn a_manual_disconnect_flashes_and_a_failure_stays() {
     let mut flier = Flier::at(270.0, 20.0, 90.0);
     press(&mut flier, AfcsKey::Autopilot);
     press(&mut flier, AfcsKey::Disconnect);
-    assert!(!flier.suite.afcs.engaged && flier.suite.afcs.director);
-    assert!(matches!(
-        flier.suite.afcs.disconnect,
-        Some(Disconnect::Manual(_))
-    ));
+    assert!(!flier.suite.afcs.is_engaged() && flier.suite.afcs.director().is_some());
+    assert!(!flier.suite.afcs.disconnected().unwrap().by_itself);
     assert!(heard(&flier, Sound::Disconnect));
     flier.fly(6.0);
-    assert_eq!(flier.suite.afcs.disconnect, None);
+    assert_eq!(flier.suite.afcs.disconnected(), None);
     press(&mut flier, AfcsKey::Autopilot);
     flier.servos.available = false;
     flier.fly(30.0);
-    assert_eq!(flier.suite.afcs.disconnect, Some(Disconnect::Automatic));
+    assert!(flier.suite.afcs.disconnected().unwrap().by_itself);
     press(&mut flier, AfcsKey::Disconnect);
-    assert_eq!(flier.suite.afcs.disconnect, None);
+    assert_eq!(flier.suite.afcs.disconnected(), None);
 }
 
 #[test]
@@ -354,11 +423,14 @@ fn level_engages_the_autopilot_and_levels() {
 fn protection_pushes_back_and_then_levels() {
     let mut flier = Flier::at(270.0, 20.0, 90.0);
     flier.hands = Some([55.0, 3.0]);
-    assert!(flier.fly_until(10.0, |f| f.suite.afcs.protection.push().active()));
-    let push = flier.suite.afcs.protection.push();
+    assert!(
+        flier.fly_until(10.0, |f| f.suite.afcs.shown().protection.push
+            != EnvelopePush::default())
+    );
+    let push = flier.suite.afcs.shown().protection.push;
     assert!((push.roll.unwrap().toward_deg - 30.0).abs() < 0.1);
-    assert!(!flier.suite.afcs.engaged);
-    assert!(flier.fly_until(12.0, |f| f.suite.afcs.engaged));
+    assert!(!flier.suite.afcs.is_engaged());
+    assert!(flier.fly_until(12.0, |f| f.suite.afcs.is_engaged()));
     assert_eq!(modes(&flier), (Lateral::Level, Vertical::Level));
     assert!(heard(&flier, Sound::EngagingAutopilot));
 }
@@ -371,7 +443,7 @@ fn protection_pushes_harder_the_higher_the_nose_and_lets_go_inside_the_limit() {
         flier.pitch_deg = pitch_deg;
         flier.tas_kt = 100.0;
         flier.fly(0.1);
-        let push = flier.suite.afcs.protection.push().pitch;
+        let push = flier.suite.afcs.shown().protection.push.pitch;
         assert!(push.is_none_or(|push| push.toward_deg < pitch_deg));
         push.map(|push| push.strength)
     };
@@ -390,10 +462,13 @@ fn holding_the_disconnect_turns_protection_off() {
     flier.hands = Some([55.0, 3.0]);
     flier.servos.disconnect_held = true;
     flier.fly(4.0);
-    assert!(flier.suite.afcs.protection.enabled);
-    assert!(!flier.suite.afcs.protection.push().active());
+    assert!(flier.suite.afcs.shown().protection.is_on);
+    assert_eq!(
+        flier.suite.afcs.shown().protection.push,
+        EnvelopePush::default()
+    );
     flier.fly(2.0);
-    assert!(!flier.suite.afcs.protection.enabled);
+    assert!(!flier.suite.afcs.shown().protection.is_on);
     let alerts = &flier.suite.alerts.crew;
     assert!(alerts.iter().any(|alert| alert.text == "ESP OFF"));
 }
@@ -404,6 +479,9 @@ fn protection_is_quiet_near_the_ground() {
     flier.altitude_ft = FIELD_FT + 150.0;
     flier.hands = Some([50.0, 3.0]);
     flier.fly(2.0);
-    assert!(!flier.suite.afcs.protection.push().active());
+    assert_eq!(
+        flier.suite.afcs.shown().protection.push,
+        EnvelopePush::default()
+    );
     assert!(FIELD.distance_nm(flier.at) < 10.0);
 }

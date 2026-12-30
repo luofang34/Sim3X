@@ -86,8 +86,8 @@ fn an_airport_in_reach_that_the_crew_flies_to_at_the_navigator_is_its_new_end() 
         let guidance = suite.fms.guidance.unwrap();
         assert!(guidance.across_nm.unwrap().abs() < 0.05, "{guidance:?}");
         assert!((guidance.full_scale_nm - 0.3).abs() < 1e-9);
-        assert!(suite.afcs.engaged);
-        assert_eq!(suite.afcs.lateral, Lateral::Gps);
+        assert!(suite.afcs.is_engaged());
+        assert_eq!(suite.afcs.lateral(), Some(Lateral::Gps));
         // The plan of the crew is still the one from before the first airport.
         ask(&mut flier, Cancel).unwrap();
         assert_eq!(flier.suite.fms.plan, before.plan);
@@ -124,7 +124,7 @@ fn a_glide_that_leads_nowhere_goes_to_the_airport_the_crew_names() {
     airport(&mut flier, "KDUN", 0.0, 2.5);
     flier.send(at_navigator(direct(&flier, "KDUN", None)));
     assert_eq!(destination(&flier), Some("KDUN"));
-    assert_eq!(flier.suite.afcs.lateral, Lateral::Gps);
+    assert_eq!(flier.suite.afcs.lateral(), Some(Lateral::Gps));
 }
 
 #[test]
@@ -149,7 +149,7 @@ fn an_airport_that_falls_out_of_reach_gives_way_to_another() {
     assert_eq!(destination(&flier), Some("KDUN"));
     let leg = flier.suite.fms.leg.as_ref().unwrap();
     assert_eq!(leg.to.ident(), "KDUN");
-    assert_eq!(flier.suite.afcs.lateral, Lateral::Gps);
+    assert_eq!(flier.suite.afcs.lateral(), Some(Lateral::Gps));
 }
 
 #[test]
@@ -160,7 +160,7 @@ fn with_nothing_left_in_reach_it_glides_straight_on_until_the_crew_takes_another
     ask(&mut flier, Activate).unwrap();
     // The pilot has taken the controls, and nobody takes them away again.
     flier.send(Command::Afcs(AfcsKey::Autopilot));
-    flier.send(Command::Afcs(AfcsKey::Protection));
+    flier.send(Command::Afcs(AfcsKey::Protection(false)));
     flier.thrust = -1.8;
     let heard = said(&hear(&mut flier, 40.0));
     let told = [Sound::AirportOutOfRange, Sound::NoAirports];
@@ -168,8 +168,8 @@ fn with_nothing_left_in_reach_it_glides_straight_on_until_the_crew_takes_another
     assert_eq!(destination(&flier), None);
     let suite = &flier.suite;
     assert_eq!(
-        (suite.afcs.lateral, suite.afcs.engaged),
-        (Lateral::Roll, false)
+        (suite.afcs.lateral(), suite.afcs.is_engaged()),
+        (Some(Lateral::Roll), false)
     );
     assert_eq!(suite.radios.com[0].standby_khz, GUARD_KHZ);
 
@@ -179,11 +179,11 @@ fn with_nothing_left_in_reach_it_glides_straight_on_until_the_crew_takes_another
     flier.fly(LOOKS_S);
     assert_eq!(flier.suite.offered_airport().unwrap().ident, "KDUN");
     assert_eq!(destination(&flier), None);
-    assert_eq!(flier.suite.afcs.lateral, Lateral::Roll);
+    assert_eq!(flier.suite.afcs.lateral(), Some(Lateral::Roll));
     ask(&mut flier, FlyOffered).unwrap();
     assert_eq!(destination(&flier), Some("KDUN"));
-    assert_eq!(flier.suite.afcs.lateral, Lateral::Gps);
-    assert!(!flier.suite.afcs.engaged);
+    assert_eq!(flier.suite.afcs.lateral(), Some(Lateral::Gps));
+    assert!(!flier.suite.afcs.is_engaged());
     assert_eq!(flier.suite.offered_airport(), None);
 }
 

@@ -9,8 +9,8 @@ const AP: AfcsKey = AfcsKey::Autopilot;
 const ALT: AfcsKey = AfcsKey::Altitude;
 const APR: AfcsKey = AfcsKey::Approach;
 const HDG: AfcsKey = AfcsKey::Heading;
-const NAV: AfcsKey = AfcsKey::Nav;
-const VNAV: AfcsKey = AfcsKey::VerticalNav;
+const NAV: AfcsKey = AfcsKey::Navigation;
+const VNAV: AfcsKey = AfcsKey::Descent;
 
 /// Level on the way in to the approach `key` with the descent and the approach armed.
 fn both(key: &str) -> Flier {
@@ -22,7 +22,7 @@ fn both(key: &str) -> Flier {
 
 fn descending(key: &str) -> Flier {
     let mut flier = both(key);
-    until_vertical(&mut flier, 1_200.0, Vertical::Profile);
+    until_vertical(&mut flier, 1_200.0, Vertical::Descent);
     flier.thrust -= 0.8;
     flier.fly(11.0);
     flier
@@ -116,7 +116,7 @@ fn shown_until(mut flier: Flier, path: Vertical) -> Vec<String> {
         if shown.last() != Some(&now) {
             shown.push(now);
         }
-        if flier.suite.afcs.vertical == path {
+        if flier.suite.afcs.vertical() == Some(path) {
             break;
         }
     }
@@ -288,8 +288,8 @@ fn a_path_is_flown_through_the_selected_altitude() {
     ] {
         select_altitude(&mut flier, 1_400.0);
         assert!(flier.fly_until(300.0, |f| f.altitude_ft < 1_200.0));
-        assert_eq!(flier.suite.afcs.vertical, path, "p. 315");
-        assert_eq!(flier.suite.afcs.altitude_armed, None);
+        assert_eq!(flier.suite.afcs.vertical(), Some(path), "p. 315");
+        assert_eq!(flier.suite.afcs.vertical_armed().altitude, None);
     }
 }
 
@@ -313,7 +313,7 @@ fn a_glidepath_is_not_captured_while_the_needle_is_at_full_scale() {
         let right = flier.suite.nav.cdi.right.unwrap();
         let up = flier.suite.nav.vdi.and_then(|vdi| vdi.up).unwrap();
         met |= right.abs() >= 1.0 && up.abs() < 0.05;
-        let captured = flier.suite.afcs.vertical == Vertical::Glidepath;
+        let captured = flier.suite.afcs.vertical() == Some(Vertical::Glidepath);
         assert!(
             was_captured || !captured || right.abs() < 1.0,
             "p. 316, captured with the needle at {right}"
@@ -390,7 +390,7 @@ fn a_procedure_turn_leads_back_to_the_localizer() {
         "p. 331, inbound"
     );
     until_vertical(&mut flier, 400.0, Vertical::Glideslope);
-    assert_eq!(flier.suite.afcs.vertical, Vertical::Glideslope);
+    assert_eq!(flier.suite.afcs.vertical(), Some(Vertical::Glideslope));
     let right = flier.suite.nav.cdi.right.unwrap();
     assert!(right.abs() < 0.2, "{right}");
 }
@@ -416,9 +416,9 @@ fn the_navigators_descent_goes_with_its_course_alone() {
     for keys in [&[][..], &[HDG], &[NAV]] {
         press(&mut flier, keys);
         assert_eq!(flier.ask(Command::Afcs(VNAV)), refused, "{keys:?}");
-        assert!(flier.suite.afcs.descent_armed.is_none());
+        assert!(!flier.suite.afcs.vertical_armed().descent);
     }
-    assert_eq!(flier.suite.afcs.lateral_armed, Some(Lateral::Gps));
+    assert_eq!(flier.suite.afcs.lateral_armed(), Some(Lateral::Gps));
 
     check(&[
         row(
@@ -441,7 +441,7 @@ fn the_navigators_descent_goes_with_its_course_alone() {
             || {
                 let mut flier = before_descent(PlanSource::Navigator);
                 press(&mut flier, &[NAV, VNAV]);
-                until_vertical(&mut flier, 1_200.0, Vertical::Profile);
+                until_vertical(&mut flier, 1_200.0, Vertical::Descent);
                 flier
             },
             |f| press(f, &[HDG]),

@@ -5,7 +5,7 @@ use std::f32::consts::TAU;
 use sim_glass::{Canvas, FaceId, Knob, LayerId, Point, Rect, Rgba8, Text, polar, pt};
 
 use crate::unit::Key;
-use sim3x_avionics::suite::afcs::{Afcs, AfcsKey};
+use sim3x_avionics::suite::afcs::{AfcsKey, Shown};
 use sim3x_avionics::suite::mode_lamps::is_lit;
 
 use super::layout::{
@@ -46,9 +46,9 @@ pub(super) struct Look {
 }
 
 impl Look {
-    pub(super) fn of(face: &Face, afcs: &Afcs) -> Self {
+    pub(super) fn of(face: &Face, shown: &Shown) -> Self {
         Self {
-            lit: MODE_KEYS.map(|(key, _, _)| is_lit(afcs, key)),
+            lit: MODE_KEYS.map(|(key, _, _)| is_lit(shown, key)),
             pressed: face
                 .fingers
                 .iter()

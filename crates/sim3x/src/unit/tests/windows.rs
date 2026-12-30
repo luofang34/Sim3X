@@ -1,5 +1,7 @@
 //! The windows over the pages.
 
+use std::mem::discriminant;
+
 use sim_glass::{Knob, Rect, Theme, pt};
 
 use super::crew::Crew;
@@ -176,13 +178,13 @@ fn the_autopilot_is_engaged_and_its_modes_chosen_from_the_bar() {
     let mut crew = Crew::aboard();
     crew.tap(&Act::Open(Popup::ModeController));
     crew.tap(&Act::Send(Command::Afcs(AfcsKey::Autopilot)));
-    assert!(crew.flier.suite.afcs.engaged);
-    crew.tap(&Act::Send(Command::Afcs(AfcsKey::Nav)));
+    assert!(crew.flier.suite.afcs.is_engaged());
+    crew.tap(&Act::Send(Command::Afcs(AfcsKey::Navigation)));
     crew.tap(&Act::Send(Command::Afcs(AfcsKey::Altitude)));
     let afcs = &crew.flier.suite.afcs;
     assert_eq!(
-        (afcs.lateral, afcs.vertical),
-        (Lateral::Gps, Vertical::Altitude)
+        (afcs.lateral(), afcs.vertical()),
+        (Some(Lateral::Gps), Some(Vertical::Altitude))
     );
     crew.pass(120.0);
     let across = crew.flier.suite.fms.guidance.unwrap().across_nm.unwrap();
@@ -256,13 +258,13 @@ fn a_disconnected_autopilot_is_acknowledged_on_the_glass_and_by_back() {
         crew.pass(1.0);
         crew.flier.servos.available = false;
         crew.pass(8.0);
-        assert!(crew.flier.suite.afcs.disconnect.is_some());
+        assert!(crew.flier.suite.afcs.disconnected().is_some());
         if by_key {
             crew.key(Key::Back);
         } else {
             crew.tap(&acknowledge);
         }
-        assert_eq!(crew.flier.suite.afcs.disconnect, None);
+        assert_eq!(crew.flier.suite.afcs.disconnected(), None);
         assert!(crew.unit.state.split, "the key does nothing else");
         crew.flier.servos.available = true;
         crew.pass(1.0);
@@ -276,7 +278,15 @@ fn the_inner_knob_banks_while_the_window_is_open_in_roll() {
     crew.pass(0.1);
     crew.flier.send(Command::Afcs(AfcsKey::Autopilot));
     crew.pass(1.0);
-    let bank = |crew: &Crew| crew.flier.suite.afcs.reference.roll_deg;
+    let bank = |crew: &Crew| {
+        crew.flier
+            .suite
+            .afcs
+            .director()
+            .unwrap()
+            .kept_bank_deg
+            .unwrap()
+    };
     let (heading, banked) = (crew.flier.suite.selections.heading_deg, bank(&crew));
     crew.open(Popup::ModeController);
     crew.turn(Knob::Left, true, 3);
@@ -296,28 +306,24 @@ fn the_ring_of_the_other_knob_moves_the_reference_of_a_director_that_is_on() {
     pfd.other_knob = KnobAction::DirectorBaro;
     crew.flier.send(Command::Set(Setting::Pfd(pfd)));
     crew.hold(Key::Back);
-    let held = |crew: &Crew| crew.flier.suite.afcs.reference;
+    let held = |crew: &Crew| crew.flier.suite.afcs.reference();
     let before = held(&crew);
     crew.turn(Knob::Right, true, 3);
     assert_eq!(held(&crew), before, "the director is off");
     for (mode, change) in [
-        (AfcsKey::Director, [1.5, 0.0, 0.0]),
-        (AfcsKey::VerticalSpeed, [0.0, 300.0, 0.0]),
+        (AfcsKey::Director, 1.5),
+        (AfcsKey::VerticalSpeed, 300.0),
         // To the right is faster, though the wheel lowers the nose for it.
-        (AfcsKey::Airspeed, [0.0, 0.0, 3.0]),
+        (AfcsKey::Airspeed, 3.0),
     ] {
         crew.flier.send(Command::Afcs(mode));
         crew.pass(0.2);
-        let before = held(&crew);
+        let before = held(&crew).unwrap();
         crew.turn(Knob::Right, true, 3);
-        let now = held(&crew);
-        let moved = [
-            now.pitch_deg - before.pitch_deg,
-            now.vs_fpm - before.vs_fpm,
-            now.ias_kt - before.ias_kt,
-        ];
-        let near = moved.iter().zip(change).all(|(a, b)| (a - b).abs() < 1e-6);
-        assert!(near, "{mode:?} moved by {moved:?}");
+        let now = held(&crew).unwrap();
+        assert_eq!(discriminant(&now), discriminant(&before), "{mode:?}");
+        let moved = now.number() - before.number();
+        assert!((moved - change).abs() < 1e-6, "{mode:?} moved by {moved}");
     }
     let baro = crew.flier.suite.selections.baro_inhg;
     crew.turn(Knob::Right, false, 2);
@@ -336,7 +342,7 @@ fn buttons_of_the_autopilot_that_would_do_nothing_are_dim() {
     let offers = |crew: &Crew, wanted: AfcsKey| crew.offers(|act| *act == key(wanted));
     assert!(offers(&crew, AfcsKey::Autopilot));
     // Nothing to adjust, and no descent planned.
-    for nothing in [AfcsKey::Wheel(1), AfcsKey::Wheel(-1), AfcsKey::VerticalNav] {
+    for nothing in [AfcsKey::Wheel(1), AfcsKey::Wheel(-1), AfcsKey::Descent] {
         assert!(!offers(&crew, nothing), "{nothing:?}");
     }
     let colour = |crew: &Crew, word: &str| crew.words(word)[0].colour;
@@ -344,8 +350,8 @@ fn buttons_of_the_autopilot_that_would_do_nothing_are_dim() {
     crew.tap(&key(AfcsKey::Director));
     assert!(offers(&crew, AfcsKey::Wheel(1)) && offers(&crew, AfcsKey::Wheel(-1)));
     // As the figure has it: along the plan, which has no approach.
-    crew.tap(&key(AfcsKey::Nav));
-    assert_eq!(crew.flier.suite.afcs.lateral, Lateral::Gps);
+    crew.tap(&key(AfcsKey::Navigation));
+    assert_eq!(crew.flier.suite.afcs.lateral(), Some(Lateral::Gps));
     assert!(!offers(&crew, AfcsKey::Approach) && offers(&crew, AfcsKey::Heading));
     assert_ne!(colour(&crew, "APPR"), colour(&crew, "HDG"));
     crew.tap(&key(AfcsKey::Altitude));
@@ -365,15 +371,7 @@ fn the_adjusting_buttons_of_the_autopilot_go_the_way_they_say() {
         (AfcsKey::Altitude, [("Higher", 10.0), ("Lower", -10.0)]),
         (AfcsKey::Airspeed, [("Slower", -1.0), ("Faster", 1.0)]),
     ] {
-        let held = |crew: &Crew| {
-            let held = crew.flier.suite.afcs.reference;
-            match key {
-                AfcsKey::VerticalSpeed => held.vs_fpm,
-                AfcsKey::Altitude => held.altitude_ft,
-                AfcsKey::Airspeed => held.ias_kt,
-                _ => held.pitch_deg,
-            }
-        };
+        let held = |crew: &Crew| crew.flier.suite.afcs.reference().unwrap().number();
         crew.tap(&Act::Send(Command::Afcs(key)));
         for (word, change) in buttons {
             let before = held(&crew);

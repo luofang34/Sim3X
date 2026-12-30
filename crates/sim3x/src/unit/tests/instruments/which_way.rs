@@ -287,9 +287,9 @@ fn a_mode_that_lost_its_station_flashes_yellow_beside_roll_hold() {
     crew.flier.send(Command::Select(Select::CentreCourse));
     crew.pass(0.2);
     crew.flier.send(Command::Afcs(AfcsKey::Autopilot));
-    crew.flier.send(Command::Afcs(AfcsKey::Nav));
+    crew.flier.send(Command::Afcs(AfcsKey::Navigation));
     crew.pass(12.0);
-    assert_eq!(crew.flier.suite.afcs.lateral, Lateral::Vor);
+    assert_eq!(crew.flier.suite.afcs.lateral(), Some(Lateral::Vor));
     let area = layout().area;
     let place = Rect::new(area.x, area.y, area.w, 40.0);
     let colours = |crew: &Crew, word: &str| {

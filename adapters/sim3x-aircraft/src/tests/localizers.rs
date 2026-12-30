@@ -130,7 +130,7 @@ impl Localizer {
         flown.fly(1.0);
         flown.send(Command::Nav(NavCommand::Source(NavSource::Vloc(0))));
         flown.engage_level();
-        flown.press(AfcsKey::Nav);
+        flown.press(AfcsKey::Navigation);
         flown
     }
 
@@ -199,10 +199,10 @@ fn a_back_course_is_met_and_followed_in_over_the_antenna() {
     let inbound_deg = BROWNSVILLE.course_deg + 180.0;
     for wind in WINDS {
         let mut flown = BROWNSVILLE.on_the_way(inbound_deg, [0.8, 30.0], wind);
-        let armed = flown.deck.suite.afcs.lateral_armed;
+        let armed = flown.deck.suite.afcs.lateral_armed();
         assert_eq!(armed, Some(Lateral::BackCourse), "{wind:?}");
         flown.fly(75.0);
-        assert_eq!(flown.deck.suite.afcs.lateral, Lateral::BackCourse);
+        assert_eq!(flown.deck.suite.afcs.lateral(), Some(Lateral::BackCourse));
         let pass = BROWNSVILLE.passed(flown, inbound_deg, 5_000.0);
         let told = format!("in {wind:?}: {pass:?}");
         let off_m = pass.approach.off_m.max(pass.antenna.off_m);

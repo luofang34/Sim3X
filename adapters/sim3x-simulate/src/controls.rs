@@ -203,7 +203,7 @@ const LINES: [Line; 27] = [
         Control::Key(Part::NavMode),
         Press,
         "NAV key",
-        mode(AfcsKey::Nav),
+        mode(AfcsKey::Navigation),
     ),
     (
         MODES,
@@ -231,7 +231,7 @@ const LINES: [Line; 27] = [
         Control::Key(Part::VerticalNavMode),
         Press,
         "VNAV key",
-        mode(AfcsKey::VerticalNav),
+        mode(AfcsKey::Descent),
     ),
     (
         MODES,
@@ -258,7 +258,7 @@ const fn used_as(way: Way, handle: Option<Handle>) -> Option<PanelUse> {
         (Handle::Mode(AfcsKey::Autopilot), Press) => PanelUse::Autopilot,
         (Handle::Mode(AfcsKey::Level), Press) => PanelUse::Level,
         (Handle::Mode(AfcsKey::Heading), Press) => PanelUse::HeadingMode,
-        (Handle::Mode(AfcsKey::Nav), Press) => PanelUse::NavigationMode,
+        (Handle::Mode(AfcsKey::Navigation), Press) => PanelUse::NavigationMode,
         (Handle::Mode(AfcsKey::Approach), Press) => PanelUse::ApproachMode,
         (Handle::Mode(AfcsKey::Altitude), Press) => PanelUse::AltitudeMode,
         (Handle::Mode(AfcsKey::VerticalSpeed), Press) => PanelUse::VerticalSpeedMode,

@@ -65,7 +65,7 @@ fn a_radial_is_flown_in_with_the_distance_counting_down() {
     flown.fly(0.1);
     flown.send(Command::Select(Select::CentreCourse));
     flown.engage_level();
-    flown.press(AfcsKey::Nav);
+    flown.press(AfcsKey::Navigation);
     let (mut last, mut worst, mut off) = (before, 0.0_f64, 0.0_f64);
     flown.watch(240.0, |flown| {
         let read = dme_nm(flown);
@@ -74,7 +74,7 @@ fn a_radial_is_flown_in_with_the_distance_counting_down() {
         worst = worst.max((read - true_nm(flown, DUPONT)).abs());
         off = off.max(flown.deck.suite.nav.cdi.right.unwrap().abs());
     });
-    assert_eq!(flown.deck.suite.afcs.lateral, Lateral::Vor);
+    assert_eq!(flown.deck.suite.afcs.lateral(), Some(Lateral::Vor));
     assert!(worst < 0.02, "wrong by {worst} NM");
     assert!((3.0..6.0).contains(&last), "{last} NM left of {before}");
     assert!(off < 0.3, "{off} of full scale off the radial");
@@ -88,9 +88,9 @@ fn a_localizer_is_followed_in_as_its_station_comes_nearer() {
     tune(&mut flown, 109_300);
     flown.send(Command::Nav(NavCommand::Source(NavSource::Vloc(0))));
     flown.engage_level();
-    flown.press(AfcsKey::Nav);
+    flown.press(AfcsKey::Navigation);
     flown.fly(60.0);
-    assert_eq!(flown.deck.suite.afcs.lateral, Lateral::Localizer);
+    assert_eq!(flown.deck.suite.afcs.lateral(), Some(Lateral::Localizer));
     let (mut off, mut bank) = (0.0_f64, 0.0_f64);
     flown.watch(230.0, |flown| {
         off = off.max(flown.deck.suite.nav.cdi.right.unwrap().abs());

@@ -47,15 +47,15 @@ fn the_autopilot_flies_on_without_the_trim_servo_and_can_be_engaged_again() {
     let mut flier = flown_with(|sensed| sensed.servos.trim_failed = true);
     let flies = |flier: &Flier| {
         let afcs = &flier.suite.afcs;
-        afcs.engaged && afcs.servo_commands().follow.is_some()
+        afcs.is_engaged() && afcs.servo_commands().follow.is_some()
     };
-    assert!(flies(&flier) && flier.suite.afcs.disconnect.is_none());
+    assert!(flies(&flier) && flier.suite.afcs.disconnected().is_none());
     // The dead switch still disconnects.
     flier.servos.trim_switch = true;
     flier.fly(0.1);
     assert!(!flies(&flier));
-    let told = flier.suite.afcs.disconnect;
-    assert!(matches!(told, Some(Disconnect::Manual(_))), "{told:?}");
+    let told = flier.suite.afcs.disconnected();
+    assert!(told.is_some_and(|how| !how.by_itself), "{told:?}");
     flier.servos.trim_switch = false;
     flier.fly(0.1);
     press(&mut flier, AfcsKey::Acknowledge);

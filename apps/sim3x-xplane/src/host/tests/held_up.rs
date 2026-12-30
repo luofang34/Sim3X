@@ -29,7 +29,7 @@ fn a_button_pressed_and_let_go_while_the_host_is_held_up_works() {
             together.tell_unheard(told);
         }
         together.fly(FRAME_S);
-        assert!(!together.suite().afcs.engaged, "{button} was lost");
+        assert!(!together.suite().afcs.is_engaged(), "{button} was lost");
         together.fly(FRAME_S);
         let servos = together.suite().sensed.servos;
         assert!(!servos.disconnect_held && !servos.trim_switch, "it sticks");
@@ -43,10 +43,10 @@ fn a_go_around_pressed_while_the_host_is_held_up_works_once() {
         together.tell_unheard(told);
     }
     together.fly(FRAME_S);
-    assert_eq!(together.suite().afcs.lateral, Lateral::GoAround);
+    assert_eq!(together.suite().afcs.lateral(), Some(Lateral::GoAround));
     together.press(Command::Afcs(AfcsKey::Heading));
     together.fly(1.0);
-    assert_eq!(together.suite().afcs.lateral, Lateral::Heading);
+    assert_eq!(together.suite().afcs.lateral(), Some(Lateral::Heading));
 }
 
 #[test]
@@ -56,7 +56,7 @@ fn a_button_told_in_a_frame_without_time_works_with_the_next() {
     assert_eq!(together.turn(), Stepped::Alone);
     together.xplane.set(BUTTONS, 0.0);
     together.fly(FRAME_S);
-    assert!(!together.suite().afcs.engaged);
+    assert!(!together.suite().afcs.is_engaged());
 }
 
 #[test]
@@ -69,5 +69,5 @@ fn a_button_pressed_in_a_pause_does_nothing_after_it() {
     }
     together.xplane.set(PAUSED, 0.0);
     together.fly(1.0);
-    assert!(together.suite().afcs.engaged);
+    assert!(together.suite().afcs.is_engaged());
 }

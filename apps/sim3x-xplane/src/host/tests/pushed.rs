@@ -2,6 +2,7 @@
 
 use std::sync::atomic::AtomicBool;
 
+use sim3x_avionics::suite::afcs::EnvelopePush;
 use sim3x_panel::PanelLink;
 
 use super::*;
@@ -13,7 +14,7 @@ fn pushed() -> Together {
     let mut together = Together::new();
     together.listen();
     together.fly(TEST_S);
-    assert!(together.suite().protection_watches());
+    assert!(together.suite().afcs.shown().protection.watches);
     together.xplane.hand = 0.15;
     let mut most = 0.0_f64;
     for _ in 0..375 {
@@ -71,7 +72,8 @@ fn a_push_lets_go_when_the_last_display_leaves_and_comes_back_with_it() {
     }
     // The wings stay as they are while nobody pushes.
     together.xplane.hand = 0.0;
-    assert!(together.suite().afcs.protection.push().active());
+    let push = together.suite().afcs.shown().protection.push;
+    assert_ne!(push, EnvelopePush::default());
     together.call_again();
     let began = Instant::now();
     while together.servos()[0] == 0.0 {

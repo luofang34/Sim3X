@@ -99,11 +99,16 @@ impl Corner {
         }
         flier.send(Command::Plan(PlanCommand::ActivateLeg(1)));
         flier.fly(0.1);
-        for key in [AfcsKey::Autopilot, AfcsKey::Altitude, AfcsKey::Nav] {
+        for key in [AfcsKey::Autopilot, AfcsKey::Altitude, AfcsKey::Navigation] {
             press(&mut flier, key);
         }
         flier.fly(40.0);
-        assert_eq!(flier.suite.afcs.lateral, Lateral::Gps, "{}", self.name);
+        assert_eq!(
+            flier.suite.afcs.lateral(),
+            Some(Lateral::Gps),
+            "{}",
+            self.name
+        );
         flier
     }
 
@@ -114,7 +119,13 @@ impl Corner {
         let mut straight_s = 0.0;
         while straight_s < 10.0 {
             flier.fly(STEP_S);
-            let asked = flier.suite.afcs.commands.unwrap().roll_deg;
+            let asked = flier
+                .suite
+                .afcs
+                .director()
+                .and_then(|on| on.commands)
+                .unwrap()
+                .roll_deg;
             let way = flier.suite.fms.guidance.unwrap();
             steepest = steepest.max(asked.abs());
             farthest = farthest.max(way.across_nm.unwrap().abs());

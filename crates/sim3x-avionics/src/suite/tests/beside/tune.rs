@@ -148,10 +148,11 @@ fn what_a_unit_refuses_changes_nothing() {
     flier.send(Command::Radio(RadioCommand::Active(NAV2, LOCALIZER_KHZ)));
     flier.send(Command::Nav(NavCommand::Source(NavSource::Vloc(1))));
     flier.fly(1.0);
-    for key in [AfcsKey::Autopilot, AfcsKey::Altitude, AfcsKey::Nav] {
+    for key in [AfcsKey::Autopilot, AfcsKey::Altitude, AfcsKey::Navigation] {
         flier.send(Command::Afcs(key));
     }
-    assert!(flier.fly_until(200.0, |f| f.suite.afcs.lateral == Lateral::Localizer));
+    assert!(flier.fly_until(200.0, |f| f.suite.afcs.lateral()
+        == Some(Lateral::Localizer)));
     let (before, world) = (flier.suite, flier.world);
     for (refused, refusal) in [
         (Refused::NoSuchRadio, Refusal::NoSuchRadio),

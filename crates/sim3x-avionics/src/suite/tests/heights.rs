@@ -261,7 +261,7 @@ fn no_altitude_is_selected_until_the_knob_is_turned() {
     }
     flier.fly(1.0);
     assert_eq!(flier.suite.selections.altitude_ft, None);
-    assert_eq!(flier.suite.afcs.altitude_armed, None);
+    assert_eq!(flier.suite.afcs.vertical_armed().altitude, None);
     // The first turn begins where the aircraft is.
     let now = flier.suite.flight.altitude_ft.unwrap();
     flier.send(Command::Select(Select::TurnAltitude(5)));
@@ -269,6 +269,6 @@ fn no_altitude_is_selected_until_the_knob_is_turned() {
     assert!((400.0..=500.0).contains(&(selected - now)), "{selected}");
     assert!((selected % 100.0).abs() < 1e-9);
     flier.fly(0.2);
-    let armed = flier.suite.afcs.altitude_armed;
+    let armed = flier.suite.afcs.vertical_armed().altitude;
     assert_eq!(armed, Some(Vertical::SelectedCapture));
 }
