@@ -99,6 +99,13 @@ fn flashing(flier: &mut Flier) -> Vec<AudioLamp> {
     lit
 }
 
+/// The bars of the scale that are lit.
+fn bars(flier: &Flier) -> Vec<AudioLamp> {
+    let lamps = flier.suite.audio_lamps();
+    let is_bar = |lamp: &AudioLamp| matches!(lamp, AudioLamp::Scale(_));
+    lamps.lit().filter(is_bar).collect()
+}
+
 /// 190-01134-12, "Intercom Volume and Squelch": the outer ring brings the cursor up, at the pilot's
 /// key, and moves it.
 #[test]
@@ -202,13 +209,6 @@ fn the_lamp_flashes_where_the_cursor_is_whether_the_key_is_selected_or_not() {
 /// cursor is at.
 #[test]
 fn the_scale_shows_the_volume_that_the_cursor_is_at() {
-    let bars = |flier: &Flier| {
-        let lamps = flier.suite.audio_lamps();
-        let lit = lamps
-            .lit()
-            .filter(|lamp| matches!(lamp, AudioLamp::Scale(_)));
-        lit.collect::<Vec<_>>()
-    };
     let mut flier = with_keys();
     assert_eq!(bars(&flier), []);
     turn(&mut flier, Inner(-100));
@@ -314,6 +314,36 @@ fn another_key_or_ten_seconds_end_the_choice_of_who_hears_the_telephone() {
     assert!(audio.nav_heard[0] && audio.speaker && audio.marker_heard);
 }
 
+/// "Controls" and "Intercom Volume and Squelch": the inner ring sets the volume of the source whose
+/// lamp flashes, in white or in blue. "Blue-Select Mode" ends after ten seconds with no input, and a
+/// turn of that ring is one.
+#[test]
+fn the_inner_ring_sets_the_volume_of_that_of_which_it_is_chosen_who_hears_it() {
+    for (clicks, stop) in [Telephone, Music(0), Music(1)].into_iter().enumerate() {
+        let mut flier = with_keys();
+        let given = panel(&flier).distribution;
+        turn(&mut flier, Press);
+        turn(&mut flier, Outer(clicks as i16));
+        let place = STOPS.iter().position(|it| *it == stop).unwrap();
+        let mut expected = volumes(&flier);
+        flier.fly(9.0);
+        turn(&mut flier, Inner(-100));
+        expected[place] = 0.0;
+        assert_eq!(volumes(&flier), expected, "{stop:?}");
+        assert_eq!(bars(&flier), [], "{stop:?}");
+        turn(&mut flier, Inner(10));
+        expected[place] = 0.5;
+        assert_eq!(volumes(&flier), expected, "{stop:?}");
+        assert_eq!(bars(&flier).len(), 4, "{stop:?}");
+        flier.fly(9.0);
+        assert_eq!(chosen(&flier), Some(stop));
+        assert_eq!(panel(&flier).distribution, given);
+        flier.fly(1.5);
+        assert_eq!(chosen(&flier), None, "{stop:?}");
+        assert_eq!(bars(&flier), [], "{stop:?}");
+    }
+}
+
 /// The same section, and its figure: blue above whoever hears it, and flashing blue above what it is.
 #[test]
 fn blue_lamps_tell_who_hears_the_telephone() {
@@ -332,7 +362,8 @@ fn blue_lamps_tell_who_hears_the_telephone() {
     assert_eq!(flashing(&mut flier), [Phone]);
     let [lit, _] = seen(&mut flier);
     let com = AudioLamp::Radio(TunerId::Com(0));
-    assert_eq!(lit.len(), 5, "{lit:?}");
+    let scale = bars(&flier);
+    assert_eq!((scale.len(), lit.len()), (6, 5 + 6), "{lit:?}");
     for lamp in [Microphone(0), com, places[1], places[2], Phone] {
         assert!(lit.contains(&lamp), "{lamp:?}");
     }

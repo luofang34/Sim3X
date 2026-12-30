@@ -194,29 +194,38 @@ impl AudioPanel {
                 0.0,
             ),
             (Volume(at, _), Outer(clicks)) => Volume(moved_on(&VOLUMES, at, clicks), 0.0),
-            (Off, Inner(clicks)) => self.turn_volume(PILOT, clicks),
-            (Volume(at, _), Inner(clicks)) => self.turn_volume(at, clicks),
+            (Off, Inner(clicks)) => {
+                self.turn_volume(PILOT, clicks);
+                Volume(PILOT, 0.0)
+            }
+            (Volume(at, _), Inner(clicks)) => {
+                self.turn_volume(at, clicks);
+                Volume(at, 0.0)
+            }
             (Distribution(at, _), Outer(clicks)) => {
                 Distribution(moved_on(&DISTRIBUTED, at, clicks), 0.0)
             }
-            // The guide gives the inner ring nothing to do there.
-            (Distribution(..), Inner(_)) => self.cursor,
+            // Its lamp flashes there too, and the inner ring sets the volume of what that is above
+            // ("Controls").
+            (Distribution(at, _), Inner(clicks)) => {
+                self.turn_volume(at, clicks);
+                Distribution(at, 0.0)
+            }
         };
     }
 
-    /// Turns the volume that `at` stands for, where the cursor is then.
-    fn turn_volume(&mut self, at: AudioKey, clicks: i16) -> Cursor {
+    /// Turns the volume that `at` stands for.
+    fn turn_volume(&mut self, at: AudioKey, clicks: i16) {
         if let Some(volume) = volume_of(at, &mut self.intercom_volume, &mut self.volumes) {
             let turned = roundf(*volume * CLICKS) + f32::from(clicks);
             *volume = (turned / CLICKS).clamp(0.0, 1.0);
         }
-        Cursor::Volume(at, 0.0)
     }
 
     /// Whether the bar `n` of the scale is lit, counted from zero at the bottom. It shows the volume
-    /// that the cursor is at, and nothing without one, which is assumed.
+    /// of the source whose lamp flashes, and nothing without one, which is assumed.
     pub(super) fn has_bar(&self, n: u8) -> bool {
-        let Cursor::Volume(at, _) = self.cursor else {
+        let (Cursor::Volume(at, _) | Cursor::Distribution(at, _)) = self.cursor else {
             return false;
         };
         let (mut intercom, mut volumes) = (self.intercom_volume, self.volumes);
