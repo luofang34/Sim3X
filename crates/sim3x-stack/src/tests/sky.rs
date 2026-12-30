@@ -155,3 +155,17 @@ fn the_navigator_loses_the_satellites_that_a_failure_takes_away() {
     let (used, _) = satellites(SatelliteFailure::Receiver);
     assert_eq!(used, [all, [46].into()].concat(), "that of the display");
 }
+
+/// It looks for all of them again, so none has a bar, whatever the display hears.
+#[test]
+fn a_unit_whose_own_receiver_has_failed_hears_no_satellite() {
+    let mut bench = on_the_page();
+    bench.told.navigator =
+        ToNavigator::default().seeing(&[seen(5, Reception::Ready), seen(24, Reception::Used)]);
+    bench
+        .failures
+        .fail(Failure::Navigator(NavigatorFailure::Position));
+    bench.step();
+    let sought = |number| (number, Tracking::Searching, 0.0, false);
+    assert_eq!(shown(&bench), [5, 24].map(sought));
+}
