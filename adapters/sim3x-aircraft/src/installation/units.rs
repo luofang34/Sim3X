@@ -8,7 +8,7 @@ use sim3x_avionics::sensed::units::{RadioUnits, TransponderFault};
 use sim3x_avionics::suite::fms::Catalog;
 use sim3x_avionics::suite::radios::Operation;
 use sim3x_lines::{Radio, Refused, SupplyInput};
-use sim3x_stack::{Feeds, Fitting, Kept, Stack, ToNavigator, ToStandby, Told};
+use sim3x_stack::{Feeds, Fitting, Kept, Stack, Stations, ToNavigator, ToStandby, Told};
 
 use super::{Installation, Primary, Readings, cockpit_lux};
 use crate::lights::Following;
@@ -43,6 +43,12 @@ impl Installation {
     #[must_use]
     pub const fn stack(&self) -> &Stack {
         &self.stack
+    }
+
+    /// What the databases last told the navigator among them.
+    #[must_use]
+    pub const fn stations(&self) -> &Stations {
+        &self.stations
     }
 
     /// The same for hands that work them.

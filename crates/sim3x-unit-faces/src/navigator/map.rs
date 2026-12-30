@@ -1,19 +1,19 @@
 //! The page with the map (fig. 8-1). The ground is a map of the frame, which lies beneath the
 //! pictures; what the unit does not know itself is lent for one picture as [`OnMap`].
 
-use avionics_base::earth::{LatLon, METRES_PER_NM};
+use avionics_base::earth::METRES_PER_NM;
 use avionics_base::navdata::NavPoint;
 use sim_glass::MapView as GroundView;
 use sim_glass::{
     Canvas, GlassError, MapContent, MapDetail, MapProjection, PageCaps, Point, Rect, Theme,
     TopDownView,
 };
+use sim3x_chart::airspace::Airspace;
 use sim3x_chart::rings::LevelsOff;
 use sim3x_chart::route::{ActiveLeg, Leg};
 use sim3x_chart::symbols::Known;
 use sim3x_navigator::{
-    MapLooks, MapPageView, MapRange, MapShows, MapTouch, MapView, Navigator, PageView, Screen,
-    Touch,
+    MapLooks, MapPageView, MapRange, MapTouch, MapView, PageView, Screen, Spot, Touch,
 };
 
 use super::PLACE;
@@ -25,10 +25,12 @@ mod chart;
 mod corners;
 mod marks;
 mod menu;
+mod pan;
 mod setup;
 
 use marks::Layer;
 pub use marks::Nearby;
+pub(super) use pan::{is_free, moved, touched};
 pub(super) use setup::LIST;
 
 /// What the ground beneath the page is called, the same from frame to frame.
@@ -54,6 +56,8 @@ pub struct OnMap<'a> {
     pub known: &'a dyn Fn(&NavPoint) -> Known,
     /// What lies around.
     pub near: Nearby<'a>,
+    /// The airspace to which the pointer points.
+    pub chosen: Option<Airspace<'a>>,
     /// Where the aircraft comes to the altitude that is selected.
     pub levels_off: Option<LevelsOff>,
     /// The ground cannot be drawn.
@@ -68,6 +72,7 @@ impl Default for OnMap<'_> {
             points: Vec::new(),
             known: &nowhere_known,
             near: Nearby::default(),
+            chosen: None,
             levels_off: None,
             is_lost: false,
         }
@@ -89,35 +94,11 @@ fn shown(screen: &Screen) -> Option<&MapPageView> {
     }
 }
 
-/// What a map wants to know of a database.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct MapSight {
-    /// Where its middle is.
-    pub centre: LatLon,
-    /// How far it reaches from there to its sides, nautical miles.
-    pub reach_nm: f64,
-    /// What it shows.
-    pub shows: MapShows,
-}
-
-impl MapSight {
-    /// That of the map on the screen of `unit`, if there is one that knows where to look.
-    #[must_use]
-    pub fn of(unit: &Navigator) -> Option<Self> {
-        let screen = unit.screen()?;
-        let page = shown(&screen)?;
-        let map = projection(page.looks.as_ref()?, page.range);
-        let half_px = f64::from(MAP.w.max(MAP.h)) / 2.0;
-        Some(Self {
-            centre: LatLon::new(map.lat_deg, map.lon_deg),
-            reach_nm: half_px * map.metres_per_pixel() / METRES_PER_NM,
-            shows: page.shows,
-        })
-    }
-}
-
 fn projection(looks: &MapLooks, range: MapRange) -> MapProjection {
-    let (latitude, longitude) = looks.at;
+    let Spot {
+        latitude,
+        longitude,
+    } = looks.centre;
     let metres = range.nautical_miles() * METRES_PER_NM;
     MapProjection {
         lat_deg: latitude.get(),
@@ -171,7 +152,12 @@ pub(crate) fn chart(
 /// The keys of the pages with the map, and of those behind its menu.
 pub(super) fn keys(page: &MapView) -> Vec<Key> {
     match page {
-        MapView::Shown(page) => corners::keys(page, false),
+        MapView::Shown(page) => {
+            let of_corners = corners::keys(page, false).into_iter();
+            of_corners
+                .chain(page.pan.iter().flat_map(pan::keys))
+                .collect()
+        }
         MapView::Corners(page) => corners::keys(page, true),
         MapView::Menu(_) => menu::of_menu(),
         MapView::Overlays(page) => menu::of_overlays(page),
@@ -182,7 +168,12 @@ pub(super) fn keys(page: &MapView) -> Vec<Key> {
 /// Draws what stands beneath those keys, and beside what lies on the map.
 pub(super) fn draw(canvas: &mut Canvas<'_>, page: &MapView, writing: &Writing) {
     match page {
-        MapView::Shown(page) => round(canvas, page, writing),
+        MapView::Shown(page) => {
+            round(canvas, page, writing);
+            if let Some(moved) = &page.pan {
+                pan::draw(canvas, moved, writing);
+            }
+        }
         MapView::Corners(page) => {
             round(canvas, page, writing);
             corners::chosen(canvas, page, writing);
@@ -203,9 +194,9 @@ fn round(canvas: &mut Canvas<'_>, page: &MapPageView, writing: &Writing) {
     }
 }
 
-/// What the finger does that came down at `start` on the page and is at `at` now, if it has hold
+/// What the finger does that came down at `start` on the page and is at `at` now: it may have hold
 /// of the slider in the menu.
-pub(super) fn dragged(page: &MapView, start: Point, at: Point) -> Option<Touch> {
+pub(super) fn slid(page: &MapView, start: Point, at: Point) -> Option<Touch> {
     let MapView::Menu(left_out) = page else {
         return None;
     };

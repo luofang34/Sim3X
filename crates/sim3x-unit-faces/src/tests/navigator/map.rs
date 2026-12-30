@@ -19,6 +19,7 @@ use crate::navigator::{ACTIVE, MAP};
 mod corners;
 mod menu;
 pub(super) mod near;
+pub(super) mod pan;
 mod rings;
 
 /// Where the bench is.
@@ -104,7 +105,10 @@ fn mapping_with(change: impl FnOnce(&mut MapSetup)) -> Bench {
 /// What tells one page behind the menu from another.
 pub(super) fn kind(page: &MapView) -> String {
     let name = match page {
-        MapView::Shown(_) => return "map".to_owned(),
+        MapView::Shown(page) => {
+            let pan = page.pan.as_ref();
+            return format!("map{}", pan.map_or("", pan::kind));
+        }
         MapView::Corners(_) => "corners",
         MapView::Menu(_) => "menu",
         MapView::Overlays(_) => "overlays",
@@ -154,6 +158,9 @@ pub(super) fn shots() -> Shots {
         ("stands", stands),
         ("lost", lost()),
         ("around", near::surrounded(|_| {})),
+        ("moved", pan::moved_to(1)),
+        ("moved_to_airspace", pan::moved_to(2)),
+        ("moved_to_nothing", pan::moved_to(0)),
         ("airspaces", zoomed(near::surrounded(|_| {}), Zoom::Out, 2)),
     ];
     let shots = shots.map(|(name, bench)| (format!("map_{name}"), bench));

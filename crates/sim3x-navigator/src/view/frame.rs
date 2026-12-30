@@ -197,7 +197,7 @@ impl Navigator {
                 Page::Own(_, draft) => draft.place.map(|_| LeftKey::Delete),
                 Page::Plan(PlanPage::List(_) | PlanPage::Catalog(CatalogPage::List(_)))
                 | Page::Guidance(GuidancePage::Shown)
-                | Page::Map(MapPage::Shown)
+                | Page::Map(MapPage::Shown | MapPage::Panned(_))
                 | Page::User(UserPage::List(_))
                 | Page::Utilities(UtilityPage::Descent(DescentPage::Shown)) => Some(LeftKey::Menu),
                 Page::User(UserPage::Coordinates(_)) => Some(LeftKey::Format),

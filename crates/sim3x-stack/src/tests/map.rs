@@ -1,25 +1,24 @@
 //! What a database is asked for by the rules of the navigator (190-01004-03 Rev. P, table 8-7,
-//! 8-8 and 8-10).
+//! 8-8 and 8-10), and what of it lies at the pointer (sec. 5.5 and 8.2).
 
-use sim3x_avionics::demo::{FIELD, World};
-use sim3x_avionics::navdata::Ident;
-use sim3x_navigator::{AirspacesBelow, MapAirways, MapRange, MapSetup};
+use std::vec::Vec;
+
+use sim3x_avionics::demo::FIELD;
+use sim3x_avionics::navdata::{AirwayLevel, Around, Ident, NavPoint, Wanted as _};
+use sim3x_navigator::{AirspacesBelow, MapAirways, MapRange, MapSetup, MapShows};
 
 use super::*;
+use crate::stations::MapRules;
 
 /// What the demonstration country has round its airport on a map with a scale of `range` that
 /// reaches 60 nautical miles, with this `change` to how the crew has it.
-fn around(range: MapRange, change: fn(&mut MapSetup)) -> Surroundings {
+fn around(range: MapRange, change: fn(&mut MapSetup)) -> Around<MapRules> {
     let mut setup = MapSetup::default();
     change(&mut setup);
-    let mut surroundings = Surroundings::default();
-    let sight = MapSight {
-        centre: FIELD,
-        reach_nm: 60.0,
-        shows: MapShows::new(setup, range),
-    };
-    surroundings.refresh(&sight, &World::country());
-    surroundings
+    let rules = MapRules::from(MapShows::new(setup, range));
+    let mut around = Around::default();
+    around.refresh((FIELD, 60.0), rules, &World::country(), 0.0);
+    around
 }
 
 fn sorted<'a>(names: impl Iterator<Item = &'a str>) -> Vec<&'a str> {
@@ -37,22 +36,16 @@ fn idents<'a>(points: impl Iterator<Item = &'a NavPoint>) -> Vec<&'a str> {
     )
 }
 
-fn navaids(around: &Surroundings) -> Vec<&str> {
-    idents(around.around.navaids.iter().map(|mark| &mark.point))
+fn navaids(around: &Around<MapRules>) -> Vec<&str> {
+    idents(around.navaids.iter().map(|mark| &mark.point))
 }
 
-fn airports(around: &Surroundings) -> Vec<&str> {
-    idents(around.around.marks.iter().map(|mark| &mark.point))
+fn airports(around: &Around<MapRules>) -> Vec<&str> {
+    idents(around.marks.iter().map(|mark| &mark.point))
 }
 
-fn airspaces(around: &Surroundings) -> Vec<&str> {
-    sorted(
-        around
-            .around
-            .airspaces
-            .iter()
-            .map(|space| space.name.as_str()),
-    )
+fn airspaces(around: &Around<MapRules>) -> Vec<&str> {
+    sorted(around.airspaces.iter().map(|space| space.name.as_str()))
 }
 
 #[test]
@@ -71,7 +64,7 @@ fn each_kind_of_navaid_goes_by_its_own_line() {
 
 #[test]
 fn a_heliport_is_shown_only_if_the_crew_wants_them() {
-    let has = |around: Surroundings| airports(&around).contains(&"XH1");
+    let has = |around: Around<MapRules>| airports(&around).contains(&"XH1");
     assert!(has(around(MapRange::Nm2p5, |_| {})));
     assert!(!has(around(MapRange::Nm2p5, |setup| {
         setup.aviation.heliports = false;
@@ -84,15 +77,15 @@ fn a_heliport_is_shown_only_if_the_crew_wants_them() {
 #[test]
 fn the_points_between_are_shown_near_and_the_airways_when_wanted() {
     let near = around(MapRange::Nm4, |_| {});
-    assert!(idents(near.around.fixes.iter()).contains(&"GAMMA"));
+    assert!(idents(near.fixes.iter()).contains(&"GAMMA"));
     let far = around(MapRange::Nm5, |_| {});
-    assert!(!idents(far.around.fixes.iter()).contains(&"GAMMA"));
+    assert!(!idents(far.fixes.iter()).contains(&"GAMMA"));
     let routes = |airways: MapAirways| {
         let setup = MapSetup {
             airways,
             ..MapSetup::default()
         };
-        let rules = Rules(MapShows::new(setup, MapRange::Nm4));
+        let rules = MapRules::from(MapShows::new(setup, MapRange::Nm4));
         [AirwayLevel::Low, AirwayLevel::High].map(|level| rules.airways(level))
     };
     assert_eq!(routes(MapAirways::Off), [false; 2]);

@@ -171,3 +171,25 @@ fn the_track_reaches_as_far_as_the_aircraft_goes_in_that_time() {
         assert_eq!(shown(&bench).looks.unwrap().ahead, None);
     }
 }
+
+// Fig. 8-1 and 8-45: the ring has a word of its own for how far away it is.
+#[test]
+fn the_ring_is_two_scales_away_at_every_range() {
+    let mut bench = mapping();
+    while zoom(&mut bench, Zoom::In).is_ok() {}
+    loop {
+        let range = shown(&bench).range;
+        let (figure, unit) = range.of_ring().split_once(' ').unwrap();
+        let far: f64 = figure.parse().unwrap();
+        let miles = if unit == "NM" {
+            far
+        } else {
+            far * 0.3048 / 1_852.0
+        };
+        let expected = range.nautical_miles() * MapRange::SCALES_IN_RING;
+        assert!((miles - expected).abs() < 1e-3, "{range:?}");
+        if zoom(&mut bench, Zoom::Out).is_err() {
+            break;
+        }
+    }
+}

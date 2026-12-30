@@ -10,14 +10,13 @@ use sim_glass_screen::Offer;
 use sim3x_avionics::navdata::NavPoint;
 use sim3x_avionics::suite::light;
 use sim3x_navigator::Action;
-use sim3x_unit_faces::{MapSight, NavigatorFingers, OnMap, UnitFaces};
+use sim3x_unit_faces::{NavigatorFingers, OnMap, UnitFaces};
 use simulate_app::{CockpitScreen, PanelFrame};
 use tracing::{debug, error};
 
 use crate::controls::{NAVIGATOR, SECOND_RADIO, STANDBY_DISPLAY, TRANSPONDER};
 use crate::flight_deck::FlightDeck;
 use crate::panel::maps;
-use around::Surroundings;
 use ground::Ground;
 
 /// What a unit needs for its screen.
@@ -26,8 +25,6 @@ struct Asked<'a> {
     deck: &'a FlightDeck,
     /// The ground beneath its map cannot be drawn.
     is_lost: bool,
-    /// What lies around on that map.
-    around: &'a mut Surroundings,
 }
 
 /// What stands on the screen of a unit: nothing in an aircraft that has no such unit.
@@ -57,21 +54,23 @@ fn navigator(faces: &mut UnitFaces, asked: Asked<'_>) -> Result<Option<UnitFrame
     let Some(navigator) = deck.units().navigator() else {
         return Ok(None);
     };
-    let Some(sight) = MapSight::of(navigator) else {
+    let Some(sight) = navigator.map_sight() else {
         return faces.of_navigator(navigator, &OnMap::default());
     };
     let (suite, db) = (deck.suite(), deck.database());
-    asked.around.refresh(&sight, db);
-    let around = &*asked.around;
+    let stations = deck.stations();
     let flown = &suite.fms.navigator.flown;
     let lines = suite.lines_along(flown);
     let known = |point: &NavPoint| sim3x_flight_chart::known(db, point);
-    let main_course = |ident: &str| around.main_course(ident);
+    let main_course = |ident: &str| stations.around_map().main_course(ident);
     let on_map = OnMap {
         legs: sim3x_flight_chart::legs(&lines),
         points: sim3x_flight_chart::points(flown).collect(),
         known: &known,
-        near: around.near(suite, &sight.shows, &main_course),
+        near: around::near(stations, suite, &sight, &main_course),
+        chosen: stations
+            .airspace_at_pointer()
+            .map(sim3x_flight_chart::airspace),
         levels_off: sim3x_flight_chart::levels_off(suite),
         is_lost: asked.is_lost,
     };
@@ -84,7 +83,6 @@ struct UnitScreen {
     name: &'static str,
     shows: Shows,
     ground: Ground,
-    around: Surroundings,
     /// Its last picture could not be drawn, which the log has been told.
     is_faulty: bool,
 }
@@ -105,7 +103,6 @@ impl Default for UnitScreens {
                 name,
                 shows,
                 ground: Ground::default(),
-                around: Surroundings::default(),
                 is_faulty: false,
             }),
             on_navigator: NavigatorFingers::default(),
@@ -206,7 +203,6 @@ impl UnitScreen {
         let asked = Asked {
             deck,
             is_lost: self.ground.is_lost(),
-            around: &mut self.around,
         };
         let shown = (self.shows)(faces, asked);
         let was_faulty = std::mem::replace(&mut self.is_faulty, shown.is_err());

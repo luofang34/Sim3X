@@ -22,7 +22,7 @@ use sim3x_avionics::suite::nav::NavSource;
 use sim3x_avionics::{Refusal, Suite};
 use sim3x_navdata::Sim3xNavDb;
 use sim3x_panel::CrewAction;
-use sim3x_stack::{Fitting, Stack};
+use sim3x_stack::{Fitting, Stack, Stations};
 use tracing::{debug, error, info};
 
 use crate::aboard::{Aboard, both};
@@ -138,6 +138,11 @@ impl FlightDeck {
     /// The units beside the display.
     pub(crate) const fn units(&self) -> &Stack {
         self.installation.stack()
+    }
+
+    /// What the databases last told the navigator among them.
+    pub(crate) const fn stations(&self) -> &Stations {
+        self.installation.stations()
     }
 
     /// The same for a hand that works one of them past the simulator's controls.
