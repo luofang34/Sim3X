@@ -16,6 +16,7 @@ use crate::view::find::{
     RecentView, StationView,
 };
 use crate::view::guidance::GuidanceView;
+use crate::view::hazards::HazardsView;
 use crate::view::info::InfoView;
 use crate::view::map::MapView;
 use crate::view::nearest::NearestView;
@@ -92,6 +93,8 @@ pub enum PageView {
     Map(MapView),
     /// One of the utilities.
     Utilities(UtilitiesView),
+    /// One of the Home hazard or service pages.
+    Hazards(HazardsView),
     /// One with the waypoints of the crew.
     User(UserView),
 }
@@ -306,6 +309,7 @@ impl Navigator {
             Page::Procedures(page) => PageView::Procedures(self.procedures_view(page)),
             Page::Map(page) => PageView::Map(self.map_view(page)),
             Page::Utilities(page) => PageView::Utilities(self.utilities_view(page)),
+            Page::Hazards(page) => PageView::Hazards(self.hazards_view(page)),
             Page::User(page) => PageView::User(self.user_view(page)),
             page => return self.radio_page(page).or_else(|| self.system_page(page)),
         })

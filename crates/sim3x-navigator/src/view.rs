@@ -14,6 +14,7 @@ mod find;
 mod frame;
 mod fuel_plan;
 mod guidance;
+mod hazards;
 mod hold;
 mod info;
 mod knobs;
@@ -52,6 +53,9 @@ pub use frame::{BackKey, Ink, Left, LeftKey, MessageKey, Right};
 pub use fuel_plan::{FuelResultsView, FuelShown, FuelView};
 pub use guidance::{
     Annunciations, BeginView, EndView, GuidanceShown, GuidanceView, LegView, NeedleView,
+};
+pub use hazards::{
+    HazardsView, ServiceLine, ServicesPageView, TerrainPageView, TrafficPageView, WeatherPageView,
 };
 pub use hold::HoldView;
 pub use info::{

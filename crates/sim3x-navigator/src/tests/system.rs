@@ -414,8 +414,11 @@ fn the_field_can_hold_a_function_or_the_way_to_a_page() {
     assert!(list(plan.page()));
     let mut terrain = put(FieldTab::Page, "Terrain");
     terrain.press(Key::Home).unwrap();
-    assert_eq!(terrain.touch(Touch::Field), Err(Refused::KeyInhibited));
-    assert_eq!(terrain.view().notice, Some(Notice::NotAvailable));
+    terrain.touch(Touch::Field).unwrap();
+    assert!(matches!(
+        terrain.page(),
+        PageView::Hazards(HazardsView::Terrain(_))
+    ));
 }
 
 // NSY-036

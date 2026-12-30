@@ -7,8 +7,8 @@ use serde::{Deserialize, Serialize};
 use sim3x_avionics::sensed::{NavSignal, Satellite, Standby};
 use sim3x_lines::SupplyInput;
 use sim3x_navigator::{
-    Airspaces, Catalog, CourseSource, Found, Leg, LegMore, LegsAsked, PageAnswer, Plan, SATELLITES,
-    SafeHeights, Sensors, SharedPlans, Sight, SkyAsked, SkyTold, UserStore,
+    Airspaces, Catalog, CourseSource, Found, HazardsFeed, Leg, LegMore, LegsAsked, PageAnswer,
+    Plan, SATELLITES, SafeHeights, Sensors, SharedPlans, Sight, SkyAsked, SkyTold, UserStore,
 };
 use sim3x_second_radio::KnownStation;
 
@@ -133,6 +133,8 @@ pub struct ToNavigator {
     pub dimmer: Option<f64>,
     /// The waypoints of the crew, which [`Stack::user_store`](crate::Stack::user_store) gives.
     pub user_store: Option<UserStore>,
+    /// Live hazard and service summaries, which [`Stack::hazards`](crate::Stack::hazards) gives.
+    pub hazards: HazardsFeed,
 }
 
 impl ToNavigator {

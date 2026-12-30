@@ -115,14 +115,98 @@ fn columns() -> Shots {
             bench.act(Action::Down(Key::VolumeKnob))
         }),
         shot("not_available", |bench| {
-            let traffic = Action::Touch(Touch::Home(HomeKey::Traffic));
-            bench.unit.act(traffic).ok();
+            let map = Action::Touch(Touch::Home(HomeKey::Map));
+            bench.act(map);
+            let menu = Action::Touch(Touch::Map(sim3x_navigator::MapTouch::Menu));
+            bench.act(menu);
+            let setup = Action::Touch(Touch::Map(sim3x_navigator::MapTouch::Setup));
+            bench.act(setup);
+            let wires = Action::Touch(Touch::Map(sim3x_navigator::MapTouch::Item(
+                sim3x_navigator::MapItem::Own(sim3x_navigator::OwnItem::Wires),
+            )));
+            bench.unit.act(wires).ok();
         }),
         shot("told", |bench| {
             bench.inputs.faults.fan = true;
             bench.inputs.faults.clock_battery = true;
             bench.wait(0.25);
             bench.act(Action::Touch(Touch::Messages));
+        }),
+    ]
+    .into_iter()
+    .chain(hazard_shots())
+    .collect()
+}
+
+fn hazard_shots() -> Shots {
+    let shot = |name: &str, happens: fn(&mut Bench)| {
+        let mut bench = Bench::new();
+        happens(&mut bench);
+        (name.to_owned(), bench)
+    };
+    vec![
+        shot("traffic", |bench| {
+            use sim3x_navigator::{TrafficAlertKind, TrafficEntry, TrafficLink};
+            bench.inputs.hazards.traffic_link = TrafficLink::Full;
+            bench.inputs.hazards.traffic_count = 2;
+            bench.inputs.hazards.traffic[0] = Some(TrafficEntry {
+                ident: sim3x_navigator::Text::new("N123AB").unwrap(),
+                bearing_deg: Some(45),
+                distance_nm: 3.4,
+                relative_ft: Some(500),
+                climbing: Some(true),
+                alert: TrafficAlertKind::Alert,
+            });
+            bench.inputs.hazards.traffic[1] = Some(TrafficEntry {
+                ident: sim3x_navigator::Text::new("DAL412").unwrap(),
+                bearing_deg: Some(210),
+                distance_nm: 8.2,
+                relative_ft: Some(-1200),
+                climbing: Some(false),
+                alert: TrafficAlertKind::Advisory,
+            });
+            bench.wait(0.25);
+            bench.act(Action::Touch(Touch::Home(HomeKey::Traffic)));
+        }),
+        shot("terrain", |bench| {
+            bench.inputs.hazards.terrain = sim3x_navigator::TerrainSummary {
+                ground_ft: Some(820.0),
+                above_ground_ft: Some(2180.0),
+                alert: None,
+                is_failed: false,
+            };
+            bench.inputs.safe.around = sim3x_lines::Height::new(2600.0).ok();
+            bench.wait(0.25);
+            bench.act(Action::Touch(Touch::Home(HomeKey::Terrain)));
+        }),
+        shot("weather", |bench| {
+            use sim3x_navigator::{MetarEntry, WxCategory};
+            bench.inputs.hazards.weather.is_active = true;
+            bench.inputs.hazards.weather.has_radar = true;
+            bench.inputs.hazards.weather.metar_count = 2;
+            bench.inputs.hazards.weather.tfr_count = 1;
+            bench.inputs.hazards.weather.lightning_count = 4;
+            bench.inputs.hazards.weather.metars[0] = Some(MetarEntry {
+                ident: sim3x_navigator::Text::new("KSLE").unwrap(),
+                category: WxCategory::Vfr,
+                summary: sim3x_navigator::Text::new("10SM CLR 8kt").unwrap(),
+            });
+            bench.inputs.hazards.weather.metars[1] = Some(MetarEntry {
+                ident: sim3x_navigator::Text::new("KPDX").unwrap(),
+                category: WxCategory::Mvfr,
+                summary: sim3x_navigator::Text::new("4SM 2200ft 12kt").unwrap(),
+            });
+            bench.wait(0.25);
+            bench.act(Action::Touch(Touch::Home(HomeKey::Weather)));
+        }),
+        shot("services", |bench| {
+            bench.inputs.hazards.traffic_link = sim3x_navigator::TrafficLink::Full;
+            bench.inputs.hazards.weather.is_active = true;
+            bench.inputs.hazards.weather.has_radar = true;
+            bench.inputs.hazards.terrain.ground_ft = Some(500.0);
+            bench.wait(0.25);
+            bench.act(Action::Touch(Touch::Down));
+            bench.act(Action::Touch(Touch::Home(HomeKey::Services)));
         }),
     ]
 }

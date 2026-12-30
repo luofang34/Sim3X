@@ -5,6 +5,7 @@ mod page;
 use sim3x_lines::{ComChannel, Direction, Height, NavSignal, PressureAltitude};
 
 use crate::database::{Card, DATABASES, Databases};
+use crate::hazards::HazardsFeed;
 use crate::nearest::Airspaces;
 use crate::plan::{Catalog, CourseSource, Leg, LegMore, LegsAsked, Plan};
 use crate::position::Satellites;
@@ -72,6 +73,8 @@ pub struct Inputs {
     pub light: Light,
     /// The waypoints of the crew.
     pub user_store: Option<UserStore>,
+    /// Live hazard and service summaries for Traffic, Terrain, Weather, and Services pages.
+    pub hazards: HazardsFeed,
     /// What is wrong with the unit.
     pub faults: Faults,
 }
@@ -105,6 +108,7 @@ impl Inputs {
             answers: [false; CONNECTED],
             light: Light::NONE,
             user_store: None,
+            hazards: HazardsFeed::NONE,
             faults: Faults::NONE,
         }
     }

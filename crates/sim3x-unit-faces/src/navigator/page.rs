@@ -10,8 +10,8 @@ use super::keys::Key;
 use super::slider::Listed;
 use super::writing::Writing;
 use super::{
-    entries, guidance, info, map, nearest, pads, plan, procedures, settings, sky, start, user,
-    utilities,
+    entries, guidance, hazards, info, map, nearest, pads, plan, procedures, settings, sky, start,
+    user, utilities,
 };
 
 /// The page.
@@ -47,7 +47,10 @@ pub(super) fn keys(view: &View) -> Vec<Key> {
         PageView::Utilities(page) => utilities::keys(page, writing),
         PageView::User(page) => user::keys(page, writing),
         PageView::Map(page) => map::keys(page),
-        PageView::Databases(_) | PageView::Messages(_) | PageView::GpsStatus(_) => Vec::new(),
+        PageView::Databases(_)
+        | PageView::Messages(_)
+        | PageView::GpsStatus(_)
+        | PageView::Hazards(_) => Vec::new(),
     }
 }
 
@@ -88,6 +91,7 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, view: &View) {
         PageView::Nearest(page) => nearest::draw(canvas, page, writing),
         PageView::Procedures(page) => procedures::draw(canvas, page),
         PageView::Utilities(page) => utilities::draw(canvas, page, writing),
+        PageView::Hazards(page) => hazards::draw(canvas, page),
         PageView::User(page) => user::draw(canvas, page, writing),
         PageView::Map(page) => map::draw(canvas, page, writing),
     }
@@ -168,6 +172,7 @@ const fn ground(page: &PageView) -> Option<sim_glass::Rgba8> {
         | PageView::Info(_)
         | PageView::Nearest(_)
         | PageView::Map(_)
+        | PageView::Hazards(_)
         | PageView::Amount(_) => Theme::BLACK,
     })
 }

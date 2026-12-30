@@ -136,6 +136,7 @@ impl Installation {
             variation_deg: Some(self.suite.flight.variation_deg),
             sensors: self.stack.sensors(&self.suite),
             user_store: self.stack.user_store(&self.suite),
+            hazards: self.stack.hazards(&self.suite),
             dimmer: self.following.navigator(),
             ..ToNavigator::default()
         };

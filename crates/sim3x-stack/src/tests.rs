@@ -1,6 +1,7 @@
 //! The units and the display together, as a host steps them.
 
 mod checklists;
+mod hazards;
 mod map;
 mod minimums;
 mod navigator;

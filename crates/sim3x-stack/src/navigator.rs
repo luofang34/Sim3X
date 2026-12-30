@@ -5,6 +5,7 @@
 
 pub(crate) mod checklists;
 mod failed;
+mod hazards;
 mod sensors;
 mod sky;
 mod stored;
@@ -144,6 +145,7 @@ pub(crate) fn step(
         safe: given.safe,
         legs: given.legs,
         user_store: given.user_store,
+        hazards: given.hazards,
         light: Light {
             sensor: light(sensed),
             dimmer: given.dimmer,
