@@ -1,15 +1,18 @@
 //! The pages with what is nearest (190-01004-03 Rev. P, sec. 12).
 
-use sim_glass::Theme;
+use sim_glass::{Rgba8, Theme};
 use sim3x_navigator::{
     Filter, HomeKey, NearestKey, NearestList, NearestTouch, Touch, WaypointKind,
 };
 
-use super::super::ink::{Ink, Word};
+use super::super::ink::{Ink, Shape, Word};
 use super::bench::Bench;
 use super::info::says_all;
 use super::planning::press;
 use super::{ink, touched};
+
+/// The colour of the signs for a visual reporting point and for a waypoint of the crew.
+pub(super) const ORANGE: Rgba8 = Rgba8::rgb(240, 134, 34);
 
 const WEATHER: NearestKey = NearestKey::Waypoints(NearestList::Weather);
 
@@ -93,7 +96,7 @@ fn an_airport_stands_with_the_way_to_it_and_its_approach_and_runway() {
 #[test]
 fn an_intersection_and_a_visual_point_have_only_the_way() {
     let int = (Theme::FOCUS, "Nearest Intersection", "Oregon");
-    let vrp = (Theme::MAGENTA, "Nearest VRP", "Some Field");
+    let vrp = (ORANGE, "Nearest VRP", "Some Field");
     for (of, (symbol, title, under)) in [
         (WaypointKind::Intersection, int),
         (WaypointKind::Visual, vrp),
@@ -106,6 +109,27 @@ fn an_intersection_and_a_visual_point_have_only_the_way() {
         let beside = |mean: [f32; 2]| (ident.y..ident.bottom()).contains(&mean[1]);
         let mut symbols = page.fills.iter().filter(|fill| beside(fill.mean));
         assert!(symbols.any(|fill| fill.colour == symbol), "{title}");
+    }
+}
+
+/// Fig. 12-11: a triangle in a ring of seven dashes, one of them at the top.
+#[test]
+fn a_visual_point_has_a_broken_ring_round_its_triangle() {
+    let page = ink(&listed(kind(WaypointKind::Visual)));
+    let orange = |shapes: &[Shape]| -> Vec<[f32; 2]> {
+        let own = shapes.iter().filter(|shape| shape.colour == ORANGE);
+        own.map(|shape| shape.mean).collect()
+    };
+    let (triangles, dashes) = (orange(&page.fills), orange(&page.strokes));
+    assert_eq!((triangles.len(), dashes.len()), (3, 21));
+    for (middle, ring) in triangles.iter().zip(dashes.chunks(7)) {
+        let [x, y] = *middle;
+        for dash in ring {
+            let away = (dash[0] - x).hypot(dash[1] - y);
+            assert!((away - 10.0).abs() < 0.3, "{away}");
+        }
+        let top = ring.iter().min_by(|a, b| a[1].total_cmp(&b[1])).unwrap();
+        assert!((top[0] - x).abs() < 0.1 && top[1] < y);
     }
 }
 

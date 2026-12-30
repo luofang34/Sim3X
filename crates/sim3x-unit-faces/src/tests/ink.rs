@@ -206,6 +206,16 @@ impl Ink {
                     let round = Rect::new(cx - r, cy - r, 2.0 * r, 2.0 * r);
                     self.shape(mode, &corners(round), pen);
                 }
+                Cmd::Arc {
+                    cx,
+                    cy,
+                    r,
+                    start,
+                    sweep,
+                } => {
+                    let on = |angle: f32| [cx + r * angle.cos(), cy + r * angle.sin()];
+                    self.stroke(&[start, start + sweep / 2.0, start + sweep].map(on), pen);
+                }
                 Cmd::Save => saved.push(pen),
                 Cmd::Restore => pen = saved.pop().unwrap(),
                 Cmd::Translate { x, y } => pen.origin = pen.at([x, y]),
