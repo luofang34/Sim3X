@@ -31,6 +31,7 @@ impl Stations {
         let page = page.or(self.user(unit, fms, db).map(PageAnswer::User));
         let page = page.or(self.procedures(unit, db).map(PageAnswer::Procedures));
         let page = page.or(self.pointed(unit, suite, db).map(PageAnswer::Pointed));
+        let page = page.or(stack.plan_in_change().map(PageAnswer::Edited));
         (page, found)
     }
 }

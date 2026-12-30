@@ -14,7 +14,7 @@ use sim3x_navigator::{
 use super::*;
 use crate::Area;
 
-fn spot(at: LatLon) -> Spot {
+pub(super) fn spot(at: LatLon) -> Spot {
     Spot {
         latitude: Latitude::new(at.lat_deg).unwrap(),
         longitude: Longitude::new(at.lon_deg).unwrap(),
@@ -35,23 +35,36 @@ fn space(name: &str, middle: LatLon) -> Airspace {
 }
 
 impl Planning {
-    /// With the map on the screen, whose scale is four miles long.
     fn mapping() -> Self {
-        let mut planning = Self::new();
-        planning.touch(Touch::Back);
-        planning.touch(Touch::Home(HomeKey::Map));
+        Self::new().with_map()
+    }
+
+    /// With the map on the screen, whose scale is four miles long.
+    pub(super) fn with_map(mut self) -> Self {
+        self.touch(Touch::Back);
+        self.touch(Touch::Home(HomeKey::Map));
         // With a plan the map has chosen a range itself.
-        while planning.scale_nm() > 4.0 {
-            planning.touch(Touch::Map(MapTouch::Zoom(Zoom::In)));
+        while self.scale_nm() > 4.0 {
+            self.touch(Touch::Map(MapTouch::Zoom(Zoom::In)));
         }
-        while planning.scale_nm() < 4.0 {
-            planning.touch(Touch::Map(MapTouch::Zoom(Zoom::Out)));
+        while self.scale_nm() < 4.0 {
+            self.touch(Touch::Map(MapTouch::Zoom(Zoom::Out)));
         }
-        planning
+        self
+    }
+
+    /// With the map zoomed back to four miles.
+    pub(super) fn zoom_to_four(&mut self) {
+        while self.scale_nm() > 4.0 {
+            self.touch(Touch::Map(MapTouch::Zoom(Zoom::In)));
+        }
+        while self.scale_nm() < 4.0 {
+            self.touch(Touch::Map(MapTouch::Zoom(Zoom::Out)));
+        }
     }
 
     /// How long the scale of the map is.
-    fn scale_nm(&self) -> f64 {
+    pub(super) fn scale_nm(&self) -> f64 {
         match self.page() {
             PageView::Map(MapView::Shown(page)) => page.range.nautical_miles(),
             page => panic!("{page:?}"),
@@ -63,7 +76,7 @@ impl Planning {
         self.at().moved(course_deg, nm)
     }
 
-    fn pan(&mut self, touch: PanTouch) {
+    pub(super) fn pan(&mut self, touch: PanTouch) {
         self.touch(Touch::Map(MapTouch::Pan(touch)));
     }
 

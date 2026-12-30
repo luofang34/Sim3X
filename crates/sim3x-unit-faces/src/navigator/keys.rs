@@ -8,6 +8,9 @@ use super::parallel;
 use super::signs::{direct, from_to, symbol};
 use crate::faces::bold;
 
+/// How much room the symbol of a waypoint has at the right of its key.
+const MARK: f32 = 36.0;
+
 /// The look of a key.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum Look {
@@ -23,6 +26,8 @@ pub(super) enum Look {
     Value(String, String),
     /// The same with a waypoint, and the symbol of what it is.
     Waypoint(String, Waypoint),
+    /// The name of a waypoint, and beside it the symbol of what it is.
+    Ident(Waypoint),
     /// A name, and under it the points at which something begins and ends, and whether that is all
     /// of the plan.
     FromTo(&'static str, [PointName; 2], bool),
@@ -50,6 +55,8 @@ pub(super) enum Sign {
     DirectHold,
     /// A course beside the plan.
     Parallel,
+    /// The way back.
+    Undo,
 }
 
 /// The way an arrow points.
@@ -135,6 +142,10 @@ impl Key {
                 let at = pt(rect.right() - 15.0, rect.y + rect.h * 0.68);
                 symbol(ui.canvas, at, waypoint.kind);
             }
+            Look::Ident(waypoint) => {
+                ui.button_body(rect, look);
+                ident(ui.canvas, rect, text.coloured(ink), waypoint);
+            }
             Look::FromTo(name, names, is_whole) => {
                 ui.setting(rect, name, "", look, ());
                 let [_, lower] = Ui::<()>::name_and_value(rect);
@@ -171,16 +182,28 @@ impl Key {
             }
             Look::Titled(title, below) => {
                 ui.button_body(rect, look);
-                let left = rect.x + 10.0;
-                let title_at = pt(left, rect.y + rect.h * 0.34);
-                let style = text.coloured(ink).left();
-                ui.canvas.text_fitted(title_at, style, rect.w - 20.0, title);
-                let below_at = pt(left, rect.y + rect.h * 0.74);
-                let small = bold(PageCaps::SMALL, Theme::LABEL).left();
-                ui.canvas.text_fitted(below_at, small, rect.w - 20.0, below);
+                titled(ui.canvas, rect, text.coloured(ink), [title, below]);
             }
         }
     }
+}
+
+/// The name of a waypoint on the key at `rect`, and its symbol at the right of that.
+fn ident(canvas: &mut Canvas<'_>, rect: Rect, style: Text, waypoint: &Waypoint) {
+    let (words, mark) = rect.split_left(rect.w - MARK);
+    let at = pt(words.right(), rect.centre().y);
+    canvas.text_fitted(at, style.right(), words.w - 8.0, waypoint.ident.as_str());
+    symbol(canvas, mark.centre(), waypoint.kind);
+}
+
+/// A name at the left of the key at `rect`, and more words under it.
+fn titled(canvas: &mut Canvas<'_>, rect: Rect, style: Text, [title, below]: [&str; 2]) {
+    let (left, room) = (rect.x + 10.0, rect.w - 20.0);
+    let title_at = pt(left, rect.y + rect.h * 0.34);
+    canvas.text_fitted(title_at, style.left(), room, title);
+    let below_at = pt(left, rect.y + rect.h * 0.74);
+    let small = bold(PageCaps::SMALL, Theme::LABEL).left();
+    canvas.text_fitted(below_at, small, room, below);
 }
 
 /// A value under its name on the key at `rect`, which `works` or is dead. A long one can have two
@@ -229,8 +252,29 @@ fn signed(canvas: &mut Canvas<'_>, rect: Rect, sign: Sign, word: &str, works: bo
             canvas.text_fitted(pt(x - 10.0, y), style.left(), 60.0, "Hold");
         }
         Sign::Parallel => parallel::sign(canvas, above.centre()),
+        Sign::Undo => way_back(canvas, above.centre(), colour),
     }
     canvas.text_fitted(below.centre(), style, rect.w - 8.0, word);
+}
+
+/// An arrow that goes round `centre`, back to where it began.
+fn way_back(canvas: &mut Canvas<'_>, centre: Point, colour: sim_glass::Rgba8) {
+    const REACH: [f32; 2] = [18.0, 12.5];
+    const STEPS: u8 = 24;
+    let [wide, high] = REACH;
+    // From the right over the top to the foot, where its head is.
+    let ends = (0..=STEPS).map(|step| {
+        let angle = (110.0 - 290.0 * f32::from(step) / f32::from(STEPS)).to_radians();
+        pt(centre.x + wide * angle.sin(), centre.y - high * angle.cos())
+    });
+    canvas.path(&ends.collect::<Vec<Point>>(), 4.0, colour);
+    let foot = pt(centre.x, centre.y + high);
+    let head = [
+        pt(foot.x, foot.y - 7.5),
+        pt(foot.x + 14.0, foot.y),
+        pt(foot.x, foot.y + 7.5),
+    ];
+    canvas.polygon(&head, colour);
 }
 
 /// An arrow head round `centre`.

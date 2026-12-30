@@ -2,7 +2,7 @@
 
 use crate::info::Facts;
 use crate::inputs::Inputs;
-use crate::map::Pointed;
+use crate::map::{PlanInChange, Pointed};
 use crate::plan::{Airways, Places, Preview};
 use crate::procedures::ProcedureAnswer;
 use crate::stations::Answer;
@@ -32,6 +32,8 @@ pub enum PageAnswer {
     Procedures(ProcedureAnswer),
     /// To [`Navigator::asks_pointed`](crate::Navigator::asks_pointed).
     Pointed(Pointed),
+    /// To [`Navigator::asks_edited`](crate::Navigator::asks_edited).
+    Edited(PlanInChange),
 }
 
 impl Inputs {
@@ -87,6 +89,13 @@ impl Inputs {
     pub(crate) const fn pointed(&self) -> Option<&Pointed> {
         match &self.page {
             Some(PageAnswer::Pointed(answer)) => Some(answer),
+            _ => None,
+        }
+    }
+
+    pub(crate) const fn in_change(&self) -> Option<&PlanInChange> {
+        match &self.page {
+            Some(PageAnswer::Edited(answer)) => Some(answer),
             _ => None,
         }
     }

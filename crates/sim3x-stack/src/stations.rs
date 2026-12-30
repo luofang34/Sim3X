@@ -34,7 +34,7 @@ pub use map::{Area, MapRules};
 pub use second::SecondStations;
 
 pub(crate) use kinds::{cut, waypoint_kind};
-pub(crate) use own::place_of;
+pub(crate) use own::{place_of, place_on_earth};
 pub(crate) use places::{find, waypoint};
 
 /// How many of the nearest airports are looked at for a list. Not every one has a frequency.

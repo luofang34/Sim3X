@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use sim_glass::{Gesture, Point, TouchPhase, TouchTracker, pt};
-use sim3x_navigator::{PageView, Screen, Touch};
+use sim3x_navigator::{EditTouch, MapView, PageView, Screen, Touch};
 
 use super::slider::Listed;
 use super::{PLACE, map, touched};
@@ -36,23 +36,22 @@ impl NavigatorFingers {
             Gesture::Drag { start, at, by } => self.drag(screen, [start, at], by),
             Gesture::Down(at) => {
                 self.dragged = 0.0;
-                self.has_map = match screen {
-                    Screen::Page(view) => match &view.page {
-                        PageView::Map(page) => map::is_free(page, in_unit(at)),
-                        _ => false,
-                    },
-                    _ => false,
-                };
-                None
+                let at = in_unit(at);
+                let page = map_on(screen).filter(|page| map::is_free(page, at));
+                self.has_map = page.is_some();
+                map::held(page?, at)
             }
-            Gesture::DragEnd { .. }
-            | Gesture::Release
-            | Gesture::Hold(_)
-            | Gesture::Pinch { .. } => {
-                self.dragged = 0.0;
-                None
+            Gesture::DragEnd { .. } => self.lifted(screen, EditTouch::Drop),
+            Gesture::Release | Gesture::Hold(_) | Gesture::Pinch { .. } => {
+                self.lifted(screen, EditTouch::LetGo)
             }
         }
+    }
+
+    /// The finger goes away. What it held of the plan on the map is dropped there, or stays.
+    fn lifted(&mut self, screen: &Screen, how: EditTouch) -> Option<Touch> {
+        self.dragged = 0.0;
+        map::lifted(map_on(screen).filter(|_| self.has_map)?, how)
     }
 
     /// The map goes with the finger, and the slider in its menu stands where the finger is. A list
@@ -64,7 +63,7 @@ impl NavigatorFingers {
         let [start, at] = ends.map(in_unit);
         if let PageView::Map(page) = &view.page {
             let touch = if self.has_map {
-                map::moved(page, by)
+                map::moved(page, at, by)
             } else {
                 map::slid(page, start, at)
             };
@@ -80,6 +79,17 @@ impl NavigatorFingers {
         }
         self.dragged -= rows / rows_for_a_pixel;
         Some(Touch::Drag(rows as i32))
+    }
+}
+
+/// The page with the map, or one that belongs to it.
+fn map_on(screen: &Screen) -> Option<&MapView> {
+    match screen {
+        Screen::Page(view) => match &view.page {
+            PageView::Map(page) => Some(page),
+            _ => None,
+        },
+        _ => None,
     }
 }
 

@@ -212,13 +212,6 @@ fn the_key_for_a_direct_course_takes_the_place_at_the_pointer() {
 }
 
 #[test]
-fn the_plan_cannot_be_changed_on_the_map_yet() {
-    let mut bench = pointing(spot(40.0, -75.2));
-    assert_eq!(pan(&mut bench, PanTouch::EditPlan), REFUSED);
-    assert_eq!(bench.view().notice, Some(Notice::NotAvailable));
-}
-
-#[test]
 fn without_a_position_there_is_no_map_to_move() {
     let mut bench = mapping();
     bench.inputs.satellites.report = None;

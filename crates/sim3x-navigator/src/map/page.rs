@@ -11,7 +11,7 @@ use crate::system::Setting;
 use crate::view::LINES_IN_VIEW;
 
 use super::setup::Held;
-use super::{MapItem, MapRange, MapSetup, MapTab, Pan, PanTouch, Zoom};
+use super::{EditTouch, Editing, MapItem, MapRange, MapSetup, MapTab, Pan, PanTouch, Zoom};
 
 choices!(
     /// A key of the page 'Map Overlays'. No figure has the whole page: their order is that of the
@@ -37,6 +37,8 @@ pub(crate) enum MapPage {
     Shown,
     /// It, moved by the crew (sec. 8.2).
     Panned(Pan),
+    /// It, with the plan that the crew changes on it (sec. 8.3.3).
+    Editing(Editing),
     /// Its menu (fig. 8-3).
     Menu,
     /// What lies over the ground.
@@ -76,6 +78,8 @@ pub enum MapTouch {
     Corner(usize),
     /// The map itself.
     Pan(PanTouch),
+    /// The map with the plan that is changed on it.
+    Edit(EditTouch),
 }
 
 impl Navigator {
@@ -85,10 +89,11 @@ impl Navigator {
         };
         match (shown, touch) {
             (_, MapTouch::Pan(touch)) => self.touch_pan(shown, touch),
-            (MapPage::Shown | MapPage::Panned(_), MapTouch::Menu) => {
+            (MapPage::Editing(page), MapTouch::Edit(touch)) => self.touch_edited(page, touch),
+            (MapPage::Shown | MapPage::Panned(_) | MapPage::Editing(_), MapTouch::Menu) => {
                 self.open_of_map(MapPage::Menu)
             }
-            (MapPage::Shown | MapPage::Panned(_), MapTouch::Zoom(zoom)) => {
+            (MapPage::Shown | MapPage::Panned(_) | MapPage::Editing(_), MapTouch::Zoom(zoom)) => {
                 let range = self.zoomed(zoom).ok_or(Refused::KeyInhibited)?;
                 self.session.map.zoom(range);
                 Ok(())
