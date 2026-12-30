@@ -22,6 +22,10 @@ const PERIOD_S: f64 = 43_082.05;
 const SIDEREAL_DAY_S: f64 = 86_164.1;
 /// Below this elevation the receiver does not use a satellite, degrees.
 const MASK_DEG: f64 = 7.5;
+/// How strong a satellite on the horizon is, dB-Hz, and how much more one overhead. Assumed, and
+/// about what the receiver of Simulate makes of the power that IS-GPS-200 states.
+const LOWEST_DB_HZ: f64 = 38.0;
+const HIGHER_DB: f64 = 8.0;
 
 /// The satellites above the horizon of a receiver that has a `fix` at the time `utc_s`, in order
 /// of their numbers.
@@ -44,7 +48,7 @@ pub(super) fn in_view(fix: &GpsFix, utc_s: f64) -> Vec<Satellite> {
             prn: index + 1,
             elevation_deg: elevation_deg as f32,
             azimuth_deg: east.atan2(north).to_degrees().rem_euclid(360.0) as f32,
-            signal_db_hz: Some((12.5 + 35.0 * elevation.sin()) as f32),
+            signal_db_hz: Some((LOWEST_DB_HZ + HIGHER_DB * elevation.sin()) as f32),
             reception: if is_high_enough {
                 Reception::Used
             } else {
