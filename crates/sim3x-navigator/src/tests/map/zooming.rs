@@ -94,9 +94,30 @@ fn it_takes_over_again_in_the_air() {
     leads(&mut bench, 30.0);
     zoom(&mut bench, Zoom::In).unwrap();
     bench.wait(STEP_S);
-    assert_eq!(range(&bench), ("10 NM", false));
+    assert_eq!(range(&bench), ("0.75 NM", false));
     flies(&mut bench, 120.0, 60.0);
     assert_eq!(range(&bench), ("15 NM", true));
+}
+
+#[test]
+fn on_the_ground_it_shows_the_taxiways() {
+    let mut bench = mapping();
+    flies(&mut bench, 120.0, 5.0);
+    assert_eq!(range(&bench), ("1 NM", true), "without a plan too");
+    leads(&mut bench, 30.0);
+    assert_eq!(range(&bench), ("1 NM", true));
+    assert!(shown(&bench).shows.grounds());
+    flies(&mut bench, 120.0, 60.0);
+    assert_eq!(range(&bench), ("15 NM", true));
+    assert!(!shown(&bench).shows.grounds());
+    let mut kept = bench.unit.memory();
+    kept.settings.map.aviation.taxiways = None;
+    let inputs = bench.inputs;
+    bench = Bench::of(kept, setup());
+    bench.inputs = inputs;
+    bench.touch(Touch::Home(HomeKey::Map)).unwrap();
+    flies(&mut bench, 120.0, 5.0);
+    assert_eq!(range(&bench), ("15 NM", true), "it shows none");
 }
 
 #[test]

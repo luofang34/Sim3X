@@ -194,9 +194,8 @@ impl MapItem {
                     | OwnItem::TopoScale
                     | OwnItem::Obstacles
                     | OwnItem::Wires
-            ) | Self::Aviation(
-                AviationItem::Taxiways | AviationItem::Airspace | AviationItem::Restrictions
-            ) | Self::Land(LandItem::States)
+            ) | Self::Aviation(AviationItem::Airspace | AviationItem::Restrictions)
+                | Self::Land(LandItem::States)
         )
     }
 

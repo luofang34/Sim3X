@@ -17,6 +17,7 @@ use crate::OnMap;
 use crate::navigator::{ACTIVE, MAP};
 
 mod corners;
+pub(super) mod grounds;
 mod menu;
 pub(super) mod near;
 pub(super) mod pan;
@@ -161,6 +162,8 @@ pub(super) fn shots() -> Shots {
         ("moved", pan::moved_to(1)),
         ("moved_to_airspace", pan::moved_to(2)),
         ("moved_to_nothing", pan::moved_to(0)),
+        ("taxiing", grounds::taxiing()),
+        ("moved_to_hot_spot", grounds::at_hot_spot()),
         ("airspaces", zoomed(near::surrounded(|_| {}), Zoom::Out, 2)),
     ];
     let shots = shots.map(|(name, bench)| (format!("map_{name}"), bench));

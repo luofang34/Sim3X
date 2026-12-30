@@ -52,7 +52,7 @@ use sim_glass::{Canvas, Rect, pt};
 use sim3x_navigator::{PageView, Screen, Touch, View};
 
 pub use finger::NavigatorFingers;
-pub use map::{Nearby, OnMap};
+pub use map::{Chosen, Nearby, OnMap};
 pub(crate) use map::{chart, ground};
 
 use keys::Key;

@@ -14,10 +14,10 @@ use crate::NavigatorFingers;
 const CHOSEN: Rgba8 = Rgba8::rgb(255, 190, 255);
 const UNDER: Rgba8 = Rgba8::rgb(68, 68, 68);
 /// The right edge of the keys that lie over the map meanwhile.
-const KEYS_END: f32 = 189.0;
+pub(super) const KEYS_END: f32 = 189.0;
 
 /// The answer to `asked` where `count` things lie: a waypoint 4 miles to the north-east of the
-/// aircraft, and an airspace round that.
+/// aircraft, an airspace round that, and a hot spot.
 pub(in super::super) fn told(asked: Pointing, count: usize) -> Pointed {
     let at = LatLon::new(asked.at.latitude.get(), asked.at.longitude.get());
     let things = [
@@ -32,6 +32,7 @@ pub(in super::super) fn told(asked: Pointing, count: usize) -> Pointed {
             switch: Some(Airspace::ClassB),
             limits_ft: [4_000.0, 10_000.0],
         }),
+        MapThing::HotSpot(Text::new("HS 2").unwrap()),
     ];
     Pointed {
         asked,
@@ -42,7 +43,7 @@ pub(in super::super) fn told(asked: Pointing, count: usize) -> Pointed {
     }
 }
 
-fn place(at: LatLon) -> Waypoint {
+pub(super) fn place(at: LatLon) -> Waypoint {
     Waypoint {
         ident: Text::EMPTY,
         kind: WaypointKind::User,
@@ -51,7 +52,7 @@ fn place(at: LatLon) -> Waypoint {
     }
 }
 
-fn shown(screen: &Screen) -> Option<&MapPageView> {
+pub(super) fn shown(screen: &Screen) -> Option<&MapPageView> {
     match screen {
         Screen::Page(view) => match &view.page {
             PageView::Map(MapView::Shown(page)) => Some(page),
@@ -61,13 +62,13 @@ fn shown(screen: &Screen) -> Option<&MapPageView> {
     }
 }
 
-/// Whether the pointer on the `screen` has chosen an airspace.
-pub(in super::super) fn is_over_airspace(screen: &Screen) -> bool {
-    let pan = shown(screen).and_then(|page| page.pan);
-    matches!(
-        pan.and_then(|pan| pan.key),
-        Some(PanKey::Info(MapThing::Airspace(_)))
-    )
+/// What the pointer on the `screen` has chosen.
+pub(in super::super) fn thing(screen: &Screen) -> Option<MapThing> {
+    let pan = shown(screen)?.pan?;
+    match pan.key? {
+        PanKey::Info(thing) => Some(thing),
+        PanKey::Create => None,
+    }
 }
 
 /// What tells one state of the moved map from another.
@@ -75,6 +76,7 @@ pub(super) fn kind(pan: &PanView) -> &'static str {
     match pan.key {
         Some(PanKey::Info(MapThing::Waypoint(_))) => "_moved",
         Some(PanKey::Info(MapThing::Airspace(_))) => "_moved_airspace",
+        Some(PanKey::Info(MapThing::HotSpot(_))) => "_moved_hot_spot",
         Some(PanKey::Create) => "_moved_free",
         None => "_moved_unknown",
     }

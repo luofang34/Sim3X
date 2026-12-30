@@ -68,9 +68,7 @@ fn navigator(faces: &mut UnitFaces, asked: Asked<'_>) -> Result<Option<UnitFrame
         points: sim3x_flight_chart::points(flown).collect(),
         known: &known,
         near: around::near(stations, suite, &sight, &main_course),
-        chosen: stations
-            .airspace_at_pointer()
-            .map(sim3x_flight_chart::airspace),
+        chosen: stations.area_at_pointer().map(around::chosen),
         levels_off: sim3x_flight_chart::levels_off(suite),
         is_lost: asked.is_lost,
     };
