@@ -2,14 +2,16 @@
 //! with the pilot's guide.
 //!
 //! `SIM3X_FRAMES` names the folder they go to; `sim3x-display` draws the pictures. A page whose
-//! host has the ground ahead has a picture of it beside its frame.
+//! host has the ground ahead has a picture of it beside its frame. `SIM3X_MAPS` says how the maps
+//! are: `night`, `white` for the white ground of a chart for flight by instruments, or both. Without
+//! it they are as the aircraft comes.
 
 use std::path::PathBuf;
 
-use sim_glass::{FaceId, Faces};
+use sim_glass::{FaceId, Faces, MapContent};
 use sim3x_avionics::Command;
 use sim3x_avionics::command::Setting;
-use sim3x_avionics::suite::settings::Settings;
+use sim3x_avionics::suite::settings::{ColourMode, MapType, Settings};
 
 use super::crew::Crew;
 use super::ink::{Ink, Word};
@@ -103,6 +105,20 @@ pub(super) fn map_setup(crew: &mut Crew, tab: usize) {
     crew.pass(0.5);
 }
 
+/// Colours the maps for the night, or grounds them in white, where `ways` say so.
+fn coloured(crew: &mut Crew, ways: &str) {
+    if ways.contains("night") {
+        let mut display = settings(crew).display;
+        display.map_colours = ColourMode::Night;
+        display.chart_colours = ColourMode::Night;
+        crew.flier.send(Command::Set(Setting::Display(display)));
+    }
+    if ways.contains("white") {
+        set_map(crew, |map| map.map_type = MapType::Ifr);
+    }
+    crew.look();
+}
+
 fn settings(crew: &Crew) -> Settings {
     crew.flier.suite.settings.clone()
 }
@@ -117,12 +133,35 @@ fn every_page_of_the_album_has_all_the_rims_it_asks_for() {
     }
 }
 
+/// So that no picture of the album is only thought to be one by night or on white.
+#[test]
+fn the_maps_of_the_album_can_be_by_night_and_on_white() {
+    let detail = |ways| {
+        let mut crew = Crew::aboard();
+        coloured(&mut crew, ways);
+        show(&mut crew, "20-map");
+        crew.look();
+        let mut maps = crew.frame().sheets.iter().flat_map(|sheet| &sheet.maps);
+        let content = maps.find_map(|map| match &map.content {
+            MapContent::TopDown(ground) => Some(ground.detail),
+            _ => None,
+        });
+        content.map(|detail| (detail.night, detail.white)).unwrap()
+    };
+    assert_eq!(detail(""), (false, false));
+    assert_eq!(detail("night"), (true, false));
+    assert_eq!(detail("white"), (false, true));
+    assert_eq!(detail("night white"), (true, true));
+}
+
 #[test]
 #[ignore = "writes frames for pictures to look at"]
 fn write_frames() {
     let folder = PathBuf::from(std::env::var_os("SIM3X_FRAMES").unwrap());
+    let maps = std::env::var("SIM3X_MAPS").unwrap_or_default();
     for (name, act) in SHOTS.concat() {
         let mut crew = Crew::aboard();
+        coloured(&mut crew, &maps);
         act(&mut crew);
         crew.look();
         let frame = postcard::to_stdvec(crew.frame()).unwrap();
