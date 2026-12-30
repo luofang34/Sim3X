@@ -48,7 +48,7 @@ pub(super) fn draw(
     ground(p, view, &map, &products)?;
     let foot = features::left_h(view, rect.w);
     let ages = Ages::of(view, &map, &products, foot, p.buffers.faces());
-    let room = layers::Room::beside(view, &map, super::map::plate_of(p, ages.as_ref()));
+    let room = layers::room_beside(view, &map, super::map::plate_of(p, ages.as_ref()));
     p.scene(|ui| {
         ui.clip(rect, |ui| areas(ui.canvas, view, &map, &products));
     })?;

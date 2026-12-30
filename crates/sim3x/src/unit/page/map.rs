@@ -42,7 +42,7 @@ pub(super) fn draw(
         return Ok(None);
     }
     let ages = ages(p, view, &map, foot(view, area.w));
-    let mut room = layers::Room::before_names(view, &map, plate_of(p, ages.as_ref()));
+    let mut room = layers::room_before_names(view, &map, plate_of(p, ages.as_ref()));
     under(p, view, &map, &mut room)?;
     p.scene(|ui| ui.clip(area, |ui| layers::view_ahead(ui.canvas, view, &map)))?;
     over(p, view, &map, &mut room)?;
@@ -107,7 +107,7 @@ pub(super) fn ground_and_symbols(
     ages: Option<&Ages>,
 ) -> Result<(), GlassError> {
     let covered = plate_of(p, ages);
-    let room = &mut layers::Room::before_names(view, map, covered);
+    let room = &mut layers::room_before_names(view, map, covered);
     under(p, view, map, room)?;
     over(p, view, map, room)
 }
@@ -145,7 +145,7 @@ fn under(
         &[]
     };
     let altitudes = layers::altitude_places(labelled, room);
-    room.name_airports(view, map);
+    layers::name_airports(room, view, map);
     p.keeping(Keep::Less, |p| {
         p.scene(|ui| ui.clip(map.rect, |ui| layers::airways(ui.canvas, view, map, room)))
     })?;
@@ -229,7 +229,7 @@ pub(crate) fn small(
             }
         });
     })?;
-    let room = layers::Room::on(view, map);
+    let room = layers::room(view, map);
     layers::points(p, view, map, &room)?;
     p.scene(|ui| ui.clip(map.rect, |ui| layers::plan(ui.canvas, view, map, &room)))?;
     moving(p, view, map)

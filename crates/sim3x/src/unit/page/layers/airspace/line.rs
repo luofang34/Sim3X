@@ -2,7 +2,7 @@
 
 use sim_glass::Rgba8;
 
-use sim3x_avionics::navdata::AirspaceClass;
+use avionics_base::navdata::AirspaceClass;
 
 use super::super::super::super::symbols::Ground;
 use super::super::super::chart_frame::Pattern;

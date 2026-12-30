@@ -4,10 +4,9 @@ mod line;
 
 use sim_glass::{Canvas, MapProjection, PageCaps, Point, Rect, Rgba8, Theme, pt};
 
-use sim3x_avionics::navdata::{Airspace, AirspaceClass};
+use avionics_base::earth::LatLon;
+use avionics_base::navdata::AirspaceClass;
 
-use super::super::super::View;
-use super::super::super::detail::Shows;
 use super::super::super::style::bold;
 use super::super::super::symbols::Ground;
 use super::super::chart_frame::{Across, TEES_PX, across, patterned, tees, toothed};
@@ -26,10 +25,23 @@ const LABEL_PX: [f32; 2] = [36.0, 38.0];
 /// The edge round their letters and lines, pixels.
 const RIM_PX: f32 = 1.6;
 
+/// An airspace, lent for one picture.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Airspace<'a> {
+    /// What kind it is.
+    pub(crate) class: AirspaceClass,
+    /// Floor above mean sea level, feet; zero at the surface.
+    pub(crate) floor_ft: f64,
+    /// Ceiling above mean sea level, feet.
+    pub(crate) ceiling_ft: f64,
+    /// Its outline, not closed.
+    pub(crate) outline: &'a [LatLon],
+}
+
 /// An airspace as it falls on a map.
 #[derive(Debug, Clone)]
 pub(crate) struct Laid<'a> {
-    space: &'a Airspace,
+    space: Airspace<'a>,
     /// Its outline, closed.
     points: Vec<Point>,
     /// The aircraft is far above or below it.
@@ -137,22 +149,23 @@ impl Laid<'_> {
     }
 }
 
-/// The airspaces that may show on `map`, those that concern the aircraft last.
-pub(crate) fn airspaces<'a>(view: &View<'a>, map: &MapProjection) -> Vec<Laid<'a>> {
-    let suite = view.suite;
-    let altitude = suite.flight.altitude_ft;
-    let altitude = altitude.or(suite.sensed.gps.and_then(|fix| fix.altitude_ft));
-    let altitude = altitude.filter(|_| Shows::on(view, map).sorts_airspace());
+/// Those of the airspaces `spaces` that may show on `map`, those that concern an aircraft at
+/// `altitude_ft` last; without that they all do.
+pub(crate) fn airspaces<'a>(
+    map: &MapProjection,
+    spaces: impl Iterator<Item = Airspace<'a>>,
+    altitude_ft: Option<f64>,
+) -> Vec<Laid<'a>> {
     let mut laid = Vec::new();
-    for space in &view.cache.around.airspaces {
-        let mut points = traced(map, &space.outline);
+    for space in spaces {
+        let mut points = traced(map, space.outline);
         if points.len() < 3 || !may_show(&points, map.rect) {
             continue;
         }
         points.extend(points.first().copied());
         let far =
             |ft: f64| ft < space.floor_ft - CONCERNS_FT || ft > space.ceiling_ft + CONCERNS_FT;
-        let faint = altitude.is_some_and(far);
+        let faint = altitude_ft.is_some_and(far);
         laid.push(Laid {
             space,
             points,

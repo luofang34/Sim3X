@@ -3,7 +3,7 @@
 
 use sim_glass::{Canvas, Lost, MapProjection, PageCaps, Rect, Theme, pt};
 
-use sim3x_avionics::Suite;
+use avionics_base::earth::LatLon;
 
 use super::super::super::style::bold;
 use super::super::super::symbols;
@@ -39,21 +39,16 @@ pub(crate) fn map(c: &mut Canvas<'_>, rect: Rect) {
     crossed(c, above.inset(edge), ON_PAGE);
 }
 
-/// The aircraft where it was last known to be, crossed out, with the name of what is
-/// missing.
-pub(super) fn draw(c: &mut Canvas<'_>, suite: &Suite, map: &MapProjection) {
-    let Some(last) = suite.flight.last_fix else {
-        return;
-    };
-    let at = map.project(last.at.lat_deg, last.at.lon_deg);
+/// The aircraft `at` the place where it was last known to be, its nose toward `nose_deg` true,
+/// crossed out, with the name of what is missing.
+pub(crate) fn aircraft(c: &mut Canvas<'_>, map: &MapProjection, at: LatLon, nose_deg: f64) {
+    let at = map.project(at.lat_deg, at.lon_deg);
     if !map.rect.contains(at) {
         return;
     }
-    let heading = suite.sensed.attitude.and_then(|a| a.heading_deg);
-    let nose = heading.map_or(last.track_deg, |deg| deg + suite.flight.variation_deg);
     let square = Rect::centred(at, HALF * 2.0, HALF * 2.0);
     c.lost(square, Lost::ON_GROUND, |c| {
-        symbols::ownship(c, at, map.screen_angle(nose), 18.0);
+        symbols::ownship(c, at, map.screen_angle(nose_deg), 18.0);
     });
     let style = bold(PageCaps::TITLE, Theme::YELLOW);
     c.rimmed_text(at, style, (1.5, Theme::BLACK), "GPS");

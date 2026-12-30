@@ -5,10 +5,9 @@ use std::collections::BTreeMap;
 
 use sim_glass::{MapProjection, PageCaps, Point, Rect, pt};
 
-use sim3x_avionics::navdata::{AirportMark, AirportSize, PointKind, Site, Usage};
+use avionics_base::navdata::{AirportMark, AirportSize, PointKind, Site, Usage};
 
-use super::super::super::View;
-use super::super::super::detail::Shows;
+use super::super::super::symbols::Ground;
 use super::Room;
 
 /// Letters a line of a name has at most, unless a single word has more.
@@ -30,6 +29,27 @@ const LEAST_WIDE: f32 = 34.0;
 pub(super) const NAVAID_CAP: f32 = PageCaps::SMALL;
 pub(super) const PLACE_CAP: f32 = PageCaps::UNIT;
 
+/// How the points of a map are lettered.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Letters {
+    /// What they stand on.
+    pub(crate) ground: Ground,
+    /// How large the crew wants those beside airports and visual reporting points, of the size
+    /// that they have by themselves.
+    pub(crate) airports: f32,
+    /// The same of those beside all other points.
+    pub(crate) others: f32,
+}
+
+impl Letters {
+    const fn factor(&self, kind: PointKind) -> f32 {
+        match kind {
+            PointKind::Airport | PointKind::VisualPoint => self.airports,
+            _ => self.others,
+        }
+    }
+}
+
 /// The height of the identifier of an airport: the more matters, the higher.
 pub(super) fn airport_cap(mark: &AirportMark) -> f32 {
     if mark.usage == Usage::Private || mark.site == Site::Heliport {
@@ -43,8 +63,8 @@ pub(super) fn airport_cap(mark: &AirportMark) -> f32 {
 
 /// `cap` as the pilot wants the letters beside a point of `kind`: the height of the table
 /// nearest to it. None is smaller than the names.
-pub(super) fn chosen(shows: &Shows, kind: PointKind, cap: f32) -> f32 {
-    let wanted = cap * shows.text(kind).factor();
+pub(super) fn chosen(letters: &Letters, kind: PointKind, cap: f32) -> f32 {
+    let wanted = cap * letters.factor(kind);
     let off = |cap: &f32| (cap - wanted).abs();
     let caps = PageCaps::ALL.into_iter();
     let caps = caps.filter(|cap| *cap >= PageCaps::UNIT);
@@ -109,22 +129,21 @@ impl Name {
     }
 }
 
-/// The names there is a place for in `room`, by the identifiers of their airports. Each
-/// takes its place from those after it.
-pub(super) fn placed(
-    view: &View<'_>,
+/// The names of the airports `named` there is a place for in `room`, by the identifiers of their
+/// airports. Each takes its place from those after it.
+pub(super) fn placed<'a>(
     map: &MapProjection,
+    named: impl Iterator<Item = &'a AirportMark>,
+    letters: &Letters,
     room: &mut Room,
 ) -> BTreeMap<String, Name> {
-    let shows = Shows::on(view, map);
     let mut names = BTreeMap::new();
-    let marks = view.cache.around.marks.iter();
-    for mark in marks.filter(|mark| shows.airport_name(mark)) {
+    for mark in named {
         let point = &mark.point;
         let at = map.project(point.at.lat_deg, point.at.lon_deg);
         let caps = [airport_cap(mark), PageCaps::UNIT];
-        let [ident, letters] = caps.map(|cap| chosen(&shows, point.kind, cap));
-        let name = Name::of(&point.name, letters);
+        let [ident, under] = caps.map(|cap| chosen(letters, point.kind, cap));
+        let name = Name::of(&point.name, under);
         let foot = pt(at.x, at.y - super::points::AIRPORT_PX - AIRPORT_GAP);
         let plate = name.plate(foot, (&point.ident, ident));
         let shown = !name.lines.is_empty() && map.rect.contains(at);

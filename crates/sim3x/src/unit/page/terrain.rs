@@ -58,7 +58,7 @@ pub(super) fn draw(
         ui.hit(rect, Act::Map(MapAct::Look));
     })?;
     p.shade(rect, &layers::relief(suite, &map, &view.cache.relief))?;
-    let room = &mut layers::Room::on(view, &map);
+    let room = &mut layers::room(view, &map);
     p.keeping(Keep::Long, |p| layers::points(p, view, &map, room))?;
     p.scene(|ui| ui.clip(rect, |ui| layers::plan(ui.canvas, view, &map, room)))?;
     obstacle::draw(p, view, &map, room)?;

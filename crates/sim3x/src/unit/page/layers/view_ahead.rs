@@ -5,7 +5,7 @@ use sim_glass::{Canvas, MapProjection, pt};
 use super::super::super::View;
 use super::super::super::detail::Shows;
 use super::super::super::pfd;
-use super::super::chart_frame::{Pattern, patterned};
+use super::super::chart_frame::{VIEW_AHEAD, patterned};
 
 /// Width of the lines, light and dark by turns.
 const WIDE_PX: f32 = 2.0;
@@ -31,6 +31,6 @@ pub(crate) fn view_ahead(c: &mut Canvas<'_>, view: &View<'_>, map: &MapProjectio
         let to = pt(from.x + sin * far, from.y - cos * far);
         c.line(from, to, WIDE_PX, ground.edge());
         let ink = ground.ink();
-        patterned(c, map.rect, &[from, to], Pattern::VIEW_AHEAD, WIDE_PX, ink);
+        patterned(c, map.rect, &[from, to], VIEW_AHEAD, WIDE_PX, ink);
     }
 }

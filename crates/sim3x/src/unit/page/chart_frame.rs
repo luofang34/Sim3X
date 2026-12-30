@@ -5,7 +5,9 @@ mod arc;
 mod keys;
 mod strokes;
 
-use sim_glass::{MapContent, MapProjection, MapView, PageCaps, Rect, Rgba8, TopDownView, Ui, pt};
+use sim_glass::{
+    Canvas, MapContent, MapProjection, MapView, PageCaps, Point, Rect, Rgba8, TopDownView, Ui, pt,
+};
 
 use sim3x_avionics::Suite;
 use sim3x_avionics::earth::{FEET_PER_NM, LatLon, METRES_PER_NM, wrap_360};
@@ -15,6 +17,7 @@ use super::super::View;
 use super::super::act::{Act, MapAct, Page};
 use super::super::detail::Shows;
 use super::super::forms::rimmed_measured;
+use super::super::painter::SCREEN;
 use super::super::state::{BAR_PX, MapLook, nearest_range, north_is_set};
 use super::super::style::bold;
 use super::super::symbols::Ground;
@@ -23,13 +26,38 @@ use super::traffic;
 pub(crate) use arc::compass_arc;
 pub(crate) use keys::{INSET_KEYS_W, frame as frame_keys, inset_keys, zoom_buttons};
 pub(crate) use strokes::{
-    Across, Pattern, TEES_PX, across, dashed, dotted, patterned, tees, toothed, visible_length,
-    visible_middle,
+    Across, Pattern, TEES_PX, across, patterned, tees, toothed, visible_length, visible_middle,
 };
 
 /// How far down the map the aircraft stands when the way ahead is up, as a part of its
 /// height.
 const AHEAD: f32 = 0.68;
+
+/// The dashes between the two points of a measured distance.
+pub(crate) const MEASURED: Pattern = Pattern {
+    mark: 4.0,
+    step: 8.0,
+};
+/// Those of the sides of the synthetic view, page 262.
+pub(crate) const VIEW_AHEAD: Pattern = Pattern {
+    mark: 6.5,
+    step: 8.7,
+};
+/// Those round areas of weather, pages 206 and 207.
+pub(crate) const WEATHER: Pattern = Pattern {
+    mark: 6.4,
+    step: 11.7,
+};
+
+/// Draws a chain of lines in dashes.
+pub(crate) fn dashed(c: &mut Canvas<'_>, points: &[Point], width: f32, colour: Rgba8) {
+    patterned(c, SCREEN, points, Pattern::DASHES, width, colour);
+}
+
+/// Draws a chain of lines in dots.
+pub(crate) fn dotted(c: &mut Canvas<'_>, points: &[Point], width: f32, colour: Rgba8) {
+    patterned(c, SCREEN, points, Pattern::DOTS, width, colour);
+}
 
 /// How a map is framed.
 #[derive(Debug, Clone, Copy, PartialEq)]

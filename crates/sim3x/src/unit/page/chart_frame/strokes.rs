@@ -5,8 +5,6 @@
 
 use sim_glass::{Canvas, Point, Rect, Rgba8, pt};
 
-use super::super::super::painter::SCREEN;
-
 /// Points of one chain of teeth, fewer than a scene's longest line.
 const CHAIN_POINTS: usize = 480;
 
@@ -25,28 +23,13 @@ impl Pattern {
         mark: 9.0,
         step: 16.2,
     };
-    /// The dashes between the two points of a measured distance.
-    pub(crate) const MEASURED: Self = Self {
-        mark: 4.0,
-        step: 8.0,
-    };
     /// Those of the ring round where the reserve of fuel is left.
     pub(crate) const RESERVE: Self = Self {
         mark: 4.0,
         step: 9.0,
     };
-    /// Those of the sides of the synthetic view, page 262.
-    pub(crate) const VIEW_AHEAD: Self = Self {
-        mark: 6.5,
-        step: 8.7,
-    };
-    /// Those round areas of weather, pages 206 and 207.
-    pub(crate) const WEATHER: Self = Self {
-        mark: 6.4,
-        step: 11.7,
-    };
     /// Dots.
-    const DOTS: Self = Self {
+    pub(crate) const DOTS: Self = Self {
         mark: 3.6,
         step: 6.6,
     };
@@ -97,11 +80,6 @@ fn sides(points: &[Point]) -> impl Iterator<Item = Side> + '_ {
         .filter(|side| side.length > 0.0)
 }
 
-/// Draws a chain of lines in dashes.
-pub(crate) fn dashed(c: &mut Canvas<'_>, points: &[Point], width: f32, colour: Rgba8) {
-    patterned(c, SCREEN, points, Pattern::DASHES, width, colour);
-}
-
 /// Distance inside the viewport, so distant endpoints cannot exhaust the mark budget.
 pub(crate) fn visible_length(window: Rect, points: &[Point]) -> f32 {
     sides(points)
@@ -121,11 +99,6 @@ pub(crate) fn visible_middle(window: Rect, points: &[Point]) -> Option<Point> {
         left -= leaves - enters;
     }
     None
-}
-
-/// Draws a chain of lines in dots.
-pub(crate) fn dotted(c: &mut Canvas<'_>, points: &[Point], width: f32, colour: Rgba8) {
-    patterned(c, SCREEN, points, Pattern::DOTS, width, colour);
 }
 
 /// Draws what shows in `window` of a chain of lines in `pattern`. A line's ends stand out by

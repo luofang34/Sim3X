@@ -1,7 +1,7 @@
 //! Where arrows stand on a stroke, and where a line takes their place.
 
+use avionics_base::legs::Side;
 use sim_glass::Rect;
-use sim3x_avionics::legs::Side;
 
 use super::*;
 
@@ -40,36 +40,38 @@ fn turn(sweep_deg: f64) -> Segment {
     }
 }
 
-fn arrows(phase: Phase, piece: Segment) -> Stroke {
+fn arrows(phase: Phase, pieces: &[Segment]) -> Stroke<'_> {
     Stroke {
         mark: Mark::Arrows,
         phase,
-        pieces: vec![piece],
+        pieces,
     }
 }
 
-fn marks(map: &MapProjection, strokes: &[Stroke]) -> Vec<Mark> {
+fn marks(map: &MapProjection, strokes: &[Stroke<'_>]) -> Vec<Mark> {
     laid(map, strokes).map(|laid| laid.mark).collect()
 }
 
 /// The arrow at the end of a hold lies between those of its two sides.
 #[test]
 fn arrows_go_round_a_turn_only_where_they_do_not_touch() {
-    let round = [arrows(Phase::Active, turn(180.0))];
+    let half = [turn(180.0)];
+    let round = [arrows(Phase::Active, &half)];
     let [length, base] = ARROW_PX;
     let narrowest = f64::from(length + base) / 2.0;
     assert_eq!(marks(&map(narrowest + 0.1), &round), [Mark::Arrows]);
     assert_eq!(marks(&map(narrowest - 0.1), &round), [Mark::Line]);
     // What lies straight between two turns goes with them, and the dots stay dots.
+    let straight = [straight(4.0)];
     let between = Stroke {
         mark: Mark::Inbound,
-        ..arrows(Phase::Active, straight(4.0))
+        ..arrows(Phase::Active, &straight)
     };
     let dots = Stroke {
         mark: Mark::Dots,
-        ..arrows(Phase::Ahead, turn(180.0))
+        ..arrows(Phase::Ahead, &half)
     };
-    let leg = [round[0].clone(), between, dots];
+    let leg = [round[0], between, dots];
     assert_eq!(marks(&map(9.0), &leg), [Mark::Line, Mark::Line, Mark::Dots]);
 }
 
@@ -77,7 +79,8 @@ fn arrows_go_round_a_turn_only_where_they_do_not_touch() {
 #[test]
 fn arrows_on_a_straight_way_stay_however_small_the_map() {
     for px in [5.0, 9.0, 200.0] {
-        let way = [arrows(Phase::Active, straight(30.0 / px))];
+        let way = [straight(30.0 / px)];
+        let way = [arrows(Phase::Active, &way)];
         assert_eq!(marks(&map(px), &way), [Mark::Arrows], "{px}");
     }
 }
@@ -91,7 +94,8 @@ fn no_arrow_reaches_from_one_part_of_a_way_into_the_next() {
     let [step, _] = ARROW_STEP_PX;
     let mut lines = 0;
     for sweep_deg in 2..180 {
-        let stroke = [arrows(Phase::Ahead, turn(f64::from(sweep_deg)))];
+        let turn = [turn(f64::from(sweep_deg))];
+        let stroke = [arrows(Phase::Ahead, &turn)];
         let part = laid(&map, &stroke).next().unwrap();
         let whole: f32 = lengths(&part.way).sum();
         if part.mark == Mark::Line {
