@@ -32,7 +32,7 @@ fn looked_at(planning: &mut Planning, transition: &str) -> Preview {
     let line = line(planning).unwrap();
     planning.procedure(ProcedureTouch::Choose(line));
     planning.select(SelectionKey::Preview);
-    planning.bench.told.navigator.preview.unwrap()
+    planning.preview()
 }
 
 fn rows(preview: &Preview) -> Vec<PreviewRow> {
@@ -155,7 +155,7 @@ fn an_arrival_is_drawn_by_itself() {
     assert_eq!(planning.named_in_list(), ["COAST", "OTHER"]);
     planning.procedure(ProcedureTouch::Choose(0));
     planning.select(SelectionKey::Preview);
-    let preview = planning.bench.told.navigator.preview.unwrap();
+    let preview = planning.preview();
     assert_eq!(marks(&preview, false), ["COAST", "NEAR"]);
     assert_eq!(marks(&preview, true), [""; 0]);
 }
@@ -189,7 +189,7 @@ fn a_procedure_in_the_plan_has_a_row_before_its_points() {
     planning.select(SelectionKey::Load);
     planning.plan(PlanTouch::Menu);
     planning.plan(PlanTouch::Key(PlanKey::Preview));
-    let preview = planning.bench.told.navigator.preview.unwrap();
+    let preview = planning.preview();
     let rows = rows(&preview);
     let idents: Vec<_> = rows.iter().map(|row| row.ident.as_str()).collect();
     let approach = ["", "ALPHA", "INTER", "FINAL", "RW09", "MISSD"];

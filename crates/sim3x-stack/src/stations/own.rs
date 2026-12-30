@@ -8,16 +8,18 @@ use alloc::vec::Vec;
 use sim3x_avionics::earth::{LatLon, wrap_360};
 use sim3x_avionics::navdata::{NavDb, NavPoint, PointKind};
 use sim3x_avionics::regions;
+use sim3x_avionics::suite::Suite;
 use sim3x_avionics::suite::fms::{Fms, MAX_USER};
 use sim3x_lines::{Direction, Latitude, Longitude, Miles};
 use sim3x_navigator::{
     DraftPlace, FOUND, NEAREST_NM, Navigator, Place, PlaceParts, PlacedBy, PointName, Reference,
-    Spot, Text, USER_ROWS, UserAnswer, UserSearch, Waypoint,
+    Spot, Text, USER_ROWS, UserAnswer, UserSearch, UserStore, Waypoint,
 };
 
 use super::kinds::cut;
 use super::places::{place, seen_from, waypoint};
 use super::{Here, Stations};
+use crate::Stack;
 
 /// Among how many ranges the second one is looked for whose radial tells the place with that of
 /// the nearest, and how well the two have to cross, as the sine of the angle between them. Both
@@ -25,10 +27,28 @@ use super::{Here, Stations};
 const RANGES: usize = 12;
 const CROSS_WELL: f64 = 0.5;
 
+impl Stack {
+    /// How many waypoints of the crew the navigator has, and how many it can have. They are those
+    /// of the display.
+    #[must_use]
+    pub fn user_store(&self, suite: &Suite) -> Option<UserStore> {
+        self.navigator()?;
+        Some(UserStore {
+            count: suite.fms.user_points.len(),
+            room: MAX_USER,
+        })
+    }
+}
+
 impl Stations {
     /// The answer to what `unit` [wants to know](Navigator::asks_user) of the waypoints of the crew,
     /// which `fms` has.
-    pub fn user(&mut self, unit: &Navigator, fms: &Fms, db: &dyn NavDb) -> Option<UserAnswer> {
+    pub(crate) fn user(
+        &mut self,
+        unit: &Navigator,
+        fms: &Fms,
+        db: &dyn NavDb,
+    ) -> Option<UserAnswer> {
         let Some(search) = unit.asks_user() else {
             self.user = None;
             return None;
@@ -59,8 +79,6 @@ fn answer(search: UserSearch, fms: &Fms, db: &dyn NavDb) -> UserAnswer {
     let name = |point: &NavPoint| cut(&point.ident);
     let nothing = UserAnswer {
         search,
-        count: points.len(),
-        room: MAX_USER,
         ends: [PointName::EMPTY; 2],
         rows: [None; USER_ROWS],
         free: PointName::EMPTY,
@@ -70,7 +88,6 @@ fn answer(search: UserSearch, fms: &Fms, db: &dyn NavDb) -> UserAnswer {
         parts: None,
     };
     match search {
-        UserSearch::Count => nothing,
         UserSearch::List(from) => {
             let mut sorted: Vec<&NavPoint> = points.iter().collect();
             sorted.sort_by(|one, other| one.ident.as_str().cmp(other.ident.as_str()));

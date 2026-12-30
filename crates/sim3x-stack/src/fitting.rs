@@ -4,9 +4,8 @@ use serde::{Deserialize, Serialize};
 use sim3x_avionics::sensed::{NavSignal, Satellite, Standby};
 use sim3x_lines::SupplyInput;
 use sim3x_navigator::{
-    Airspaces, Airways, Answer, Catalog, CourseSource, Facts, Found, Leg, LegMore, LegsAsked,
-    Places, Plan, Preview, ProcedureAnswer, SATELLITES, SafeHeights, Sensors, SharedPlans, Sight,
-    SkyAsked, SkyTold, UserAnswer,
+    Airspaces, Catalog, CourseSource, Found, Leg, LegMore, LegsAsked, PageAnswer, Plan, SATELLITES,
+    SafeHeights, Sensors, SharedPlans, Sight, SkyAsked, SkyTold, UserStore,
 };
 use sim3x_second_radio::KnownStation;
 
@@ -94,9 +93,10 @@ pub struct ToNavigator {
     pub clock_utc_s: Option<f64>,
     /// The course that is selected at the display for its receiver, degrees.
     pub selected_course_deg: Option<f64>,
-    /// What its databases answer to [`Navigator::query`](sim3x_navigator::Navigator::query).
-    pub answer: Option<Answer>,
-    /// What they find under
+    /// The answer to what the page asks that it shows, which
+    /// [`Stations::page`](crate::Stations::page) gives.
+    pub page: Option<PageAnswer>,
+    /// What its databases find under
     /// [`Navigator::looks_up`](sim3x_navigator::Navigator::looks_up).
     pub found: [Option<Found>; 4],
     /// What it shows of its plan, which [`Stack::plan`](crate::Stack::plan) gives.
@@ -114,21 +114,9 @@ pub struct ToNavigator {
     /// What the needle of the display follows of it, which
     /// [`Stack::course_source`](crate::Stack::course_source) gives.
     pub course_source: Option<CourseSource>,
-    /// What its databases answer to [`Navigator::search`](sim3x_navigator::Navigator::search).
-    pub places: Option<Places>,
-    /// What they answer to
-    /// [`Navigator::airway_list`](sim3x_navigator::Navigator::airway_list).
-    pub airways: Option<Airways>,
-    /// The answer to [`Navigator::preview`](sim3x_navigator::Navigator::preview).
-    pub preview: Option<Preview>,
-    /// What they answer to [`Navigator::asks_about`](sim3x_navigator::Navigator::asks_about).
-    pub facts: Option<Facts>,
     /// The airspaces that it
     /// [watches](sim3x_navigator::Navigator::watches_airspaces).
     pub airspaces: Option<Airspaces>,
-    /// What its databases answer to
-    /// [`Navigator::asks_procedures`](sim3x_navigator::Navigator::asks_procedures).
-    pub procedure_answer: Option<ProcedureAnswer>,
     /// Magnetic variation where the aircraft is, degrees, east positive.
     pub variation_deg: Option<f64>,
     /// What the display tells it of its sensors, which
@@ -137,8 +125,8 @@ pub struct ToNavigator {
     /// What its databases tell while it
     /// [shows safe heights](sim3x_navigator::Navigator::shows_safe_heights).
     pub safe: SafeHeights,
-    /// The answer to [`Navigator::asks_user`](sim3x_navigator::Navigator::asks_user).
-    pub user: Option<UserAnswer>,
+    /// The waypoints of the crew, which [`Stack::user_store`](crate::Stack::user_store) gives.
+    pub user_store: Option<UserStore>,
 }
 
 impl ToNavigator {

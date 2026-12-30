@@ -5,8 +5,8 @@ use std::string::String;
 use sim3x_avionics::navdata::Ident;
 use sim3x_avionics::suite::fms::ParallelTrack;
 use sim3x_navigator::{
-    AirwayChoice, AirwayTouch, MapRange, PREVIEW_CORNERS, Preview, PreviewCorner, PreviewMark,
-    PreviewTouch,
+    AirwayChoice, AirwayTouch, MapRange, PREVIEW_CORNERS, PageAnswer, Preview, PreviewCorner,
+    PreviewMark, PreviewTouch,
 };
 
 use super::*;
@@ -18,8 +18,12 @@ impl Planning {
         self.preview()
     }
 
-    fn preview(&self) -> Preview {
-        self.bench.told.navigator.preview.unwrap()
+    /// The picture that the unit was told last.
+    pub(super) fn preview(&self) -> Preview {
+        match self.bench.told.navigator.page {
+            Some(PageAnswer::Preview(told)) => told,
+            other => panic!("{other:?}"),
+        }
     }
 }
 
@@ -206,6 +210,22 @@ fn a_point_that_is_passed_twice_is_on_the_map_once() {
     let mut idents: Vec<_> = marks.iter().map(|mark| mark.point.ident.as_str()).collect();
     idents.sort_unstable();
     assert_eq!(idents, ["BRAVO", "KFAR", "KTST"]);
+}
+
+#[test]
+fn two_points_with_one_name_are_both_on_the_map() {
+    let mut planning = Planning::with(&["KTST", "BRAVO"]);
+    let here = planning.at();
+    let [bravo, mut far] =
+        ["BRAVO", "KFAR"].map(|ident| planning.world.named(ident, here).remove(0));
+    far.ident = bravo.ident;
+    let insert = PlanEdit::Insert(2, far.into());
+    planning.display(PlanCommand::Edit(insert)).unwrap();
+    let marks = marks(&planning.look());
+    let named = marks
+        .iter()
+        .filter(|mark| mark.point.ident.as_str() == "BRAVO");
+    assert_eq!(named.count(), 2);
 }
 
 /// It is longer than the longest scale can show.

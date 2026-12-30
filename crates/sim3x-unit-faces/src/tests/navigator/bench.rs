@@ -8,8 +8,8 @@ use sim3x_lines::{
 use sim3x_navigator::{
     Action, Airspaces, Answer, Card, Catalog, CourseSource, Database, DatabaseKind, Databases, Day,
     ENTRIES, Entry, Found, Frequency, Inputs, LegsAsked, Memory, Navigator, Offer, OwnFrequency,
-    PageView, Pair, Procedures, Product, Provider, Quality, Query, Radios, Satellite, Satellites,
-    Screen, Setup, Side, Text, Touch, Tracking, Variation,
+    PageAnswer, PageView, Pair, Preview, Procedures, Product, Provider, Quality, Query, Radios,
+    Satellite, Satellites, Screen, Setup, Side, Text, Touch, Tracking, Variation,
 };
 
 use super::airspace::airspaces;
@@ -185,6 +185,7 @@ fn inputs() -> Inputs {
         ],
         answers: std::array::from_fn(|place| place == 0),
         plan: Some(plan()),
+        user_store: Some(user::STORE),
         leg: Some(leg()),
         course_source: Some(CourseSource::Gps),
         variation: Variation {
@@ -290,17 +291,10 @@ impl Bench {
     pub(super) fn wait(&mut self, for_s: f64) {
         for _ in 0..(for_s / STEP_S) as u32 {
             self.unit.step(&self.inputs, STEP_S);
-            self.inputs.answer = self.unit.query().map(answer);
-            self.inputs.places = self.unit.search().map(places);
-            self.inputs.airways = self.unit.airway_list().map(airways);
-            self.inputs.preview = self.unit.preview().map(preview);
-            let asked = self.unit.asks_about().filter(|_| self.knows_places);
-            self.inputs.facts = asked.map(facts);
+            self.inputs.page = self.of_page();
             let asked = self.unit.asks_legs();
             self.inputs.legs = asked.map_or([None; LegsAsked::COUNT], figures::told);
             self.inputs.airspaces = self.airspaces();
-            let asked = self.unit.asks_procedures();
-            self.inputs.procedure_answer = asked.map(procedures::answer);
             let (asked, day) = (self.unit.stretch(), self.unit.trip_day());
             let listed = self.unit.lists().and_then(route);
             if let Some(plan) = &mut self.inputs.plan {
@@ -316,11 +310,40 @@ impl Bench {
                 listed,
                 ..catalog(from)
             });
-            self.inputs.user = self.unit.asks_user().map(user::answer);
             if self.is_heard {
                 self.unit.take_request();
             }
             self.unit.step(&self.inputs, 0.0);
+        }
+    }
+
+    /// The answer to what its page asks, which is one thing at most.
+    fn of_page(&self) -> Option<PageAnswer> {
+        let unit = &self.unit;
+        let about = unit.asks_about().filter(|_| self.knows_places);
+        let answers = [
+            unit.query().map(|it| PageAnswer::Stations(answer(it))),
+            unit.search().map(|it| PageAnswer::Places(places(it))),
+            unit.airway_list()
+                .map(|it| PageAnswer::Airways(airways(it))),
+            unit.preview().map(|it| PageAnswer::Preview(preview(it))),
+            about.map(|it| PageAnswer::Facts(facts(it))),
+            unit.asks_user()
+                .map(|it| PageAnswer::User(user::answer(it))),
+            unit.asks_procedures()
+                .map(|it| PageAnswer::Procedures(procedures::answer(it))),
+        ];
+        let mut answers = answers.into_iter().flatten();
+        let page = answers.next();
+        assert_eq!(answers.next(), None, "besides {page:?}");
+        page
+    }
+
+    /// The picture that it was told last.
+    pub(super) fn told_picture(&mut self) -> &mut Preview {
+        match &mut self.inputs.page {
+            Some(PageAnswer::Preview(told)) => told,
+            other => panic!("{other:?}"),
         }
     }
 

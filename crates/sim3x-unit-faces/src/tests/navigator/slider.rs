@@ -131,12 +131,11 @@ fn a_finger_takes_the_slider_along_and_the_list_the_other_way() {
 fn a_finger_moves_the_list_beside_a_picture() {
     let mut bench = of_plan();
     assert_eq!(slider(&bench), None, "all of it is in view");
-    let mut told = bench.inputs.preview.unwrap();
+    let told = bench.told_picture();
     let rows: Vec<_> = told.rows.iter().flatten().copied().collect();
     let mut twice = rows.iter().chain(&rows).copied();
     told.count = rows.len() * 2;
     told.rows = std::array::from_fn(|_| twice.next());
-    bench.inputs.preview = Some(told);
     bench.unit.step(&bench.inputs, 0.0);
 
     let slider = slider(&bench).unwrap();

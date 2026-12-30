@@ -55,11 +55,19 @@ fn of_plan(count: usize) -> Bench {
 
 impl Bench {
     fn look(&mut self, count: usize) {
-        self.inputs.preview = self.unit.preview().map(|asked| {
+        self.inputs.page = self.unit.preview().map(|asked| {
             let miles = asked.range.map_or(40.0, MapRange::nautical_miles);
-            picture(asked, count, miles)
+            PageAnswer::Preview(picture(asked, count, miles))
         });
         self.wait(STEP_S);
+    }
+
+    /// The picture that it was told last.
+    fn told_picture(&mut self) -> &mut Preview {
+        match &mut self.inputs.page {
+            Some(PageAnswer::Preview(told)) => told,
+            other => panic!("{other:?}"),
+        }
     }
 
     fn zoom(&mut self, touch: PreviewTouch) -> Result<(), Refused> {
@@ -177,11 +185,13 @@ fn airway() -> Bench {
 impl Bench {
     /// The databases have `row` alone in the list that is open.
     fn offer(&mut self, row: AirwayRow) {
-        self.inputs.airways = self.unit.airway_list().map(|(list, from)| Airways {
-            list,
-            count: 1,
-            from,
-            rows: std::array::from_fn(|nth| (nth == 0).then_some(row)),
+        self.inputs.page = self.unit.airway_list().map(|(list, from)| {
+            PageAnswer::Airways(Airways {
+                list,
+                count: 1,
+                from,
+                rows: std::array::from_fn(|nth| (nth == 0).then_some(row)),
+            })
         });
         self.wait(STEP_S);
     }
@@ -209,7 +219,7 @@ fn an_airway_is_looked_at_and_loaded_from_its_picture() {
         of: PreviewOf::Plan,
         ..asked
     };
-    bench.inputs.preview = Some(picture(of_plan, 9, 40.0));
+    bench.inputs.page = Some(PageAnswer::Preview(picture(of_plan, 9, 40.0)));
     bench.wait(STEP_S);
     assert!(shown(&bench).map.is_none() && rows(&bench).is_empty());
     bench.look(9);
@@ -232,7 +242,7 @@ fn an_airway_is_looked_at_and_loaded_from_its_picture() {
 #[test]
 fn what_is_flown_stands_in_the_list_with_what_ends_it() {
     let mut bench = of_plan(2);
-    let mut given = bench.inputs.preview.unwrap();
+    let given = bench.told_picture();
     let course = |is_all| LegCourse {
         by: CourseBy::Heading,
         direction: Direction::new(118.0).unwrap(),
@@ -241,7 +251,6 @@ fn what_is_flown_stands_in_the_list_with_what_ends_it() {
     for (row, is_all) in given.rows.iter_mut().flatten().zip([false, true]) {
         row.course = Some(course(is_all));
     }
-    bench.inputs.preview = Some(given);
     bench.inputs.variation.deg = Some(-10.0);
     bench.wait(STEP_S);
     let [Some(first), Some(second), ..] = shown(&bench).lines else {
@@ -264,7 +273,7 @@ fn a_procedure_in_the_plan_has_a_row_before_its_points() {
         name: text("RW10R.LAVAA5.YKM"),
         level: None,
     };
-    let preview = bench.inputs.preview.as_mut().unwrap();
+    let preview = bench.told_picture();
     preview.procedures = [Some(departure), None, None];
     let row = preview.rows[1].as_mut().unwrap();
     row.ident = Text::EMPTY;

@@ -91,17 +91,13 @@ impl Planning {
         bench.stack.work_plan(&mut bench.suite, world);
         let flown = &bench.suite.fms.navigator.flown;
         let unit = bench.stack.navigator().unwrap();
-        (bench.told.navigator.answer, _) = self.stations.answer(unit, &flown.plan, world);
-        bench.told.navigator.places = self.stations.places(&bench.stack, &bench.suite.fms, world);
-        bench.told.navigator.airways = self.stations.airways(unit, world);
-        bench.told.navigator.preview = self.stations.preview(&bench.stack, &bench.suite, world);
+        let clock = bench.told.navigator.clock_utc_s;
+        (bench.told.navigator.page, _) =
+            self.stations.page(&bench.stack, &bench.suite, clock, world);
         bench.told.navigator.safe = self.stations.safe_heights(unit, flown, world);
         bench.told.navigator.legs = self.stations.legs(&bench.stack, &bench.suite, world);
-        let clock = bench.told.navigator.clock_utc_s;
-        bench.told.navigator.facts = self.stations.facts(unit, &bench.suite.fms, clock, world);
-        bench.told.navigator.user = self.stations.user(unit, &bench.suite.fms, world);
+        bench.told.navigator.user_store = bench.stack.user_store(&bench.suite);
         bench.told.navigator.airspaces = self.stations.airspaces(unit, world);
-        bench.told.navigator.procedure_answer = self.stations.procedures(unit, world);
         let mut plan = bench.stack.plan(&bench.suite);
         if let Some(plan) = &mut plan {
             self.stations

@@ -42,17 +42,17 @@ fn over_v1(how: AirwayRows, active: usize) -> Plan {
 
 /// A row for each of `names`: airways, or points at which one is left.
 fn answer(bench: &mut Bench, names: &[&str]) {
-    bench.inputs.airways = bench.unit.airway_list().map(|(list, from)| {
+    bench.inputs.page = bench.unit.airway_list().map(|(list, from)| {
         let mut rows = names.iter().skip(from).map(|name| match list {
             AirwayList::Over(_) => AirwayRow::Airway(text(name)),
             AirwayList::Exits(..) => AirwayRow::Exit(place(name, "")),
         });
-        Airways {
+        PageAnswer::Airways(Airways {
             list,
             count: names.len(),
             from,
             rows: std::array::from_fn(|_| rows.next()),
-        }
+        })
     });
     bench.wait(STEP_S);
 }

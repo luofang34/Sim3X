@@ -3,8 +3,9 @@
 use sim_glass::{Rgba8, Theme};
 use sim3x_lines::{Direction, Latitude, Longitude, Miles};
 use sim3x_navigator::{
-    Facts, HomeKey, InfoKey, InfoTouch, Listed, Place, PlaceParts, PlacedBy, Reference, Spot, Text,
-    Touch, USER_ROWS, UserAnswer, UserFacts, UserNumber, UserSearch, UserTouch, WaypointKind,
+    Facts, HomeKey, InfoKey, InfoTouch, Listed, PageAnswer, Place, PlaceParts, PlacedBy, Reference,
+    Spot, Text, Touch, USER_ROWS, UserAnswer, UserFacts, UserNumber, UserSearch, UserStore,
+    UserTouch, WaypointKind,
 };
 
 use super::bench::Bench;
@@ -28,11 +29,17 @@ fn spot() -> Spot {
     }
 }
 
+/// The store with them.
+pub(super) const STORE: UserStore = UserStore {
+    count: POINTS.len(),
+    room: 3_000,
+};
+
 /// What the bench is told of them.
 pub(super) fn answer(search: UserSearch) -> UserAnswer {
     let from = match search {
         UserSearch::List(from) => from,
-        UserSearch::Count | UserSearch::Draft(..) => POINTS.len(),
+        UserSearch::Draft(..) => POINTS.len(),
     };
     let mut rows = POINTS.iter().skip(from).map(|(ident, name, far, bearing)| {
         let bearing = Direction::new(*bearing).ok();
@@ -50,8 +57,6 @@ pub(super) fn answer(search: UserSearch) -> UserAnswer {
     let radial = |degrees| Direction::new(degrees).ok();
     UserAnswer {
         search,
-        count: POINTS.len(),
-        room: 3_000,
         ends: [POINTS[0].0, POINTS[3].0].map(text),
         rows: std::array::from_fn::<_, USER_ROWS, _>(|_| rows.next()),
         free: text("USR003"),
@@ -270,8 +275,9 @@ fn an_empty_list_has_no_tab() {
     let mut bench = behind(InfoKey::User);
     user(&mut bench, UserTouch::ViewAll);
     let mut told = answer(UserSearch::List(0));
-    (told.count, told.rows) = (0, [None; USER_ROWS]);
-    bench.inputs.user = Some(told);
+    told.rows = [None; USER_ROWS];
+    bench.inputs.page = Some(PageAnswer::User(told));
+    bench.inputs.user_store = Some(UserStore { count: 0, ..STORE });
     bench.unit.step(&bench.inputs, 0.0);
     let page = ink(&bench);
     assert!(page.says("User Waypoints") && !page.says("FRNKCK"));

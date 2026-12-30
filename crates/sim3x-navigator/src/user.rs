@@ -10,12 +10,11 @@ mod work;
 
 use sim3x_lines::Refused;
 
-use crate::info::InfoPage;
 use crate::name::NameEntry;
 use crate::navigator::Navigator;
 use crate::number::NumberEntry;
 use crate::pages::Page;
-use crate::plan::{IDENT_PLACES, Place, PlanRequest, PointName, WaypointKind};
+use crate::plan::{IDENT_PLACES, Place, PlanRequest, PointName};
 use crate::scroll::Scroll;
 use crate::text::Text;
 use crate::view::LINES_IN_VIEW;
@@ -34,8 +33,6 @@ pub const USER_ROWS: usize = 9;
 )]
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum UserSearch {
-    /// How many there are.
-    Count,
     /// They in the order of their names, from the row at this place on.
     List(usize),
     /// Where one lies that the crew is making, and whether another has its name. Without a name it
@@ -48,10 +45,6 @@ pub enum UserSearch {
 pub struct UserAnswer {
     /// What was asked.
     pub search: UserSearch,
-    /// How many there are.
-    pub count: usize,
-    /// How many there can be.
-    pub room: usize,
     /// The name of the first and that of the last of them.
     pub ends: [PointName; 2],
     /// The rows of the list from the one that was asked for on.
@@ -66,6 +59,15 @@ pub struct UserAnswer {
     pub area: Text<16>,
     /// Where it lay before the crew entered anything, told in the way that is chosen.
     pub parts: Option<PlaceParts>,
+}
+
+/// The store with the waypoints of the crew.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UserStore {
+    /// How many there are.
+    pub count: usize,
+    /// How many there can be.
+    pub room: usize,
 }
 
 /// What is asked to be done with the waypoints of the crew.
@@ -220,8 +222,6 @@ impl Navigator {
             return None;
         }
         match self.session.pages.shown {
-            Page::Info(InfoPage::Point(WaypointKind::User, _))
-            | Page::User(UserPage::Menu | UserPage::Asks(_)) => Some(UserSearch::Count),
             Page::User(UserPage::List(scroll)) => {
                 let first = scroll.first(self.user_count(), LINES_IN_VIEW);
                 Some(UserSearch::List(first.saturating_sub(BEFORE)))
@@ -251,19 +251,19 @@ impl Navigator {
 
     /// How many waypoints the crew has. None while nobody tells.
     pub(crate) fn user_count(&self) -> usize {
-        self.inputs.user.map_or(0, |answer| answer.count)
+        self.inputs.user_store.map_or(0, |store| store.count)
     }
 
     /// The answer about the one that the crew makes.
     pub(crate) fn user_answer(&self) -> Option<&UserAnswer> {
         let search = self.asks_user()?;
-        let answer = self.inputs.user.as_ref();
+        let answer = self.inputs.user();
         answer.filter(|answer| answer.search == search)
     }
 
     /// The waypoint at `line` of the list, if the unit was told it.
     pub(crate) fn user_row(&self, line: usize) -> Option<Place> {
-        let answer = self.inputs.user.as_ref()?;
+        let answer = self.inputs.user()?;
         let UserSearch::List(from) = answer.search else {
             return None;
         };

@@ -166,7 +166,7 @@ impl Navigator {
         let way = facts.map(|facts| &facts.place);
         let stored = facts.and_then(|facts| facts.user);
         let reference = stored.and_then(|stored| stored.reference);
-        let answer = self.inputs.user.as_ref();
+        let store = self.inputs.user_store;
         UserPointView {
             chosen,
             comment: way.map_or(Text::EMPTY, |way| way.name),
@@ -180,7 +180,7 @@ impl Navigator {
                 distance: Some(from.distance),
                 bearing: self.angle_there(from.bearing, from.variation_deg),
             }),
-            used: answer.map(|answer| [answer.count, answer.room]),
+            used: store.map(|store| [store.count, store.room]),
         }
     }
 
@@ -213,8 +213,8 @@ impl Navigator {
     }
 
     fn user_ends(&self) -> Option<[PointName; 2]> {
-        let answer = self.inputs.user.as_ref()?;
-        (answer.count > 0).then_some(answer.ends)
+        let answer = self.inputs.user()?;
+        (self.user_count() > 0).then_some(answer.ends)
     }
 
     fn user_draft_view(&self) -> UserDraftView {

@@ -53,7 +53,7 @@ pub(super) fn fix_disc(canvas: &mut Canvas<'_>, at: Point, fix: ApproachFix, col
 }
 
 /// The room that the [`symbol`] of `kind` takes at `at`.
-pub(super) fn room(at: Point, kind: WaypointKind) -> Rect {
+pub(crate) fn room(at: Point, kind: WaypointKind) -> Rect {
     // How far it reaches to both sides, up and down.
     let [aside, above, below] = match kind {
         WaypointKind::Airport => [8.5; 3],
@@ -61,8 +61,8 @@ pub(super) fn room(at: Point, kind: WaypointKind) -> Rect {
         WaypointKind::Vor => [8.0, 7.1, 7.1],
         WaypointKind::Ndb => [7.3; 3],
         WaypointKind::User => [5.3; 3],
-        // Its ring.
-        WaypointKind::Visual => [10.9; 3],
+        // Its ring, which ends where the words of the point begin.
+        WaypointKind::Visual => [10.95; 3],
     };
     Rect::new(at.x - aside, at.y - above, 2.0 * aside, above + below)
 }

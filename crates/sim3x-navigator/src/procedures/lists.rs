@@ -202,7 +202,7 @@ impl Navigator {
     /// What is known of that list.
     pub(crate) fn procedure_answer(&self) -> Option<&ProcedureAnswer> {
         let (list, _) = self.procedure_list()?;
-        let answer = self.inputs.procedure_answer.as_ref();
+        let answer = self.inputs.procedures();
         answer.filter(|answer| answer.query.list == list)
     }
 

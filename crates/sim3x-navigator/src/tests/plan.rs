@@ -178,13 +178,13 @@ impl Bench {
 
     /// Answers what the unit looks for now.
     fn find(&mut self, found: &[Place], predicted: Option<Place>) {
-        self.inputs.places = self.unit.search().map(|search| {
+        self.inputs.page = self.unit.search().map(|search| {
             let mut all = found.iter().copied();
-            Places {
+            PageAnswer::Places(Places {
                 search,
                 found: std::array::from_fn(|_| all.next()),
                 predicted,
-            }
+            })
         });
         self.wait(STEP_S);
     }

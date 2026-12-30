@@ -163,7 +163,7 @@ impl Navigator {
             }
             PlanPage::AirwayList(page, choice, scroll) => {
                 let list = page.list(choice)?;
-                let answer = self.inputs.airways.filter(|answer| answer.list == list);
+                let answer = self.inputs.airways().filter(|answer| answer.list == list);
                 let count = answer.map_or(0, |answer| answer.count);
                 let first = scroll.first(count, LINES_IN_VIEW);
                 Some((list, first.saturating_sub(BEFORE)))
@@ -175,7 +175,7 @@ impl Navigator {
     /// The answer to that.
     pub(crate) fn airways(&self) -> Option<&Airways> {
         let (list, _) = self.airway_list()?;
-        let answer = self.inputs.airways.as_ref();
+        let answer = self.inputs.airways();
         answer.filter(|answer| answer.list == list)
     }
 

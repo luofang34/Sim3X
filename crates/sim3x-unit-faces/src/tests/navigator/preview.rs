@@ -242,7 +242,7 @@ fn the_maps_are_as_wide_as_the_unit_counts_on() {
 #[test]
 fn what_is_flown_stands_over_what_ends_a_leg_without_a_waypoint() {
     let mut bench = of_plan();
-    let mut rows = bench.inputs.preview.iter_mut().flat_map(|it| &mut it.rows);
+    let mut rows = bench.told_picture().rows.iter_mut();
     let row = rows.nth(1).unwrap().as_mut().unwrap();
     row.kind = RowKind::Leg;
     row.ident = text("540FT");
@@ -268,7 +268,7 @@ fn what_is_flown_stands_over_what_ends_a_leg_without_a_waypoint() {
 #[test]
 fn a_procedure_stands_over_its_points_in_two_lines() {
     let mut bench = of_plan();
-    let preview = bench.inputs.preview.as_mut().unwrap();
+    let preview = bench.told_picture();
     preview.procedures[0] = Some(LoadedProcedure {
         airport: text("KPDX"),
         name: text("RW10R.LAVAA5.YKM"),

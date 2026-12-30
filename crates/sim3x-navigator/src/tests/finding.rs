@@ -16,10 +16,10 @@ fn entry(name: &str, offer: Offer) -> Option<Entry> {
     })
 }
 
-fn answer(query: Query, first: [Option<Entry>; 4]) -> Option<Answer> {
+fn answer(query: Query, first: [Option<Entry>; 4]) -> Option<PageAnswer> {
     let mut entries = [None; ENTRIES];
     entries[..4].copy_from_slice(&first);
-    Some(Answer { query, entries })
+    Some(PageAnswer::Stations(Answer { query, entries }))
 }
 
 fn one(khz: u32) -> Offer {
@@ -113,7 +113,7 @@ fn nearest_asks_the_databases_and_leads_to_the_frequencies_of_a_station() {
         None,
         None,
     ];
-    bench.inputs.answer = answer(airports, stations);
+    bench.inputs.page = answer(airports, stations);
     bench.wait(STEP_S);
     assert_eq!(near(&bench), ["KAAA", "KBBB"]);
     assert_eq!(EntryLine::SEVERAL, "Multiple FREQ");
@@ -130,7 +130,7 @@ fn nearest_asks_the_databases_and_leads_to_the_frequencies_of_a_station() {
         None,
         None,
     ];
-    bench.inputs.answer = answer(station, frequencies);
+    bench.inputs.page = answer(station, frequencies);
     bench.wait(STEP_S);
     bench.touch(Touch::Line(1)).unwrap();
     assert_eq!(bench.khz(Side::Com), [118_000, 118_300]);
@@ -161,7 +161,7 @@ fn another_filter_begins_at_the_top_of_its_list() {
         (Filter::Centres, 0, &four[..3]),
     ] {
         bench.touch(Touch::Filter(filter)).unwrap();
-        bench.inputs.answer = answer(Query::Nearest(filter), stations);
+        bench.inputs.page = answer(Query::Nearest(filter), stations);
         bench.wait(STEP_S);
         bench.touch(Touch::Drag(by)).unwrap();
         assert_eq!(near(&bench), seen);
@@ -182,7 +182,7 @@ fn more_information_opens_a_page_with_the_frequency_as_a_key() {
         None,
     ];
     let nearest = Query::Nearest(Filter::FlightServices);
-    bench.inputs.answer = answer(nearest, entries);
+    bench.inputs.page = answer(nearest, entries);
     bench.wait(STEP_S);
     let without = bench.touch(Touch::MoreInformation(1));
     assert_eq!(without, Err(Refused::KeyInhibited));
@@ -193,7 +193,7 @@ fn more_information_opens_a_page_with_the_frequency_as_a_key() {
     };
     assert_eq!(details(&bench), None);
     let station = bench.unit.query().unwrap();
-    bench.inputs.answer = answer(station, entries);
+    bench.inputs.page = answer(station, entries);
     bench.wait(STEP_S);
     assert_eq!(details(&bench), Some(text));
     bench.touch(Touch::DetailedFrequency).unwrap();
@@ -225,7 +225,7 @@ fn the_stations_of_the_plan_lead_to_their_frequencies() {
         None,
         None,
     ];
-    bench.inputs.answer = answer(of_plan, stations);
+    bench.inputs.page = answer(of_plan, stations);
     bench.wait(STEP_S);
     assert_eq!(near(&bench), ["KAAA", "KBBB"]);
     let mut several = bench;
@@ -242,7 +242,7 @@ fn the_stations_of_the_plan_lead_to_their_frequencies() {
 fn without_a_position_nothing_is_near() {
     let mut bench = finding(FindKey::Nearest);
     let query = Query::Nearest(Filter::ComAirports);
-    bench.inputs.answer = answer(query, [entry("KAAA", one(121_900)), None, None, None]);
+    bench.inputs.page = answer(query, [entry("KAAA", one(121_900)), None, None, None]);
     bench.wait(STEP_S);
     assert_eq!(near(&bench), ["KAAA"]);
     bench.inputs.faults.satellites.is_silent = true;
@@ -263,7 +263,7 @@ fn a_frequency_that_the_radio_cannot_be_tuned_to_is_refused() {
         None,
         None,
     ];
-    bench.inputs.answer = answer(query, entries);
+    bench.inputs.page = answer(query, entries);
     bench.wait(STEP_S);
     for line in [0, 1] {
         let refused = bench.touch(Touch::Line(line));
@@ -281,7 +281,7 @@ fn a_track_and_a_bearing_count_from_the_north_that_was_chosen() {
     let mut report = report();
     report.track = Direction::new(355.0).ok();
     bench.inputs.satellites.report = Some(report);
-    bench.inputs.answer = answer(airports, [entry("KAAA", Offer::Several), None, None, None]);
+    bench.inputs.page = answer(airports, [entry("KAAA", Offer::Several), None, None, None]);
     bench.unit.memory.settings.field = Field::Data(FieldData::Track);
     for (from, own, variation_deg, expected) in [
         (NavAngle::Magnetic, 0, Some(-11.0), Some([6.0, 281.0])),

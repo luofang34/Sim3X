@@ -16,7 +16,7 @@ const LEGS: usize = 64;
 
 impl Stations {
     /// The part that `unit` wants of [the list it needs](Navigator::airway_list) for an airway.
-    pub fn airways(&mut self, unit: &Navigator, db: &dyn NavDb) -> Option<Airways> {
+    pub(crate) fn airways(&mut self, unit: &Navigator, db: &dyn NavDb) -> Option<Airways> {
         let (list, from) = unit.airway_list()?;
         if !matches!(&self.airways, Some((of, _)) if *of == list) {
             self.airways = Some((list, rows(list, db)));

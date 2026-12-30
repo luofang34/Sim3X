@@ -137,7 +137,7 @@ impl Navigator {
     /// The answer to that.
     pub(crate) fn places(&self) -> Option<&Places> {
         let search = self.search()?;
-        let places = self.inputs.places.as_ref();
+        let places = self.inputs.places();
         places.filter(|places| places.search == search)
     }
 }

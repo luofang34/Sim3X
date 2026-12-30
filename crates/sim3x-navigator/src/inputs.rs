@@ -1,16 +1,18 @@
 //! What reaches the unit.
 
+mod page;
+
 use sim3x_lines::{ComChannel, Direction, Height, NavSignal, PressureAltitude};
 
 use crate::database::{Card, DATABASES, Databases};
-use crate::info::Facts;
 use crate::nearest::Airspaces;
-use crate::plan::{Airways, Catalog, CourseSource, Leg, LegMore, LegsAsked, Places, Plan, Preview};
+use crate::plan::{Catalog, CourseSource, Leg, LegMore, LegsAsked, Plan};
 use crate::position::Satellites;
-use crate::procedures::ProcedureAnswer;
 use crate::setup::CONNECTED;
-use crate::stations::{Answer, Found};
-use crate::user::UserAnswer;
+use crate::stations::Found;
+use crate::user::UserStore;
+
+pub use page::PageAnswer;
 
 /// Everything the unit is told in one step. What is absent here is missing, whatever was there
 /// a step before.
@@ -35,8 +37,8 @@ pub struct Inputs {
     pub talks: bool,
     /// What its receivers get.
     pub received: Reception,
-    /// What the databases answer to what the unit asks.
-    pub answer: Option<Answer>,
+    /// The answer to what the page that is shown asks.
+    pub page: Option<PageAnswer>,
     /// The nearest stations with the frequencies that it looks up.
     pub found: [Option<Found>; 4],
     /// The flight plan, from the row on that the unit wants. None while nobody flies by one.
@@ -52,12 +54,6 @@ pub struct Inputs {
     pub shared_plans: SharedPlans,
     /// What the course indicator shows of this unit. None while it shows another one.
     pub course_source: Option<CourseSource>,
-    /// What the databases answer to the waypoint that it looks for.
-    pub places: Option<Places>,
-    /// What they answer to the list for an airway that it wants.
-    pub airways: Option<Airways>,
-    /// The picture of the plan or of an airway that it wants.
-    pub preview: Option<Preview>,
     /// The airspaces that it [watches](crate::Navigator::watches_airspaces).
     pub airspaces: Option<Airspaces>,
     /// The magnetic variation where the aircraft is.
@@ -74,12 +70,8 @@ pub struct Inputs {
     pub answers: [bool; CONNECTED],
     /// What tells how bright the picture has to be.
     pub light: Light,
-    /// The answer to [`Navigator::asks_about`](crate::Navigator::asks_about).
-    pub facts: Option<Facts>,
-    /// The answer to [`Navigator::asks_procedures`](crate::Navigator::asks_procedures).
-    pub procedure_answer: Option<ProcedureAnswer>,
-    /// The answer to [`Navigator::asks_user`](crate::Navigator::asks_user).
-    pub user: Option<UserAnswer>,
+    /// The waypoints of the crew.
+    pub user_store: Option<UserStore>,
     /// What is wrong with the unit.
     pub faults: Faults,
 }
@@ -97,7 +89,7 @@ impl Inputs {
             selected_course: None,
             talks: false,
             received: Reception::NONE,
-            answer: None,
+            page: None,
             found: [None; 4],
             plan: None,
             catalog: None,
@@ -105,19 +97,14 @@ impl Inputs {
             legs: [None; LegsAsked::COUNT],
             shared_plans: SharedPlans::Silent,
             course_source: None,
-            places: None,
-            airways: None,
-            preview: None,
             airspaces: None,
-            facts: None,
-            procedure_answer: None,
             variation: Variation::NONE,
             sensors: Sensors::NONE,
             safe: SafeHeights::NONE,
             conflicts: [None; DATABASES],
             answers: [false; CONNECTED],
             light: Light::NONE,
-            user: None,
+            user_store: None,
             faults: Faults::NONE,
         }
     }
