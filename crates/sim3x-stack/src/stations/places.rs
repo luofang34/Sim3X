@@ -25,7 +25,7 @@ impl Stations {
     /// The answer to what the navigator in `stack`
     /// [looks for](sim3x_navigator::Navigator::search), whose plan and the waypoints of the crew
     /// `fms` has.
-    pub fn places(&mut self, stack: &Stack, fms: &Fms, db: &dyn NavDb) -> Option<Places> {
+    pub(crate) fn places(&mut self, stack: &Stack, fms: &Fms, db: &dyn NavDb) -> Option<Places> {
         let unit = stack.navigator()?;
         let search = unit.search()?;
         self.follow_own(&fms.user_points);

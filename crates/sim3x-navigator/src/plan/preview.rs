@@ -295,7 +295,7 @@ impl Navigator {
         let Page::Plan(PlanPage::Preview(page)) = self.session.pages.shown else {
             return None;
         };
-        let answer = self.inputs.preview.as_ref();
+        let answer = self.inputs.preview();
         answer.filter(|answer| Some(answer.of) == page.of())
     }
 

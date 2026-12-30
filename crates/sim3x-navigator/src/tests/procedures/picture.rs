@@ -34,7 +34,8 @@ fn way() -> ProcedureWay {
 /// What the picture shows, told as one over nine points.
 fn looked_at(bench: &mut Bench) -> PreviewView {
     bench.select(SelectionKey::Preview);
-    bench.inputs.preview = bench.unit.preview().map(|asked| picture(asked, 9, 10.0));
+    let asked = bench.unit.preview();
+    bench.inputs.page = asked.map(|asked| PageAnswer::Preview(picture(asked, 9, 10.0)));
     bench.wait(STEP_S);
     match bench.view().page {
         PageView::Planning(PlanPageView::Preview(page)) => page,

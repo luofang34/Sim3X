@@ -199,7 +199,7 @@ impl Navigator {
     pub(crate) fn facts(&self) -> Option<&Facts> {
         let asked = self.asks_about()?;
         let named = |waypoint: &Waypoint| (waypoint.kind, waypoint.ident);
-        let facts = self.inputs.facts.as_ref();
+        let facts = self.inputs.facts();
         facts.filter(|facts| {
             let told = &facts.place.waypoint;
             *told == asked || (told.kind == WaypointKind::User && named(told) == named(&asked))

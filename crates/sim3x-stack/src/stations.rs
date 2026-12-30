@@ -8,6 +8,7 @@ mod kinds;
 mod legs;
 mod nearest;
 mod own;
+mod page;
 mod places;
 mod procedures;
 mod second;
@@ -123,7 +124,7 @@ pub struct Stations {
 impl Stations {
     /// The answer to what `unit` wants to know, whose plan is `plan`, and the stations under its
     /// frequencies.
-    pub fn answer(
+    pub(crate) fn answer(
         &mut self,
         unit: &Navigator,
         plan: &FlightPlan,

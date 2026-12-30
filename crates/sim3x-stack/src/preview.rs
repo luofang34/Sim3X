@@ -26,7 +26,12 @@ pub(crate) use drawn::KeptMap;
 impl Stations {
     /// The [picture](sim3x_navigator::Navigator::preview) that the navigator in `stack` shows,
     /// whose plan is that of `suite`.
-    pub fn preview(&mut self, stack: &Stack, suite: &Suite, db: &dyn NavDb) -> Option<Preview> {
+    pub(crate) fn preview(
+        &mut self,
+        stack: &Stack,
+        suite: &Suite,
+        db: &dyn NavDb,
+    ) -> Option<Preview> {
         let own = stack.navigator.as_ref()?;
         let unit = &own.main.unit;
         let asked = unit.preview()?;

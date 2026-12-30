@@ -129,7 +129,9 @@ impl Bench {
     }
 
     fn look_up_procedures(&mut self) {
-        self.inputs.procedure_answer = self.unit.asks_procedures().map(answer);
+        if let Some(query) = self.unit.asks_procedures() {
+            self.inputs.page = Some(PageAnswer::Procedures(answer(query)));
+        }
         self.wait(STEP_S);
     }
 
@@ -315,7 +317,9 @@ fn a_long_list_is_told_round_what_is_in_view() {
         airport: text("KBOI"),
         kind: ProcedureKind::Approach,
     };
-    let told = bench.inputs.procedure_answer.as_mut().unwrap();
+    let Some(PageAnswer::Procedures(told)) = &mut bench.inputs.page else {
+        panic!("{:?}", bench.inputs.page);
+    };
     told.query.list = other;
     bench.wait(STEP_S);
     assert_eq!(rows(&bench).0, [""; 0]);

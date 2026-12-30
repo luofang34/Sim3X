@@ -28,7 +28,7 @@ impl Stations {
     /// All that `db` has of the waypoint that `unit` [asks about](Navigator::asks_about), whose
     /// plan and the waypoints of the crew `fms` has, at `utc_s`, seconds since the beginning of
     /// 1970.
-    pub fn facts(
+    pub(crate) fn facts(
         &mut self,
         unit: &Navigator,
         fms: &Fms,

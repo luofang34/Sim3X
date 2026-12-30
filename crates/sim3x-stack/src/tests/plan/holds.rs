@@ -171,7 +171,7 @@ fn a_hold_is_looked_at_before_it_is_made() {
     planning.number(HoldNumber::Distance, &[4]);
     planning.number(HoldNumber::Cleared, &[7, 0, 0]);
     planning.hold(HoldTouch::Preview);
-    let preview = planning.bench.told.navigator.preview.unwrap();
+    let preview = planning.preview();
     let rows = preview.rows.iter().flatten();
     let rows: Vec<_> = rows.map(|row| (row.ident.as_str(), row.kind)).collect();
     let fix = RowKind::Waypoint(WaypointKind::Intersection);
@@ -196,7 +196,7 @@ fn a_hold_is_looked_at_before_it_is_made() {
     // The databases are not asked again in every step.
     planning.world.variation_deg = 90.0;
     planning.step();
-    assert_eq!(planning.bench.told.navigator.preview.unwrap(), preview);
+    assert_eq!(planning.preview(), preview);
     planning.hold(HoldTouch::Load);
     assert_eq!(
         planning.view().notice,

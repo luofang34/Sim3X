@@ -27,11 +27,10 @@ fn the_longest_way_down_leads_all_the_way_back() {
     bench.wait(STEP_S);
     bench.plan(PlanTouch::Point(1)).unwrap();
     bench.of_point(WaypointKey::Info).unwrap();
-    bench.inputs.facts = Some(Facts {
+    bench.tell(Facts {
         place: own("KX"),
         ..stored()
     });
-    bench.told_of_user();
     bench.user(UserTouch::Edit).unwrap();
     bench.told_of_user();
     bench.user(UserTouch::Place).unwrap();

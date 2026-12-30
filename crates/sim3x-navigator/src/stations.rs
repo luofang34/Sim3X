@@ -138,7 +138,7 @@ impl Navigator {
 
     /// The entries for the page that is shown.
     pub(crate) fn entries(&self) -> [Option<Entry>; ENTRIES] {
-        let answer = self.inputs.answer;
+        let answer = self.inputs.stations();
         let fitting = answer.filter(|answer| self.query() == Some(answer.query));
         let entries = fitting.map_or([None; ENTRIES], |answer| answer.entries);
         if !matches!(self.session.pages.shown, Page::Nearest(_)) {
