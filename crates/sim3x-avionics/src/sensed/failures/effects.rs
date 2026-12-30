@@ -3,7 +3,8 @@
 use crate::earth::wrap_360;
 use crate::sensed::units::{ComFault, NavFault, TransponderFault};
 use crate::sensed::{
-    EngineSensors, Fault, FaultKind, GpsFix, Navigator, NavigatorLink, ReceiverState, Sensed, Unit,
+    EngineSensors, Fault, FaultKind, GpsFix, Navigator, NavigatorLink, ReceiverState, Satellite,
+    Sensed, Unit,
 };
 
 use super::{
@@ -289,7 +290,25 @@ impl HeadingFailure {
 }
 
 impl SatelliteFailure {
+    /// Takes away from `satellites` what no receiver aboard has of them any more. A failure of the
+    /// display's own receiver leaves them to the others.
+    pub fn befalls<'a>(self, satellites: impl Iterator<Item = &'a mut Satellite>) {
+        let lost = |satellite: &mut Satellite| *satellite = satellite.unheard();
+        match self {
+            Self::Lost => satellites.for_each(lost),
+            Self::ThreeLeft => satellites
+                .filter(|satellite| satellite.gives_distance())
+                .skip(3)
+                .for_each(lost),
+            Self::Corrections => {
+                satellites.for_each(|satellite| *satellite = satellite.without_corrections());
+            }
+            Self::AntennaOpen | Self::AntennaShorted | Self::Receiver | Self::Integrity => {}
+        }
+    }
+
     fn apply(self, sensed: &mut Sensed) {
+        self.befalls(sensed.satellites.iter_mut());
         match self {
             Self::Lost => {
                 lose_position(sensed);
@@ -309,10 +328,6 @@ impl SatelliteFailure {
                 report(sensed, Unit::Display, FaultKind::ReceiverService);
             }
             Self::ThreeLeft => {
-                let satellites = sensed.satellites.iter_mut();
-                for satellite in satellites.filter(|sat| sat.gives_distance()).skip(3) {
-                    *satellite = satellite.unheard();
-                }
                 for fix in fixes(sensed) {
                     (fix.altitude_ft, fix.vertical_fpm) = (None, None);
                     fix.accuracy_ft = fix.accuracy_ft.max(THREE_FT);
@@ -325,9 +340,6 @@ impl SatelliteFailure {
                 }
             }
             Self::Corrections => {
-                for satellite in &mut sensed.satellites {
-                    *satellite = satellite.without_corrections();
-                }
                 for fix in fixes(sensed) {
                     fix.augmented = false;
                     fix.accuracy_ft = fix.accuracy_ft.max(UNCORRECTED_FT);

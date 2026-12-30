@@ -1,61 +1,61 @@
-//! The navigation satellites in view: a nominal constellation of six planes on circular
-//! orbits, for the display's satellite page.
+//! The satellites: those of which the receiver tells, and those that there will be.
 
-use glam::{DMat3, DVec3};
-use sim_geo::{Geodetic, LocalFrame, geodetic_to_ecef};
+use avionics_base::readings::{Quantity, Reception as Said, Satellite as Message};
+use avionics_base::time::Time;
+use avionics_simulate::Sensed;
+use sim_geo::{Geodetic, UtcTime};
+use sim_gnss::{SatelliteInView, Stage, outlook};
 use sim3x_avionics::sensed::{Reception, Satellite};
 use sim3x_navigator::SkyAsked;
 
-const PLANES: u8 = 6;
-const PER_PLANE: u8 = 5;
-const ORBIT_RADIUS_M: f64 = 26_559_700.0;
-const INCLINATION_DEG: f64 = 55.0;
-/// Half a sidereal day: every satellite passes the same ground track again each day.
-const PERIOD_S: f64 = 43_082.05;
-const SIDEREAL_DAY_S: f64 = 86_164.1;
-/// Below this elevation the receiver does not use a satellite, degrees.
-const MASK_DEG: f64 = 7.5;
-
-/// The satellites above the horizon of `antenna` at `utc_s`, in order of their numbers.
-/// Without a `fix` the receiver hears them and uses none.
-pub(crate) fn in_view(antenna: Geodetic, utc_s: f64, fix: bool) -> Vec<Satellite> {
-    let here = geodetic_to_ecef(&antenna);
-    let frame = LocalFrame::at(&antenna);
-    (0..PLANES * PER_PLANE)
-        .filter_map(|index| {
-            let sight = frame.ecef_to_ned_vector(position_ecef(index, utc_s) - here);
-            let elevation_deg = (-sight.z / sight.length()).asin().to_degrees();
-            (elevation_deg > 0.0).then(|| Satellite {
-                prn: index + 1,
-                elevation_deg: elevation_deg as f32,
-                azimuth_deg: sight.y.atan2(sight.x).to_degrees().rem_euclid(360.0) as f32,
-                signal_db_hz: Some((12.5 + 35.0 * elevation_deg.to_radians().sin()) as f32),
-                reception: if fix && elevation_deg >= MASK_DEG {
-                    Reception::Used
-                } else {
-                    Reception::Ready
-                },
-                is_corrected: false,
-            })
-        })
+/// Those over the horizon, in order of their numbers, as the receiver has them. One of which it
+/// has said nothing for too long is not among them.
+pub(crate) fn told(said: &Sensed, now: Time) -> Vec<Satellite> {
+    let messages = said.readings().satellites.iter();
+    messages
+        .filter_map(|message| satellite(&message.read_at(now)))
         .collect()
 }
 
-/// The satellites that a receiver will find where and when the navigator asks.
-pub(crate) fn predicted(asked: SkyAsked) -> Vec<Satellite> {
-    let [latitude, longitude] = [asked.latitude.get(), asked.longitude.get()];
-    let place = Geodetic::from_degrees(latitude, longitude, 0.0);
-    in_view(place, asked.utc.get(), true)
+fn satellite(told: &Message) -> Option<Satellite> {
+    Some(Satellite {
+        prn: Satellite::shown(told.satellite),
+        elevation_deg: told.elevation.valid()?.value() as f32,
+        azimuth_deg: told.azimuth.valid()?.value() as f32,
+        signal_db_hz: told.signal.valid().map(|signal| signal.value() as f32),
+        reception: match told.reception.known()? {
+            Said::Sought => Reception::Sought,
+            Said::Collecting => Reception::Collecting,
+            Said::Ready => Reception::Ready,
+            Said::Used => Reception::Used,
+            Said::Excluded => Reception::Excluded,
+        },
+        is_corrected: told.is_corrected.known() == Some(true),
+    })
 }
 
-fn position_ecef(index: u8, utc_s: f64) -> DVec3 {
-    let (plane, slot) = (f64::from(index / PER_PLANE), f64::from(index % PER_PLANE));
-    let turn = std::f64::consts::TAU;
-    // Neighbouring planes are staggered so that the gaps of one lie beside the
-    // satellites of the next.
-    let phase = turn * (slot / f64::from(PER_PLANE) + plane * 0.11 + utc_s / PERIOD_S);
-    let node = turn * (plane / f64::from(PLANES) - utc_s / SIDEREAL_DAY_S);
-    let (sin, cos) = phase.sin_cos();
-    let in_plane = DVec3::new(cos, sin, 0.0) * ORBIT_RADIUS_M;
-    DMat3::from_rotation_z(node) * DMat3::from_rotation_x(INCLINATION_DEG.to_radians()) * in_plane
+/// Those that a receiver will find where and when the navigator asks. The avionics have no
+/// question for that, so the receiver's own almanac is asked. Without a prediction there are none,
+/// and the unit then says that they do not check each other.
+pub(crate) fn predicted(asked: SkyAsked) -> Vec<Satellite> {
+    let place = Geodetic::from_degrees(asked.latitude.get(), asked.longitude.get(), 0.0);
+    let (in_view, _) = outlook(&place, UtcTime::from_unix_seconds(asked.utc.get()));
+    in_view.iter().map(foretold).collect()
+}
+
+fn foretold(seen: &SatelliteInView) -> Satellite {
+    Satellite {
+        prn: Satellite::shown(seen.prn),
+        elevation_deg: seen.elevation_rad.to_degrees() as f32,
+        azimuth_deg: seen.azimuth_rad.to_degrees() as f32,
+        signal_db_hz: seen.cn0_db_hz.map(|signal| signal as f32),
+        reception: match seen.stage {
+            Stage::Sought => Reception::Sought,
+            Stage::Collecting => Reception::Collecting,
+            Stage::Ready => Reception::Ready,
+            Stage::Used => Reception::Used,
+            Stage::Excluded => Reception::Excluded,
+        },
+        is_corrected: seen.corrected,
+    }
 }

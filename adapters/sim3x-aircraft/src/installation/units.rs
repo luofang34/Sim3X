@@ -3,8 +3,8 @@
 use sim3x_avionics::command::Command;
 use sim3x_avionics::navdata::NavDb;
 use sim3x_avionics::refusal::Refusal;
+use sim3x_avionics::sensed::Sensed;
 use sim3x_avionics::sensed::units::{RadioUnits, TransponderFault};
-use sim3x_avionics::sensed::{Satellite, Sensed};
 use sim3x_avionics::suite::fms::Catalog;
 use sim3x_avionics::suite::radios::Operation;
 use sim3x_lines::{Radio, Refused, SupplyInput};
@@ -102,14 +102,12 @@ impl Installation {
     }
 
     /// What of `readings` reaches the units, with the keys to `talk` that lead to each radio, what
-    /// the `primary` units say, the `satellites` that a receiver aboard hears now and what the
-    /// database has for the navigator and the second radio.
+    /// the `primary` units say and what the database has for the navigator and the second radio.
     pub(super) fn told(
         &mut self,
         readings: &Readings<'_>,
         talk: [[bool; 2]; 2],
         primary: &Primary,
-        satellites: &[Satellite],
         db: &dyn NavDb,
     ) -> Told {
         let [_, second] = self.tuned();
@@ -156,7 +154,7 @@ impl Installation {
             talk,
             nav_standby: self.receivers.receive_standby(monitored, antenna, around),
             clear_is_down: readings.cockpit.clear_is_held,
-            navigator: navigator.seeing(satellites),
+            navigator: navigator.seeing(&primary.satellites),
             second_radio,
             ..Told::only(feeds(None))
         }

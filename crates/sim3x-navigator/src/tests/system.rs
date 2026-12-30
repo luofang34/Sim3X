@@ -242,7 +242,7 @@ fn the_page_with_the_satellites_tells_the_solution_and_whether_corrections_are_u
 fn position_and_quality_are_dashes_without_a_solution() {
     let quality = Quality {
         uncertainty_nm: 0.01,
-        dilution: 1.2,
+        dilution: Some(1.2),
         vertical_ft: 33.0,
         horizontal_ft: 20.0,
     };

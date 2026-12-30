@@ -4,7 +4,7 @@ use sim_core::VehicleState;
 use sim3x_aircraft::Installation;
 use sim3x_avionics::command::{RadioCommand, TunerId};
 use sim3x_avionics::earth::{FEET_PER_METRE, LatLon, wrap_180, wrap_360};
-use sim3x_avionics::sensed::Yoke;
+use sim3x_avionics::sensed::{Reception, Yoke};
 use sim3x_avionics::suite::afcs::Lateral;
 use sim3x_panel::CrewAction;
 
@@ -60,6 +60,29 @@ fn the_displayed_flight_is_the_one_flown() {
     let air = sensed.air.unwrap();
     assert!(air.ias_kt > 60.0, "{} knots", air.ias_kt);
     assert!(sensed.engine.rpm.unwrap_or_default() > 1_000.0);
+}
+
+/// The simulator's receiver uses corrections over the field, and those that send them hang low in
+/// the west. They are 131 to 133, and shown less 87.
+#[test]
+fn the_satellites_are_those_that_the_aircraft_hears() {
+    let mut bench = n642sp(Options::default());
+    fly(&mut bench, 5.0);
+    let sensed = sensed(&bench);
+    assert!(sensed.gps.unwrap().augmented);
+    let satellites = &sensed.satellites;
+    let used = satellites.iter().filter(|seen| seen.gives_distance());
+    assert!(used.clone().count() >= 5, "{satellites:?}");
+    for seen in used {
+        let signal_db_hz = seen.signal_db_hz.unwrap();
+        assert!((34.0..50.0).contains(&signal_db_hz), "{seen:?}");
+        assert!(seen.is_corrected, "{seen:?}");
+    }
+    let sender = satellites.iter().rfind(|seen| seen.sends_corrections());
+    let sender = sender.unwrap();
+    assert!((44..=46).contains(&sender.prn), "{sender:?}");
+    assert!((180.0..270.0).contains(&sender.azimuth_deg), "{sender:?}");
+    assert_eq!(sender.reception, Reception::Used);
 }
 
 #[test]

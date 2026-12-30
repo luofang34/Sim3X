@@ -3,6 +3,7 @@
 
 mod from_the_seat;
 mod kept;
+mod satellites;
 
 use std::rc::Rc;
 
@@ -199,6 +200,13 @@ impl Cockpit {
 
     /// The mean of red, green and blue of the picture on the screen at `place`.
     fn mean_of(&mut self, place: (&str, [u32; 2])) -> f64 {
+        let rows = self.pixels_of(place);
+        let colours = rows.chunks(4).flat_map(|pixel| &pixel[..3]);
+        colours.map(|part| f64::from(*part)).sum::<f64>() / (rows.len() / 4 * 3) as f64
+    }
+
+    /// Red, green, blue and one more of each pixel of that picture, row by row.
+    fn pixels_of(&mut self, place: (&str, [u32; 2])) -> Vec<u8> {
         self.lit(&[place]);
         let screen = self.panel.cockpit_screens().into_iter().next().unwrap();
         let ScreenPicture::Texture { texture, .. } = screen.picture else {
@@ -206,9 +214,7 @@ impl Cockpit {
         };
         let gpu = (&self.gpu.device, &self.gpu.queue);
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-        let rows = pixels_blocking(gpu, &view, place.1).unwrap();
-        let colours = rows.chunks(4).flat_map(|pixel| &pixel[..3]);
-        colours.map(|part| f64::from(*part)).sum::<f64>() / (rows.len() / 4 * 3) as f64
+        pixels_blocking(gpu, &view, place.1).unwrap()
     }
 }
 

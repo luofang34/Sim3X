@@ -2,8 +2,11 @@
 
 use alloc::vec::Vec;
 
+use sim3x_avionics::sensed::failures::{NavigatorFailure, SatelliteFailure};
 use sim3x_avionics::sensed::{Reception, Satellite};
-use sim3x_navigator::{Action, HomeKey, PageView, Screen, Setup, SystemKey, Touch, Tracking, View};
+use sim3x_navigator::{
+    Action, GpsStatusView, HomeKey, PageView, Screen, Setup, SystemKey, Touch, Tracking, View,
+};
 
 use super::*;
 use crate::ToNavigator;
@@ -36,17 +39,20 @@ fn on_the_page() -> Bench {
     bench
 }
 
-/// The number of each satellite on the page, how far the unit is with it, the height of its bar and
-/// whether it has a D.
-fn shown(bench: &Bench) -> Vec<(u8, Tracking, f64, bool)> {
-    let page = match bench.stack.navigator().unwrap().screen() {
+fn page(bench: &Bench) -> GpsStatusView {
+    match bench.stack.navigator().unwrap().screen() {
         Some(Screen::Page(View {
             page: PageView::GpsStatus(page),
             ..
         })) => page,
         other => panic!("{other:?}"),
-    };
-    let satellites = page.satellites.into_iter().flatten();
+    }
+}
+
+/// The number of each satellite on the page, how far the unit is with it, the height of its bar and
+/// whether it has a D.
+fn shown(bench: &Bench) -> Vec<(u8, Tracking, f64, bool)> {
+    let satellites = page(bench).satellites.into_iter().flatten();
     satellites
         .map(|it| (it.number, it.tracking, it.strength, it.is_corrected))
         .collect()
@@ -107,4 +113,45 @@ fn the_places_for_bars_go_to_the_satellites_that_are_heard() {
         .collect();
     let expected: Vec<_> = (1..=3).chain(10..=20).chain([46]).collect();
     assert_eq!(numbers, expected);
+}
+
+/// What fails outside the display, or in the unit itself, takes its satellites away as well. How far
+/// three of them put the place off by where they stand is not told.
+#[test]
+fn the_navigator_loses_the_satellites_that_a_failure_takes_away() {
+    let sky = [2, 5, 7, 9, 13].map(|prn| Satellite {
+        elevation_deg: 5.0 * f32::from(prn),
+        azimuth_deg: 25.0 * f32::from(prn),
+        ..seen(prn, Reception::Used)
+    });
+    let sky: Vec<_> = sky.into_iter().chain([seen(46, Reception::Used)]).collect();
+    let left = |failure| {
+        let mut bench = on_the_page();
+        bench.told.navigator = ToNavigator::default().seeing(&sky);
+        bench.failures.fail(failure);
+        bench.step();
+        let shown = shown(&bench).into_iter();
+        let used: Vec<_> = shown
+            .filter(|(_, tracking, ..)| *tracking == Tracking::Used)
+            .map(|(number, ..)| number)
+            .collect();
+        let quality = page(&bench).quality;
+        (used, quality.map(|it| it.dilution.is_some()))
+    };
+    let satellites = |failure| left(Failure::Satellites(failure));
+    let all = Vec::from([2, 5, 7, 9, 13]);
+    let three = Vec::from([2, 5, 7, 46]);
+    let none = (Vec::new(), None);
+    assert_eq!(
+        satellites(SatelliteFailure::ThreeLeft),
+        (three, Some(false))
+    );
+    assert_eq!(
+        satellites(SatelliteFailure::Corrections),
+        (all.clone(), Some(true))
+    );
+    assert_eq!(satellites(SatelliteFailure::Lost), none);
+    assert_eq!(left(Failure::Navigator(NavigatorFailure::Position)), none);
+    let (used, _) = satellites(SatelliteFailure::Receiver);
+    assert_eq!(used, [all, [46].into()].concat(), "that of the display");
 }

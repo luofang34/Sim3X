@@ -99,7 +99,7 @@ pub(crate) fn step(
     let given = &told.navigator;
     let inputs = Inputs {
         is_com_fed,
-        satellites: sky::received(sensed.navigator.fix.as_ref(), given),
+        satellites: sky::received(sensed, given, failures),
         heading: heading.and_then(direction),
         pressure_altitude: sensed
             .air

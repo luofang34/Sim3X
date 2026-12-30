@@ -23,7 +23,7 @@ fn enough_satellites_for_a_position_are_over_every_place_at_any_time() {
             for seen in seen {
                 assert!((0.0..=90.0).contains(&seen.elevation_deg));
                 assert!((0.0..360.0).contains(&seen.azimuth_deg));
-                assert!((0.0..=50.0).contains(&seen.signal_db_hz.unwrap()));
+                assert!((38.0..=46.0).contains(&seen.signal_db_hz.unwrap()));
                 assert_eq!(seen.is_corrected, seen.gives_distance());
             }
         }

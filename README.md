@@ -165,10 +165,12 @@ with it; one that begins in the air does not.
 A picture of the screen that the crew saves at a display goes to the card of the avionics it shows, on the simulator's
 computer: `card/screenshots` in the folder of the memory. The display says so once it is there.
 
-No simulator tells of the satellites either. The page shows those of a nominal constellation over the place of the
-aircraft, at its time; they are not the ones of that day. The accuracy of the position is an estimate by where they
-stand, and not the error that the simulator's position has. In X-Plane's window for failures `GPS` takes the position
-away, and the receiver for corrections makes it worse, by which an approach loses its glidepath.
+FlightGear does not tell of the satellites, and neither do X-Plane and Microsoft Flight Simulator. The page shows
+those of a nominal constellation over the place of the aircraft, at its time; they are not the ones of that day, and
+the strength of their signals is assumed. The accuracy of the position is an estimate by where they stand, and not the
+error that the simulator's position has. In X-Plane's window for failures `GPS` takes the position away, and the
+receiver for corrections makes it worse, by which an approach loses its glidepath. In Simulate the satellites are those
+that the receiver of the aircraft hears.
 
 ## Beside X-Plane
 

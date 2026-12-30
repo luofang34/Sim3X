@@ -8,6 +8,9 @@ use sim3x_avionics::command::{AudioSwitch, RadioCommand};
 use sim3x_avionics::sensed::Satellite;
 use sim3x_avionics::sensed::failures::{AirDataFailure, Failure, StandbyFailure};
 
+use sim3x_lines::{Latitude, Longitude, Seconds};
+use sim3x_navigator::SkyAsked;
+
 use super::*;
 use crate::satellites;
 
@@ -188,8 +191,11 @@ fn the_photocell_feels_the_sky_that_is_drawn() {
 fn the_sky_holds_enough_satellites_everywhere_all_day() {
     for latitude in [-60.0, 0.0, 39.0, 70.0] {
         for hour in 0..24 {
-            let antenna = Geodetic::from_degrees(latitude, -75.0, 0.0);
-            let sky = satellites::in_view(antenna, START_UNIX_S + f64::from(hour) * 3_600.0, true);
+            let sky = satellites::predicted(SkyAsked {
+                latitude: Latitude::new(latitude).unwrap(),
+                longitude: Longitude::new(-75.0).unwrap(),
+                utc: Seconds::new(START_UNIX_S + f64::from(hour) * 3_600.0).unwrap(),
+            });
             let used = sky
                 .iter()
                 .filter(|satellite| satellite.gives_distance())

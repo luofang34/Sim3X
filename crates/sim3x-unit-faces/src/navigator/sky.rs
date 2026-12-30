@@ -82,8 +82,8 @@ fn values(canvas: &mut Canvas<'_>, page: &GpsStatusView, writing: &Writing) {
     let style = bold(PageCaps::ROW, Theme::WHITE).left();
     let under = pt(left, lower + 2.0 * UNDER);
     canvas.text_fitted(under, style, wide, &longitude);
-    let quality = |written: &dyn Fn(Quality) -> String| {
-        let quality = page.quality.map(written);
+    let quality = |written: &dyn Fn(Quality) -> Option<String>| {
+        let quality = page.quality.and_then(written);
         quality.unwrap_or_else(|| "____".to_owned())
     };
     let given = [
@@ -91,25 +91,25 @@ fn values(canvas: &mut Canvas<'_>, page: &GpsStatusView, writing: &Writing) {
             middle,
             upper,
             "EPU",
-            quality(&|it| format!("{:.2} NM", it.uncertainty_nm)),
+            quality(&|it| Some(format!("{:.2} NM", it.uncertainty_nm))),
         ),
         (
             right,
             upper,
             "HDOP",
-            quality(&|it| format!("{:.1}", it.dilution)),
+            quality(&|it| it.dilution.map(|times| format!("{times:.1}"))),
         ),
         (
             middle,
             lower,
             "VFOM",
-            quality(&|it| writing.height(it.vertical_ft)),
+            quality(&|it| Some(writing.height(it.vertical_ft))),
         ),
         (
             right,
             lower,
             "HFOM",
-            quality(&|it| writing.height(it.horizontal_ft)),
+            quality(&|it| Some(writing.height(it.horizontal_ft))),
         ),
     ];
     for ([x, room], y, name, written) in given {

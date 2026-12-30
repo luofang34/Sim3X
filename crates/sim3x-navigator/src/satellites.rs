@@ -111,8 +111,8 @@ impl Satellite {
 pub struct Quality {
     /// 'EPU', the uncertainty of the position, nautical miles.
     pub uncertainty_nm: f64,
-    /// 'HDOP'.
-    pub dilution: f64,
+    /// 'HDOP', where enough satellites are in use for it.
+    pub dilution: Option<f64>,
     /// 'VFOM', feet.
     pub vertical_ft: f64,
     /// 'HFOM', feet.
