@@ -17,6 +17,7 @@ use super::airway::airways;
 use super::catalog::{catalog, route};
 use super::figures;
 use super::info::facts;
+use super::map::Around;
 use super::prediction;
 use super::preview::preview;
 use super::procedures;
@@ -214,6 +215,18 @@ pub(super) struct Bench {
 impl Bench {
     /// One that has been working all along.
     pub(super) fn new() -> Self {
+        Self::told(inputs())
+    }
+
+    /// One in an aircraft without a compass, which has not moved since the unit has power.
+    pub(super) fn unmoved() -> Self {
+        let mut inputs = inputs();
+        inputs.heading = None;
+        inputs.satellites.report.as_mut().unwrap().track = None;
+        Self::told(inputs)
+    }
+
+    fn told(inputs: Inputs) -> Self {
         let mut connected = Setup::default().connected;
         connected[0] = Some("Display");
         connected[1] = Some("Second radio");
@@ -224,7 +237,7 @@ impl Bench {
         };
         let mut bench = Self {
             unit: Box::new(Navigator::remembered(memory(), setup)),
-            inputs: Box::new(inputs()),
+            inputs: Box::new(inputs),
             knows_places: true,
             has_catalog: true,
             is_heard: true,
@@ -366,7 +379,9 @@ impl Bench {
     }
 
     pub(super) fn picture(&self, faces: &mut UnitFaces) -> UnitFrame {
-        faces.navigator(&self.unit.screen().unwrap()).unwrap()
+        let screen = self.unit.screen().unwrap();
+        let around = Around::new();
+        faces.navigator(&screen, &around.on_map()).unwrap()
     }
 }
 

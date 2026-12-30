@@ -2,7 +2,7 @@
 //! 12-5, 14-5 to 14-8, 14-14 to 14-36, 14-37 to 14-44 and 15-23), and the dashes for one that is not
 //! known, which stand apart (fig. 6-7 to 6-9, 14-25, 14-29 and 14-50).
 
-use sim_glass::{Canvas, PageCaps, Point, Text};
+use sim_glass::{Align, Canvas, PageCaps, Point, Rgba8, Text, Theme, pt};
 
 /// The units of the values on the pages, and what a time is counted from.
 const UNITS: [&str; 22] = [
@@ -19,6 +19,8 @@ const TALL: f32 = 0.8;
 
 /// The sign for a figure or a letter that is not known.
 pub(super) const DASH: char = '_';
+/// The edge round letters on a map.
+const RIM: (f32, Rgba8) = (1.6, Theme::BLACK);
 /// How long a dash is, of the room for one.
 const SHORT: f32 = 0.82;
 
@@ -53,20 +55,50 @@ fn lettered(
     if is_plain || canvas.width(fitting, words) > room {
         return canvas.text_fitted(at, style, room, words);
     }
-    let unit = fitting.sized(below(fitting.size));
-    let dash = of_dashes(canvas, fitting);
+    let runs = in_styles(canvas, fitting, parts);
+    canvas.runs(at, style.align, &runs);
+}
+
+/// The `parts` of words one after another, each with how it is lettered where the figures have this
+/// `style`: units smaller, and dashes apart.
+fn in_styles<'a>(
+    canvas: &mut Canvas<'_>,
+    style: Text,
+    parts: &[(&'a str, bool)],
+) -> Vec<(Text, &'a str)> {
+    let unit = style.sized(below(style.size));
+    let dash = of_dashes(canvas, style);
     let mut runs = Vec::new();
     for (words, is_unit) in parts {
         if *is_unit {
             runs.push((unit, *words));
         } else {
             let split = by_dashes(words).into_iter();
-            runs.extend(
-                split.map(|(is_dash, words)| (if is_dash { dash } else { fitting }, words)),
-            );
+            runs.extend(split.map(|(is_dash, words)| (if is_dash { dash } else { style }, words)));
         }
     }
-    canvas.runs(at, style.align, &runs);
+    runs
+}
+
+/// Letters `words` as [`measured`] does, with a dark edge round each letter, so that they read over
+/// a map.
+pub(super) fn rimmed(canvas: &mut Canvas<'_>, at: Point, style: Text, words: &str) {
+    let runs = in_styles(canvas, style, &parts(words)).into_iter();
+    let runs: Vec<_> = runs
+        .map(|(run, words)| (run, canvas.width(run, words), words))
+        .collect();
+    let whole: f32 = runs.iter().map(|(_, wide, _)| wide).sum();
+    let mut x = match style.align {
+        Align::Left => at.x,
+        Align::Centre => at.x - whole / 2.0,
+        Align::Right => at.x - whole,
+    };
+    for (run, wide, words) in runs {
+        // It stands on the line of its figures.
+        let y = at.y + (style.size - run.size) / 2.0;
+        canvas.rimmed_text(pt(x, y), run.left(), RIM, words);
+        x += wide;
+    }
 }
 
 /// How dashes are lettered that stand for letters of this `style`. Those of a face make one line:

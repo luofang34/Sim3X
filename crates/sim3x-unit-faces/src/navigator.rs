@@ -1,6 +1,6 @@
 //! The screen of the navigator, after the figures of 190-01004-03 Rev. P: sec. 1.7 for the parts
 //! of the screen, sec. 1.6 and 2 for the pages of the start and of the radios, sec. 4 for those of the
-//! flight plan, sec. 5 for that of a direct course, sec. 1.11 for that with the guidance, sec. 14 for
+//! flight plan, sec. 5 for that of a direct course, sec. 8 for that with the map, sec. 1.11 for that with the guidance, sec. 14 for
 //! those of the utilities, sec. 16 for those of the system.
 //!
 //! The unit lays its screen out in a room of its own, which stands in the middle of the screen of
@@ -25,6 +25,7 @@ mod guidance;
 mod hold;
 mod info;
 mod keys;
+mod map;
 pub(crate) mod measured;
 mod nearest;
 mod pads;
@@ -51,8 +52,12 @@ use sim_glass::{Canvas, Rect, pt};
 use sim3x_navigator::{Screen, Touch, View};
 
 pub use finger::NavigatorFingers;
+pub use map::OnMap;
+pub(crate) use map::{chart, ground};
 
 use keys::Key;
+#[cfg(test)]
+pub(crate) use map::{ACTIVE, MAP};
 #[cfg(test)]
 pub(crate) use preview::{AIRWAY, PLAN};
 #[cfg(test)]

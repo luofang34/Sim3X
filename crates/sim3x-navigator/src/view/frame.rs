@@ -196,6 +196,7 @@ impl Navigator {
                 Page::Own(_, draft) => draft.place.map(|_| LeftKey::Delete),
                 Page::Plan(PlanPage::List(_) | PlanPage::Catalog(CatalogPage::List(_)))
                 | Page::Guidance(GuidancePage::Shown)
+                | Page::Map
                 | Page::User(UserPage::List(_))
                 | Page::Utilities(UtilityPage::Descent(DescentPage::Shown)) => Some(LeftKey::Menu),
                 Page::User(UserPage::Coordinates(_)) => Some(LeftKey::Format),
@@ -227,6 +228,7 @@ impl Navigator {
             | Page::Details(..)
             | Page::Guidance(GuidancePage::Menu | GuidancePage::Fields) => Right::Empty,
             Page::Guidance(GuidancePage::Shown) => Right::Map,
+            Page::Map => self.right_of_map(),
             Page::Settings(page, scroll) => self.right_of_settings(page, scroll),
             Page::Info(page) => match page {
                 InfoPage::Runways(.., scroll) | InfoPage::Services(_, scroll) => {

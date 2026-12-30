@@ -10,7 +10,7 @@ use sim3x_navigator::{
 use super::super::ink::{Ink, Shape};
 use super::bench::Bench;
 use super::planning::{planning, press, press_word};
-use super::{NavigatorFingers, PageView, Shots, faces, ink, touched};
+use super::{NavigatorFingers, OnMap, PageView, Shots, faces, ink, touched};
 
 fn feet(feet: f64) -> Height {
     Height::new(feet).unwrap()
@@ -209,7 +209,12 @@ fn heights_are_in_the_unit_of_the_crew_and_dashes_stand_for_what_is_not_known() 
     };
     first.values = [PlanValue::Altitude(None), PlanValue::Height(None)];
     last.values = [PlanValue::Duration(None), PlanValue::Time(None)];
-    let page = Ink::of(&faces().navigator(&Screen::Page(view)).unwrap()).with_units();
+    let page = Ink::of(
+        &faces()
+            .navigator(&Screen::Page(view), &OnMap::default())
+            .unwrap(),
+    )
+    .with_units();
     let dashes = page.words.iter().filter(|word| word.text == "____ M");
     assert_eq!(dashes.count(), 2);
     for written in ["1829 M", "1372 M", "__:__", "____"] {

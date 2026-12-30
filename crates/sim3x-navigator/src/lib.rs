@@ -74,7 +74,7 @@ pub use home::*;
 pub use info::*;
 pub use inputs::*;
 pub use keyboard::KeySet;
-pub use map::{MapRange, Zoom};
+pub use map::*;
 pub use memory::Memory;
 pub use message::{Message, Named};
 pub use navigator::Navigator;

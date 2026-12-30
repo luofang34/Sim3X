@@ -17,6 +17,7 @@ use crate::view::find::{
 };
 use crate::view::guidance::GuidanceView;
 use crate::view::info::InfoView;
+use crate::view::map::MapPageView;
 use crate::view::nearest::NearestView;
 use crate::view::plan::PlanPageView;
 use crate::view::procedures::ProceduresView;
@@ -87,6 +88,8 @@ pub enum PageView {
     Nearest(NearestView),
     /// One with procedures.
     Procedures(ProceduresView),
+    /// The map.
+    Map(MapPageView),
     /// One of the utilities.
     Utilities(UtilitiesView),
     /// One with the waypoints of the crew.
@@ -301,6 +304,7 @@ impl Navigator {
             Page::Info(page) => PageView::Info(self.info_view(page)),
             Page::Nearest(page) => PageView::Nearest(self.nearest_view(page)),
             Page::Procedures(page) => PageView::Procedures(self.procedures_view(page)),
+            Page::Map => PageView::Map(self.map_view()),
             Page::Utilities(page) => PageView::Utilities(self.utilities_view(page)),
             Page::User(page) => PageView::User(self.user_view(page)),
             page => return self.radio_page(page).or_else(|| self.system_page(page)),

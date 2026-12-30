@@ -215,6 +215,10 @@ impl Ink {
                         HAlign::Right => x - wide,
                     };
                     let over = pen.seen(Rect::new(left, y - size / 2.0, wide, size));
+                    // A word with an edge is lettered twice, the edge first.
+                    let is_edge =
+                        |before: &mut Word| before.text == text && Some(before.over) == over;
+                    self.words.pop_if(is_edge);
                     let nth = self.next();
                     self.words.extend(over.map(|over| Word {
                         nth,

@@ -9,7 +9,7 @@ use sim3x_second_radio::{SecondRadio, StartPicture, View};
 use sim3x_standby::{StandbyDisplay, View as StandbyView};
 use sim3x_transponder::{Screen, Transponder};
 
-use crate::{navigator, second_radio, standby, transponder};
+use crate::{OnMap, navigator, second_radio, standby, transponder};
 
 /// The painter of the units' screens, with the memory it draws in.
 #[derive(Debug, Clone)]
@@ -62,17 +62,21 @@ impl UnitFaces {
         Ok(Some(lit(frame, transponder.light())))
     }
 
-    /// What stands on the screen of `navigator` now, as light as the unit makes it: nothing while
-    /// it is dark. Where nobody tells the unit how light the cockpit is, it has its full light.
+    /// What stands on the screen of `navigator` now, with what lies `on_map` if it shows one, as
+    /// light as the unit makes it: nothing while it is dark. Where nobody tells the unit how light the cockpit is, it has its full light.
     ///
     /// # Errors
     ///
     /// Returns why the picture could not be drawn in full; then there is none.
-    pub fn of_navigator(&mut self, navigator: &Navigator) -> Result<Option<UnitFrame>, GlassError> {
+    pub fn of_navigator(
+        &mut self,
+        navigator: &Navigator,
+        on_map: &OnMap<'_>,
+    ) -> Result<Option<UnitFrame>, GlassError> {
         let Some(screen) = navigator.screen() else {
             return Ok(None);
         };
-        let frame = self.navigator(&screen)?;
+        let frame = self.navigator(&screen, on_map)?;
         Ok(Some(lit(frame, navigator.light())))
     }
 
@@ -101,15 +105,34 @@ impl UnitFaces {
         })
     }
 
-    /// The screen of the navigator.
+    /// The screen of the navigator, with what lies `on_map` if it shows one.
     ///
     /// # Errors
     ///
     /// Returns why the picture could not be drawn in full; then there is none.
-    pub fn navigator(&mut self, screen: &NavigatorScreen) -> Result<UnitFrame, GlassError> {
-        self.frame(navigator::SCREEN, navigator::PLACE, |canvas| {
+    pub fn navigator(
+        &mut self,
+        screen: &NavigatorScreen,
+        on_map: &OnMap<'_>,
+    ) -> Result<UnitFrame, GlassError> {
+        let ground = navigator::ground(screen);
+        let chart = ground.is_some().then(|| {
+            self.buffers
+                .scene(|canvas| navigator::chart(canvas, screen, on_map))
+        });
+        let chart = chart.transpose()?.map(|scene| SceneSlot {
+            rect: navigator::PLACE,
+            scene,
+            keep: Keep::Always,
+        });
+        let mut frame = self.frame(navigator::SCREEN, navigator::PLACE, |canvas| {
             navigator::draw(canvas, screen);
-        })
+        })?;
+        let [sheet, _] = &mut frame.sheets;
+        sheet.maps.extend(ground);
+        // What lies on the ground is beneath the columns and all that stands round it.
+        sheet.scenes.splice(..0, chart);
+        Ok(frame)
     }
 
     /// The screen of the second radio while it works.

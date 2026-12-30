@@ -10,7 +10,8 @@ use super::keys::Key;
 use super::slider::Listed;
 use super::writing::Writing;
 use super::{
-    entries, guidance, info, nearest, pads, plan, procedures, settings, sky, start, user, utilities,
+    entries, guidance, info, map, nearest, pads, plan, procedures, settings, sky, start, user,
+    utilities,
 };
 
 /// The page.
@@ -45,14 +46,19 @@ pub(super) fn keys(view: &View) -> Vec<Key> {
         PageView::Procedures(page) => procedures::keys(page),
         PageView::Utilities(page) => utilities::keys(page, writing),
         PageView::User(page) => user::keys(page, writing),
-        PageView::Databases(_) | PageView::Messages(_) | PageView::GpsStatus(_) => Vec::new(),
+        PageView::Databases(_)
+        | PageView::Messages(_)
+        | PageView::GpsStatus(_)
+        | PageView::Map(_) => Vec::new(),
     }
 }
 
 /// Draws what stands beneath the keys.
 pub(super) fn draw(canvas: &mut Canvas<'_>, view: &View) {
     let writing = &Writing::of(view);
-    canvas.fill(PAGE, ground(&view.page));
+    if let Some(ground) = ground(&view.page) {
+        canvas.fill(PAGE, ground);
+    }
     match &view.page {
         PageView::Databases(page) => start::databases(canvas, page),
         PageView::Updates(_) => start::updates_title(canvas),
@@ -85,6 +91,7 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, view: &View) {
         PageView::Procedures(page) => procedures::draw(canvas, page),
         PageView::Utilities(page) => utilities::draw(canvas, page, writing),
         PageView::User(page) => user::draw(canvas, page, writing),
+        PageView::Map(page) => map::draw(canvas, page),
     }
 }
 
@@ -102,9 +109,10 @@ pub(super) fn over(canvas: &mut Canvas<'_>, view: &View) {
 }
 
 /// The pages of the start, of the system and the Home page have the ground of the unit, those of
-/// the radios and the keypads a black one.
-const fn ground(page: &PageView) -> sim_glass::Rgba8 {
-    match page {
+/// the radios and the keypads a black one. A map has the ground that lies beneath the picture.
+const fn ground(page: &PageView) -> Option<sim_glass::Rgba8> {
+    Some(match page {
+        PageView::Map(page) if page.looks.is_some() => return None,
         PageView::Guidance(GuidanceView::Course(_))
         | PageView::Procedures(ProceduresView::List(_) | ProceduresView::Channel(_))
         | PageView::User(
@@ -156,6 +164,7 @@ const fn ground(page: &PageView) -> sim_glass::Rgba8 {
         | PageView::Planning(_)
         | PageView::Info(_)
         | PageView::Nearest(_)
+        | PageView::Map(_)
         | PageView::Amount(_) => Theme::BLACK,
-    }
+    })
 }

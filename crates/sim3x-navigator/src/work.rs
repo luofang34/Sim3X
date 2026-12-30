@@ -136,6 +136,7 @@ impl Navigator {
             Touch::Info(touch) => self.touch_info(touch),
             Touch::Nearest(touch) => self.touch_nearest(touch),
             Touch::Procedures(touch) => self.touch_procedures(touch),
+            Touch::Map(touch) => self.touch_map(touch),
             Touch::Utility(touch) => self.touch_utility(touch),
             Touch::User(touch) => self.touch_user(touch),
             _ => self.touch_system(touch),
@@ -175,11 +176,11 @@ impl Navigator {
                 self.session.pages.open(Page::Utilities(page));
                 true
             }
-            HomeKey::Map
-            | HomeKey::Traffic
-            | HomeKey::Terrain
-            | HomeKey::Weather
-            | HomeKey::Services => {
+            HomeKey::Map => {
+                self.session.pages.open(Page::Map);
+                true
+            }
+            HomeKey::Traffic | HomeKey::Terrain | HomeKey::Weather | HomeKey::Services => {
                 self.session.notice = Some(Notice::NotAvailable);
                 false
             }

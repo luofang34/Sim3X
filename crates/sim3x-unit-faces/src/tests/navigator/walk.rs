@@ -61,6 +61,7 @@ fn kind(screen: &Screen) -> String {
         PageView::Nearest(page) => return kind_of_nearest(&page),
         PageView::User(page) => return kind_of_user(&page),
         PageView::Utilities(page) => return kind_of_utilities(&page),
+        PageView::Map(_) => return "map".to_owned(),
         _ => {}
     }
     let written = format!("{:?}", view.page);
