@@ -1,4 +1,14 @@
-//! What its knob and its key open over the page (sec. 1.4.2, 1.5.2 and 1.6).
+//! What its knob and its key open over the page (sec. 1.4.2, 1.5.1, 1.5.2 and 1.6).
+
+/// A main page of the unit (sec. 1.5.1, figs. 1-13 and 1-14).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Page {
+    /// Attitude, airspeed, altitude and heading strip.
+    #[default]
+    Pfd,
+    /// Rotating compass card with heading/track and selected bug.
+    Hsi,
+}
 
 /// A box of the menu, in their order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -11,20 +21,30 @@ pub enum MenuItem {
     Heading,
     /// Goes on to select an altitude.
     Altitude,
+    /// Switches between the PFD and HSI pages (figs. 1-15 and 1-16).
+    Page,
 }
 
 impl MenuItem {
     /// All of them, from the left.
-    pub const ALL: [Self; 4] = [Self::Back, Self::Message, Self::Heading, Self::Altitude];
+    pub const ALL: [Self; 5] = [
+        Self::Back,
+        Self::Message,
+        Self::Heading,
+        Self::Altitude,
+        Self::Page,
+    ];
 
-    /// Those of the menu that has the one for messages or not.
-    pub fn of(has_message: bool) -> impl DoubleEndedIterator<Item = Self> + Clone {
+    /// Those of the menu that has the one for messages or not, and the page switch or not.
+    pub fn of(has_message: bool, has_hsi: bool) -> impl DoubleEndedIterator<Item = Self> + Clone {
         let all = Self::ALL.into_iter();
-        all.filter(move |item| has_message || *item != Self::Message)
+        all.filter(move |item| {
+            (has_message || *item != Self::Message) && (has_hsi || *item != Self::Page)
+        })
     }
 
     /// The one that lies `clicks` to the right of this one. At the ends the cursor stops (assumed).
-    pub(crate) fn turned(self, clicks: i32, has_message: bool) -> Self {
+    pub(crate) fn turned(self, clicks: i32, has_message: bool, has_hsi: bool) -> Self {
         let many = usize::try_from(clicks.unsigned_abs()).unwrap_or(usize::MAX);
         let on = |items: &mut dyn Iterator<Item = Self>| {
             let mut last = self;
@@ -34,9 +54,9 @@ impl MenuItem {
             last
         };
         if clicks < 0 {
-            on(&mut Self::of(has_message).rev())
+            on(&mut Self::of(has_message, has_hsi).rev())
         } else {
-            on(&mut Self::of(has_message))
+            on(&mut Self::of(has_message, has_hsi))
         }
     }
 }

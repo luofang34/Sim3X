@@ -97,6 +97,8 @@ pub struct Setup {
     pub references: [Option<Reference>; REFERENCES],
     /// A line brings the ground speed and the track from the navigator.
     pub hears_navigator: bool,
+    /// The installer has disabled the HSI page (sec. 1.5.1 and 2.2).
+    pub hsi_disabled: bool,
     /// When the state of the battery is shown.
     pub battery_shown: BatteryShown,
     /// How long things take.

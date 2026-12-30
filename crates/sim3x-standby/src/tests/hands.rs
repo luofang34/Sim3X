@@ -1,8 +1,8 @@
 //! The menu and what is selected there.
 
 use super::*;
-use crate::MenuItem::{Altitude, Back, Heading as HeadingItem};
-use crate::{Ground, MenuItem, Window};
+use crate::MenuItem::{Altitude, Back, Heading as HeadingItem, Page as PageItem};
+use crate::{Ground, MenuItem, Page, Window};
 
 /// One in level flight, 3,000 feet high on a heading of 078, for long.
 fn flying() -> Bench {
@@ -38,8 +38,9 @@ fn the_knob_opens_the_menu_goes_through_it_and_selects() {
     for (clicks, at) in [
         (1, HeadingItem),
         (1, Altitude),
-        (1, Altitude),
-        (-1, HeadingItem),
+        (1, PageItem),
+        (1, PageItem),
+        (-2, HeadingItem),
     ] {
         bench.turn(clicks);
         assert_eq!(bench.view().window, Some(Window::Menu(at)));
@@ -54,6 +55,69 @@ fn the_knob_opens_the_menu_goes_through_it_and_selects() {
     bench.push();
     assert_eq!(bench.view().window, None, "back");
     assert_eq!(bench.view().setting, setting, "the altimeter stands");
+}
+
+/// Sec. 1.5.1, 2.2, 2.2.2 and figs. 1-14 to 1-16.
+#[test]
+fn hsi_page_switches_turns_heading_bug_syncs_on_hold_and_respects_setup() {
+    let mut bench = flying();
+    assert_eq!(bench.view().page, Page::Pfd);
+    bench.push();
+    bench.turn(3);
+    assert_eq!(bench.view().window, Some(Window::Menu(PageItem)));
+    bench.push();
+    assert_eq!(bench.view().page, Page::Hsi);
+    assert_eq!(bench.view().window, None);
+
+    // Direct knob turn on HSI adjusts heading bug instead of altimeter setting.
+    let setting = bench.view().setting;
+    bench.turn(-13);
+    assert_eq!(bench.view().heading_bug, Some(65));
+    assert_eq!(bench.view().setting, setting);
+
+    // Short press opens the HSI menu, and long press syncs heading bug without opening menu.
+    bench.hold_knob(limits().syncs_after_s + 2.0 * STEP_S);
+    assert_eq!(bench.view().heading_bug, Some(78));
+    assert_eq!(bench.view().window, None);
+
+    // Menu switches back to PFD.
+    bench.push();
+    assert_eq!(bench.view().window, Some(Window::Menu(Back)));
+    bench.turn(3);
+    assert_eq!(bench.view().window, Some(Window::Menu(PageItem)));
+    bench.push();
+    assert_eq!(bench.view().page, Page::Pfd);
+
+    // Disabling HSI in setup omits Page from the menu.
+    bench.unit.setup.hsi_disabled = true;
+    bench.push();
+    bench.turn(i32::MAX);
+    assert_eq!(bench.view().window, Some(Window::Menu(Altitude)));
+}
+
+/// Sec. 1.4.1.2: power cycle returns to PFD, and missing heading falls back to ground track.
+#[test]
+fn hsi_page_tracks_ground_without_heading_and_resets_to_pfd_when_dark() {
+    let mut bench = flying();
+    bench.unit.setup.hears_navigator = true;
+    bench.inputs.hears_navigator = true;
+    bench.inputs.heading = None;
+    bench.inputs.ground = Some(Ground {
+        speed_kt: 110.0,
+        track_deg: 248.6,
+    });
+    bench.wait(STEP_S);
+    bench.push();
+    bench.turn(3);
+    bench.push();
+    assert_eq!(bench.view().page, Page::Hsi);
+    bench.hold_knob(limits().syncs_after_s + 2.0 * STEP_S);
+    assert_eq!(bench.view().heading_bug, Some(249));
+    bench.inputs.is_broken = true;
+    bench.wait(STEP_S);
+    bench.inputs.is_broken = false;
+    bench.wait(STEP_S);
+    assert_eq!(bench.view().page, Page::Pfd);
 }
 
 /// Sec. 2.1.5.

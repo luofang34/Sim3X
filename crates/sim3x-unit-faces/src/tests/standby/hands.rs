@@ -120,6 +120,21 @@ pub(super) fn shots() -> Vec<(&'static str, View)> {
     far.unit.step(&far.inputs, 10.0);
     shot("standby_selected_far_off", &mut far);
     shot("standby_altitude_left", &mut left_altitude());
+    let mut hsi = level();
+    hsi.selected().push().turn(3).push();
+    shot("standby_hsi", &mut hsi);
+    let mut hsi_menu = level();
+    hsi_menu.selected().push().turn(3).push().push();
+    shot("standby_hsi_menu", &mut hsi_menu);
+    let mut hsi_track = without_heading();
+    hsi_track.selected().push().turn(3).push();
+    shot("standby_hsi_track", &mut hsi_track);
+    let mut hsi_fail = Held::with(|it| {
+        it.heading = None;
+        it.ground = None;
+    });
+    hsi_fail.push().turn(3).push();
+    shot("standby_hsi_heading_fail", &mut hsi_fail);
     shots
 }
 
@@ -142,7 +157,7 @@ fn the_menu_has_a_box_for_each_thing_and_marks_the_chosen_one() {
     let mut held = Held::with(|_| {});
     let ink = held.push().ink();
     assert_eq!(chosen(&ink), "Back");
-    for word in ["Heading", "Altitude", "---", "-----"] {
+    for word in ["Heading", "Altitude", "HSI", "---", "-----"] {
         assert!(FOOT.contains(ink.word(word).over.centre()), "{word}");
     }
     assert!(!ink.says("Message"));
@@ -150,6 +165,7 @@ fn the_menu_has_a_box_for_each_thing_and_marks_the_chosen_one() {
     let ink = held.turn(1).ink();
     assert_eq!(chosen(&ink), "Heading");
     assert_eq!(chosen(&held.turn(1).ink()), "Altitude");
+    assert_eq!(chosen(&held.turn(1).ink()), "HSI");
     let foot = |text: &str| {
         let of = |word: &&Word| word.text == text && FOOT.contains(word.over.centre());
         ink.words.iter().filter(of).count()
@@ -157,6 +173,33 @@ fn the_menu_has_a_box_for_each_thing_and_marks_the_chosen_one() {
     assert_eq!([foot("065"), foot("5000")], [1, 1]);
     let without_heading = Held::with(|it| it.heading = None).push().ink();
     assert!(without_heading.says("Track") && !without_heading.says("Heading"));
+}
+
+/// Figs. 1-8, 1-10, 1-14 and 1-16: HSI compass card, track fallback, failure badge and PFD switch.
+#[test]
+fn hsi_page_draws_card_readout_track_and_failure_states() {
+    let mut held = Held::with(|_| {});
+    held.selected().push().turn(3).push();
+    let page = held.ink();
+    for word in ["078\u{b0}", "065\u{b0}", "N", "E", "S", "W"] {
+        assert!(page.says(word), "{word}");
+    }
+    let menu = held.push().ink();
+    assert!(FOOT.contains(menu.word("PFD").over.centre()));
+    assert!(!menu.says("HSI"));
+
+    let mut track = Held::with(|it| it.heading = None);
+    track.selected().push().turn(3).push();
+    let page = track.ink();
+    assert!(page.says("TRK") && page.says("HDG") && page.says("081\u{b0}"));
+
+    let mut lost = Held::with(|it| {
+        it.heading = None;
+        it.ground = None;
+    });
+    lost.push().turn(3).push();
+    let page = lost.ink();
+    assert!(page.says("HDG") && !page.says("N") && !page.says("E"));
 }
 
 /// Fig. 1-17 to 1-19.
