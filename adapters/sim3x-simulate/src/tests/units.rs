@@ -3,11 +3,13 @@
 
 mod from_the_seat;
 mod kept;
+mod map;
 mod satellites;
 
 use std::rc::Rc;
 
 use sim_core::ControlWork;
+use sim_maplibre::SharedMapRuntime;
 use sim_render::HeadlessGpu;
 use sim3x_avionics::command::{RadioCommand, TunerId};
 use sim3x_avionics::sensed::failures::{Failure, NavigatorFailure};
@@ -148,6 +150,8 @@ struct Cockpit {
     bench: Bench,
     panel: DeckPanel,
     gpu: HeadlessGpu,
+    /// What draws the maps of the app, if it has any.
+    engine: Option<SharedMapRuntime>,
 }
 
 impl Cockpit {
@@ -156,7 +160,12 @@ impl Cockpit {
         fly(&mut bench, 0.5);
         let panel = DeckPanel::new(Rc::clone(&deck(&bench).unwrap().aboard));
         let gpu = pollster::block_on(HeadlessGpu::new()).unwrap();
-        Self { bench, panel, gpu }
+        Self {
+            bench,
+            panel,
+            gpu,
+            engine: None,
+        }
     }
 
     /// A finger is put on `screen` at `at_px` and lifted again: whether the panel took it.
@@ -186,6 +195,10 @@ impl Cockpit {
         });
         let frame = PanelFrame::new(&self.gpu.device, &self.gpu.queue, [1_280, 800])
             .with_cockpit_screens(places.collect());
+        let frame = match &self.engine {
+            Some(engine) => frame.with_maps(engine, None),
+            None => frame,
+        };
         self.panel.draw(self.bench.avionics().unwrap(), &frame);
         let screens = self.panel.cockpit_screens().into_iter();
         let lit = screens.map(|screen| match screen.picture {

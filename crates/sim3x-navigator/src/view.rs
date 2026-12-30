@@ -16,6 +16,7 @@ mod guidance;
 mod hold;
 mod info;
 mod knobs;
+mod map;
 mod nearest;
 mod page;
 mod parallel;
@@ -56,6 +57,7 @@ pub use info::{
     ServicesView,
 };
 pub use knobs::KnobWords;
+pub use map::{MapLooks, MapPageView};
 pub use nearest::{NearestStations, NearestView, NearestWaypoints, PlaceLine};
 pub use page::{
     CapacitiesView, DatabaseLine, DatabasesView, FuelKey, HomeView, MessageLine, MessagesView,

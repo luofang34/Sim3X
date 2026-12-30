@@ -17,6 +17,7 @@ mod fuel_plan;
 mod guidance;
 mod hold;
 mod info;
+mod map;
 mod measured;
 mod nearest;
 mod parallel;
@@ -46,7 +47,7 @@ use sim3x_navigator::{
 use super::faces;
 use super::ink::{Ink, Shape};
 use crate::navigator::{PLACE, touched};
-use crate::{NAVIGATOR, NavigatorFingers, UnitFaces};
+use crate::{NAVIGATOR, NavigatorFingers, OnMap, UnitFaces};
 use bench::Bench;
 use walk::{pages, touches};
 
@@ -77,6 +78,7 @@ fn benches() -> impl Iterator<Item = (String, Bench)> {
         catalog::shots,
         reminders::shots,
         user::shots,
+        map::shots,
         columns,
     ];
     KINDS.iter().flat_map(|shots| shots())
@@ -111,8 +113,8 @@ fn columns() -> Shots {
             bench.act(Action::Down(Key::VolumeKnob))
         }),
         shot("not_available", |bench| {
-            let map = Action::Touch(Touch::Home(HomeKey::Map));
-            bench.unit.act(map).ok();
+            let traffic = Action::Touch(Touch::Home(HomeKey::Traffic));
+            bench.unit.act(traffic).ok();
         }),
         shot("told", |bench| {
             bench.inputs.faults.fan = true;
@@ -236,7 +238,9 @@ fn a_list_goes_with_the_finger_and_a_key_waits_until_it_lifts() {
 fn the_picture_is_as_light_as_the_unit_makes_it() {
     let mut bench = Bench::new();
     let light = |bench: &Bench| {
-        let frame = faces().of_navigator(&bench.unit).unwrap();
+        let frame = faces()
+            .of_navigator(&bench.unit, &OnMap::default())
+            .unwrap();
         frame.unwrap().brightness
     };
     assert_eq!(light(&bench), 1.0);
@@ -276,10 +280,20 @@ fn the_start_picture_is_one_key() {
 #[test]
 fn a_dark_unit_has_no_picture() {
     let mut bench = Bench::new();
-    assert!(faces().of_navigator(&bench.unit).unwrap().is_some());
+    assert!(
+        faces()
+            .of_navigator(&bench.unit, &OnMap::default())
+            .unwrap()
+            .is_some()
+    );
     bench.inputs.is_fed = false;
     bench.wait(1.0);
-    assert_eq!(faces().of_navigator(&bench.unit).unwrap(), None);
+    assert_eq!(
+        faces()
+            .of_navigator(&bench.unit, &OnMap::default())
+            .unwrap(),
+        None
+    );
 }
 
 /// The units that the crew has chosen are those of the values, not only their names.
@@ -301,7 +315,7 @@ fn distances_and_heights_are_written_in_the_units_that_are_chosen() {
         };
         view.units.distance = units;
         view.units.altitude = AltitudeUnit::Metres;
-        let frame = faces().navigator(&sim3x_navigator::Screen::Page(view));
+        let frame = faces().navigator(&sim3x_navigator::Screen::Page(view), &OnMap::default());
         Ink::of(&frame.unwrap()).with_units()
     };
     assert!(of(&bench, DistanceUnit::Nautical).says("4.5 NM"));

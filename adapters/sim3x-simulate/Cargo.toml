@@ -27,6 +27,7 @@ sim-render = { workspace = true }
 sim3x = { workspace = true }
 sim3x-aircraft = { workspace = true }
 sim3x-avionics = { workspace = true }
+sim3x-flight-chart = { workspace = true }
 sim3x-lines = { workspace = true }
 sim3x-navdata = { workspace = true }
 sim3x-navigator = { workspace = true }
@@ -39,6 +40,7 @@ sim3x-unit-faces = { workspace = true }
 simulate-app = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
+web-time = { workspace = true }
 wgpu = { workspace = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
@@ -46,10 +48,12 @@ avionics-memory = { workspace = true }
 sim-glass-link = { workspace = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+async-trait = { workspace = true }
 indicate-instrument-scene = { workspace = true }
 pollster = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+sim-maplibre = { workspace = true }
 sim-scenery = { workspace = true }
 sim3x-navdata = { workspace = true, features = ["demo"] }
 sim3x-standby = { workspace = true }

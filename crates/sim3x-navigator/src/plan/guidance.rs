@@ -238,7 +238,10 @@ impl Navigator {
                 self.open_plan();
                 Ok(())
             }
-            (GuidancePage::Shown, GuidanceTouch::Map) => self.not_available(),
+            (GuidancePage::Shown, GuidanceTouch::Map) => {
+                self.session.pages.open(Page::Map);
+                Ok(())
+            }
             (GuidancePage::Shown, GuidanceTouch::Menu) => self.open_beside(GuidancePage::Menu),
             (GuidancePage::Menu, GuidanceTouch::Configure) => {
                 self.session.pages.back();

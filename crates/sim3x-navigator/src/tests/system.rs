@@ -412,10 +412,10 @@ fn the_field_can_hold_a_function_or_the_way_to_a_page() {
     plan.touch(Touch::Field).unwrap();
     let list = |page| matches!(page, PageView::Planning(PlanPageView::List(_)));
     assert!(list(plan.page()));
-    let mut map = put(FieldTab::Page, "Map");
-    map.press(Key::Home).unwrap();
-    assert_eq!(map.touch(Touch::Field), Err(Refused::KeyInhibited));
-    assert_eq!(map.view().notice, Some(Notice::NotAvailable));
+    let mut terrain = put(FieldTab::Page, "Terrain");
+    terrain.press(Key::Home).unwrap();
+    assert_eq!(terrain.touch(Touch::Field), Err(Refused::KeyInhibited));
+    assert_eq!(terrain.view().notice, Some(Notice::NotAvailable));
 }
 
 // NSY-036
@@ -434,6 +434,7 @@ fn a_field_leads_to_the_same_page_as_the_keys_do() {
     let home = |key| vec![Touch::Home(key)];
     let pages = [
         (FieldPage::FlightPlan, home(HomeKey::FlightPlan)),
+        (FieldPage::Map, home(HomeKey::Map)),
         (FieldPage::Nearest, home(HomeKey::Nearest)),
         (
             FieldPage::NearestAirport,

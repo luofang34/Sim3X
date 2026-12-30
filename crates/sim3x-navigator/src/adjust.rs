@@ -303,6 +303,7 @@ impl Navigator {
             FieldPage::OwnFrequencies => Page::OwnList(Side::Com, Scroll::default()),
             FieldPage::FlightPlan => Page::Plan(PlanPage::List(None)),
             FieldPage::DefaultNavigation => GUIDANCE,
+            FieldPage::Map => Page::Map,
             FieldPage::Utilities => Page::Utilities(UtilityPage::Menu(Scroll::default())),
             FieldPage::VerticalPlan => Page::Utilities(UtilityPage::Descent(DescentPage::Shown)),
             FieldPage::FuelPlan => Page::Utilities(UtilityPage::Fuel(FuelPage::Shown)),
@@ -340,13 +341,13 @@ impl Navigator {
         self.open_kind(kind, None)
     }
 
-    /// The way back leads Home, or over the page with the guidance if the crew comes from there:
-    /// another touch of the field cannot make it longer.
+    /// The way back leads Home, or over the page with the guidance or the map if the crew comes from
+    /// there: another touch of the field cannot make it longer.
     fn leave_for_field_page(&mut self) {
-        let is_from_guidance = self.session.pages.shown == GUIDANCE;
+        let shown = self.session.pages.shown;
         self.session.pages = Pages::first(Page::Home(Scroll::default()));
-        if is_from_guidance {
-            self.session.pages.open(GUIDANCE);
+        if matches!(shown, GUIDANCE | Page::Map) {
+            self.session.pages.open(shown);
         }
     }
 }

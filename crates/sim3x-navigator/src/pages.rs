@@ -75,6 +75,8 @@ pub(crate) enum Page {
     Nearest(NearestPage),
     /// One with procedures.
     Procedures(ProcedurePage),
+    /// The one with the map.
+    Map,
     /// One of the utilities.
     Utilities(UtilityPage),
     /// One with the waypoints of the crew.
@@ -131,6 +133,7 @@ impl Page {
             | Self::Info(_)
             | Self::Nearest(_)
             | Self::Procedures(_)
+            | Self::Map
             | Self::Utilities(_)
             | Self::User(_) => None,
         }

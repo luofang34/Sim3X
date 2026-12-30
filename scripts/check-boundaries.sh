@@ -40,7 +40,7 @@ check sim3x-stack "sim3x-avionics|sim3x-lines|sim3x-navigator|sim3x-second-radio
 check sim3x-standby "sim3x-lines|sim3x-units|avionics-(base|systems)"
 check sim3x-transponder "sim3x-lines|sim3x-units"
 check sim3x-tuning sim3x-lines
-check sim3x-unit-faces "sim3x-lines|sim3x-navigator|sim3x-second-radio|sim3x-standby|sim3x-transponder|sim3x-tuning|sim3x-units|avionics-(base|scales|systems)|glass-instruments|sim-glass|$scenes"
+check sim3x-unit-faces "sim3x-chart|sim3x-lines|sim3x-navigator|sim3x-second-radio|sim3x-standby|sim3x-transponder|sim3x-tuning|sim3x-units|avionics-(base|scales|systems)|glass-instruments|sim-glass|$scenes"
 check sim3x-units sim3x-lines
 check sim3x "sim3x-avionics|sim3x-chart|sim3x-flight-chart|sim3x-lines|$shared|sim-glass|$scenes"
 check sim-air-link none

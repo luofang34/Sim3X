@@ -73,7 +73,7 @@ fn a_list_that_is_dragged_stops_at_its_ends() {
 #[test]
 fn a_key_whose_page_is_not_built_says_so_and_opens_nothing() {
     let mut bench = Bench::new();
-    let key = Touch::Home(HomeKey::Map);
+    let key = Touch::Home(HomeKey::Traffic);
     assert_eq!(bench.touch(key), Err(Refused::KeyInhibited));
     assert!(bench.is_home());
     let notice = bench.view().notice.unwrap();
