@@ -207,6 +207,16 @@ impl Navigator {
         }
     }
 
+    /// A foot in the unit for heights and lengths.
+    pub(crate) const fn foot(&self) -> f64 {
+        self.memory.settings.units.altitude.of_a_foot()
+    }
+
+    /// A nautical mile in the unit for distances.
+    pub(crate) const fn mile(&self) -> f64 {
+        self.memory.settings.units.distance.of_a_mile()
+    }
+
     /// 'Enter' on the keypad of a typed setting.
     pub(crate) fn enter_amount(
         &mut self,

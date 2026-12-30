@@ -10,6 +10,7 @@ use crate::position::Satellites;
 use crate::procedures::ProcedureAnswer;
 use crate::setup::CONNECTED;
 use crate::stations::{Answer, Found};
+use crate::user::UserAnswer;
 
 /// Everything the unit is told in one step. What is absent here is missing, whatever was there
 /// a step before.
@@ -77,6 +78,8 @@ pub struct Inputs {
     pub facts: Option<Facts>,
     /// The answer to [`Navigator::asks_procedures`](crate::Navigator::asks_procedures).
     pub procedure_answer: Option<ProcedureAnswer>,
+    /// The answer to [`Navigator::asks_user`](crate::Navigator::asks_user).
+    pub user: Option<UserAnswer>,
     /// What is wrong with the unit.
     pub faults: Faults,
 }
@@ -114,6 +117,7 @@ impl Inputs {
             conflicts: [None; DATABASES],
             answers: [false; CONNECTED],
             light: Light::NONE,
+            user: None,
             faults: Faults::NONE,
         }
     }

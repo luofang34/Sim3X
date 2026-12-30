@@ -12,6 +12,7 @@ mod guidance;
 mod holds;
 mod rows;
 mod stretch;
+mod user;
 
 use alloc::vec::Vec;
 
@@ -63,6 +64,7 @@ impl Stack {
         };
         let done = match (request, stored) {
             (PlanRequest::Catalog(request), _) => self.work_catalog(request, suite, db),
+            (PlanRequest::User(request), _) => self.work_user(request, suite, db),
             (request, Some(number)) => self.change_stored(number, request, suite, db),
             (request, None) => command(request, &suite.fms.navigator.flown.plan, suite, db)
                 .and_then(|command| suite.command_with(command, db, self)),
@@ -280,10 +282,7 @@ fn command(
     db: &dyn NavDb,
 ) -> Result<Command, Refusal> {
     let place = |point: PlanPoint| place(point, plan, suite);
-    let known = |waypoint| {
-        let flown = &suite.fms.navigator.flown;
-        find(waypoint, plan, flown, db).ok_or(Refusal::NoSuchWaypoint)
-    };
+    let known = |waypoint| find(waypoint, plan, &suite.fms, db).ok_or(Refusal::NoSuchWaypoint);
     let insert = |place: usize, waypoint: Waypoint| {
         let point = known(waypoint)?;
         Ok::<_, Refusal>(PlanCommand::Edit(PlanEdit::Insert(place, point.into())))
@@ -346,8 +345,8 @@ fn command(
         PlanRequest::Parallel(track) => PlanCommand::Parallel(track.map(course_of)),
         PlanRequest::Follow(source) => return follow(source, suite),
         PlanRequest::Procedure(request) => return Ok(procedures::command(request)),
-        // The display has no command for the plans that are not in its memory.
-        PlanRequest::Catalog(_) => return Err(Refusal::NoSuchPlan),
+        // These do nothing to a plan that is flown.
+        PlanRequest::Catalog(_) | PlanRequest::User(_) => return Err(Refusal::NoSuchPlan),
     };
     Ok(Command::Navigator(NavigatorCommand::Plan(asked)))
 }

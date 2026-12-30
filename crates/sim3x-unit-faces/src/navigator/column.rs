@@ -6,11 +6,12 @@ use sim3x_navigator::{
     FieldFunction, FieldPage, Filter, Found, FuelView, GuidanceTouch, GuidanceView, HoldTouch, Ink,
     KnobWords, LeftKey, MessageKey, PageView, ParallelTouch, PlanPageView, PlanTouch, PreviewTouch,
     ProceduresView, RadioWindow, RemindersView, Right, Side, SubKey, SystemKey, SystemPage,
-    TimeView, Touch, TripPlanView, UtilitiesView, UtilityTouch, View, Written,
+    TimeView, Touch, TripPlanView, UserTouch, UserView, UtilitiesView, UtilityTouch, View, Written,
 };
 
 use super::keys::{Key, Look, Sign, Way};
 use super::measured::measured;
+use super::user;
 use super::writing::{Writing, in_lines};
 use crate::faces::bold;
 
@@ -88,12 +89,20 @@ fn of_the_page(view: &View) -> Option<(String, Touch)> {
         LeftKey::Menu => match view.page {
             PageView::Guidance(_) => Touch::Guidance(GuidanceTouch::Menu),
             PageView::Utilities(_) => Touch::Utility(UtilityTouch::Descent(DescentTouch::Menu)),
+            PageView::User(_) => Touch::User(UserTouch::Menu),
             _ => Touch::Plan(PlanTouch::Menu),
         },
         LeftKey::FindWaypoint => Touch::Plan(PlanTouch::Find),
+        LeftKey::Format => Touch::User(UserTouch::Format),
         LeftKey::RemoveDirect { .. } => Touch::Plan(PlanTouch::Direct(DirectTouch::Remove)),
     };
-    Some((in_lines(key.as_str()), touch))
+    let words = match view.page {
+        PageView::User(UserView::Coordinates(_, format)) => {
+            format!("{}\n{}", key.as_str(), user::format(format))
+        }
+        _ => in_lines(key.as_str()),
+    };
+    Some((words, touch))
 }
 
 /// The pages of a radio, from which the window of the standby frequency leads nowhere.
@@ -159,6 +168,9 @@ fn can_enter(page: &PageView) -> bool {
             !entry.text().as_str().trim().is_empty()
         }
         PageView::Utilities(UtilitiesView::Date(page)) => page.list.is_none(),
+        PageView::User(UserView::Name(page)) => !page.entry.text().is_empty(),
+        PageView::User(UserView::Number(_, entry)) => entry.value().is_some(),
+        PageView::User(UserView::Coordinates(entry, _)) => entry.spot().is_some(),
         _ => false,
     }
 }
@@ -204,6 +216,10 @@ fn at_the_right(view: &View) -> Vec<Key> {
         Right::LoadAirway => {
             let touch = Touch::Plan(PlanTouch::Airway(AirwayTouch::Load));
             vec![Key::words(RIGHT_KEY, "Load", touch)]
+        }
+        Right::StoreUser { is_new, works } => {
+            let words = if is_new { "Create" } else { "Save" };
+            vec![Key::words(RIGHT_KEY, words, Touch::User(UserTouch::Store)).working(works)]
         }
         Right::TripTimers => of_a_utility("Trip / DEP\nTimers", UtilityTouch::OtherTimers),
         Right::GenericTimer => of_a_utility("Generic\nTimer", UtilityTouch::OtherTimers),

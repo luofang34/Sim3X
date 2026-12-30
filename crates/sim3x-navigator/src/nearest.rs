@@ -167,7 +167,9 @@ impl Navigator {
             NearestKey::Waypoints(list) => NearestPage::Waypoints(list, scroll),
             NearestKey::Stations(filter) => NearestPage::Stations(filter, scroll),
             NearestKey::Airspace => NearestPage::Airspaces(scroll),
-            NearestKey::User => return self.not_available(),
+            NearestKey::User => {
+                NearestPage::Waypoints(NearestList::Kind(WaypointKind::User), scroll)
+            }
         }));
         Ok(())
     }

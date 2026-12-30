@@ -4,6 +4,8 @@ mod changed;
 
 use super::*;
 
+pub(super) use changed::changing;
+
 /// The number that a new plan has.
 const NEXT: u32 = 300;
 

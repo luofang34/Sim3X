@@ -21,6 +21,7 @@ use crate::view::nearest::NearestView;
 use crate::view::plan::PlanPageView;
 use crate::view::procedures::ProceduresView;
 use crate::view::system::{AmountView, ChoiceView, GpsStatusView, SettingsView, SystemView};
+use crate::view::user::UserView;
 use crate::view::utilities::UtilitiesView;
 use crate::view::{Ink, MESSAGES_IN_VIEW};
 
@@ -88,6 +89,8 @@ pub enum PageView {
     Procedures(ProceduresView),
     /// One of the utilities.
     Utilities(UtilitiesView),
+    /// One with the waypoints of the crew.
+    User(UserView),
 }
 
 /// The page with software and databases (NPW-007, NPW-009).
@@ -299,6 +302,7 @@ impl Navigator {
             Page::Nearest(page) => PageView::Nearest(self.nearest_view(page)),
             Page::Procedures(page) => PageView::Procedures(self.procedures_view(page)),
             Page::Utilities(page) => PageView::Utilities(self.utilities_view(page)),
+            Page::User(page) => PageView::User(self.user_view(page)),
             page => return self.radio_page(page).or_else(|| self.system_page(page)),
         })
     }

@@ -28,6 +28,7 @@ mod reminders;
 mod stretch;
 mod system;
 mod trip_plan;
+mod user;
 mod utilities;
 
 pub use air::{AirResultsView, AirView};
@@ -79,6 +80,7 @@ pub use system::{
     AmountView, ChoiceView, FieldView, GpsStatusView, Line, SettingsView, SystemView,
 };
 pub use trip_plan::{TripPlanResults, TripPlanShown, TripPlanView};
+pub use user::{UserDraftView, UserListView, UserNameView, UserPlaceView, UserPointView, UserView};
 pub use utilities::{TimersView, TripView, UtilitiesView};
 
 // What is typed and moved is written by those who draw it.
@@ -209,6 +211,11 @@ pub enum Notice {
     NotAvailable,
     /// The list of own frequencies is full (NTN-039).
     OwnListFull,
+    /// The store of the crew's waypoints is full. The guide has a message only for those that come
+    /// from elsewhere (sec. 7.9).
+    UserListFull,
+    /// Another of these waypoints has the name.
+    NameTaken,
     /// The plan does not allow what was asked. That it is told so is assumed.
     NotPossible,
 }
@@ -218,7 +225,8 @@ impl Notice {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::NotAvailable => "Not available",
-            Self::OwnListFull => "The list is full",
+            Self::OwnListFull | Self::UserListFull => "The list is full",
+            Self::NameTaken => "Name in use",
             Self::NotPossible => "Not possible",
         }
     }

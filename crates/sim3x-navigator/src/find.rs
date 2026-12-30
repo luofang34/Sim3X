@@ -15,6 +15,7 @@ use crate::radios::OwnFrequency;
 use crate::scroll::Scroll;
 use crate::stations::{ENTRIES, Entry, Filter, Offer};
 use crate::text::Text;
+use crate::user::UserPage;
 use crate::view::{LINES_IN_VIEW, Notice};
 
 impl Navigator {
@@ -48,6 +49,7 @@ impl Navigator {
                     Page::OwnName(..)
                         | Page::Plan(PlanPage::Ident(_))
                         | Page::Utilities(UtilityPage::Reminders(ReminderPage::Words(_)))
+                        | Page::User(UserPage::Name(_))
                 ) =>
             {
                 let keyboard = self.memory.settings.keyboard;
@@ -59,6 +61,7 @@ impl Navigator {
                 // An identifier has no blanks.
                 Page::Plan(PlanPage::Ident(page)) if sign != ' ' => page.entry.sign(sign),
                 Page::Utilities(page) => page.words_mut().ok_or(Refused::KeyInhibited)?.sign(sign),
+                Page::User(UserPage::Name(entry)) if sign != ' ' => entry.sign(sign),
                 _ => Err(Refused::KeyInhibited),
             },
             _ => Err(Refused::KeyInhibited),

@@ -4,10 +4,10 @@ use std::collections::VecDeque;
 
 use sim3x_navigator::{
     Action, AirwayRows, CatalogLine, CatalogView, DescentView, DirectList, DirectView, FuelView,
-    GuidanceView, Head, InfoView, Key, Line, NearestList, NearestView, PageView, PlanLine,
-    PlanListView, PlanPageView, PreviewOf, ProcedureList, ProceduresView, RemindersView, Right,
-    RowKind, Screen, StretchList, StretchMode, StretchView, TimerDirection, Touch, TripPlanView,
-    UtilitiesView, WaypointKind, WindowView,
+    GuidanceView, Head, InfoView, Key, Line, NearestList, NearestView, PageView, PlacedBy,
+    PlanLine, PlanListView, PlanPageView, PreviewOf, ProcedureList, ProceduresView, RemindersView,
+    Right, RowKind, Screen, StretchList, StretchMode, StretchView, TimerDirection, Touch,
+    TripPlanView, UserQuestion, UserView, UtilitiesView, WaypointKind, WindowView,
 };
 
 use super::Shots;
@@ -52,29 +52,15 @@ fn kind(screen: &Screen) -> String {
         Some(WindowView::Hold(_)) => return "procedures_hold".to_owned(),
         None => {}
     }
-    if let PageView::Planning(page) = view.page {
-        return kind_of_plan(&page);
-    }
-    if let PageView::Procedures(page) = view.page {
-        return kind_of_procedures(&page);
-    }
-    if let PageView::Guidance(page) = view.page {
-        let name = match page {
-            GuidanceView::Shown(_) => "shown",
-            GuidanceView::Menu => "menu",
-            GuidanceView::Fields(_) => "fields",
-            GuidanceView::Course(_) => "course",
-        };
-        return format!("guidance_{name}");
-    }
-    if let PageView::Info(page) = view.page {
-        return kind_of_info(&page);
-    }
-    if let PageView::Nearest(page) = view.page {
-        return kind_of_nearest(&page);
-    }
-    if let PageView::Utilities(page) = view.page {
-        return kind_of_utilities(&page);
+    match view.page {
+        PageView::Planning(page) => return kind_of_plan(&page),
+        PageView::Procedures(page) => return kind_of_procedures(&page),
+        PageView::Guidance(page) => return kind_of_guidance(&page),
+        PageView::Info(page) => return kind_of_info(&page),
+        PageView::Nearest(page) => return kind_of_nearest(&page),
+        PageView::User(page) => return kind_of_user(&page),
+        PageView::Utilities(page) => return kind_of_utilities(&page),
+        _ => {}
     }
     let written = format!("{:?}", view.page);
     // What stands behind the name of the page and what it is for changes from day to day.
@@ -132,6 +118,17 @@ fn moved(right: Right, first: Option<Line>) -> String {
     }
 }
 
+/// The same for the page with the guidance.
+fn kind_of_guidance(page: &GuidanceView) -> String {
+    let name = match page {
+        GuidanceView::Shown(_) => "shown",
+        GuidanceView::Menu => "menu",
+        GuidanceView::Fields(_) => "fields",
+        GuidanceView::Course(_) => "course",
+    };
+    format!("guidance_{name}")
+}
+
 /// The same for a page with what is known of a waypoint.
 fn kind_of_info(page: &InfoView) -> String {
     let name = match page {
@@ -141,6 +138,10 @@ fn kind_of_info(page: &InfoView) -> String {
             return format!("info_{}{state}", page.kind.as_str().to_lowercase());
         }
         InfoView::Airport(_) => "of_airport",
+        InfoView::User(page) => {
+            let state = if page.chosen.is_some() { "" } else { "_empty" };
+            return format!("info_user{state}");
+        }
         InfoView::Runway(_) => "runway",
         InfoView::Runways(_) => "runways",
         InfoView::Services(_) => "frequencies",
@@ -180,6 +181,30 @@ fn kind_of_reminders(page: &RemindersView) -> String {
         RemindersView::Kinds(_) => "scheduled_types".to_owned(),
         RemindersView::Timer(_) => "scheduled_timer".to_owned(),
     }
+}
+
+/// The same for a page with the waypoints of the crew.
+fn kind_of_user(page: &UserView) -> String {
+    let told = |by| match by {
+        PlacedBy::Radials => "radials",
+        PlacedBy::Distance => "distance",
+        PlacedBy::Spot => "spot",
+    };
+    let name = match page {
+        UserView::List(_) => "list",
+        UserView::Menu(_) => "menu",
+        UserView::Asks(UserQuestion::Delete(_)) => "delete",
+        UserView::Asks(UserQuestion::DeleteAll) => "delete_all",
+        UserView::Draft(page) if page.is_new => "create",
+        UserView::Draft(_) => "edit",
+        UserView::Name(_) => "name",
+        UserView::Place(page) => return format!("user_by_{}", told(page.by)),
+        UserView::Number(number, _) => {
+            return format!("user_number_{}", number.as_str().to_lowercase());
+        }
+        UserView::Coordinates(..) => "coordinates",
+    };
+    format!("user_{name}")
 }
 
 /// The same for a page with a utility.

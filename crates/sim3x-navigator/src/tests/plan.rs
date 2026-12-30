@@ -6,6 +6,7 @@ mod along;
 mod banner;
 pub(super) mod catalog;
 mod columns;
+mod depth;
 mod direct;
 mod fields;
 pub(super) mod guidance;
@@ -15,6 +16,7 @@ mod nearest;
 mod parallel;
 mod preview;
 mod told;
+mod user;
 
 use sim3x_lines::{GroundSpeed, Miles};
 

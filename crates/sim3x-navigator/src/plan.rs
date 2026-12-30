@@ -26,6 +26,7 @@ use sim3x_lines::{Direction, Height, Latitude, Longitude, Miles};
 use crate::navigator::Navigator;
 use crate::procedures::{ApproachFix, ProcedureKind, ProcedureRequest, Procedures};
 use crate::text::Text;
+use crate::user::UserRequest;
 use crate::view::Notice;
 
 pub(crate) use airway::AirwayPage;
@@ -339,6 +340,8 @@ pub enum PlanRequest {
     Procedure(ProcedureRequest),
     /// Does something with the plans in memory (sec. 4.3.1 and 4.3.7).
     Catalog(CatalogRequest),
+    /// Does something with the waypoints of the crew (sec. 7.7 and 7.8).
+    User(UserRequest),
 }
 
 impl Plan {

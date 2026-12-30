@@ -4,7 +4,7 @@ use sim3x_lines::{ComSpacing, Direction, Miles, Seconds};
 use sim3x_navigator::{
     AirInput, AltitudeUnit, Amount, AmountView, Angle, Clock, CourseView, DescentNumber,
     DistanceUnit, Field, FieldData, FieldValue, FieldView, Frequency, FuelField, FuelNumber,
-    FuelUnit, NavAngle, PressureUnit, Received, Side, TemperatureUnit, Units, View,
+    FuelUnit, NavAngle, PressureUnit, Received, Side, TemperatureUnit, Units, UserNumber, View,
 };
 
 /// From here on a distance has no decimals.
@@ -64,6 +64,12 @@ impl Writing {
         } else {
             format!("{far:.0} {unit}")
         }
+    }
+
+    /// A distance in whole miles, or whatever the crew counts in, without the unit.
+    pub(super) fn whole_miles(&self, miles: Miles) -> String {
+        let (one, _) = self.mile();
+        format!("{:.0}", miles.get() * one)
     }
 
     /// The names of the units for heights, speeds and temperatures.
@@ -177,11 +183,23 @@ impl Writing {
         match number {
             DescentNumber::Altitude => self.height_unit(),
             DescentNumber::Rate => self.rate_unit(),
-            DescentNumber::Offset => match self.units.distance {
-                DistanceUnit::Nautical => " NM",
-                DistanceUnit::Kilometres => " KM",
-                DistanceUnit::Statute => " SM",
-            },
+            DescentNumber::Offset => self.distance_unit(),
+        }
+    }
+
+    pub(super) const fn unit_of_user(&self, number: UserNumber) -> &'static str {
+        match number {
+            UserNumber::Radial(_) => "\u{b0}",
+            UserNumber::Distance => self.distance_unit(),
+            UserNumber::Elevation => self.height_unit(),
+        }
+    }
+
+    const fn distance_unit(&self) -> &'static str {
+        match self.units.distance {
+            DistanceUnit::Nautical => " NM",
+            DistanceUnit::Kilometres => " KM",
+            DistanceUnit::Statute => " SM",
         }
     }
 
@@ -409,12 +427,28 @@ pub(super) fn degrees(direction: Option<Direction>) -> String {
 
 /// An angle with what it is counted from (sec. 16.6.3): nothing stands for the magnetic north.
 pub(super) fn angle(angle: Option<Angle>) -> String {
-    let from = match angle.map(|angle| angle.from) {
-        None | Some(NavAngle::Magnetic) => "",
-        Some(NavAngle::True) => "T",
-        Some(NavAngle::User) => "u",
-    };
+    let from = angle.map_or("", |angle| north(angle.from));
     format!("{}{from}", degrees(angle.map(|angle| angle.direction)))
+}
+
+const fn north(from: NavAngle) -> &'static str {
+    match from {
+        NavAngle::Magnetic => "",
+        NavAngle::True => "T",
+        NavAngle::User => "u",
+    }
+}
+
+/// A radial, which has one decimal (fig. 7-21 and 7-26).
+pub(super) fn radial(radial: Option<Angle>) -> String {
+    let Some(Angle { direction, from }) = radial else {
+        return "___._\u{b0}".to_owned();
+    };
+    let tenths = match (direction.get() * 10.0).round() as u32 % 3_600 {
+        0 => 3_600,
+        tenths => tenths,
+    };
+    format!("{:03}.{}\u{b0}{}", tenths / 10, tenths % 10, north(from))
 }
 
 /// What is flown on a leg that leads to no waypoint.

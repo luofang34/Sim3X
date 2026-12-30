@@ -207,7 +207,7 @@ impl Navigator {
     }
 
     /// The course on a keypad.
-    pub(super) fn entered_course(&self, entry: &NumberEntry) -> Result<Direction, Refused> {
+    pub(crate) fn entered_course(&self, entry: &NumberEntry) -> Result<Direction, Refused> {
         let value = entry.value().ok_or(Refused::KeyInhibited)?;
         if value > 360.0 {
             return Err(Refused::ValueOutOfRange);

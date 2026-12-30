@@ -29,6 +29,7 @@ mod route;
 mod slider;
 mod system;
 mod trip_plan;
+mod user;
 mod utilities;
 mod walk;
 
@@ -70,6 +71,7 @@ pub(super) fn shots(faces: &mut UnitFaces) -> Vec<(String, UnitFrame)> {
         trip_plan::shots,
         catalog::shots,
         reminders::shots,
+        user::shots,
         columns,
     ];
     let shown = kinds.iter().flat_map(|shots| shots());

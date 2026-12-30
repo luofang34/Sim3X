@@ -2,7 +2,6 @@
 
 use sim3x_lines::Height;
 
-use super::super::info::{airport, facts, waypoint};
 use super::*;
 
 /// The catalogue with a plan to KB and one to KC, and the list of the one with this `number`,
@@ -12,7 +11,7 @@ fn told(bench: &mut Bench, number: u32, idents: &[&str]) {
 }
 
 /// The page of the plan to KC, which begins at KA and leads over KX.
-fn changing() -> Bench {
+pub(in crate::tests::plan) fn changing() -> Bench {
     let mut bench = catalog(&["KB", "KC"]);
     bench.route(1, RouteKey::Edit).unwrap();
     told(&mut bench, 101, &["KA", "KX", "KC"]);
@@ -139,42 +138,6 @@ fn a_procedure_is_loaded_into_it_but_not_activated() {
         panic!("{:?}", bench.view().page);
     };
     assert!(view.keys.iter().all(|(_, works)| !works));
-}
-
-/// Every page that can be opened on the way to the last one leads back to the one before it.
-#[test]
-fn the_longest_way_down_leads_all_the_way_back() {
-    let mut bench = changing();
-    bench.plan(PlanTouch::Point(2)).unwrap();
-    bench.of_point(WaypointKey::Info).unwrap();
-    bench.tell(Facts {
-        airport: Some(airport()),
-        ..facts(place("KC", "Somewhere"))
-    });
-    bench.of_airport(AirportKey::Runways).unwrap();
-    bench.info(InfoTouch::Runway).unwrap();
-    bench.press(Key::DirectTo).unwrap();
-    let direct = PlanTouch::Direct(DirectTouch::Waypoint);
-    bench.plan(direct).unwrap();
-    let alike = [place("KX", "One"), waypoint("KX", WaypointKind::Airport)];
-    bench.look_up("KX", &alike, None);
-    bench.touch(Touch::Enter).unwrap();
-    for touch in [
-        Touch::StandbyWindow,
-        Touch::Find,
-        Touch::FindBy(FindKey::User),
-        Touch::AddOwn,
-        Touch::OwnName,
-        Touch::Messages,
-    ] {
-        bench.touch(touch).unwrap();
-    }
-    let mut back = 0;
-    while bench.touch(Touch::Back).is_ok() {
-        back += 1;
-    }
-    assert!(bench.is_home(), "{:?}", bench.page());
-    assert_eq!(back, 16);
 }
 
 /// Sec. 4.3.6: the same two stand beside its points.

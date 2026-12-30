@@ -17,9 +17,10 @@ use crate::scroll::Scroll;
 use crate::stations::Filter;
 use crate::system::{Amount, Setting, SystemPage};
 use crate::text::Text;
+use crate::user::UserPage;
 
 /// How many pages the way back holds. No way down is longer.
-const DEPTH: usize = 16;
+const DEPTH: usize = 18;
 
 /// A page, with what was done on it.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -85,6 +86,8 @@ pub(crate) enum Page {
     Procedures(ProcedurePage),
     /// One of the utilities.
     Utilities(UtilityPage),
+    /// One with the waypoints of the crew.
+    User(UserPage),
 }
 
 impl Page {
@@ -124,7 +127,8 @@ impl Page {
             | Self::Info(_)
             | Self::Nearest(_)
             | Self::Procedures(_)
-            | Self::Utilities(_) => None,
+            | Self::Utilities(_)
+            | Self::User(_) => None,
         }
     }
 }

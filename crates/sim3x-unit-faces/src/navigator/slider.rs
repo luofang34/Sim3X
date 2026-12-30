@@ -8,7 +8,7 @@ use sim3x_navigator::{
 };
 
 use super::entries::{self, GAP, ROWS, VALUES};
-use super::{airway, catalog, direct, prediction, preview, reminders, settings};
+use super::{airway, catalog, direct, prediction, preview, reminders, settings, user};
 
 /// How wide the slider is.
 const WIDE: f32 = 3.0;
@@ -126,6 +126,7 @@ fn window(page: &PageView) -> Window {
         PageView::Choice(page) => Window::of(entries::values_of(page)),
         PageView::Info(InfoView::Runways(_)) => Window::of(VALUES),
         PageView::Settings(page) => settings::window(page.page),
+        PageView::User(_) => Window::of(user::LIST),
         PageView::Planning(page) => match page {
             PlanPageView::Direct(_) => Window::of(direct::inside()),
             PlanPageView::AirwayList(_) => Window::of(airway::LIST),

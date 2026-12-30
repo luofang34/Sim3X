@@ -6,7 +6,7 @@ use sim3x_lines::SupplyInput;
 use sim3x_navigator::{
     Airspaces, Airways, Answer, Catalog, CourseSource, Facts, Found, Leg, LegMore, LegsAsked,
     Places, Plan, Preview, ProcedureAnswer, SATELLITES, SafeHeights, Sensors, SharedPlans, Sight,
-    SkyAsked, SkyTold,
+    SkyAsked, SkyTold, UserAnswer,
 };
 use sim3x_second_radio::KnownStation;
 
@@ -137,6 +137,8 @@ pub struct ToNavigator {
     /// What its databases tell while it
     /// [shows safe heights](sim3x_navigator::Navigator::shows_safe_heights).
     pub safe: SafeHeights,
+    /// The answer to [`Navigator::asks_user`](sim3x_navigator::Navigator::asks_user).
+    pub user: Option<UserAnswer>,
 }
 
 impl ToNavigator {

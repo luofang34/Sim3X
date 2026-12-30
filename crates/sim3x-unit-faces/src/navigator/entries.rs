@@ -54,6 +54,12 @@ pub(super) fn title(canvas: &mut Canvas<'_>, words: &str) {
     canvas.text_fitted(TITLE, style, 380.0, words);
 }
 
+/// The line over `part`.
+pub(super) fn rule(canvas: &mut Canvas<'_>, part: Rect) {
+    let ends = [pt(part.x, part.y), pt(part.right(), part.y)];
+    canvas.path(&ends, EDGE, Theme::RULE);
+}
+
 pub(super) fn frame(canvas: &mut Canvas<'_>, row: Rect) {
     canvas.rounded(row, 5.0, Some(Theme::BLACK), Some((EDGE, Theme::RULE)));
 }

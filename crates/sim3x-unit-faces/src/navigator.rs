@@ -42,6 +42,7 @@ mod sky;
 mod slider;
 mod start;
 mod trip_plan;
+mod user;
 mod utilities;
 mod writing;
 

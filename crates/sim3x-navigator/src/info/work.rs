@@ -19,9 +19,6 @@ impl Navigator {
 
     /// Opens the page of `waypoint`, from a list in which it stands.
     pub(crate) fn show_info(&mut self, waypoint: Waypoint) -> Result<(), Refused> {
-        if waypoint.kind == WaypointKind::User {
-            return self.not_available();
-        }
         self.open_page_of(InfoPage::Point(waypoint.kind, Some(waypoint)));
         Ok(())
     }
@@ -37,6 +34,14 @@ impl Navigator {
         match (page, touch) {
             (InfoPage::Menu, InfoTouch::Menu(InfoKey::Kind(kind))) => {
                 self.open_page_of(InfoPage::Point(kind, None));
+                Ok(())
+            }
+            (InfoPage::Menu, InfoTouch::Menu(InfoKey::User)) => {
+                self.open_page_of(InfoPage::Point(WaypointKind::User, None));
+                Ok(())
+            }
+            (InfoPage::Menu, InfoTouch::Menu(InfoKey::Create)) => {
+                self.make_user();
                 Ok(())
             }
             (InfoPage::Menu, InfoTouch::Menu(_))

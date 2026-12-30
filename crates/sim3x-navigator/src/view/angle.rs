@@ -49,13 +49,19 @@ impl Navigator {
         self.north_with(self.inputs.variation.deg)
     }
 
-    fn north_with(&self, variation_deg: Option<f64>) -> Option<f64> {
+    /// The same for angles at another place than that of the aircraft. None if it is the north that
+    /// the compass has there.
+    pub(crate) fn north_elsewhere(&self) -> Option<f64> {
         let units = &self.memory.settings.units;
         match units.angle {
-            NavAngle::Magnetic => variation_deg,
+            NavAngle::Magnetic => None,
             NavAngle::True => Some(0.0),
             NavAngle::User => Some(f64::from(units.variation)),
         }
+    }
+
+    fn north_with(&self, variation_deg: Option<f64>) -> Option<f64> {
+        self.north_elsewhere().or(variation_deg)
     }
 }
 
