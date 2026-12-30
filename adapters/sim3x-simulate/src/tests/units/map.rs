@@ -4,7 +4,7 @@
 use sim_maplibre::maplibre::io::resource_loader::SharedLoader;
 use sim_maplibre::maplibre::io::source_client::{ByteRange, HttpClient, SourceFetchError};
 use sim_maplibre::{CockpitDeviceTier, HostGpu, SharedMapRuntime};
-use sim3x_navigator::{Action, HomeKey, Touch};
+use sim3x_navigator::{Action, HomeKey, MapSetup, MapTouch, Touch};
 
 use super::*;
 
@@ -133,4 +133,32 @@ fn where_nothing_draws_the_ground_the_map_of_the_navigator_is_crossed_out() {
     });
     assert_eq!(red[0], 0);
     assert!(red[1] > 500, "{red:?}");
+}
+
+/// How many bytes of two pictures of the navigator differ.
+fn differ(one: &[u8], other: &[u8]) -> usize {
+    one.iter()
+        .zip(other)
+        .filter(|(one, other)| one != other)
+        .count()
+}
+
+/// The most of it are the airspaces and the airports near KBED. The clock may go on between the
+/// pictures.
+#[test]
+fn what_lies_around_is_on_the_map_of_the_navigator_until_the_crew_leaves_it_out() {
+    let mut cockpit = with_maps();
+    touch(&mut cockpit, Touch::Home(HomeKey::Map));
+    let mut with_left_out = |left_out: u8| {
+        for map in [MapTouch::Menu, MapTouch::LeaveOut(left_out)] {
+            touch(&mut cockpit, Touch::Map(map));
+        }
+        touch(&mut cockpit, Touch::Back);
+        cockpit.pixels_of(NAVIGATOR)
+    };
+    let all = with_left_out(0);
+    let least = with_left_out(MapSetup::LEAST);
+    let again = with_left_out(0);
+    let [gone, back] = [&least, &again].map(|picture| differ(&all, picture));
+    assert!(gone > 2_000 && gone > 10 * back, "{gone} {back}");
 }

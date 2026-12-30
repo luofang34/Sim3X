@@ -139,6 +139,11 @@ impl Trip {
         }
     }
 
+    /// The aircraft was in the air when its speed was last known.
+    pub(crate) const fn is_in_air(&self) -> bool {
+        self.is_in_air
+    }
+
     pub(crate) fn time(self) -> TimerTime {
         TimerTime::over(self.ran_s)
     }

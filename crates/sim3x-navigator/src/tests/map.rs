@@ -1,6 +1,11 @@
 //! The page with the map (190-01004-03 Rev. P, sec. 8).
 
-use sim3x_lines::GroundSpeed;
+mod corners;
+mod setup;
+mod shows;
+mod zooming;
+
+use sim3x_lines::{GroundSpeed, Miles};
 
 use super::*;
 
@@ -28,9 +33,13 @@ fn mapping() -> Bench {
 
 fn shown(bench: &Bench) -> MapPageView {
     match bench.page() {
-        PageView::Map(page) => page,
+        PageView::Map(MapView::Shown(page) | MapView::Corners(page)) => page,
         other => panic!("{other:?}"),
     }
+}
+
+fn touch(bench: &mut Bench, touch: MapTouch) -> Result<(), Refused> {
+    bench.touch(Touch::Map(touch))
 }
 
 /// The true directions that are up and in which the nose points.
@@ -178,14 +187,6 @@ fn there_is_no_map_without_a_position() {
 }
 
 #[test]
-fn the_menu_is_not_there_yet() {
-    let mut bench = mapping();
-    assert_eq!(bench.touch(Touch::Map(MapTouch::Menu)), REFUSED);
-    assert_eq!(bench.view().notice, Some(Notice::NotAvailable));
-    assert!(matches!(bench.page(), PageView::Map(_)));
-}
-
-#[test]
 fn a_field_that_leads_from_the_map_leads_back_to_it() {
     let mut kept = memory();
     kept.settings.field = Field::Page(FieldPage::FlightPlan);
@@ -194,7 +195,7 @@ fn a_field_that_leads_from_the_map_leads_back_to_it() {
     bench.touch(Touch::Field).unwrap();
     assert!(matches!(bench.page(), PageView::Planning(_)));
     bench.touch(Touch::Back).unwrap();
-    assert!(matches!(bench.page(), PageView::Map(_)));
+    assert!(matches!(bench.page(), PageView::Map(MapView::Shown(_))));
     bench.touch(Touch::Back).unwrap();
     assert!(bench.is_home());
 }

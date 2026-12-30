@@ -14,6 +14,10 @@ pub(super) struct Word {
     pub(super) text: String,
     pub(super) over: Rect,
     pub(super) colour: Rgba8,
+    /// The picture of the frame that it is in.
+    scene: usize,
+    /// It is lettered with an edge.
+    has_edge: bool,
 }
 
 impl Word {
@@ -53,6 +57,8 @@ pub(super) struct Ink {
     pub(super) words: Vec<Word>,
     pub(super) fills: Vec<Shape>,
     pub(super) strokes: Vec<Shape>,
+    /// How many pictures the frame has.
+    scenes: usize,
 }
 
 /// The paint a scene draws with, and where.
@@ -152,6 +158,7 @@ impl Ink {
         let mut ink = Self::default();
         for slot in frame.sheets.iter().flat_map(|sheet| &sheet.scenes) {
             ink.read(&faces, &slot.scene, [slot.rect.x, slot.rect.y]);
+            ink.scenes += 1;
         }
         ink
     }
@@ -218,13 +225,15 @@ impl Ink {
                     // A word with an edge is lettered twice, the edge first.
                     let is_edge =
                         |before: &mut Word| before.text == text && Some(before.over) == over;
-                    self.words.pop_if(is_edge);
+                    let has_edge = self.words.pop_if(is_edge).is_some();
                     let nth = self.next();
                     self.words.extend(over.map(|over| Word {
                         nth,
                         text: text.to_owned(),
                         over,
                         colour: pen.fill,
+                        scene: self.scenes,
+                        has_edge,
                     }));
                 }
                 Cmd::Line { x1, y1, x2, y2 } => {
@@ -320,6 +329,13 @@ impl Ink {
                 && fill.colour.a == u8::MAX
                 && lies_in(common, fill.over)
         })
+    }
+
+    /// Whether `under` is a name of a map that passes beneath `above`, lettering of the unit itself
+    /// which stands still there and has an edge to be told from such names (fig. 8-45). That is in
+    /// the last two pictures of a page with a map: around the aircraft, and around the map.
+    pub(super) fn passes_beneath(&self, under: &Word, above: &Word) -> bool {
+        above.has_edge && under.scene < above.scene && above.scene + 2 >= self.scenes
     }
 
     /// The one word `text`.

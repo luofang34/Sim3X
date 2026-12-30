@@ -55,6 +55,7 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 sim-maplibre = { workspace = true }
 sim-scenery = { workspace = true }
+sim3x-avionics = { workspace = true, features = ["demo"] }
 sim3x-navdata = { workspace = true, features = ["demo"] }
 sim3x-standby = { workspace = true }
 tempfile = { workspace = true }

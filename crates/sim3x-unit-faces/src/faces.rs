@@ -116,15 +116,16 @@ impl UnitFaces {
         on_map: &OnMap<'_>,
     ) -> Result<UnitFrame, GlassError> {
         let ground = navigator::ground(screen);
-        let chart = ground.is_some().then(|| {
-            self.buffers
-                .scene(|canvas| navigator::chart(canvas, screen, on_map))
-        });
-        let chart = chart.transpose()?.map(|scene| SceneSlot {
-            rect: navigator::PLACE,
-            scene,
-            keep: Keep::Always,
-        });
+        let mut chart = Vec::new();
+        let mut layer = |draw: &mut dyn FnMut(&mut Canvas<'_>)| {
+            chart.push(SceneSlot {
+                rect: navigator::PLACE,
+                scene: self.buffers.scene(|canvas| draw(canvas))?,
+                keep: Keep::Always,
+            });
+            Ok(())
+        };
+        navigator::chart(&mut layer, screen, on_map)?;
         let mut frame = self.frame(navigator::SCREEN, navigator::PLACE, |canvas| {
             navigator::draw(canvas, screen);
         })?;

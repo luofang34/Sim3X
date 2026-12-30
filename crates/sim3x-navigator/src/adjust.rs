@@ -7,6 +7,7 @@ use crate::field::{Field, FieldPage, FieldPlace, FieldTab};
 use crate::frequency::Side;
 use crate::home::{DescentPage, FuelPage, ReminderPage, TripPlanPage, UtilityPage};
 use crate::info::InfoPage;
+use crate::map::MapPage;
 use crate::navigator::Navigator;
 use crate::nearest::{NearestList, NearestPage};
 use crate::number::NumberEntry;
@@ -21,6 +22,8 @@ use crate::view::Notice;
 
 /// The page with the guidance.
 const GUIDANCE: Page = Page::Guidance(GuidancePage::Shown);
+/// The page with the map.
+const MAP: Page = Page::Map(MapPage::Shown);
 
 /// A touch on an arrow, percent. Assumed (NSY-043, NSY-044).
 const ARROW_STEP: i32 = 5;
@@ -71,6 +74,9 @@ impl Navigator {
     fn stand_on(&self, page: Page) -> Result<(), Refused> {
         let is_shown = match (self.session.pages.shown, page) {
             (Page::Settings(shown, _), Page::Settings(page, _)) => shown == page,
+            (Page::Map(MapPage::Setup(shown, _)), Page::Map(MapPage::Setup(tab, _))) => {
+                shown == tab
+            }
             (shown, page) => shown == page,
         };
         if is_shown {
@@ -92,6 +98,9 @@ impl Navigator {
         let Page::Choice(Setting::Field(place, _), _) = self.session.pages.shown else {
             return Err(Refused::KeyInhibited);
         };
+        if !place.takes(to) {
+            return Err(Refused::KeyInhibited);
+        }
         let setting = Setting::Field(place, to);
         let scroll = Scroll::round(setting.chosen(&self.memory.settings));
         self.session.pages.shown = Page::Choice(setting, scroll);
@@ -303,7 +312,7 @@ impl Navigator {
             FieldPage::OwnFrequencies => Page::OwnList(Side::Com, Scroll::default()),
             FieldPage::FlightPlan => Page::Plan(PlanPage::List(None)),
             FieldPage::DefaultNavigation => GUIDANCE,
-            FieldPage::Map => Page::Map,
+            FieldPage::Map => MAP,
             FieldPage::Utilities => Page::Utilities(UtilityPage::Menu(Scroll::default())),
             FieldPage::VerticalPlan => Page::Utilities(UtilityPage::Descent(DescentPage::Shown)),
             FieldPage::FuelPlan => Page::Utilities(UtilityPage::Fuel(FuelPage::Shown)),
@@ -346,7 +355,7 @@ impl Navigator {
     fn leave_for_field_page(&mut self) {
         let shown = self.session.pages.shown;
         self.session.pages = Pages::first(Page::Home(Scroll::default()));
-        if matches!(shown, GUIDANCE | Page::Map) {
+        if matches!(shown, GUIDANCE | MAP) {
             self.session.pages.open(shown);
         }
     }
