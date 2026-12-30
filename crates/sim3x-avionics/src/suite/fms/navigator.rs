@@ -138,7 +138,9 @@ impl NavigatorUnit {
     }
 
     /// Where it finds itself.
-    pub(super) const fn here(&self, variation_deg: f64) -> Here {
+    /// Where the aircraft is by it.
+    #[must_use]
+    pub const fn here(&self, variation_deg: f64) -> Here {
         Here {
             at: self.at,
             variation_deg,

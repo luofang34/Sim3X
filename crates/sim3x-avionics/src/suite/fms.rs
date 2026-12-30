@@ -52,7 +52,8 @@ pub use catalog::{Catalog, CatalogPlan, MAX_CATALOG};
 pub use command::{
     Answer, Here, NavigatorCommand, PlanCommand, PlanEdit, StoredCommand, UserCommand,
 };
-pub use draft::PlanDraft;
+pub use direct::off_leg_nm;
+pub use draft::{NavigationDraft, PlanDraft};
 pub use file::FileFault;
 pub use flying::Aboard;
 pub use guidance::{CdiScale, FlightPhase, GpsGuidance, HeadingToFly, Transition, enroute_s};

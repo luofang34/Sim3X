@@ -5,6 +5,8 @@ use crate::earth::LatLon;
 use crate::refusal::PlanRefusal;
 use crate::suite::fms::PlanDraft;
 
+mod tried;
+
 /// A plan of three waypoints along the parallel of the airport.
 fn begun() -> PlanDraft {
     PlanDraft::of(eastbound().suite.fms.plan.clone())
@@ -55,7 +57,9 @@ fn a_waypoint_stands_on_both_sides_of_its_place() {
 fn a_change_that_cannot_be_leaves_all_as_it_was() {
     let world = World::default();
     let mut draft = begun();
-    let full = (0..400).find_map(|_| draft.insert(fix("MORE"), &world).err());
+    // A waypoint behind itself would be only one.
+    let mut there_and_back = ["THERE", "BACK"].into_iter().cycle().take(400);
+    let full = there_and_back.find_map(|name| draft.insert(fix(name), &world).err());
     assert_eq!(full, Some(PlanRefusal::PlanFull.into()));
     let kept = draft.clone();
     draft.insert(fix("MORE"), &world).unwrap_err();
