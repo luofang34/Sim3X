@@ -471,3 +471,27 @@ fn terrain_that_cannot_be_read_right_gives_no_alert() {
     flier.fly(1.1);
     assert!(alert(&flier).is_some());
 }
+
+/// S7-038: terrain alerting requires a 3-D GPS fix (altitude present).
+#[test]
+fn terrain_gives_no_alert_without_a_3d_gps_fix() {
+    use crate::sensed::{Reception, Satellite};
+    let mut flier = toward_a_tower(1.2, 0.0);
+    set_up(&mut flier, TerrainSetup::default());
+    assert!(alert(&flier).is_some());
+    flier.fault = |sensed| {
+        let sat = |prn| Satellite {
+            prn,
+            signal_db_hz: Some(35.0),
+            reception: Reception::Used,
+            ..Satellite::default()
+        };
+        sensed.satellites = (1..=3).map(sat).collect();
+    };
+    flier.fly(1.1);
+    assert_eq!(flier.suite.flight.above_ground_ft, None);
+    assert_eq!(alert(&flier), None);
+    flier.fault = |_| {};
+    flier.fly(1.1);
+    assert!(flier.suite.flight.above_ground_ft.is_some() && alert(&flier).is_some());
+}
