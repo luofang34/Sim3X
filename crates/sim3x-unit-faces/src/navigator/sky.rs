@@ -43,6 +43,21 @@ const fn colour(ink: BarInk) -> Rgba8 {
     }
 }
 
+/// An arrow to the north, which is up, over its letter.
+fn north(canvas: &mut Canvas<'_>) {
+    let tip = pt(SKY.x + 13.5, SKY.y + 9.5);
+    let corners = [
+        tip,
+        pt(tip.x + 3.7, tip.y + 4.4),
+        pt(tip.x - 3.7, tip.y + 4.4),
+    ];
+    canvas.polygon(&corners, Theme::WHITE);
+    let foot = pt(tip.x, tip.y + 8.8);
+    canvas.line(pt(tip.x, tip.y + 4.0), foot, 2.6, Theme::WHITE);
+    let style = bold(PageCaps::UNIT, Theme::WHITE);
+    canvas.text(pt(tip.x, tip.y + 14.5), style, "N");
+}
+
 /// North is at the top and the zenith in the middle.
 fn sky(canvas: &mut Canvas<'_>, satellites: &[Option<Satellite>; SATELLITES]) {
     canvas.rounded(SKY, 6.0, Some(Theme::BLACK), None);
@@ -50,8 +65,7 @@ fn sky(canvas: &mut Canvas<'_>, satellites: &[Option<Satellite>; SATELLITES]) {
     for radius in [HORIZON, HORIZON / 2.0] {
         canvas.ring(middle, radius, 1.0, Theme::FRAME);
     }
-    let style = bold(PageCaps::UNIT, Theme::WHITE);
-    canvas.text(pt(SKY.x + 8.0, SKY.y + 9.0), style, "N");
+    north(canvas);
     for satellite in satellites.iter().flatten() {
         if let Some([right, up]) = satellite.place() {
             let [right, up] = [right, up].map(|part| part as f32 * HORIZON);
