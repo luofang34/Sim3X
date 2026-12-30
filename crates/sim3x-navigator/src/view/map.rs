@@ -42,6 +42,8 @@ pub struct MapPageView {
     pub up: MapUp,
     /// Where it looks. None while no position is known: then there is no map.
     pub looks: Option<MapLooks>,
+    /// Dead reckoning is active after a loss of GPS position in ENR or OCN (sec. 1.10).
+    pub is_dead_reckoning: bool,
     /// Which things it shows.
     pub shows: MapShows,
     /// The values in its corners, row by row. None where the crew wants none.
@@ -207,6 +209,7 @@ impl Navigator {
             is_auto: look.has_zoomed_itself(),
             up: look.up(&setup.own),
             looks: self.map_looks(page),
+            is_dead_reckoning: self.is_dead_reckoning(),
             shows: self.map_shows(),
             // The values would lie under the keys that are there while the map is moved.
             corners: setup
@@ -249,7 +252,7 @@ impl Navigator {
     }
 
     fn map_looks(&self, page: MapPage) -> Option<MapLooks> {
-        let position = self.position()?;
+        let position = self.map_position()?;
         let own = &self.memory.settings.map.own;
         let look = &self.session.map;
         let heading = self.true_heading();

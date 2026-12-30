@@ -126,7 +126,7 @@ impl Navigator {
     /// The middle of the map on `page`. None while nobody knows where the aircraft is: then there
     /// is no map, also where the crew has moved it, which is assumed.
     pub(crate) fn middle_of(&self, page: MapPage) -> Option<Spot> {
-        let report = self.position()?;
+        let report = self.map_position()?;
         Some(match page {
             MapPage::Panned(pan) => pan.centre,
             MapPage::Editing(page) => page.centre,

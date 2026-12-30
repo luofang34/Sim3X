@@ -206,6 +206,7 @@ impl Navigator {
         let is_silent = inputs.faults.satellites.is_silent;
         let fix = &mut self.session.fix;
         fix.follow(&inputs.satellites, is_silent, step_s);
+        fix.follow_dead_reckoning(&inputs.satellites, inputs.leg.as_ref(), step_s);
         self.session.keys.pass(step_s);
         self.session.timer.pass(step_s, self.memory.timer);
         self.pass_trip(step_s);
@@ -274,6 +275,18 @@ impl Navigator {
     pub fn position(&self) -> Option<PositionReport> {
         let is_usable = self.is_on() && self.session.fix.is_usable();
         self.inputs.satellites.report.filter(|_| is_usable)
+    }
+
+    /// Whether dead reckoning is active after a loss of GPS position in ENR or OCN (sec. 1.10).
+    pub fn is_dead_reckoning(&self) -> bool {
+        self.is_on() && self.session.fix.is_dead_reckoning()
+    }
+
+    /// The position used by the map: the satellite fix when usable, or the projected DR position.
+    pub(crate) fn map_position(&self) -> Option<PositionReport> {
+        self.position()
+            .or_else(|| self.session.fix.dead_reckoning_report())
+            .filter(|_| self.is_on())
     }
 
     /// The databases it can use now. A navigation database that is out of date goes on being

@@ -190,6 +190,8 @@ pub enum BarState {
     Phase(Text<8>),
     /// The integrity is not sure (NGP-017).
     WithoutIntegrity,
+    /// Dead reckoning replaces ENR or OCN after GPS loss on an active flight plan (sec. 1.10).
+    DeadReckoning,
 }
 
 impl BarState {
@@ -198,6 +200,7 @@ impl BarState {
         match self {
             Self::Phase(phase) => phase.as_str(),
             Self::WithoutIntegrity => "LOI",
+            Self::DeadReckoning => "DR",
         }
     }
 
@@ -205,7 +208,7 @@ impl BarState {
     pub const fn ink(self) -> Ink {
         match self {
             Self::Phase(_) => Ink::Green,
-            Self::WithoutIntegrity => Ink::Amber,
+            Self::WithoutIntegrity | Self::DeadReckoning => Ink::Amber,
         }
     }
 }
@@ -275,7 +278,11 @@ impl Navigator {
     }
 
     /// That the integrity is not sure stands in the place of the phase; that is assumed.
+    /// Dead reckoning replaces ENR or OCN on the lower left (sec. 1.10).
     fn bar_state(&self) -> Option<BarState> {
+        if self.is_dead_reckoning() {
+            return Some(BarState::DeadReckoning);
+        }
         match self.session.fix.navigation {
             Navigation::WithoutIntegrity => Some(BarState::WithoutIntegrity),
             Navigation::Working if self.session.is_started => self.phase().map(BarState::Phase),

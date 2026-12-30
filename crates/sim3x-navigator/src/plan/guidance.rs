@@ -204,6 +204,9 @@ impl Navigator {
     }
 
     fn hold_key(&self) -> HoldKey {
+        if self.is_dead_reckoning() {
+            return HoldKey::Idle;
+        }
         let Some(leg) = self.leg() else {
             return HoldKey::Idle;
         };
