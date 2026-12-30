@@ -17,7 +17,7 @@ use crate::procedures::{ProcedureKind, ProcedurePage};
 use crate::scroll::Scroll;
 use crate::settings::{CourseScale, Keyboard, LocalizerCapture};
 use crate::system::{Amount, Setting, SubKey, Switch, SystemKey, SystemPage};
-use crate::units::{NavAngle, PositionFormat};
+use crate::units::NavAngle;
 use crate::view::Notice;
 
 /// The page with the guidance.
@@ -116,11 +116,6 @@ impl Navigator {
         let Page::Choice(setting, _) = self.session.pages.shown else {
             return Err(Refused::KeyInhibited);
         };
-        let format = PositionFormat::ALL.get(place);
-        if setting == Setting::Position && format.is_some_and(|format| !format.is_built()) {
-            self.session.notice = Some(Notice::NotAvailable);
-            return Err(Refused::KeyInhibited);
-        }
         if !setting.put(&mut self.memory.settings, place) {
             return Err(Refused::KeyInhibited);
         }

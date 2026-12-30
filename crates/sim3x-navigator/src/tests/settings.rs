@@ -436,19 +436,12 @@ fn the_variation_can_be_edited_only_when_it_is_the_crews_own() {
 
 // NSY-041
 #[test]
-fn a_grid_that_is_not_built_says_so_and_changes_nothing() {
+fn every_position_format_and_grid_can_be_chosen() {
     let mut bench = on(SystemKey::Units, None);
-    for place in 0..3 {
+    for (place, expected) in PositionFormat::ALL.iter().enumerate() {
         choose(&mut bench, Setting::Position, place).unwrap();
+        assert_eq!(settings(&bench).units.position, *expected);
     }
-    let before = settings(&bench);
-    for place in 3..8 {
-        let refused = choose(&mut bench, Setting::Position, place);
-        assert_eq!(refused, Err(Refused::KeyInhibited));
-        assert_eq!(bench.view().notice, Some(Notice::NotAvailable));
-        bench.touch(Touch::Back).unwrap();
-    }
-    assert_eq!(settings(&bench), before);
 }
 
 // NSY-043

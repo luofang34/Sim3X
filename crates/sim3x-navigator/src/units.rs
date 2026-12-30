@@ -171,10 +171,3 @@ impl Default for Units {
         }
     }
 }
-
-impl PositionFormat {
-    /// The grids are not built yet: a position is then written in latitude and longitude.
-    pub(crate) const fn is_built(self) -> bool {
-        matches!(self, Self::Minutes | Self::Degrees | Self::Seconds)
-    }
-}

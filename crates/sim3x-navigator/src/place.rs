@@ -1,10 +1,15 @@
 //! A position as it is written.
 
+mod grid;
+
 use core::fmt;
 
 use sim3x_lines::{Latitude, Longitude};
 
+use crate::text::Text;
 use crate::units::PositionFormat;
+
+use grid::GRID_LINE;
 
 /// The two parts of a position.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,7 +53,7 @@ impl Axis {
     }
 }
 
-/// A latitude or a longitude as it is written.
+/// A latitude or a longitude as it is written, or one line of a projected grid reference.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WrittenAngle {
     pub(crate) axis: Axis,
@@ -56,6 +61,8 @@ pub struct WrittenAngle {
     /// Its figures in a row, without the signs between them.
     pub(crate) figures: u32,
     format: PositionFormat,
+    /// One line of a grid reference when a grid format applies.
+    grid: Option<Text<GRID_LINE>>,
 }
 
 /// How many of the last figures there are in a degree, and how many in a minute, as they stand in
@@ -72,6 +79,32 @@ impl WrittenAngle {
         Self::of(Axis::Longitude, longitude.get(), format)
     }
 
+    /// Both lines of a position in `format`, projecting to the chosen grid when inside its
+    /// coverage region and falling back to degrees and decimal minutes otherwise (`NSY-042`).
+    pub(crate) fn pair(
+        latitude: Latitude,
+        longitude: Longitude,
+        format: PositionFormat,
+    ) -> [Self; 2] {
+        let [first_angle, second_angle] = [
+            Self::latitude(latitude, format),
+            Self::longitude(longitude, format),
+        ];
+        let Some([first, second]) = grid::format(latitude, longitude, format) else {
+            return [first_angle, second_angle];
+        };
+        [
+            Self {
+                grid: Some(first),
+                ..first_angle
+            },
+            Self {
+                grid: Some(second),
+                ..second_angle
+            },
+        ]
+    }
+
     /// The minutes have two decimals, as in a figure; that degrees have four is assumed. It is
     /// rounded as a whole, so that no 60 stands anywhere.
     pub(crate) fn of(axis: Axis, degrees: f64, format: PositionFormat) -> Self {
@@ -85,6 +118,7 @@ impl WrittenAngle {
             is_minus: degrees < 0.0,
             figures: all / in_degree * DEGREE + behind,
             format,
+            grid: None,
         }
     }
 
@@ -116,6 +150,9 @@ const fn parts(format: PositionFormat) -> [u32; 2] {
 
 impl fmt::Display for WrittenAngle {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if let Some(grid) = &self.grid {
+            return f.write_str(grid.as_str());
+        }
         let (letter, places) = (self.axis.letter(self.is_minus), self.axis.places());
         let [whole, behind] = [self.figures / DEGREE, self.figures % DEGREE];
         let [minutes, part] = [behind / MINUTE, behind % MINUTE];

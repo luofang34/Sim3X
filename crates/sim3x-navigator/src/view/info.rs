@@ -339,10 +339,6 @@ impl Navigator {
 
     /// Both parts of a place, in the format that is chosen.
     pub(super) fn written(&self, latitude: Latitude, longitude: Longitude) -> [WrittenAngle; 2] {
-        let format = self.memory.settings.units.position;
-        [
-            WrittenAngle::latitude(latitude, format),
-            WrittenAngle::longitude(longitude, format),
-        ]
+        WrittenAngle::pair(latitude, longitude, self.memory.settings.units.position)
     }
 }
