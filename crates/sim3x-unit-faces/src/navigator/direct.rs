@@ -22,7 +22,7 @@ const FRAME: Rect = Rect::new(180.0, 4.0, 296.0, 244.0);
 pub(super) const EDGE: f32 = 5.0;
 /// The ground of the tab that is chosen, and that of the others.
 const CHOSEN: Rgba8 = Rgba8::rgb(224, 242, 251);
-const OTHER: Rgba8 = Rgba8::rgb(143, 166, 210);
+pub(super) const OTHER: Rgba8 = Rgba8::rgb(143, 166, 210);
 const GAP: f32 = 4.0;
 /// How wide the keys beside the waypoint are.
 const KEYS: f32 = 98.0;
@@ -111,9 +111,13 @@ pub(super) fn tab_frame(canvas: &mut Canvas<'_>, frame: Rect) {
 /// The tab that is chosen. No gap lies between it and the `frame` that grows out of it.
 pub(super) fn chosen_tab(canvas: &mut Canvas<'_>, place: Rect, frame: Rect) {
     canvas.rounded(place, 6.0, Some(CHOSEN), None);
-    let from = place.centre().x;
-    let joint = Rect::new(from, place.y, frame.x + EDGE / 2.0 - from, place.h);
-    canvas.fill(joint, CHOSEN);
+    let middle = place.centre().x;
+    let [from, to] = if middle < frame.x {
+        [middle, frame.x + EDGE / 2.0]
+    } else {
+        [frame.right() - EDGE / 2.0, middle]
+    };
+    canvas.fill(Rect::new(from, place.y, to - from, place.h), CHOSEN);
 }
 
 pub(super) fn draw(canvas: &mut Canvas<'_>, page: &DirectView, writing: &Writing) {

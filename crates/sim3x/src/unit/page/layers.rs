@@ -15,10 +15,11 @@ use sim_glass::{Canvas, MapProjection, PageCaps, Rect, Theme};
 
 use sim3x_avionics::Suite;
 use sim3x_avionics::earth::LatLon;
-use sim3x_chart::airspace::{self, Airspace, Laid};
-use sim3x_chart::airways::{self, Airway};
+use sim3x_chart::airspace::{self, Laid, Pale};
+use sim3x_chart::airways;
 use sim3x_chart::surface::{self, Part};
 use sim3x_chart::{lost, may_show, traced, tracks};
+use sim3x_flight_chart::Wanted as _;
 
 use super::super::View;
 use super::super::detail::Shows;
@@ -51,31 +52,27 @@ pub(crate) use sky::{
 pub(crate) use sky::{UNSEEN, advisory_colour};
 pub(crate) use view_ahead::view_ahead;
 
+/// How far above and below an airspace the aircraft still has to do with it, feet.
+const CONCERNS_FT: f64 = 1_000.0;
+
 /// The airspaces round the map as they fall on it, those that concern the aircraft last.
 pub(crate) fn airspaces<'a>(view: &View<'a>, map: &MapProjection) -> Vec<Laid<'a>> {
     let suite = view.suite;
     let altitude = suite.flight.altitude_ft;
     let altitude = altitude.or(suite.sensed.gps.and_then(|fix| fix.altitude_ft));
     let altitude = altitude.filter(|_| Shows::on(view, map).sorts_airspace());
-    let spaces = view.cache.around.airspaces.iter().map(|space| Airspace {
-        class: space.class,
-        floor_ft: space.floor_ft,
-        ceiling_ft: space.ceiling_ft,
-        outline: &space.outline,
-    });
-    airspace::airspaces(map, spaces, altitude)
+    airspace::airspaces(map, view.cache.around.spaces(), |space| {
+        let is_far =
+            |ft: f64| ft < space.floor_ft - CONCERNS_FT || ft > space.ceiling_ft + CONCERNS_FT;
+        altitude.is_some_and(is_far).then_some(Pale::Faded)
+    })
 }
 
 /// The airways round the map, with their names where there is `room`.
 pub(crate) fn airways(c: &mut Canvas<'_>, view: &View<'_>, map: &MapProjection, room: &mut Room) {
     let shows = Shows::on(view, map);
-    let legs = view.cache.around.airways.iter().map(|leg| Airway {
-        route: &leg.route,
-        level: leg.level,
-        ends: leg.ends.each_ref().map(|end| end.at),
-    });
     let looks = (shows.airway_names(), shows.ground());
-    airways::airways(c, map, legs, looks, room);
+    airways::airways(c, map, view.cache.around.legs(), looks, room);
 }
 
 /// What a chart marks on the ground of the airports near, where the map is close enough to

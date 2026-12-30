@@ -7,6 +7,7 @@ use crate::frequency::{Frequency, Side};
 use crate::fuel::FuelField;
 use crate::home::UtilityPage;
 use crate::info::InfoPage;
+use crate::map::MapPage;
 use crate::name::{NAME_PLACES, NameEntry};
 use crate::nearest::NearestPage;
 use crate::number::NumberEntry;
@@ -75,8 +76,8 @@ pub(crate) enum Page {
     Nearest(NearestPage),
     /// One with procedures.
     Procedures(ProcedurePage),
-    /// The one with the map.
-    Map,
+    /// The one with the map, or one that belongs to that.
+    Map(MapPage),
     /// One of the utilities.
     Utilities(UtilityPage),
     /// One with the waypoints of the crew.
@@ -133,7 +134,7 @@ impl Page {
             | Self::Info(_)
             | Self::Nearest(_)
             | Self::Procedures(_)
-            | Self::Map
+            | Self::Map(_)
             | Self::Utilities(_)
             | Self::User(_) => None,
         }

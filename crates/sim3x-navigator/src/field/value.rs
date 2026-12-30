@@ -73,7 +73,11 @@ impl Navigator {
                 Field::Data(FieldData::SafeAltitude | FieldData::MinimumSafeAltitude)
             )
         };
-        is_one(&settings.field) || settings.navigation_fields.iter().any(is_one)
+        let mut more = settings
+            .navigation_fields
+            .iter()
+            .chain(&settings.map.corners);
+        is_one(&settings.field) || more.any(is_one)
     }
 
     /// The value that `field` shows. None stands for dashes: without a position nothing that rests

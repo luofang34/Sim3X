@@ -4,10 +4,12 @@ use crate::choices::choices;
 use crate::clock::TimeFormat;
 use crate::field::{Field, FieldData, FieldFunction, FieldPage, FieldPlace, FieldTab};
 use crate::fuel::FuelUnit;
+use crate::map::{MapItem, MapPage};
 use crate::number::NumberEntry;
 use crate::pages::Page;
 use crate::plan::{GuidancePage, PlanColumn, PlanPage};
 use crate::satellites::Provider;
+use crate::scroll::Scroll;
 use crate::settings::{Airspace, CourseScale, Settings, SurfaceLimit};
 use crate::units::{
     AltitudeUnit, DistanceUnit, NavAngle, PositionFormat, PressureUnit, TemperatureUnit,
@@ -126,11 +128,13 @@ pub enum Setting {
     Field(FieldPlace, FieldTab),
     /// What stands in a column beside the points of the plan, by its place.
     PlanColumn(usize),
+    /// A line of the page 'Map Setup'.
+    Map(MapItem),
 }
 
 impl Setting {
     /// The words of its list.
-    pub const fn words(self) -> &'static [&'static str] {
+    pub fn words(self) -> &'static [&'static str] {
         match self {
             Self::Scale => CourseScale::WORDS,
             Self::TimeFormat => TimeFormat::WORDS,
@@ -144,6 +148,7 @@ impl Setting {
             Self::Temperature => TemperatureUnit::WORDS,
             Self::Field(_, tab) => tab.words(),
             Self::PlanColumn(_) => PlanColumn::WORDS,
+            Self::Map(item) => item.words(),
         }
     }
 
@@ -156,12 +161,14 @@ impl Setting {
     }
 
     /// The page on which its key stands.
-    pub(crate) const fn stands_on(self) -> Page {
+    pub(crate) fn stands_on(self) -> Page {
         Page::system(match self {
             Self::Field(FieldPlace::Navigation(_), _) => {
                 return Page::Guidance(GuidancePage::Fields);
             }
+            Self::Field(FieldPlace::Corner(_), _) => return Page::Map(MapPage::Corners),
             Self::PlanColumn(_) => return Page::Plan(PlanPage::Columns),
+            Self::Map(item) => return Page::Map(MapPage::Setup(item.tab(), Scroll::default())),
             Self::Scale => SystemPage::Sub(SubKey::Course),
             Self::TimeFormat => SystemPage::Sub(SubKey::DateTime),
             Self::Surface => SystemPage::Sub(SubKey::NearestAirport),
@@ -202,6 +209,7 @@ impl Setting {
                 _ => None,
             },
             Self::PlanColumn(of) => place(PlanColumn::ALL, settings.plan_columns.get(of)?),
+            Self::Map(item) => item.place(settings.map),
         }
     }
 
@@ -227,7 +235,7 @@ impl Setting {
             Self::Pressure => set(&mut units.pressure, PressureUnit::ALL, place),
             Self::Temperature => set(&mut units.temperature, TemperatureUnit::ALL, place),
             Self::Field(of, tab) => match (settings.field_at_mut(of), tab.field(place)) {
-                (Some(content), Some(field)) => {
+                (Some(content), Some(field)) if of.takes(tab) => {
                     *content = field;
                     true
                 }
@@ -237,6 +245,7 @@ impl Setting {
                 let column = settings.plan_columns.get_mut(of);
                 column.is_some_and(|column| set(column, PlanColumn::ALL, place))
             }
+            Self::Map(item) => item.held(&mut settings.map).put(place),
         }
     }
 }

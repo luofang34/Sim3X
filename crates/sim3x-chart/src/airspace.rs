@@ -16,8 +16,6 @@ use line::{Edge, SWELLING, line_of};
 /// Bytes of lines put into one scene, well below what it holds.
 const SCENE_WEIGHT: f32 = 40_000.0;
 
-/// How far above and below an airspace the aircraft still has to do with it, feet.
-const CONCERNS_FT: f64 = 1_000.0;
 /// How far inside the edge the altitudes can stand, pixels: the nearest place that is free.
 const LABEL_IN_PX: [f32; 3] = [22.0, 34.0, 46.0];
 /// The room they take, pixels.
@@ -44,13 +42,27 @@ pub struct Laid<'a> {
     space: Airspace<'a>,
     /// Its outline, closed.
     points: Vec<Point>,
-    /// The aircraft is far above or below it.
-    faint: bool,
+    /// It takes a step back, if it does.
+    pale: Option<Pale>,
 }
 
-/// `colour`, for what the aircraft is far above or below.
-const fn faded(colour: Rgba8) -> Rgba8 {
-    Rgba8::rgba(colour.r, colour.g, colour.b, 130)
+/// How an airspace is drawn that the aircraft has nothing to do with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Pale {
+    /// The ground shows through it.
+    Faded,
+    /// It is gray.
+    Gray,
+}
+
+impl Pale {
+    /// `colour` as such an airspace has it.
+    const fn of(self, colour: Rgba8) -> Rgba8 {
+        match self {
+            Self::Faded => Theme::with_alpha(colour, 130),
+            Self::Gray => Rgba8::rgb(150, 154, 158),
+        }
+    }
 }
 
 impl Laid<'_> {
@@ -81,8 +93,8 @@ impl Laid<'_> {
     fn draw(&self, c: &mut Canvas<'_>, window: Rect, ground: Ground) {
         let line = line_of(self.space.class, ground);
         let points = &self.points;
-        if self.faint {
-            let colour = faded(line.colour);
+        if let Some(pale) = self.pale {
+            let colour = pale.of(line.colour);
             match line.edge {
                 Edge::Solid | Edge::Swelling => c.path(points, 1.2, colour),
                 Edge::Dashed(pattern) => patterned(c, window, points, pattern, 1.2, colour),
@@ -149,12 +161,11 @@ impl Laid<'_> {
     }
 }
 
-/// Those of the airspaces `spaces` that may show on `map`, those that concern an aircraft at
-/// `altitude_ft` last; without that they all do.
+/// Those of the airspaces `spaces` that may show on `map`, the `pale` ones first.
 pub fn airspaces<'a>(
     map: &MapProjection,
     spaces: impl Iterator<Item = Airspace<'a>>,
-    altitude_ft: Option<f64>,
+    pale: impl Fn(&Airspace<'a>) -> Option<Pale>,
 ) -> Vec<Laid<'a>> {
     let mut laid = Vec::new();
     for space in spaces {
@@ -163,16 +174,14 @@ pub fn airspaces<'a>(
             continue;
         }
         points.extend(points.first().copied());
-        let far =
-            |ft: f64| ft < space.floor_ft - CONCERNS_FT || ft > space.ceiling_ft + CONCERNS_FT;
-        let faint = altitude_ft.is_some_and(far);
+        let pale = pale(&space);
         laid.push(Laid {
             space,
             points,
-            faint,
+            pale,
         });
     }
-    laid.sort_by_key(|laid| !laid.faint);
+    laid.sort_by_key(|laid| laid.pale.is_none());
     laid
 }
 
@@ -254,10 +263,13 @@ fn limits(c: &mut Canvas<'_>, at: Point, laid: &Laid<'_>, ground: Ground) {
         Ground::Coloured => lighter(line.colour),
         Ground::White => darker(line.colour),
     };
-    let (letters, edge) = if laid.faint {
-        (faded(letters), Theme::with_alpha(ground.edge(), 139))
-    } else {
-        (letters, ground.edge())
+    let (letters, edge) = match laid.pale {
+        Some(Pale::Faded) => (
+            Pale::Faded.of(letters),
+            Theme::with_alpha(ground.edge(), 139),
+        ),
+        Some(Pale::Gray) => (Pale::Gray.of(letters), ground.edge()),
+        None => (letters, ground.edge()),
     };
     let style = bold(PageCaps::SMALL, letters);
     let rim = (RIM_PX, edge);

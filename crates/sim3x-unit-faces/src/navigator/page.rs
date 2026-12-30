@@ -2,8 +2,8 @@
 
 use sim_glass::{Canvas, Rect, Theme};
 use sim3x_navigator::{
-    DescentView, FuelView, GuidanceView, HomeView, InfoView, NearestView, PageView, ProceduresView,
-    TripPlanView, UserView, UtilitiesView, View,
+    DescentView, FuelView, GuidanceView, HomeView, InfoView, MapView, NearestView, PageView,
+    ProceduresView, TripPlanView, UserView, UtilitiesView, View,
 };
 
 use super::keys::Key;
@@ -46,10 +46,8 @@ pub(super) fn keys(view: &View) -> Vec<Key> {
         PageView::Procedures(page) => procedures::keys(page),
         PageView::Utilities(page) => utilities::keys(page, writing),
         PageView::User(page) => user::keys(page, writing),
-        PageView::Databases(_)
-        | PageView::Messages(_)
-        | PageView::GpsStatus(_)
-        | PageView::Map(_) => Vec::new(),
+        PageView::Map(page) => map::keys(page),
+        PageView::Databases(_) | PageView::Messages(_) | PageView::GpsStatus(_) => Vec::new(),
     }
 }
 
@@ -91,7 +89,7 @@ pub(super) fn draw(canvas: &mut Canvas<'_>, view: &View) {
         PageView::Procedures(page) => procedures::draw(canvas, page),
         PageView::Utilities(page) => utilities::draw(canvas, page, writing),
         PageView::User(page) => user::draw(canvas, page, writing),
-        PageView::Map(page) => map::draw(canvas, page),
+        PageView::Map(page) => map::draw(canvas, page, writing),
     }
 }
 
@@ -112,7 +110,9 @@ pub(super) fn over(canvas: &mut Canvas<'_>, view: &View) {
 /// the radios and the keypads a black one. A map has the ground that lies beneath the picture.
 const fn ground(page: &PageView) -> Option<sim_glass::Rgba8> {
     Some(match page {
-        PageView::Map(page) if page.looks.is_some() => return None,
+        PageView::Map(MapView::Shown(page) | MapView::Corners(page)) if page.looks.is_some() => {
+            return None;
+        }
         PageView::Guidance(GuidanceView::Course(_))
         | PageView::Procedures(ProceduresView::List(_) | ProceduresView::Channel(_))
         | PageView::User(

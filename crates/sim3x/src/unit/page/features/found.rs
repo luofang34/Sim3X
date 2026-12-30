@@ -7,6 +7,7 @@ use sim3x_avionics::navdata::{
     Airspace, AirwayLeg, AirwayLevel, NavPoint, Obstacle, PointKind, SurfacePart,
 };
 use sim3x_avionics::suite::hazards::{Threat, TrafficTrack};
+use sim3x_flight_chart::Wanted as _;
 
 use super::super::super::View;
 use super::super::super::act::{Page, Told};

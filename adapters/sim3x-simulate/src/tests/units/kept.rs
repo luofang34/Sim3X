@@ -180,6 +180,26 @@ fn joined(text: &str, joins: &[(&str, &str)]) -> String {
         })
 }
 
+/// How the map of a new navigator is set up, as a file has it.
+const MAP: &str = concat!(
+    "{\"own\":{\"orientation\":\"Track\",\"north_up_from\":\"Nm40\",",
+    "\"visual_selector\":\"Nm10\",\"zooms_itself\":true,\"zooms_within\":[\"Nm1p5\",",
+    "\"Nm25\"],\"vector\":\"Seconds60\",\"constraints\":\"SelectedAndActive\",",
+    "\"ring\":true,\"fuel_ring\":false,\"reserve\":\"Minutes45\",\"topo_scale\":false,",
+    "\"obstacles\":\"Nm5\",\"wires\":\"Nm1p5\",\"altitude_arc\":true},",
+    "\"aviation\":{\"airports\":\"Nm25\",\"heliports\":true,\"taxiways\":\"Nm1\",",
+    "\"extensions\":\"Nm5\",\"intersections\":\"Nm4\",\"beacons\":\"Nm5\",",
+    "\"vors\":\"Nm10\",\"visual_points\":\"Nm4\",\"own\":\"Nm5\",\"airspace\":\"Normal\",",
+    "\"airways\":\"Nm25\",\"restrictions\":false},\"land\":{\"roads\":\"Normal\",",
+    "\"cities\":\"Normal\",\"states\":true,\"water\":\"Normal\"},",
+    "\"airspace\":{\"labels\":\"Nm25\",\"is_smart\":false,\"below\":\"All\",",
+    "\"class_b\":\"Nm75\",\"class_c\":\"Nm15\",\"class_d\":\"Nm10\",",
+    "\"restricted\":\"Nm100\",\"military\":\"Nm15\",\"other\":\"Nm100\"},",
+    "\"topography\":true,\"airways\":\"Off\",\"declutter\":0,",
+    "\"corners\":[{\"Data\":\"SatelliteHeight\"},{\"Data\":\"Track\"},",
+    "{\"Data\":\"GroundSpeed\"},{\"Data\":\"Distance\"}]}",
+);
+
 /// Two files that a flight has left on a disk. When this fails, those of everybody who has flown
 /// would be read in part or written in another shape.
 #[test]
@@ -218,8 +238,8 @@ fn the_files_of_a_flight_long_ago_are_read_whole_and_written_alike() {
     read_and_written::<Memory>("memory", memory, &written);
     // Neither are what is set on the pages of the transponder, how the navigator brings the needle
     // to a localizer, whether it takes the plans of the display, the values on its page with the
-    // guidance and beside its plan, its timers, its descent and its messages at a time, and what
-    // the second radio keeps besides what is there of it.
+    // guidance and beside its plan, its map, its timers, its descent and its messages at a time,
+    // and what the second radio keeps besides what is there of it.
     let recent = format!(",\"recent\":[{}null]", "null,".repeat(19));
     let own = format!("{recent}{}", recent.replace("recent", "own"));
     let values = [
@@ -232,7 +252,8 @@ fn the_files_of_a_flight_long_ago_are_read_whole_and_written_alike() {
     ];
     let values = values.map(|value| format!("{{\"Data\":\"{value}\"}}"));
     let columns = "\"plan_columns\":[\"DesiredTrack\",\"Distance\"]";
-    let guidance = format!(",\"navigation_fields\":[{}],{columns}", values.join(","));
+    let values = values.join(",");
+    let guidance = format!(",\"navigation_fields\":[{values}],{columns},\"map\":{MAP}");
     let joins = [
         (
             "\"scale\":\"Auto\"",

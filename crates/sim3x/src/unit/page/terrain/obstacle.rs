@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use sim_glass::{Faces, GlassError, Keep, MapProjection, PageCaps, Point, Rect, Rgba8, Theme, pt};
 
 use sim3x_avionics::navdata::Obstacle;
+use sim3x_flight_chart::Wanted as _;
 
 use super::super::super::View;
 use super::super::super::detail::Shows;

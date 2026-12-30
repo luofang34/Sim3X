@@ -1,119 +1,188 @@
-//! What the crew does on the page with the map, and which way is up there.
+//! The page with the map, and those behind its menu.
 
-use sim3x_lines::{Direction, PositionReport, Refused};
+use sim3x_lines::Refused;
 
+use crate::choices::choices;
+use crate::field::{FieldPlace, FieldTab};
 use crate::navigator::Navigator;
 use crate::pages::Page;
+use crate::scroll::Scroll;
+use crate::system::Setting;
+use crate::view::LINES_IN_VIEW;
 
-use super::{MapRange, Zoom};
+use super::setup::Held;
+use super::{MapItem, MapRange, MapSetup, MapTab, Zoom};
 
-/// The range that holds until the crew zooms, nautical miles. Assumed.
-const USUAL_NM: f64 = 5.0;
-/// From this range on north is up, nautical miles (table 8-2).
-const NORTH_UP_NM: f64 = 40.0;
-/// Slower than this the aircraft has no track that says anything, and the last one stays up,
-/// knots. The guide says so of an aircraft whose heading nobody tells the unit (sec. 8.1); that it
-/// holds for every other is assumed.
-const LEAST_KT: f64 = 5.0;
+choices!(
+    /// A key of the page 'Map Overlays'. No figure has the whole page: their order is that of the
+    /// diagram of the pages (fig. 8-2).
+    MapOverlay {
+        /// The colours of the heights.
+        Topography => "TOPO",
+        /// Airways.
+        Airways => "Airways",
+        /// The ground near the aircraft's altitude.
+        Terrain => "Terrain",
+        /// Rain.
+        Rain => "NEXRAD",
+        /// Other aircraft.
+        Traffic => "Traffic",
+    }
+);
 
-/// A touch on the page.
+/// The page with the map, or one that belongs to it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum MapPage {
+    /// It.
+    Shown,
+    /// Its menu (fig. 8-3).
+    Menu,
+    /// What lies over the ground.
+    Overlays,
+    /// The lists of what can be set (fig. 8-11).
+    Setup(MapTab, Scroll),
+    /// Its corners, each a key that leads to other values (fig. 8-35).
+    Corners,
+}
+
+/// A touch of those pages.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MapTouch {
     /// 'Menu'.
     Menu,
     /// 'In' or 'Out'.
     Zoom(Zoom),
-}
-
-/// What is up on the map (sec. 8.1.2.1).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum MapUp {
-    /// True north.
-    North,
-    /// The track of the aircraft.
-    Track,
-}
-
-impl MapUp {
-    /// Its words under the arrow to the north (fig. 8-1). Those for north are assumed.
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::North => "NORTH UP",
-            Self::Track => "TRK UP",
-        }
-    }
-}
-
-/// How the crew has the map. That it holds until power goes is assumed.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct MapLook {
-    /// The range, once the crew has zoomed.
-    range: Option<MapRange>,
-    /// The last true track that said something.
-    track: Option<Direction>,
-}
-
-impl MapLook {
-    /// As it is when power comes.
-    pub(crate) const USUAL: Self = Self {
-        range: None,
-        track: None,
-    };
-
-    /// How much of the ground is shown.
-    pub(crate) fn range(&self) -> MapRange {
-        self.range
-            .unwrap_or_else(|| MapRange::of_at_least(USUAL_NM))
-    }
-
-    /// What is up.
-    pub(crate) fn up(&self) -> MapUp {
-        if self.range().nautical_miles() < NORTH_UP_NM {
-            MapUp::Track
-        } else {
-            MapUp::North
-        }
-    }
-
-    /// The true track, or the last one that said something.
-    pub(crate) const fn track(&self) -> Option<Direction> {
-        self.track
-    }
-
-    fn follow(&mut self, position: &PositionReport) {
-        let is_slow = |speed: f64| speed < LEAST_KT;
-        let speed = position.ground_speed.map(|speed| speed.get());
-        if !speed.is_some_and(is_slow) {
-            self.track = position.track.or(self.track);
-        }
-    }
+    /// 'Map Overlays'.
+    Overlays,
+    /// 'Map Setup'.
+    Setup,
+    /// 'Change User Fields'.
+    Configure,
+    /// 'Restore Defaults' beside that.
+    UsualCorners,
+    /// The slider 'Map Detail': how much is left out, from 0 to [`MapSetup::LEAST`].
+    LeaveOut(u8),
+    /// A key of the page 'Map Overlays'.
+    Overlay(MapOverlay),
+    /// Another list on the page 'Map Setup'.
+    Tab(MapTab),
+    /// A line of the list.
+    Item(MapItem),
+    /// 'Restore Defaults' at the end of the list.
+    Usual,
+    /// A corner of the map, by its place, row by row.
+    Corner(usize),
 }
 
 impl Navigator {
-    /// Whether the page with the map is shown, so that someone has to lend what lies on it.
+    /// Whether a map is shown, so that someone has to lend what lies on it.
     pub fn shows_map(&self) -> bool {
-        self.is_on() && self.shown() == Page::Map
-    }
-
-    /// The map keeps the last track also while another page is shown.
-    pub(crate) fn follow_map(&mut self) {
-        if let Some(position) = self.position() {
-            self.session.map.follow(&position);
-        }
+        self.is_on() && matches!(self.shown(), Page::Map(MapPage::Shown | MapPage::Corners))
     }
 
     pub(crate) fn touch_map(&mut self, touch: MapTouch) -> Result<(), Refused> {
-        if !self.shows_map() {
+        let Page::Map(shown) = self.session.pages.shown else {
             return Err(Refused::KeyInhibited);
-        }
-        match touch {
-            MapTouch::Menu => self.not_available(),
-            MapTouch::Zoom(zoom) => {
+        };
+        match (shown, touch) {
+            (MapPage::Shown, MapTouch::Menu) => self.open_of_map(MapPage::Menu),
+            (MapPage::Shown, MapTouch::Zoom(zoom)) => {
                 let range = self.zoomed(zoom).ok_or(Refused::KeyInhibited)?;
-                self.session.map.range = Some(range);
+                self.session.map.zoom(range);
                 Ok(())
             }
+            (MapPage::Shown, MapTouch::Corner(place)) => {
+                let field = self.memory.settings.map.corners.get(place);
+                self.work_field(*field.ok_or(Refused::KeyInhibited)?)
+            }
+            (MapPage::Corners, MapTouch::Corner(place)) => {
+                let place = FieldPlace::Corner(place);
+                if !place.is_there() {
+                    return Err(Refused::KeyInhibited);
+                }
+                self.open_choice(Setting::Field(place, FieldTab::Data))
+            }
+            (MapPage::Menu, touch) => self.touch_map_menu(touch),
+            (MapPage::Overlays, MapTouch::Overlay(overlay)) => self.touch_overlay(overlay),
+            (MapPage::Setup(tab, _), touch) => self.touch_map_setup(tab, touch),
+            _ => Err(Refused::KeyInhibited),
         }
+    }
+
+    fn open_of_map(&mut self, page: MapPage) -> Result<(), Refused> {
+        self.session.pages.open(Page::Map(page));
+        Ok(())
+    }
+
+    fn touch_map_menu(&mut self, touch: MapTouch) -> Result<(), Refused> {
+        let setup = &mut self.memory.settings.map;
+        match touch {
+            MapTouch::Overlays => self.open_of_map(MapPage::Overlays),
+            MapTouch::Setup => {
+                self.open_of_map(MapPage::Setup(MapTab::default(), Scroll::default()))
+            }
+            // The corners are seen on the map, so the menu goes; that is as on the page with the
+            // guidance.
+            MapTouch::Configure => {
+                self.session.pages.back();
+                self.open_of_map(MapPage::Corners)
+            }
+            MapTouch::UsualCorners => {
+                setup.corners = MapSetup::CORNERS;
+                self.session.pages.back();
+                Ok(())
+            }
+            MapTouch::LeaveOut(level) if level <= MapSetup::LEAST => {
+                setup.declutter = level;
+                Ok(())
+            }
+            _ => Err(Refused::KeyInhibited),
+        }
+    }
+
+    fn touch_overlay(&mut self, overlay: MapOverlay) -> Result<(), Refused> {
+        let setup = &mut self.memory.settings.map;
+        match overlay {
+            MapOverlay::Topography => setup.topography = !setup.topography,
+            // That each touch leads to the next is assumed.
+            MapOverlay::Airways => setup.airways = setup.airways.next(),
+            MapOverlay::Terrain | MapOverlay::Rain | MapOverlay::Traffic => {
+                return self.not_available();
+            }
+        }
+        Ok(())
+    }
+
+    fn touch_map_setup(&mut self, tab: MapTab, touch: MapTouch) -> Result<(), Refused> {
+        let setup = &mut self.memory.settings.map;
+        match touch {
+            MapTouch::Tab(MapTab::Traffic | MapTab::Weather) => self.not_available(),
+            MapTouch::Tab(tab) => {
+                self.session.pages.shown = Page::Map(MapPage::Setup(tab, Scroll::default()));
+                Ok(())
+            }
+            MapTouch::Item(item) if item.tab() == tab => {
+                if !item.is_built() {
+                    return self.not_available();
+                }
+                if let Held::Switch(is_on) = item.held(setup) {
+                    *is_on = !*is_on;
+                    return Ok(());
+                }
+                self.open_choice(Setting::Map(item))
+            }
+            MapTouch::Usual => {
+                setup.restore(tab);
+                Ok(())
+            }
+            _ => Err(Refused::KeyInhibited),
+        }
+    }
+
+    /// How many lines the list 'Map Setup' has, and how many are in view.
+    pub(crate) fn map_rows(tab: MapTab) -> [usize; 2] {
+        // 'Restore Defaults' follows them.
+        [MapItem::of(tab).count().saturating_add(1), LINES_IN_VIEW]
     }
 
     /// The range to which a key of the map leads.

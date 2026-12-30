@@ -9,7 +9,7 @@ use sim3x_navigator::{
     Action, Airspaces, Answer, Card, Catalog, CourseSource, Database, DatabaseKind, Databases, Day,
     ENTRIES, Entry, Found, Frequency, Inputs, LegsAsked, Memory, Navigator, Offer, OwnFrequency,
     PageAnswer, PageView, Pair, Preview, Procedures, Product, Provider, Quality, Query, Radios,
-    Satellite, Satellites, Screen, Setup, Side, Text, Touch, Tracking, Variation,
+    Satellite, Satellites, Screen, Settings, Setup, Side, Text, Touch, Tracking, Variation,
 };
 
 use super::airspace::airspaces;
@@ -17,13 +17,13 @@ use super::airway::airways;
 use super::catalog::{catalog, route};
 use super::figures;
 use super::info::facts;
-use super::map::Around;
+use super::map::{Around, near};
 use super::prediction;
 use super::preview::preview;
 use super::procedures;
 use super::route::{leg, places, plan, stretch_of};
 use super::user;
-use crate::UnitFaces;
+use crate::{OnMap, UnitFaces};
 
 /// A step, seconds. Sums of it are exact.
 const STEP_S: f64 = 0.25;
@@ -210,12 +210,19 @@ pub(super) struct Bench {
     pub(super) is_heard: bool,
     /// How many satellites stand round any place at any time, beside the one overhead.
     pub(super) satellites_there: u8,
+    /// Something lies round the map beside the plan.
+    pub(super) has_near: bool,
 }
 
 impl Bench {
     /// One that has been working all along.
     pub(super) fn new() -> Self {
-        Self::told(inputs())
+        Self::set_up(|_| {})
+    }
+
+    /// One whose crew has made this `change` to its settings before.
+    pub(super) fn set_up(change: impl FnOnce(&mut Settings)) -> Self {
+        Self::told(change, inputs())
     }
 
     /// One in an aircraft without a compass, which has not moved since the unit has power.
@@ -223,10 +230,12 @@ impl Bench {
         let mut inputs = inputs();
         inputs.heading = None;
         inputs.satellites.report.as_mut().unwrap().track = None;
-        Self::told(inputs)
+        Self::told(|_| {}, inputs)
     }
 
-    fn told(inputs: Inputs) -> Self {
+    fn told(change: impl FnOnce(&mut Settings), inputs: Inputs) -> Self {
+        let mut memory = memory();
+        change(&mut memory.settings);
         let mut connected = Setup::default().connected;
         connected[0] = Some("Display");
         connected[1] = Some("Second radio");
@@ -236,12 +245,13 @@ impl Bench {
             ..Setup::default()
         };
         let mut bench = Self {
-            unit: Box::new(Navigator::remembered(memory(), setup)),
+            unit: Box::new(Navigator::remembered(memory, setup)),
             inputs: Box::new(inputs),
             knows_places: true,
             has_catalog: true,
             is_heard: true,
             satellites_there: 6,
+            has_near: false,
         };
         bench.wait(STEP_S);
         bench.fuel();
@@ -381,7 +391,12 @@ impl Bench {
     pub(super) fn picture(&self, faces: &mut UnitFaces) -> UnitFrame {
         let screen = self.unit.screen().unwrap();
         let around = Around::new();
-        faces.navigator(&screen, &around.on_map()).unwrap()
+        let near = near::Marks::new();
+        let on_map = OnMap {
+            near: near.lent(self.has_near),
+            ..around.on_map()
+        };
+        faces.navigator(&screen, &on_map).unwrap()
     }
 }
 

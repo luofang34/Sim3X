@@ -1,5 +1,5 @@
 //! The field at the right under the windows of the radios (NUN-025, NSY-033), and those on the
-//! page with the guidance (sec. 1.11.1).
+//! page with the guidance (sec. 1.11.1) and in the corners of the map (sec. 8.1.3).
 
 mod value;
 
@@ -159,13 +159,28 @@ pub enum FieldPlace {
     Side,
     /// On the page with the guidance, by its place there, row by row.
     Navigation(usize),
+    /// In a corner of the map, by its place, row by row.
+    Corner(usize),
 }
+
+/// How many corners a map has.
+const CORNERS: usize = 4;
 
 impl FieldPlace {
     pub(crate) const fn is_there(self) -> bool {
         match self {
             Self::Side => true,
             Self::Navigation(place) => place < NAVIGATION_FIELDS.len(),
+            Self::Corner(place) => place < CORNERS,
+        }
+    }
+
+    /// Whether such a list has something for it. Only the last corner of the map takes a function
+    /// or a page (sec. 8.1.3).
+    pub const fn takes(self, tab: FieldTab) -> bool {
+        match self {
+            Self::Side | Self::Navigation(_) => true,
+            Self::Corner(place) => matches!(tab, FieldTab::Data) || place == CORNERS - 1,
         }
     }
 }

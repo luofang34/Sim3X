@@ -15,6 +15,7 @@ use super::Shots;
 use super::airway::with_airway;
 use super::banner;
 use super::bench::Bench;
+use super::map;
 use super::procedures;
 use crate::NAVIGATOR;
 use crate::navigator::touched;
@@ -61,7 +62,7 @@ fn kind(screen: &Screen) -> String {
         PageView::Nearest(page) => return kind_of_nearest(&page),
         PageView::User(page) => return kind_of_user(&page),
         PageView::Utilities(page) => return kind_of_utilities(&page),
-        PageView::Map(_) => return "map".to_owned(),
+        PageView::Map(page) => return map::kind(&page),
         _ => {}
     }
     let written = format!("{:?}", view.page);

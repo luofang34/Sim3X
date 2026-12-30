@@ -1,21 +1,35 @@
 //! The page with the map (fig. 8-1). The ground is a map of the frame, which lies beneath the
 //! pictures; what the unit does not know itself is lent for one picture as [`OnMap`].
 
-use avionics_base::earth::METRES_PER_NM;
+use avionics_base::earth::{LatLon, METRES_PER_NM};
 use avionics_base::navdata::NavPoint;
+use sim_glass::MapView as GroundView;
 use sim_glass::{
-    Canvas, MapContent, MapDetail, MapProjection, MapView, PageCaps, Point, Rect, Theme,
-    TopDownView, polar, pt,
+    Canvas, GlassError, MapContent, MapDetail, MapProjection, PageCaps, Point, Rect, Theme,
+    TopDownView,
 };
-use sim3x_chart::points::plan;
+use sim3x_chart::rings::LevelsOff;
 use sim3x_chart::route::{ActiveLeg, Leg};
-use sim3x_chart::symbols::{self, Ground, Known};
-use sim3x_chart::{Room, lost};
-use sim3x_navigator::{MapLooks, MapPageView, MapRange, PageView, Screen};
+use sim3x_chart::symbols::Known;
+use sim3x_navigator::{
+    MapLooks, MapPageView, MapRange, MapShows, MapTouch, MapView, Navigator, PageView, Screen,
+    Touch,
+};
 
 use super::PLACE;
-use super::measured::rimmed;
+use super::keys::Key;
+use super::writing::Writing;
 use crate::faces::bold;
+
+mod chart;
+mod corners;
+mod marks;
+mod menu;
+mod setup;
+
+use marks::Layer;
+pub use marks::Nearby;
+pub(super) use setup::LIST;
 
 /// What the ground beneath the page is called, the same from frame to frame.
 const GROUND: &str = "navigator";
@@ -24,22 +38,11 @@ const GROUND: &str = "navigator";
 pub(crate) const MAP: Rect = Rect::new(68.0, 0.5, 412.0, 251.0);
 /// How long the scale is.
 const LENGTH: f32 = 46.0;
-/// Where it begins, its foot and how tall its ends are.
-const SCALE: Point = pt(308.5, 244.0);
-const END: f32 = 7.0;
-/// Where the arrow to the north stands, and the words under it.
-const ARROW: Point = pt(112.7, 102.0);
-const ORIENTATION: Point = pt(111.4, 138.5);
 /// The leg being flown.
 pub(crate) const ACTIVE: ActiveLeg = ActiveLeg {
     width: 5.4,
     core: None,
 };
-/// How large the aircraft is.
-const AIRCRAFT: f32 = 21.0;
-/// The disc that stands for it while nobody knows where its nose points, and that disc with its
-/// edge. Assumed.
-const DISC: [f32; 2] = [4.0, 5.5];
 
 /// What lies on the map that the unit does not know itself, lent for one picture.
 pub struct OnMap<'a> {
@@ -49,6 +52,10 @@ pub struct OnMap<'a> {
     pub points: Vec<(bool, &'a NavPoint)>,
     /// What a database knows of one of them.
     pub known: &'a dyn Fn(&NavPoint) -> Known,
+    /// What lies around.
+    pub near: Nearby<'a>,
+    /// Where the aircraft comes to the altitude that is selected.
+    pub levels_off: Option<LevelsOff>,
     /// The ground cannot be drawn.
     pub is_lost: bool,
 }
@@ -60,6 +67,8 @@ impl Default for OnMap<'_> {
             legs: Vec::new(),
             points: Vec::new(),
             known: &nowhere_known,
+            near: Nearby::default(),
+            levels_off: None,
             is_lost: false,
         }
     }
@@ -69,20 +78,42 @@ const fn nowhere_known(_: &NavPoint) -> Known {
     Known::Place
 }
 
-/// The map that the page on `screen` shows, if it is one and knows where to look.
-fn shown(screen: &Screen) -> Option<(MapLooks, MapProjection)> {
+/// The page with the map, if that is on `screen`.
+fn shown(screen: &Screen) -> Option<&MapPageView> {
     let Screen::Page(view) = screen else {
         return None;
     };
-    let PageView::Map(MapPageView {
-        range,
-        looks: Some(looks),
-        ..
-    }) = &view.page
-    else {
-        return None;
-    };
-    Some((*looks, projection(looks, *range)))
+    match &view.page {
+        PageView::Map(MapView::Shown(page) | MapView::Corners(page)) => Some(page),
+        _ => None,
+    }
+}
+
+/// What a map wants to know of a database.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MapSight {
+    /// Where its middle is.
+    pub centre: LatLon,
+    /// How far it reaches from there to its sides, nautical miles.
+    pub reach_nm: f64,
+    /// What it shows.
+    pub shows: MapShows,
+}
+
+impl MapSight {
+    /// That of the map on the screen of `unit`, if there is one that knows where to look.
+    #[must_use]
+    pub fn of(unit: &Navigator) -> Option<Self> {
+        let screen = unit.screen()?;
+        let page = shown(&screen)?;
+        let map = projection(page.looks.as_ref()?, page.range);
+        let half_px = f64::from(MAP.w.max(MAP.h)) / 2.0;
+        Some(Self {
+            centre: LatLon::new(map.lat_deg, map.lon_deg),
+            reach_nm: half_px * map.metres_per_pixel() / METRES_PER_NM,
+            shows: page.shows,
+        })
+    }
 }
 
 fn projection(looks: &MapLooks, range: MapRange) -> MapProjection {
@@ -98,103 +129,86 @@ fn projection(looks: &MapLooks, range: MapRange) -> MapProjection {
 }
 
 /// The ground beneath the picture of `screen`, where it lies on the screen of the aircraft.
-pub(crate) fn ground(screen: &Screen) -> Option<MapView> {
-    let (_, map) = shown(screen)?;
+pub(crate) fn ground(screen: &Screen) -> Option<GroundView> {
+    let page = shown(screen)?;
+    let map = projection(page.looks.as_ref()?, page.range);
     let rect = Rect::new(PLACE.x + MAP.x, PLACE.y + MAP.y, MAP.w, MAP.h);
     let projection = MapProjection { rect, ..map };
+    let shows = &page.shows;
     let detail = MapDetail {
+        topography: shows.setup().topography,
+        // The sea, the lakes and the large rivers are one thing to those who draw them, and a map
+        // without a coast would mislead.
+        water: true,
+        small_water: shows.water(),
+        roads: shows.roads(),
+        places: shows.cities(),
+        borders: shows.borders(),
         airport_surface: false,
         taxiway_names: false,
         ..MapDetail::default()
     };
-    Some(MapView {
+    Some(GroundView {
         id: GROUND.to_owned(),
         rect,
         content: MapContent::TopDown(TopDownView { projection, detail }),
     })
 }
 
-/// Draws what lies on the ground: the plan, and over it the aircraft (table 8-1).
-pub(crate) fn chart(canvas: &mut Canvas<'_>, screen: &Screen, on_map: &OnMap<'_>) {
-    let Some((looks, map)) = shown(screen) else {
-        return;
-    };
-    canvas.clipped(MAP, |canvas| {
-        if on_map.is_lost {
-            // The display says so in the same way.
-            lost::map(canvas, MAP);
+/// Draws what lies on that ground, each part of it on a `layer` over those before it.
+///
+/// # Errors
+///
+/// Returns that of a layer; those after it are not drawn.
+pub(crate) fn chart(
+    layer: Layer<'_>,
+    screen: &Screen,
+    on_map: &OnMap<'_>,
+) -> Result<(), GlassError> {
+    shown(screen).map_or(Ok(()), |page| chart::draw(layer, page, on_map))
+}
+
+/// The keys of the pages with the map, and of those behind its menu.
+pub(super) fn keys(page: &MapView) -> Vec<Key> {
+    match page {
+        MapView::Shown(page) => corners::keys(page, false),
+        MapView::Corners(page) => corners::keys(page, true),
+        MapView::Menu(_) => menu::of_menu(),
+        MapView::Overlays(page) => menu::of_overlays(page),
+        MapView::Setup(page) => setup::keys(page),
+    }
+}
+
+/// Draws what stands beneath those keys, and beside what lies on the map.
+pub(super) fn draw(canvas: &mut Canvas<'_>, page: &MapView, writing: &Writing) {
+    match page {
+        MapView::Shown(page) => round(canvas, page, writing),
+        MapView::Corners(page) => {
+            round(canvas, page, writing);
+            corners::chosen(canvas, page, writing);
         }
-        let points = on_map.points.iter().copied();
-        plan(
-            canvas,
-            &map,
-            (&on_map.legs, ACTIVE),
-            points,
-            &Room::default(),
-            |canvas, place, point| {
-                let known = (on_map.known)(point);
-                symbols::known(canvas, place, point, &known, Ground::Coloured);
-            },
-        );
-        aircraft(canvas, &map, &looks);
-    });
+        MapView::Menu(left_out) => menu::menu(canvas, *left_out),
+        MapView::Overlays(_) => menu::overlays(canvas),
+        MapView::Setup(page) => setup::draw(canvas, page),
+    }
 }
 
-/// The aircraft, the nose of which is where it is.
-fn aircraft(canvas: &mut Canvas<'_>, map: &MapProjection, looks: &MapLooks) {
-    let at = map.rect.centre();
-    let Some(nose) = looks.nose else {
-        let [white, black] = DISC;
-        canvas.disc(at, black, Theme::BLACK);
-        canvas.disc(at, white, Theme::WHITE);
-        return;
-    };
-    let angle = map.screen_angle(nose.get());
-    let middle = polar(at, -symbols::NOSE * AIRCRAFT, angle);
-    symbols::ownship(canvas, middle, angle, AIRCRAFT);
-}
-
-/// Draws what stands in the corners of the map, or in place of one.
-pub(super) fn draw(canvas: &mut Canvas<'_>, page: &MapPageView) {
-    let Some(looks) = &page.looks else {
+/// What stands round the edge of the map, or in place of one.
+fn round(canvas: &mut Canvas<'_>, page: &MapPageView, writing: &Writing) {
+    if let Some(looks) = &page.looks {
+        corners::draw(canvas, page, &projection(looks, page.range), writing);
+    } else {
         let style = bold(PageCaps::TITLE, Theme::YELLOW);
         canvas.text(MAP.centre(), style, MapPageView::NO_POSITION);
-        return;
+    }
+}
+
+/// What the finger does that came down at `start` on the page and is at `at` now, if it has hold
+/// of the slider in the menu.
+pub(super) fn dragged(page: &MapView, start: Point, at: Point) -> Option<Touch> {
+    let MapView::Menu(left_out) = page else {
+        return None;
     };
-    let map = projection(looks, page.range);
-    arrow(canvas, map.screen_angle(0.0));
-    let words = bold(PageCaps::SMALL, Theme::WHITE);
-    rimmed(canvas, ORIENTATION, words, page.up.as_str());
-    scale(canvas, page.range);
-}
-
-/// The arrow to true north.
-fn arrow(canvas: &mut Canvas<'_>, clockwise_rad: f32) {
-    let corners = [
-        pt(0.0, -22.0),
-        pt(16.0, 19.0),
-        pt(0.0, 11.0),
-        pt(-16.0, 19.0),
-    ];
-    canvas.placed(ARROW, clockwise_rad, |canvas| {
-        canvas.edged_polygon(&corners, Theme::WHITE, 2.0, Theme::BLACK);
-        let letter = bold(PageCaps::SMALL, Theme::BLACK);
-        canvas.text(pt(0.0, 3.0), letter, "N");
-    });
-}
-
-/// The scale with its length over it.
-fn scale(canvas: &mut Canvas<'_>, range: MapRange) {
-    let (left, right) = (SCALE.x, SCALE.x + LENGTH);
-    let ends = [
-        pt(left, SCALE.y - END),
-        SCALE,
-        pt(right, SCALE.y),
-        pt(right, SCALE.y - END),
-    ];
-    canvas.path(&ends, 4.6, Theme::BLACK);
-    canvas.path(&ends, 2.0, Theme::WHITE);
-    let at = pt(SCALE.x + LENGTH / 2.0, SCALE.y - 12.5);
-    let style = bold(PageCaps::SMALL, Theme::WHITE);
-    rimmed(canvas, at, style, range.as_str());
+    let step = menu::left_out(start, at).filter(|step| step != left_out)?;
+    Some(Touch::Map(MapTouch::LeaveOut(step)))
 }

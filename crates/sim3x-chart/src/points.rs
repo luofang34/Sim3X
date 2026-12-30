@@ -2,7 +2,7 @@
 
 use sim_glass::{Canvas, Faces, MapProjection, PageCaps, Point, Rect, Rgba8, Theme, polar, pt};
 
-use avionics_base::earth::{LatLon, METRES_PER_NM};
+use avionics_base::earth::LatLon;
 use avionics_base::navdata::{AirportMark, NavPoint, NavaidKind, NavaidMark, PointKind};
 
 use crate::names::{self, Letters, Name};
@@ -150,9 +150,6 @@ impl Placed<'_> {
     }
 }
 
-/// Radius of the compass rose round a station, nautical miles.
-const ROSE_NM: f64 = 10.0;
-
 /// Whether bearings are taken from a station of `kind`.
 const fn has_rose(kind: NavaidKind) -> bool {
     !matches!(
@@ -161,19 +158,19 @@ const fn has_rose(kind: NavaidKind) -> bool {
     )
 }
 
-/// The compass rose round a station at `at`, with a tick at each ten degrees and a long one
-/// at each thirty by its magnetic north, which lies as `variation_deg` tells of a place.
+/// The compass rose round a station at `at`, as far from it as `radius` says, with a tick at each
+/// ten degrees and a long one at each thirty by its magnetic north, which lies as `variation_deg`
+/// tells of a place.
 fn rose(
     c: &mut Canvas<'_>,
     map: &MapProjection,
     (at, variation_deg): (LatLon, impl Fn(LatLon) -> f64),
-    ground: Ground,
+    (radius, ground): (f32, Ground),
 ) {
     const TEAL: Rgba8 = Rgba8::rgb(44, 146, 150);
     const GREY: Rgba8 = Rgba8::rgb(120, 126, 130);
     /// A smaller circle has no room for its station.
     const LEAST_PX: f32 = 22.0;
-    let radius = (ROSE_NM * METRES_PER_NM / map.metres_per_pixel()) as f32;
     let centre = map.project(at.lat_deg, at.lon_deg);
     let corners = [-radius, radius].map(|by| pt(centre.x + by, centre.y + by));
     if radius < LEAST_PX || !may_show(&corners, map.rect) {
@@ -259,16 +256,17 @@ pub fn placed<'a>(
 }
 
 /// The compass roses round those of the `navaids` that bearings are taken from. The magnetic
-/// north of each lies as `variation_deg` tells of its place.
+/// north of each lies as `variation_deg` tells of its place. They have this radius, pixels, and
+/// stand on this ground.
 pub fn roses(
     c: &mut Canvas<'_>,
     map: &MapProjection,
     navaids: &[NavaidMark],
     variation_deg: impl Fn(LatLon) -> f64,
-    ground: Ground,
+    looks: (f32, Ground),
 ) {
     for mark in navaids.iter().filter(|mark| has_rose(mark.kind)) {
-        rose(c, map, (mark.point.at, &variation_deg), ground);
+        rose(c, map, (mark.point.at, &variation_deg), looks);
     }
 }
 

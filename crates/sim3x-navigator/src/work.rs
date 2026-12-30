@@ -8,6 +8,7 @@ use crate::day::Day;
 use crate::fuel::FuelField;
 use crate::home::{COLUMNS, HomeKey, ROWS_IN_VIEW, UtilityPage};
 use crate::info::InfoPage;
+use crate::map::MapPage;
 use crate::navigator::Navigator;
 use crate::nearest::{NearestKey, NearestPage};
 use crate::pages::{Page, Pages, Pending, StartPage};
@@ -177,7 +178,7 @@ impl Navigator {
                 true
             }
             HomeKey::Map => {
-                self.session.pages.open(Page::Map);
+                self.session.pages.open(Page::Map(MapPage::Shown));
                 true
             }
             HomeKey::Traffic | HomeKey::Terrain | HomeKey::Weather | HomeKey::Services => {
@@ -260,6 +261,7 @@ impl Navigator {
             Page::Utilities(page) => self.utility_rows(page),
             Page::Info(page) => self.info_rows(page),
             Page::Settings(page, _) => self.settings_rows(page),
+            Page::Map(MapPage::Setup(tab, _)) => Self::map_rows(tab),
             _ => [0; 2],
         };
         let preview = self.preview_count();
@@ -308,6 +310,7 @@ impl Navigator {
             ),
             Page::Info(InfoPage::Runways(.., scroll) | InfoPage::Services(_, scroll))
             | Page::Settings(_, scroll)
+            | Page::Map(MapPage::Setup(_, scroll))
                 if in_view > 0 =>
             {
                 how(scroll, rows, in_view)

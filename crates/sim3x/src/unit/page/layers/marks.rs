@@ -2,13 +2,14 @@
 
 use sim_glass::{Canvas, Faces, GlassError, MapProjection, Rect};
 
-use sim3x_avionics::earth::LatLon;
+use sim3x_avionics::earth::{LatLon, METRES_PER_NM};
 use sim3x_avionics::navdata::{NavDb, NavPoint, PointKind, Runway};
 use sim3x_chart::airports::{self, Runways};
-use sim3x_chart::points::{self, IN_A_SCENE, Points, Strip};
+use sim3x_chart::points::{self, IN_A_SCENE, Strip};
 use sim3x_chart::route::ActiveLeg;
 use sim3x_chart::{Letters, Room};
 use sim3x_flight_chart as flight;
+use sim3x_flight_chart::Wanted as _;
 
 use super::super::super::View;
 use super::super::super::detail::Shows;
@@ -16,6 +17,9 @@ use super::super::super::painter::{Painter, SCREEN};
 use super::super::super::symbols::{self, Ground};
 use super::super::chart_frame::scale_nm;
 use super::super::terrain;
+
+/// Radius of the compass rose round a station, nautical miles.
+const ROSE_NM: f64 = 10.0;
 
 fn letters(shows: &Shows) -> Letters {
     Letters {
@@ -25,40 +29,18 @@ fn letters(shows: &Shows) -> Letters {
     }
 }
 
-/// The points round the map, with the `stored` ones of the crew.
-fn round<'a>(view: &View<'a>, stored: &'a [NavPoint]) -> Points<'a> {
-    let around = &view.cache.around;
-    Points {
-        airports: &around.marks,
-        navaids: &around.navaids,
-        fixes: &around.fixes,
-        stored,
-    }
-}
-
-/// The airport the flight leads to, or the nearest.
-fn led_to<'a>(view: &View<'a>) -> Option<&'a str> {
-    let planned = view.suite.fms.plan.points();
-    let direct = view.suite.fms.leg.iter().filter_map(|leg| leg.to.point());
-    let mut airports = planned.chain(direct).filter(|point| point.is_airport());
-    let nearest = view.suite.nearest_airport.as_ref();
-    let point = airports.next_back().or(nearest)?;
-    Some(&point.ident)
-}
-
 /// The runways near, where the map is close enough. Those of the airport the flight leads to
 /// have their centre lines extended.
 fn runways<'a>(view: &View<'a>, map: &MapProjection) -> Runways<'a> {
     let shows = Shows::on(view, map);
     let airports = view.cache.around.airports.iter();
-    let near = airports.clone().filter(|_| shows.pavement());
+    let near = airports.filter(|_| shows.pavement());
     let near = near.flat_map(|airport| &airport.runways);
-    let ident = led_to(view).filter(|_| shows.runway_extensions());
-    let airport = ident.and_then(|ident| airports.clone().find(|a| a.point.ident == ident));
-    let extended = airport.into_iter().flat_map(|airport| &airport.runways);
+    let nearest = view.suite.nearest_airport.as_ref();
+    let led_to = flight::led_to(&view.suite.fms, nearest).filter(|_| shows.runway_extensions());
     Runways {
         near: near.map(Runway::lent).collect(),
-        extended: extended.flat_map(|runway| runway.lent().ends).collect(),
+        extended: view.cache.around.runway_ends(led_to).collect(),
         numbered: shows.runway_numbers(),
         range_nm: scale_nm(map),
     }
@@ -107,7 +89,7 @@ pub(crate) fn room_before_names(
     });
     let numbers = airports::number_places(&runways(view, map), map);
     // A stored waypoint keeps its place where the map is too wide to show it.
-    let points = round(view, &view.suite.fms.user_points);
+    let points = view.cache.around.points(&view.suite.fms.user_points);
     let flown = flight::points(&view.suite.fms).map(|(_, point)| point);
     let plates = obstacles.chain(numbers);
     Room::before_names(map, flown, (&points, &letters(&shows)), plates, covered)
@@ -134,7 +116,9 @@ pub(crate) fn points(
     p.scene(|ui| {
         ui.clip(clip, |ui| {
             let variation = |at: LatLon| view.db.variation_deg(at);
-            points::roses(ui.canvas, map, &around.navaids, variation, ground);
+            let radius = (ROSE_NM * METRES_PER_NM / map.metres_per_pixel()) as f32;
+            let looks = (radius, ground);
+            points::roses(ui.canvas, map, &around.navaids, variation, looks);
         });
     })?;
     let stored: &[NavPoint] = if shows.place(PointKind::User) {
@@ -156,7 +140,7 @@ pub(crate) fn points(
     let planned = flight::points(&view.suite.fms).map(|(_, planned)| planned);
     let planned = planned.chain(changed).map(|planned| planned.at);
     let lettered = (&letters(&shows), room);
-    let stand = points::placed(map, &round(view, stored), lettered, planned, strip);
+    let stand = points::placed(map, &around.points(stored), lettered, planned, strip);
     for part in stand.chunks(IN_A_SCENE) {
         p.scene(|ui| {
             ui.clip(clip, |ui| {

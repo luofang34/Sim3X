@@ -394,9 +394,10 @@ pub(super) const fn values_of(page: &ChoiceView) -> Rect {
 
 pub(super) fn of_choice(page: &ChoiceView) -> Vec<Key> {
     let mut keys = Vec::new();
-    if let Setting::Field(_, shown) = page.setting {
-        for (nth, tab) in FieldTab::ALL.iter().enumerate() {
-            let place = TABS.cell([FieldTab::ALL.len(), 1], [nth, 0], 4.0);
+    if let Setting::Field(of, shown) = page.setting {
+        let tabs: Vec<_> = FieldTab::ALL.iter().filter(|tab| of.takes(**tab)).collect();
+        for (nth, tab) in tabs.iter().copied().enumerate() {
+            let place = TABS.cell([tabs.len(), 1], [nth, 0], 4.0);
             let look = Look::Words(tab.as_str().to_owned(), *tab == shown);
             keys.push(Key::new(place, look, Touch::Tab(*tab)));
         }
@@ -423,6 +424,7 @@ pub(super) fn choice(canvas: &mut Canvas<'_>, page: &ChoiceView) {
         Setting::Pressure => "Pressure Units",
         Setting::Temperature => "Temperature Units",
         Setting::Field(..) => "User Field",
+        Setting::Map(item) => item.as_str(),
         Setting::PlanColumn(_) => "Field Type",
     };
     title_in_the_middle(canvas, &format!("Select {of}"));

@@ -1,9 +1,20 @@
-//! The map: how much of the ground it shows, and the page that it fills (190-01004-03 Rev. P,
-//! sec. 8).
+//! The map: how much of the ground it shows, how the crew has it set up, and the page that it
+//! fills (190-01004-03 Rev. P, sec. 8).
 
+mod look;
 mod page;
 mod range;
+mod setup;
+mod shows;
 
-pub(crate) use page::MapLook;
-pub use page::{MapTouch, MapUp};
+pub(crate) use look::MapLook;
+pub use look::MapUp;
+pub(crate) use page::MapPage;
+pub use page::{MapOverlay, MapTouch};
 pub use range::{MapRange, Zoom};
+pub use setup::{
+    AirspaceItem, AirspaceSetup, AirspacesBelow, AviationItem, AviationSetup, Constraints,
+    FuelReserve, LandItem, LandSetup, MapAirways, MapAmount, MapItem, MapSetup, MapTab,
+    Orientation, OwnItem, OwnSetup, TrackVector,
+};
+pub use shows::MapShows;

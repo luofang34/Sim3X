@@ -11,8 +11,6 @@ use crate::traced;
 const LINE: [f32; 2] = [2.0, 4.0];
 /// The same of the ring round where the reserve is left, a dark line with dashes in it.
 const RESERVE: [f32; 2] = [1.0, 3.0];
-/// How far the arc across the track reaches to each side, degrees about the aircraft.
-const ARC_DEG: i8 = 30;
 
 /// A closed ring of places in `colour`.
 pub fn ring(c: &mut Canvas<'_>, map: &MapProjection, places: &[LatLon], colour: Rgba8) {
@@ -68,15 +66,32 @@ pub fn chevrons(c: &mut Canvas<'_>, map: &MapProjection, ends: [LatLon; 2]) {
     }
 }
 
-/// The arc across the track of an aircraft at `from` toward `track_deg` true, `nm` ahead of it.
-pub fn arc(c: &mut Canvas<'_>, map: &MapProjection, (from, track_deg): (LatLon, f64), nm: f64) {
-    let places = (-ARC_DEG..=ARC_DEG)
+/// Where an aircraft comes to the altitude that is selected.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LevelsOff {
+    /// Where it is.
+    pub from: LatLon,
+    /// Its true track, degrees.
+    pub track_deg: f64,
+    /// How far ahead that is, nautical miles.
+    pub nm: f64,
+}
+
+/// The arc there across the track. It reaches so many degrees `aside` about the aircraft, to each
+/// side.
+pub fn arc(c: &mut Canvas<'_>, map: &MapProjection, at: LevelsOff, aside: i16) {
+    let LevelsOff {
+        from,
+        track_deg,
+        nm,
+    } = at;
+    let places = (-aside..=aside)
         .step_by(3)
         .map(|aside| from.moved(track_deg + f64::from(aside), nm));
     let points: Vec<Point> = places
         .map(|at| map.project(at.lat_deg, at.lon_deg))
         .collect();
-    if let Some(middle) = points.get(10)
+    if let Some(middle) = points.get(points.len() / 2)
         && map.rect.contains(*middle)
     {
         edged(c, &points, Theme::CYAN);
