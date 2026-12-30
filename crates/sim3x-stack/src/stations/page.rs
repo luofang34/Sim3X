@@ -1,11 +1,45 @@
 //! The answer to what the page asks that the navigator shows.
 
+use alloc::string::String;
+
 use sim3x_avionics::navdata::NavDb;
 use sim3x_avionics::suite::Suite;
-use sim3x_navigator::{Found, PageAnswer};
+use sim3x_navigator::{Found, LogEntry, LogsAnswer, LogsAsk, PageAnswer, Text};
 
 use super::Stations;
 use crate::Stack;
+
+fn logs_answer(suite: &Suite, ask: LogsAsk) -> LogsAnswer {
+    let log = &suite.logs.flights;
+    let total = usize::from(log.current.is_some()).saturating_add(log.flights.len());
+    let cut_ident = |text: &str| {
+        let mut trimmed = String::new();
+        for ch in text.chars().take(6) {
+            trimmed.push(ch);
+        }
+        Text::<6>::new(&trimmed).unwrap_or(Text::EMPTY)
+    };
+    let entries = core::array::from_fn(|offset| {
+        let idx = ask.from.checked_add(offset)?;
+        let (flight, is_active) = match &log.current {
+            Some(cur) if idx == 0 => (cur, true),
+            Some(_) => (log.flights.get(idx.checked_sub(1)?)?, false),
+            None => (log.flights.get(idx)?, false),
+        };
+        Some(LogEntry {
+            from: cut_ident(&flight.from),
+            to: cut_ident(&flight.to),
+            distance_nm: flight.distance_nm,
+            duration_s: flight.lasted_s,
+            is_active,
+        })
+    });
+    LogsAnswer {
+        total,
+        from: ask.from,
+        entries,
+    }
+}
 
 impl Stations {
     /// The answer to what the page of the navigator in `stack` asks at `utc_s`, seconds since the
@@ -38,6 +72,9 @@ impl Stations {
                 crate::navigator::checklists::answer(suite.checks.lists(), state, ask),
             ))
         }));
+        let page = page.or(unit
+            .asks_logs()
+            .map(|ask| PageAnswer::Logs(logs_answer(suite, ask))));
         (page, found)
     }
 }

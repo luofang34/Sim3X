@@ -1,6 +1,6 @@
 //! What the page that is shown is told.
 
-use crate::home::ChecklistAnswer;
+use crate::home::{ChecklistAnswer, LogsAnswer};
 use crate::info::Facts;
 use crate::inputs::Inputs;
 use crate::map::{PlanInChange, Pointed};
@@ -37,6 +37,8 @@ pub enum PageAnswer {
     Edited(PlanInChange),
     /// To [`Navigator::asks_checklists`](crate::Navigator::asks_checklists).
     Checklists(ChecklistAnswer),
+    /// To [`Navigator::asks_logs`](crate::Navigator::asks_logs).
+    Logs(LogsAnswer),
 }
 
 impl Inputs {
@@ -106,6 +108,13 @@ impl Inputs {
     pub(crate) const fn checklists(&self) -> Option<&ChecklistAnswer> {
         match &self.page {
             Some(PageAnswer::Checklists(answer)) => Some(answer),
+            _ => None,
+        }
+    }
+
+    pub(crate) const fn logs(&self) -> Option<&LogsAnswer> {
+        match &self.page {
+            Some(PageAnswer::Logs(answer)) => Some(answer),
             _ => None,
         }
     }

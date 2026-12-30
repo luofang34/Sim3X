@@ -137,6 +137,7 @@ const fn ground(page: &PageView) -> Option<sim_glass::Rgba8> {
             | UtilitiesView::Stretch(_)
             | UtilitiesView::Reminders(_)
             | UtilitiesView::Checklists(_)
+            | UtilitiesView::Logs(_)
             | UtilitiesView::Date(_)
             | UtilitiesView::Time(_)
             | UtilitiesView::TripPlan(TripPlanView::GroundSpeed(_)),

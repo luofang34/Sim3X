@@ -154,6 +154,8 @@ pub(crate) enum UtilityPage {
     Reminders(ReminderPage),
     /// Electronic checklists (sec. 14.9).
     Checklist(ChecklistPage),
+    /// Read-only flight log viewer (sec. 14).
+    Logs(Scroll),
     /// The day of something that the crew plans.
     Date(DatePage),
     /// The keypad for its time.
@@ -258,6 +260,7 @@ impl UtilityPage {
                 | ChecklistPage::Groups(scroll)
                 | ChecklistPage::Lists(scroll),
             )
+            | Self::Logs(scroll)
             | Self::Date(DatePage {
                 list: Some((_, scroll)),
                 ..
@@ -355,7 +358,7 @@ impl Navigator {
             UtilityKey::Checklists => {
                 UtilityPage::Checklist(ChecklistPage::List(Scroll::default()))
             }
-            _ => return self.not_available(),
+            UtilityKey::Logs => UtilityPage::Logs(Scroll::default()),
         };
         self.open_utility(page);
         Ok(())
@@ -385,6 +388,7 @@ impl Navigator {
                 [self.reminders().count(), LINES_IN_VIEW]
             }
             UtilityPage::Checklist(page) => self.checklist_rows(page),
+            UtilityPage::Logs(scroll) => self.log_rows(scroll),
             _ => [0; 2],
         }
     }

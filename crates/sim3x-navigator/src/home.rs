@@ -5,6 +5,7 @@ mod calendar;
 mod checklists;
 mod descent;
 mod fuel_plan;
+mod logs;
 mod prediction;
 mod reminder;
 mod stretch;
@@ -27,6 +28,7 @@ pub use descent::{AltitudeReference, DescentNumber, DescentSettings, DescentTouc
 pub(crate) use descent::{Descent, DescentPage, DescentPhase};
 pub use fuel_plan::{FuelNumber, FuelTouch};
 pub(crate) use fuel_plan::{FuelPage, FuelPlan};
+pub use logs::{LOGS_IN_VIEW, LogEntry, LogsAnswer, LogsAsk, LogsView};
 pub(crate) use prediction::{Arrival, Prediction};
 pub use prediction::{PredictionTouch, SkyAsked, SkyTold};
 pub use reminder::{
