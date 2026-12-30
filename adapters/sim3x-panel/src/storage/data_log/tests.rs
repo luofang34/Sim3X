@@ -127,3 +127,14 @@ fn a_file_where_the_folder_should_be_is_reported() {
     let begun = DataLog::new(card.path()).step_blocking(&Flier::touring().suite);
     assert!(matches!(begun, Err(DataLogError::Begin { .. })));
 }
+
+#[test]
+fn disabled_data_logging_writes_no_file() {
+    let card = tempfile::tempdir().unwrap();
+    let mut flier = Flier::touring();
+    flier.suite.logs.data_logging = false;
+    let mut log = DataLog::new(card.path());
+    assert!(log.step_blocking(&flier.suite).is_ok());
+    assert_eq!(fly_on(&mut log, &mut flier), 0);
+    assert_eq!(files(card.path()), 0);
+}

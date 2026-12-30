@@ -583,7 +583,8 @@
       "full": false,
       "saved": [],
       "last": null
-    }
+    },
+    "data_logging": true
   },
   "proximity": {
     "points": [

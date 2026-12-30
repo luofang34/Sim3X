@@ -89,6 +89,8 @@ pub(crate) enum Tool {
     WeightBalance,
     /// The empty aircraft, in the configuration mode.
     WeightConfiguration,
+    /// SD-card flight data logging, in the configuration mode.
+    DataLogConfiguration,
     Databases,
     /// The databases on the memory card, to be installed.
     UpdateDatabases,

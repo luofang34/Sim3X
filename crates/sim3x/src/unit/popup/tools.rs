@@ -6,7 +6,9 @@ mod messages;
 mod proximity;
 mod track_log;
 
-use sim_glass::{PAGE_BAND, Rect, Ui};
+use sim_glass::{PAGE_BAND, Rect, Theme, Ui};
+use sim3x_avionics::command::Command;
+use sim3x_avionics::suite::configuration::ConfigurationCommand;
 
 use super::super::View;
 use super::super::act::{Act, Tabs, Tool};
@@ -30,6 +32,9 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect, tool
         Tool::CrewAlerts => ("CAS Messages", Vec::new()),
         Tool::More => return boards::tools(ui, view, window),
         Tool::WeightConfiguration => return balance::configuration(ui, view, window),
+        Tool::DataLogConfiguration => {
+            return data_log_configuration(ui, view, window);
+        }
         Tool::Cleaning { right } => return cleaning::draw(ui, right),
         Tool::FlowCalibration => return fuel_flow::draw(ui, view, window),
         Tool::UpdateDatabases => return databases::updates(ui, view, window),
@@ -77,10 +82,31 @@ pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect, tool
         Tool::CrewAlerts => crew_alerts::draw(ui, view, body),
         Tool::More
         | Tool::WeightConfiguration
+        | Tool::DataLogConfiguration
         | Tool::Cleaning { .. }
         | Tool::UpdateDatabases
         | Tool::FlowCalibration => {}
     }
+}
+
+/// Data Log Configuration page (190-02472-00 Rev. F, sec. 8.8).
+fn data_log_configuration(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect) {
+    let body = boards::headed(ui, window, ("Data Log Configuration", Sign::Scope));
+    ui.canvas.fill(body, Theme::BENEATH);
+    let Some(set_up) = view.suite.status.display.configuration() else {
+        return;
+    };
+    let toggle = Act::Send(Command::Configure(ConfigurationCommand::DataLogging(
+        !set_up.data_logging,
+    )));
+    let rows = [Row::switch("Data Logging", set_up.data_logging, toggle)];
+    forms::form(
+        ui,
+        view.state,
+        super::super::act::ListId::Popup,
+        body.inset(super::MARGIN),
+        &rows,
+    );
 }
 
 /// Whether a tool has a page of its own. The others are windows over the page.

@@ -259,6 +259,15 @@ fn a_file_without_the_time_of_a_clearance_is_read() {
     assert_eq!(read(&older), read(now));
 }
 
+#[test]
+fn a_file_without_data_logging_defaults_to_enabled() {
+    let now = include_str!("memory.json");
+    let older = now.replace(",\n    \"data_logging\": true", "");
+    assert_ne!(older, now);
+    let read = |text| serde_json::from_str::<Memory>(text).unwrap();
+    assert_eq!(read(&older), read(now));
+}
+
 /// A panel whose memory does not say who is on the intercom has the crew on it, as a new one has.
 /// Nor need it say what is heard of what is plugged into the panel, that a beacon is silenced, or
 /// what the keys do that are held and the knob. It may tell how often the recording was asked for.
