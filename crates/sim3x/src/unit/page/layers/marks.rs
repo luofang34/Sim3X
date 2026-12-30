@@ -3,13 +3,12 @@
 use sim_glass::{Canvas, Faces, GlassError, MapProjection, Rect};
 
 use sim3x_avionics::earth::{LatLon, METRES_PER_NM};
-use sim3x_avionics::navdata::{NavDb, NavPoint, PointKind, Runway};
+use sim3x_avionics::navdata::{NavDb, NavPoint, PointKind, Runway, Wanted as _};
 use sim3x_chart::airports::{self, Runways};
 use sim3x_chart::points::{self, IN_A_SCENE, Strip};
 use sim3x_chart::route::ActiveLeg;
 use sim3x_chart::{Letters, Room};
 use sim3x_flight_chart as flight;
-use sim3x_flight_chart::Wanted as _;
 
 use super::super::super::View;
 use super::super::super::detail::Shows;
@@ -40,7 +39,7 @@ fn runways<'a>(view: &View<'a>, map: &MapProjection) -> Runways<'a> {
     let led_to = flight::led_to(&view.suite.fms, nearest).filter(|_| shows.runway_extensions());
     Runways {
         near: near.map(Runway::lent).collect(),
-        extended: view.cache.around.runway_ends(led_to).collect(),
+        extended: flight::runway_ends(&view.cache.around, led_to).collect(),
         numbered: shows.runway_numbers(),
         range_nm: scale_nm(map),
     }
@@ -89,7 +88,7 @@ pub(crate) fn room_before_names(
     });
     let numbers = airports::number_places(&runways(view, map), map);
     // A stored waypoint keeps its place where the map is too wide to show it.
-    let points = view.cache.around.points(&view.suite.fms.user_points);
+    let points = flight::points_around(&view.cache.around, &view.suite.fms.user_points);
     let flown = flight::points(&view.suite.fms).map(|(_, point)| point);
     let plates = obstacles.chain(numbers);
     Room::before_names(map, flown, (&points, &letters(&shows)), plates, covered)
@@ -140,7 +139,13 @@ pub(crate) fn points(
     let planned = flight::points(&view.suite.fms).map(|(_, planned)| planned);
     let planned = planned.chain(changed).map(|planned| planned.at);
     let lettered = (&letters(&shows), room);
-    let stand = points::placed(map, &around.points(stored), lettered, planned, strip);
+    let stand = points::placed(
+        map,
+        &flight::points_around(around, stored),
+        lettered,
+        planned,
+        strip,
+    );
     for part in stand.chunks(IN_A_SCENE) {
         p.scene(|ui| {
             ui.clip(clip, |ui| {

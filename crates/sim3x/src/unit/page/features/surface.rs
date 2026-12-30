@@ -3,8 +3,7 @@
 use sim_glass::{MapProjection, Point};
 
 use sim3x_avionics::earth::LatLon;
-use sim3x_avionics::navdata::{SurfaceKind, SurfacePart};
-use sim3x_flight_chart::Wanted as _;
+use sim3x_avionics::navdata::{SurfaceKind, SurfacePart, Wanted as _};
 
 use super::super::super::View;
 use super::super::super::act::Page;
