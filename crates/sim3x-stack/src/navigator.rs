@@ -132,7 +132,7 @@ pub(crate) fn step(
         user_store: given.user_store,
         light: Light {
             sensor: light(sensed),
-            dimmer: None,
+            dimmer: given.dimmer,
         },
         faults: failed.faults,
         ..Inputs::only(is_fed)

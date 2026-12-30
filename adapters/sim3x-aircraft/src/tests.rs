@@ -34,6 +34,7 @@ mod course;
 mod data_link;
 mod distance;
 mod failing;
+mod lights;
 mod localizers;
 mod modes;
 mod navigator;

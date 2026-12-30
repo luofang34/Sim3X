@@ -31,7 +31,7 @@ use crate::checklists::Checklists;
 use crate::command::TunerId;
 use crate::sensed::EngineSensors;
 use crate::suite::afcs::installation::Installation;
-use crate::suite::settings::DataBarSetup;
+use crate::suite::settings::{BacklightControl, DataBarSetup};
 
 /// Whether the external navigator guides an aircraft whose engine has stopped to an airport,
 /// and how the crew asks for it.
@@ -345,6 +345,9 @@ pub struct Aircraft {
     pub strip: EngineStrip,
     /// How much of the screen the page has that power comes on with.
     pub startup: StartupExtent,
+    /// What its light goes by each time power comes, until the crew choose for that flight
+    /// (190-01115-01 Rev. BA, sec. 31.4.19).
+    pub backlight_control: BacklightControl,
     /// The bar along the top, until the pilot sets it up.
     pub data_bar: DataBarSetup,
     /// While what holds its total time runs.

@@ -1,5 +1,7 @@
 //! Coupled round the corners of a plan, in wind.
 
+mod gusts;
+
 use super::*;
 use crate::demo::STEP_S;
 use crate::earth::LatLon;

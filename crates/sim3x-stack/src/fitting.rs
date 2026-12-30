@@ -128,6 +128,9 @@ pub struct ToNavigator {
     /// What its databases tell while it
     /// [shows safe heights](sim3x_navigator::Navigator::shows_safe_heights).
     pub safe: SafeHeights,
+    /// How light the dimmer of the cockpit asks it to be, as a share of its full light. None where it is
+    /// wired to none, and while that is turned off.
+    pub dimmer: Option<f64>,
     /// The waypoints of the crew, which [`Stack::user_store`](crate::Stack::user_store) gives.
     pub user_store: Option<UserStore>,
 }

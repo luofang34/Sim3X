@@ -10,7 +10,7 @@ use sim3x_navigator::{
 
 use super::Stations;
 use super::kinds::cut;
-use crate::procedures::{level, name};
+use crate::procedures::level;
 
 /// The procedures of the airport that was asked about last, with what was answered.
 #[derive(Debug, Clone, PartialEq)]
@@ -124,7 +124,7 @@ fn approach(head: &ProcedureHead, ident: &str, db: &dyn NavDb) -> Option<Known> 
         procedure: Procedure {
             key: Text::new(&head.key).ok()?,
             kind: ProcedureKind::Approach,
-            name: name(&head.title),
+            name: cut(&head.title),
             level: level(head.guidance),
             channel,
             transition: Some(Transition::Vectors),

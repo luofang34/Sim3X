@@ -3,7 +3,6 @@ use sim3x_avionics::navdata::AltitudeLimit::{At, AtOrAbove, AtOrBelow, Between};
 use sim3x_avionics::navdata::FixRole::{Enroute, Final, Initial, Missed, MissedApproachPoint};
 use sim3x_avionics::navdata::{AltitudeLimit, ApproachGuidance, FixRole, PointKind, ProcedureKind};
 
-use super::title::approach;
 use super::{ProcedureText, Procedures};
 use crate::fixtures::{delaware_pack, published_text};
 
@@ -110,7 +109,7 @@ fn each_different_runway_end_is_a_procedure() {
             ("JOINN1.RW09", "JOINN1 RW 09", Some("09")),
             ("ARLFT2", "ARLFT2", Some("27")),
             ("I01", "ILS 01", Some("01")),
-            ("R01", "RNAV (GPS) 01", Some("01")),
+            ("R01", "RNAV 01", Some("01")),
         ]
     );
     assert_eq!(heads[0].kind, ProcedureKind::Departure);
@@ -141,28 +140,17 @@ fn a_departure_goes_out_and_an_arrival_comes_in() {
     );
 }
 
+/// The display lists them so (190-01115-00 Rev. Q, "Selecting an Approach"). The navigator has a
+/// sign of its own behind the name for those by satellites (190-01004-03 Rev. P, sec. 6.4).
 #[test]
-fn an_approach_is_called_what_its_chart_calls_it() {
-    use ApproachGuidance::{Ils, Lnav, Localizer, Ndb, Vor};
-    for (ident, route_type, title, runway, guidance) in [
-        ("I32L", b'I', "ILS 32L", Some("32L"), Ils),
-        ("R19-Y", b'R', "RNAV (GPS) Y 19", Some("19"), Lnav),
-        ("R22LZ", b'R', "RNAV (GPS) Z 22L", Some("22L"), Lnav),
-        ("H04LU", b'H', "RNAV (RNP) U 04L", Some("04L"), Lnav),
-        ("V22", b'V', "VOR 22", Some("22"), Vor),
-        ("V34", b'A', "VOR 34", Some("34"), Vor),
-        ("B13", b'B', "LOC BC 13", Some("13"), Localizer),
-        ("RNV-A", b'R', "RNAV (GPS)-A", None, Lnav),
-        ("VDM-B", b'D', "VOR/DME-B", None, Vor),
-        ("NDB-C", b'N', "NDB-C", None, Ndb),
-        ("R027", b'R', "COPTER RNAV (GPS) 027°", None, Lnav),
-        ("P11", b'P', "GPS 11", Some("11"), Lnav),
-    ] {
-        let name = approach(ident, route_type);
-        assert_eq!(name.title, title);
-        assert_eq!(name.runway.as_deref(), runway, "{ident}");
-        assert_eq!(name.guidance, guidance, "{ident}");
-    }
+fn an_approach_by_satellites_has_no_word_for_them_in_its_name() {
+    let procedures = wilmington(None);
+    let titles = ["K50", "KILG"].map(|airport| {
+        let heads = procedures.heads(airport);
+        heads.last().map(|head| head.title.clone())
+    });
+    let expected = ["RNAV-A", "RNAV 01"].map(|title| Some(title.to_owned()));
+    assert_eq!(titles, expected);
 }
 
 /// The service levels and the angles of the final approaches are in the text alone.

@@ -89,7 +89,8 @@ pub(super) const C172S: Installation = Installation {
             stays_engaged: true,
             is_one_mode: false,
         },
-        disconnects_with_flight_display: false,
+        // With two displays that is so in this family (190-02472-00 Rev. G, "AFCS Reversionary Mode").
+        disconnects_with_flight_display: true,
         airspeed_never_leads_away: false,
         radial_ends_with_signal: false,
         approach_ends_with_vectors: false,
@@ -126,6 +127,7 @@ pub(super) const C172S: Installation = Installation {
         watches_above_ft: 500.0,
         ends_below_ft: 200.0,
         in_flight: None,
+        keeps_greatest: true,
         bank_deg: PushLimit {
             from: 45.0,
             full: 60.0,

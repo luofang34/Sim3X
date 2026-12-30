@@ -5,7 +5,7 @@ use alloc::string::String;
 use alloc::vec;
 
 use super::*;
-use crate::aircraft::c172s;
+use crate::aircraft::{Aircraft, c172s};
 use crate::command::{Command, Setting};
 use crate::demo::{Flier, World, point};
 use crate::earth::LatLon;
@@ -13,7 +13,7 @@ use crate::navdata::{EmptyNavDb, NavDb, NavPoint, PointKind};
 use crate::suite::fms::{PlanCommand, PlanLeg, StoredCommand, UserCommand};
 use crate::suite::logs::flights::Flight;
 use crate::suite::proximity::ProximityPoint;
-use crate::suite::settings::{GMeterView, PressureUnit, Sensitivity};
+use crate::suite::settings::{BacklightControl, GMeterView, PressureUnit, Sensitivity};
 
 /// The power goes and comes back: the memory is a file in between.
 fn power_cycle(flier: &Flier, db: &dyn NavDb) -> Suite {
@@ -101,6 +101,29 @@ fn whatever_leg_was_being_flown_is_flown_on() {
         assert_eq!(after.leg, before.leg, "{name}");
         assert_eq!(after.plan, before.plan, "{name}");
         assert_eq!(after.final_path, before.final_path, "{name}");
+    }
+}
+
+/// What the crew chose for the flight before is gone with it, however often.
+#[test]
+fn the_light_goes_by_what_the_installer_chose_each_time_power_comes() {
+    use BacklightControl::{LightBus, Manual, PhotoCell};
+    for installed in [Manual, LightBus, PhotoCell] {
+        let aircraft = || Aircraft {
+            backlight_control: installed,
+            ..c172s("N12345")
+        };
+        let mut suite = Suite::new(aircraft());
+        for chosen in [PhotoCell, LightBus, Manual] {
+            let display = &mut suite.settings.display;
+            assert_eq!(display.backlight_control, installed);
+            assert!((display.backlight - 1.0).abs() < 1e-6);
+            display.backlight_control = chosen;
+            display.backlight = 0.2;
+            let kept = postcard::to_stdvec(&suite.memory()).unwrap();
+            suite = Suite::remembering(aircraft(), postcard::from_bytes(&kept).unwrap());
+        }
+        assert_eq!(suite.settings.display.backlight_control, installed);
     }
 }
 
