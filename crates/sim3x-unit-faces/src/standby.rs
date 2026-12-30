@@ -2,8 +2,8 @@
 //! 190-01112-12 Rev. M, sec. 1.4 and 2.1. The figures are half as large as the screen.
 //!
 //! It shows what the unit has. What the guide has beside that needs another unit or a page of its
-//! own and is not drawn: the true airspeed, the temperature, the line of the flight guidance, and the
-//! deviation from a course.
+//! own and is not drawn: the true airspeed, the temperature, the vertical deviation indicator, and
+//! the line of the flight guidance.
 //!
 //! The figures are printed, which dulls their colours. The plain ones are those of the display here;
 //! the sky, the ground and the dark fields are as printed.
@@ -15,6 +15,7 @@ mod battery;
 mod failed;
 mod heading;
 mod hsi;
+mod hsi_nav;
 mod symbol;
 mod vertical;
 mod window;

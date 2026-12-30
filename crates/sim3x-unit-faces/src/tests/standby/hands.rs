@@ -135,7 +135,73 @@ pub(super) fn shots() -> Vec<(&'static str, View)> {
     });
     hsi_fail.push().turn(3).push();
     shot("standby_hsi_heading_fail", &mut hsi_fail);
+    let mut hsi_gps = hsi_with_gps();
+    shot("standby_hsi_gps", &mut hsi_gps);
+    let mut hsi_vor = hsi_with_vor();
+    shot("standby_hsi_vor", &mut hsi_vor);
     shots
+}
+
+/// HSI with active GPS LPV course, deviation, wind, and two bearing pointers.
+fn hsi_with_gps() -> Held {
+    let mut held = Held::with(|it| {
+        it.nav = Some(sim3x_standby::Nav {
+            kind: sim3x_standby::NavKind::Gps,
+            course_deg: Some(90.0),
+            deviation: Some(-0.35),
+            to_from: Some(sim3x_standby::ToFrom::To),
+            distance_nm: Some(21.9),
+            scale: Some("LPV"),
+            bearings: [
+                Some(sim3x_standby::BearingPointer {
+                    kind: sim3x_standby::BearingKind::Vor,
+                    bearing_deg: Some(42.0),
+                    distance_nm: Some(15.4),
+                }),
+                Some(sim3x_standby::BearingPointer {
+                    kind: sim3x_standby::BearingKind::NearestAirport,
+                    bearing_deg: Some(215.0),
+                    distance_nm: Some(8.2),
+                }),
+            ],
+        });
+        it.wind = Some(sim3x_standby::Wind {
+            speed_kt: 15.0,
+            from_deg: 230.0,
+        });
+    });
+    held.selected().push().turn(3).push();
+    held
+}
+
+/// HSI with green VOR course, deviation, FROM flag, DME distance, and battery badge.
+fn hsi_with_vor() -> Held {
+    let mut held = Held::with(|it| {
+        it.nav = Some(sim3x_standby::Nav {
+            kind: sim3x_standby::NavKind::Vor,
+            course_deg: Some(330.0),
+            deviation: Some(0.5),
+            to_from: Some(sim3x_standby::ToFrom::From),
+            distance_nm: Some(112.4),
+            scale: None,
+            bearings: [
+                Some(sim3x_standby::BearingPointer {
+                    kind: sim3x_standby::BearingKind::Gps,
+                    bearing_deg: Some(120.0),
+                    distance_nm: Some(30.0),
+                }),
+                None,
+            ],
+        });
+        it.wind = Some(sim3x_standby::Wind {
+            speed_kt: 10.0,
+            from_deg: 280.0,
+        });
+    });
+    held.selected().push().turn(3).push();
+    held.inputs.is_fed = false;
+    held.step();
+    held
 }
 
 /// It has been at the selected altitude and has climbed away from it.
@@ -200,6 +266,50 @@ fn hsi_page_draws_card_readout_track_and_failure_states() {
     lost.push().turn(3).push();
     let page = lost.ink();
     assert!(page.says("HDG") && !page.says("N") && !page.says("E"));
+}
+
+/// Figs. 2-33 to 2-35 and 2-40: HSI draws CDI, source/scale, DIST, DTK/CRS, wind, and bearings.
+#[test]
+fn hsi_page_draws_external_nav_and_wind_symbology() {
+    let gps = hsi_with_gps().ink();
+    for word in [
+        "GPS",
+        "LPV",
+        "DIST",
+        "21.9 NM",
+        "DTK",
+        "090\u{b0}",
+        "15 KT",
+        "230\u{b0}",
+        "VOR",
+        "NRST",
+    ] {
+        assert!(gps.says(word), "{word}");
+    }
+    assert_eq!(gps.word("GPS").colour, Theme::MAGENTA);
+    assert_eq!(gps.word("LPV").colour, Theme::MAGENTA);
+    assert_eq!(gps.word("090\u{b0}").colour, Theme::MAGENTA);
+    assert_eq!(gps.word("21.9 NM").colour, Theme::MAGENTA);
+    assert_eq!(gps.word("NRST").colour, Theme::CYAN);
+
+    let vor = hsi_with_vor().ink();
+    for word in [
+        "VOR",
+        "DIST",
+        "112 NM",
+        "CRS",
+        "330\u{b0}",
+        "10 KT",
+        "280\u{b0}",
+        "GPS",
+    ] {
+        assert!(vor.says(word), "{word}");
+    }
+    assert_eq!(vor.word("VOR").colour, Theme::GREEN);
+    assert_eq!(vor.word("330\u{b0}").colour, Theme::GREEN);
+    assert_eq!(vor.word("112 NM").colour, Theme::GREEN);
+    assert_eq!(vor.word("GPS").colour, Theme::CYAN);
+    assert!(vor.word("10 KT").over.y > 40.0);
 }
 
 /// Fig. 1-17 to 1-19.

@@ -15,6 +15,8 @@ impl Installation {
         ToStandby {
             measured: given.and_then(|given| self.standby.step(given, is_level, db)),
             variation_deg: db.variation_deg(place_of(&readings.sensors)),
+            nav: self.stack.standby_nav(&self.suite),
+            wind: self.stack.standby_wind(&self.suite),
             power_is_down: readings.cockpit.standby_power_is_held,
             knob_is_down: readings.cockpit.standby_knob_is_held,
         }

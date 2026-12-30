@@ -3,7 +3,7 @@
 use avionics_base::readings::AltimeterSetting;
 
 use super::*;
-use crate::{Ground, Horizon};
+use crate::{BearingKind, BearingPointer, Ground, Horizon, Nav, NavKind, ToFrom, Wind};
 
 fn hundredths(bench: &Bench) -> u16 {
     match bench.unit.memory().setting {
@@ -140,5 +140,43 @@ fn a_step_that_is_no_time_moves_no_clock() {
     for step_s in [0.0, -1.0, f64::NAN, f64::INFINITY] {
         bench.unit.step(&bench.inputs, step_s);
         assert_eq!(bench.unit, before, "{step_s}");
+    }
+}
+
+/// Sec. 2.2 and 2.3: external navigation and wind require a line from the navigator.
+#[test]
+fn nav_and_wind_are_passed_through_only_when_hears_navigator() {
+    let nav = Some(Nav {
+        kind: NavKind::Gps,
+        course_deg: Some(123.0),
+        deviation: Some(-0.4),
+        to_from: Some(ToFrom::To),
+        distance_nm: Some(12.3),
+        scale: Some("ENR"),
+        bearings: [
+            Some(BearingPointer {
+                kind: BearingKind::Vor,
+                bearing_deg: Some(90.0),
+                distance_nm: Some(8.5),
+            }),
+            None,
+        ],
+    });
+    let wind = Some(Wind {
+        speed_kt: 15.0,
+        from_deg: 230.0,
+    });
+    for hears_navigator in [false, true] {
+        let mut bench = Bench::on(true);
+        let setup = Setup {
+            hears_navigator,
+            ..Setup::default()
+        };
+        bench.unit = StandbyDisplay::new(setup, Memory::default());
+        bench.inputs.nav = nav;
+        bench.inputs.wind = wind;
+        bench.wait(STEP_S);
+        assert_eq!(bench.view().nav, nav.filter(|_| hears_navigator));
+        assert_eq!(bench.view().wind, wind.filter(|_| hears_navigator));
     }
 }

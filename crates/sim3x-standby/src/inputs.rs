@@ -1,5 +1,7 @@
 //! What reaches the unit.
 
+use crate::{Nav, Wind};
+
 /// How the aircraft lies and turns.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Attitude {
@@ -64,6 +66,10 @@ pub struct Inputs {
     pub hears_navigator: bool,
     /// What the navigator tells it.
     pub ground: Option<Ground>,
+    /// External navigation guidance for the HSI page (sec. 2.2 and 2.3).
+    pub nav: Option<Nav>,
+    /// Wind vector derived from airspeed and GPS ground velocity (fig. 2-33).
+    pub wind: Option<Wind>,
     /// The light that suits its picture where it is, from none at zero to all at one.
     pub cockpit_light: Option<f64>,
 }

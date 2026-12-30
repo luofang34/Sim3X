@@ -14,9 +14,9 @@
 //! follows 190-01112-12 Rev. M, by section. Where a comment says "assumed", no document that was
 //! searched settles the point.
 //!
-//! Not in it yet: the setup menu (sec. 1.5.1), navigation course deviation / bearing pointers on
-//! the HSI page (sec. 2.2.1), and all that comes from an autopilot or from navigation, with the
-//! places in the menu that belong to those.
+//! Not in it yet: the setup menu (sec. 1.5.1), vertical deviation indicators on the HSI page
+//! (sec. 2.3.2 to 2.3.4), course/OBS editing from the standby knob (sec. 2.3.5), and autopilot
+//! mode annunciations.
 #![no_std]
 
 mod alignment;
@@ -25,6 +25,7 @@ mod bugs;
 mod hands;
 mod inputs;
 mod message;
+mod nav;
 mod setup;
 mod standby;
 mod trend;
@@ -38,6 +39,7 @@ pub use battery::BatteryView;
 pub use bugs::AltitudeBug;
 pub use inputs::{Air, Attitude, Ground, Heading, Inputs};
 pub use message::Message;
+pub use nav::{BearingKind, BearingPointer, Nav, NavKind, ToFrom, Wind};
 pub use setup::{BatteryShown, Limits, REFERENCES, Reference, Setup, Speeds};
 pub use standby::{Memory, StandbyDisplay};
 pub use view::{AirView, Horizon, View};
