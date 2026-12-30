@@ -233,7 +233,8 @@ fn arrival() -> Vec<Branch> {
 }
 
 /// Wilmington's ILS 01 and RNAV 01 as they are coded, a departure and an arrival whose
-/// runway ends differ, Millville's LEEAH SIX, and two stretches of V16.
+/// runway ends differ, Millville's LEEAH SIX, two stretches of V16, and an approach to no
+/// runway that has the name of the one at K50 and the legs of the one at Wilmington.
 pub(crate) fn delaware_pack() -> Vec<u8> {
     let v16 = vec![
         ("PSK", [37.087_686, -80.712_883], true, 0),
@@ -248,6 +249,7 @@ pub(crate) fn delaware_pack() -> Vec<u8> {
     pack(
         &[("J42", j42), ("V16", v16)],
         &[
+            Procedure("K50", "RNVA", 2, b'R', rnav()),
             Procedure("KILG", "ARLFT2", 1, b'5', arrival()),
             Procedure("KILG", "I01", 2, b'I', ils()),
             Procedure("KILG", "JOINN1", 0, b'5', departure()),
