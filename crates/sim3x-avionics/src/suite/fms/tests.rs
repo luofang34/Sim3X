@@ -14,6 +14,7 @@ mod annunciated;
 mod another_approach;
 mod card;
 mod catalog;
+mod draft;
 mod drawn;
 mod final_path;
 mod holds;
