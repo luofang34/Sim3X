@@ -5,7 +5,7 @@ use sim3x_avionics::navdata::{NavPoint, PointKind, ProcedureLeg};
 
 use super::Sim3xNavDb;
 use crate::airports;
-use crate::procedures::{PublishedLeg, Step};
+use crate::procedures::Step;
 
 impl Sim3xNavDb {
     /// The fix of a leg of a procedure of `airport`.
@@ -18,10 +18,10 @@ impl Sim3xNavDb {
     }
 
     /// A leg as it is published, with its fix.
-    pub(super) fn published_leg(&self, airport: &str, published: PublishedLeg) -> ProcedureLeg {
-        let PublishedLeg { leg, kind, .. } = published;
-        let fix = leg.fix();
-        let point = fix.map(|fix| self.procedure_point(airport, &fix.ident, kind, fix.at));
+    pub(super) fn published_leg(&self, airport: &str, published: ProcedureLeg) -> ProcedureLeg {
+        let ProcedureLeg { leg, point } = published;
+        let known = |at: NavPoint| self.procedure_point(airport, &at.ident, at.kind, at.at);
+        let point = point.map(known);
         ProcedureLeg { leg, point }
     }
 

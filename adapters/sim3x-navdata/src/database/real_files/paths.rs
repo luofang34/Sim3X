@@ -103,11 +103,17 @@ const APART: [(&str, f64); 10] = [
 ];
 
 /// The path point of an LPV approach and the leg to its missed approach point are published
-/// apart, and lead down the same path.
+/// apart, and lead down the same path. The runways are those of the airports, whose thresholds
+/// can lie elsewhere in another cycle.
 #[test]
 #[ignore = "needs a cycle of compiled navigation data; see SIM3X_NAVDATA_DIRS"]
 fn path_points_and_legs_lead_down_the_same_paths() {
     let db = open();
+    let [text, airports] = [coverage::PROCEDURES, coverage::AIRPORTS].map(|of| cycle_of(&db, of));
+    assert_eq!(
+        text, airports,
+        "procedures and airports have to be of one cycle"
+    );
     let approaches = satellite_approaches(&db);
     let is_lpv = |approach: &&Approach| approach.head.guidance == ApproachGuidance::Lpv;
     let compared: Vec<_> = approaches.iter().filter(is_lpv).collect();

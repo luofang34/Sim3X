@@ -23,7 +23,7 @@ use crate::obstacles::Obstacles;
 use crate::off_route::OffRoute;
 use crate::parts::Parts;
 use crate::places::{Place, Places};
-use crate::procedures::{Procedures, PublishedLegs, ServiceLevels};
+use crate::procedures::{ProcedureText, Procedures};
 use crate::published::Published;
 use crate::zones::Zones;
 
@@ -178,20 +178,15 @@ fn procedures(
     [pack, text]: [Option<Vec<u8>>; 2],
     (problems, editions): (&mut Vec<NavDataError>, &mut Vec<Edition>),
 ) -> (Option<Procedures>, Airways) {
-    let text = text.as_deref();
-    let levels = text.and_then(|text| sound(ServiceLevels::read(text), problems));
+    let text = text.and_then(|text| sound(ProcedureText::read(&text), problems));
     let read = pack.and_then(|bytes| sound(read_procedures(bytes), problems));
     let Some((pack, airways)) = read else {
         return Default::default();
     };
     let cycle = pack.metadata().airac_code;
-    let levels = levels.and_then(|read| sound(read.of_cycle(&cycle), problems));
-    // Levels of the right cycle vouch for the rest of the text they stand in.
-    let published = text
-        .filter(|_| levels.is_some())
-        .and_then(|text| sound(PublishedLegs::read(text), problems));
+    let text = text.and_then(|read| sound(read.of_cycle(&cycle), problems));
     editions.push(editions::of_cycle(coverage::PROCEDURES, &cycle));
-    (Some(Procedures::new(pack, levels, published)), airways)
+    (Some(Procedures::new(pack, text)), airways)
 }
 
 /// The airspace of an archive and that of the areas beside it, which a manifest says are of

@@ -15,9 +15,13 @@ use sim3x_avionics::navdata::{
 
 use super::Sim3xNavDb;
 use crate::Parts;
+use crate::editions::coverage;
 use crate::left_out::LeftOut;
+use beside::{Recorded, as_the_pack_has_them};
 
+mod beside;
 mod glide;
+mod listed;
 mod paths;
 mod places;
 mod routes;
@@ -49,6 +53,13 @@ fn open() -> Sim3xNavDb {
     let db = Sim3xNavDb::open(&directories);
     tracing::info!("load: {:.1?}", start.elapsed());
     db
+}
+
+/// The cycle of the database that covers `coverage`.
+fn cycle_of(db: &Sim3xNavDb, coverage: &str) -> String {
+    let mut editions = db.editions().into_iter();
+    let edition = editions.find(|edition| edition.coverage == coverage);
+    edition.expect(coverage).cycle
 }
 
 fn check_airports(db: &Sim3xNavDb) {
@@ -364,7 +375,8 @@ fn names(points: &[NavPoint]) -> String {
 fn the_published_legs_go_by_the_fixes_of_the_pack() {
     let db = open();
     let (mut ways, mut unreadable, mut others) = (0_u32, 0_u32, 0_u32);
-    let mut elsewhere = 0_u32;
+    let (mut elsewhere, mut without, mut headings) = (0_u32, 0_u32, 0_u32);
+    let recorded = Recorded::read();
     for airport in db.airports.records() {
         let ident = airport.ids.primary.to_string();
         let heads = db.procedures(&ident);
@@ -385,11 +397,19 @@ fn the_published_legs_go_by_the_fixes_of_the_pack() {
                         continue;
                     }
                 };
+                let row = db.row_of_fixes(&ident, &head.key, transition);
+                if !recorded.has_runway_of(&ident, &head.key) {
+                    assert!(legs.is_empty(), "{name}");
+                    assert_eq!(db.procedure(&ident, &head.key, transition), row, "{name}");
+                    without = without.wrapping_add(1);
+                    continue;
+                }
                 let is_whole = head.kind != ProcedureKind::Approach || is_whole_approach(&legs);
                 assert!(is_whole, "{name}");
                 assert_eq!(db.procedure(&ident, &head.key, transition), legs, "{name}");
-                let row = db.row_of_fixes(&ident, &head.key, transition);
-                let (mut fixes, legs) = (points(&row), points(&legs));
+                let mut fixes = points(&row);
+                let (legs, open) = as_the_pack_has_them(&legs, &fixes, &ident);
+                headings = headings.wrapping_add(open);
                 let misplaced = put_right(&mut fixes, &legs, at);
                 elsewhere = elsewhere.wrapping_add(misplaced);
                 if fixes != legs {
@@ -402,9 +422,12 @@ fn the_published_legs_go_by_the_fixes_of_the_pack() {
             }
         }
     }
-    tracing::info!(ways, unreadable, others, elsewhere, "legs");
+    tracing::info!(
+        ways, unreadable, without, headings, others, elsewhere, "legs"
+    );
     assert!(ways > 30_000);
     assert!(unreadable * 5_000 < ways && others * 500 < ways && elsewhere * 5_000 < ways);
+    assert!(without * 500 < ways && headings * 10 < ways);
 }
 
 /// Whether `fixes` come to one final fix, then to one missed approach point, and have

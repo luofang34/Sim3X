@@ -23,7 +23,7 @@ use crate::editions::{self, coverage};
 use crate::error::NavDataError;
 use crate::obstacles::Obstacles;
 use crate::parts::{self, cycle_beside, first, read};
-use crate::procedures::ServiceLevels;
+use crate::procedures::{ProcedureText, cycle_of};
 use crate::sums;
 use crate::surface::AirportSurfaces;
 use crate::terminal::TerminalCharts;
@@ -201,7 +201,7 @@ impl DatabaseFile {
             return false;
         };
         let procedures = self.edition_blocking(folder);
-        let same = procedures.is_ok_and(|edition| edition.cycle == ServiceLevels::cycle_of(&head));
+        let same = procedures.is_ok_and(|edition| edition.cycle == cycle_of(&head));
         if !same {
             tracing::warn!(
                 path = %levels.display(),
@@ -310,8 +310,7 @@ impl DatabaseFile {
         let edition = self.read_blocking(folder)?;
         let levels = folder.join(parts::SERVICE_LEVELS);
         if self.kind == Kind::Procedures && levels.is_file() {
-            let levels = ServiceLevels::read_whole(&read(&levels)?)?;
-            levels.of_cycle(&edition.cycle)?;
+            ProcedureText::read(&read(&levels)?)?.of_cycle(&edition.cycle)?;
         }
         Ok(edition)
     }
@@ -347,7 +346,7 @@ pub(crate) fn whole_blocking(folder: &Path, name: &str) -> Result<(), NavDataErr
     match DatabaseFile::called(name) {
         Some(database) => database.read_blocking(folder).map(|_| ()),
         None if name == parts::SERVICE_LEVELS => {
-            ServiceLevels::read_whole(&read(&folder.join(name))?).map(|_| ())
+            ProcedureText::read(&read(&folder.join(name))?).map(|_| ())
         }
         None => Ok(()),
     }
