@@ -59,31 +59,10 @@ impl Bounds {
         }
     }
 
-    /// The smallest box around `outline`, which spans less than half the world.
-    pub(crate) fn of(outline: &[LatLon]) -> Option<Self> {
-        let first = outline.first()?;
-        let mut bounds = Self::between(*first, *first);
-        for at in outline {
-            bounds.south = bounds.south.min(at.lat_deg);
-            bounds.north = bounds.north.max(at.lat_deg);
-            bounds.west = bounds.west.min(at.lon_deg);
-            bounds.east = bounds.east.max(at.lon_deg);
-        }
-        Some(bounds)
-    }
-
     /// Whether `at` is in the box.
     pub(crate) fn contains(&self, at: LatLon) -> bool {
         (self.south..=self.north).contains(&at.lat_deg)
             && (at.lon_deg - self.west).rem_euclid(360.0) <= self.east - self.west
-    }
-
-    /// Whether the two boxes share a place.
-    pub(crate) fn meets(&self, other: &Self) -> bool {
-        self.south <= other.north
-            && other.south <= self.north
-            && ((other.west - self.west).rem_euclid(360.0) <= self.east - self.west
-                || (self.west - other.west).rem_euclid(360.0) <= other.east - other.west)
     }
 }
 

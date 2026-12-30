@@ -364,7 +364,7 @@ dependencies = [
 [[package]]
 name = "avionics-afcs"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/avionics-core?rev=1871f52ba8bdab14bd5a8ab8bf406985d8f965c4#1871f52ba8bdab14bd5a8ab8bf406985d8f965c4"
+source = "git+https://github.com/luofang34/avionics-core?rev=601d59bd5ad8a528e1ee6c3d3870d962ea65611b#601d59bd5ad8a528e1ee6c3d3870d962ea65611b"
 dependencies = [
  "avionics-base",
  "libm",
@@ -374,7 +374,7 @@ dependencies = [
 [[package]]
 name = "avionics-base"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/avionics-core?rev=1871f52ba8bdab14bd5a8ab8bf406985d8f965c4#1871f52ba8bdab14bd5a8ab8bf406985d8f965c4"
+source = "git+https://github.com/luofang34/avionics-core?rev=601d59bd5ad8a528e1ee6c3d3870d962ea65611b#601d59bd5ad8a528e1ee6c3d3870d962ea65611b"
 dependencies = [
  "libm",
  "serde",
@@ -383,7 +383,7 @@ dependencies = [
 [[package]]
 name = "avionics-memory"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/avionics-core?rev=1871f52ba8bdab14bd5a8ab8bf406985d8f965c4#1871f52ba8bdab14bd5a8ab8bf406985d8f965c4"
+source = "git+https://github.com/luofang34/avionics-core?rev=601d59bd5ad8a528e1ee6c3d3870d962ea65611b#601d59bd5ad8a528e1ee6c3d3870d962ea65611b"
 dependencies = [
  "serde",
  "serde_json",
@@ -393,11 +393,16 @@ dependencies = [
 [[package]]
 name = "avionics-navpacks"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/avionics-core?rev=1871f52ba8bdab14bd5a8ab8bf406985d8f965c4#1871f52ba8bdab14bd5a8ab8bf406985d8f965c4"
+source = "git+https://github.com/luofang34/avionics-core?rev=601d59bd5ad8a528e1ee6c3d3870d962ea65611b#601d59bd5ad8a528e1ee6c3d3870d962ea65611b"
 dependencies = [
  "avionics-base",
  "flightbag-airports",
  "flightbag-core",
+ "i_overlay",
+ "libm",
+ "miniz_oxide 0.9.1",
+ "serde",
+ "serde_json",
  "sha2 0.11.1",
  "thiserror 2.0.21",
 ]
@@ -405,7 +410,7 @@ dependencies = [
 [[package]]
 name = "avionics-plan"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/avionics-core?rev=1871f52ba8bdab14bd5a8ab8bf406985d8f965c4#1871f52ba8bdab14bd5a8ab8bf406985d8f965c4"
+source = "git+https://github.com/luofang34/avionics-core?rev=601d59bd5ad8a528e1ee6c3d3870d962ea65611b#601d59bd5ad8a528e1ee6c3d3870d962ea65611b"
 dependencies = [
  "avionics-base",
  "libm",
@@ -415,12 +420,12 @@ dependencies = [
 [[package]]
 name = "avionics-scales"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/avionics-core?rev=1871f52ba8bdab14bd5a8ab8bf406985d8f965c4#1871f52ba8bdab14bd5a8ab8bf406985d8f965c4"
+source = "git+https://github.com/luofang34/avionics-core?rev=601d59bd5ad8a528e1ee6c3d3870d962ea65611b#601d59bd5ad8a528e1ee6c3d3870d962ea65611b"
 
 [[package]]
 name = "avionics-screens"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/avionics-core?rev=1871f52ba8bdab14bd5a8ab8bf406985d8f965c4#1871f52ba8bdab14bd5a8ab8bf406985d8f965c4"
+source = "git+https://github.com/luofang34/avionics-core?rev=601d59bd5ad8a528e1ee6c3d3870d962ea65611b#601d59bd5ad8a528e1ee6c3d3870d962ea65611b"
 dependencies = [
  "pollster 0.4.0",
  "sim-avionics-panel",
@@ -436,7 +441,7 @@ dependencies = [
 [[package]]
 name = "avionics-simulate"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/avionics-core?rev=1871f52ba8bdab14bd5a8ab8bf406985d8f965c4#1871f52ba8bdab14bd5a8ab8bf406985d8f965c4"
+source = "git+https://github.com/luofang34/avionics-core?rev=601d59bd5ad8a528e1ee6c3d3870d962ea65611b#601d59bd5ad8a528e1ee6c3d3870d962ea65611b"
 dependencies = [
  "avionics-afcs",
  "avionics-base",
@@ -456,7 +461,7 @@ dependencies = [
 [[package]]
 name = "avionics-systems"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/avionics-core?rev=1871f52ba8bdab14bd5a8ab8bf406985d8f965c4#1871f52ba8bdab14bd5a8ab8bf406985d8f965c4"
+source = "git+https://github.com/luofang34/avionics-core?rev=601d59bd5ad8a528e1ee6c3d3870d962ea65611b#601d59bd5ad8a528e1ee6c3d3870d962ea65611b"
 dependencies = [
  "avionics-base",
  "libm",
@@ -466,7 +471,7 @@ dependencies = [
 [[package]]
 name = "avionics-variation"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/avionics-core?rev=1871f52ba8bdab14bd5a8ab8bf406985d8f965c4#1871f52ba8bdab14bd5a8ab8bf406985d8f965c4"
+source = "git+https://github.com/luofang34/avionics-core?rev=601d59bd5ad8a528e1ee6c3d3870d962ea65611b#601d59bd5ad8a528e1ee6c3d3870d962ea65611b"
 dependencies = [
  "avionics-base",
  "world-core",
@@ -823,7 +828,7 @@ dependencies = [
 [[package]]
 name = "cockpit-link"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/avionics-core?rev=1871f52ba8bdab14bd5a8ab8bf406985d8f965c4#1871f52ba8bdab14bd5a8ab8bf406985d8f965c4"
+source = "git+https://github.com/luofang34/avionics-core?rev=601d59bd5ad8a528e1ee6c3d3870d962ea65611b#601d59bd5ad8a528e1ee6c3d3870d962ea65611b"
 dependencies = [
  "avionics-base",
 ]
@@ -2051,7 +2056,7 @@ dependencies = [
 [[package]]
 name = "glass-instruments"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/avionics-core?rev=1871f52ba8bdab14bd5a8ab8bf406985d8f965c4#1871f52ba8bdab14bd5a8ab8bf406985d8f965c4"
+source = "git+https://github.com/luofang34/avionics-core?rev=601d59bd5ad8a528e1ee6c3d3870d962ea65611b#601d59bd5ad8a528e1ee6c3d3870d962ea65611b"
 dependencies = [
  "avionics-scales",
  "sim-glass",
@@ -2239,12 +2244,6 @@ dependencies = [
  "hash32 0.3.1",
  "stable_deref_trait",
 ]
-
-[[package]]
-name = "heck"
-version = "0.4.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "95505c38b4572b2d910cecb0281560f54b440a19336cbbcb27bf6ce6adc6f5a8"
 
 [[package]]
 name = "heck"
@@ -5162,7 +5161,7 @@ version = "0.14.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "03da047801ff44bb6a4d407d4860c05fd70bb81714e6b2f3812603d5b145b042"
 dependencies = [
- "heck 0.4.1",
+ "heck",
  "itertools",
  "log",
  "multimap",
@@ -6325,7 +6324,7 @@ dependencies = [
 [[package]]
 name = "sim-glass"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/avionics-core?rev=1871f52ba8bdab14bd5a8ab8bf406985d8f965c4#1871f52ba8bdab14bd5a8ab8bf406985d8f965c4"
+source = "git+https://github.com/luofang34/avionics-core?rev=601d59bd5ad8a528e1ee6c3d3870d962ea65611b#601d59bd5ad8a528e1ee6c3d3870d962ea65611b"
 dependencies = [
  "indicate-instrument-glyphs",
  "indicate-instrument-scene",
@@ -6352,7 +6351,7 @@ dependencies = [
 [[package]]
 name = "sim-glass-link"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/avionics-core?rev=1871f52ba8bdab14bd5a8ab8bf406985d8f965c4#1871f52ba8bdab14bd5a8ab8bf406985d8f965c4"
+source = "git+https://github.com/luofang34/avionics-core?rev=601d59bd5ad8a528e1ee6c3d3870d962ea65611b#601d59bd5ad8a528e1ee6c3d3870d962ea65611b"
 dependencies = [
  "postcard",
  "serde",
@@ -6363,7 +6362,7 @@ dependencies = [
 [[package]]
 name = "sim-glass-maps"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/avionics-core?rev=1871f52ba8bdab14bd5a8ab8bf406985d8f965c4#1871f52ba8bdab14bd5a8ab8bf406985d8f965c4"
+source = "git+https://github.com/luofang34/avionics-core?rev=601d59bd5ad8a528e1ee6c3d3870d962ea65611b#601d59bd5ad8a528e1ee6c3d3870d962ea65611b"
 dependencies = [
  "async-trait",
  "glam 0.33.12",
@@ -6385,7 +6384,7 @@ dependencies = [
 [[package]]
 name = "sim-glass-screen"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/avionics-core?rev=1871f52ba8bdab14bd5a8ab8bf406985d8f965c4#1871f52ba8bdab14bd5a8ab8bf406985d8f965c4"
+source = "git+https://github.com/luofang34/avionics-core?rev=601d59bd5ad8a528e1ee6c3d3870d962ea65611b#601d59bd5ad8a528e1ee6c3d3870d962ea65611b"
 dependencies = [
  "sim-glass",
  "thiserror 2.0.21",
@@ -6405,7 +6404,7 @@ dependencies = [
 [[package]]
 name = "sim-glass-view"
 version = "0.1.0"
-source = "git+https://github.com/luofang34/avionics-core?rev=1871f52ba8bdab14bd5a8ab8bf406985d8f965c4#1871f52ba8bdab14bd5a8ab8bf406985d8f965c4"
+source = "git+https://github.com/luofang34/avionics-core?rev=601d59bd5ad8a528e1ee6c3d3870d962ea65611b#601d59bd5ad8a528e1ee6c3d3870d962ea65611b"
 dependencies = [
  "sim-glass",
  "sim-indicate",
@@ -7597,7 +7596,7 @@ version = "0.9.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "287f59010008f0d7cf5e3b03196d666c1acc46c8d3e9cf34c28a1a7157601e72"
 dependencies = [
- "heck 0.4.1",
+ "heck",
  "proc-macro2",
  "quote",
  "syn 2.0.119",
@@ -7716,7 +7715,7 @@ version = "0.28.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ab85eea0270ee17587ed4156089e10b9e6880ee688791d45a905f5b1ca36f664"
 dependencies = [
- "heck 0.5.0",
+ "heck",
  "proc-macro2",
  "quote",
  "syn 2.0.119",
@@ -7805,7 +7804,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.4.3",
+ "getrandom 0.3.4",
  "once_cell",
  "rustix 1.1.6",
  "windows-sys 0.61.2",

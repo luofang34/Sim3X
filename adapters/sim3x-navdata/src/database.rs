@@ -12,7 +12,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use flightbag_core::{AirportDatabase, CommIndex};
-use sim3x_avionics::earth::{FEET_PER_METRE, LatLon};
+use sim3x_avionics::earth::LatLon;
 use sim3x_avionics::navdata::{
     Airport, AirportCriteria, AirportFrequency, AirportMark, Airspace, AirwayLeg, AirwayLevel,
     Database, DirectoryEntry, Edition, Ident, NEAREST_NM, NavDb, NavPoint, NavaidMark, Obstacle,
@@ -194,13 +194,6 @@ impl Sim3xNavDb {
     fn nearest_record(&self, at: LatLon) -> Option<&flightbag_core::AirportRecord> {
         let nearest = self.places.nearest(PointKind::Airport, at, 1);
         airports::by_code(&self.airports, &nearest.first()?.ident)
-    }
-
-    /// The height of the ground, or as near to it as an airport can tell.
-    fn ground_ft(&self, at: LatLon) -> f64 {
-        self.terrain_ft(at)
-            .or_else(|| Some(f64::from(self.nearest_record(at)?.elevation_msl_m) * FEET_PER_METRE))
-            .unwrap_or_default()
     }
 }
 
@@ -421,7 +414,7 @@ impl NavDb for Sim3xNavDb {
 
     fn airspaces(&self, near: LatLon, radius_nm: f64) -> Vec<Airspace> {
         self.airspaces
-            .near(near, radius_nm, |at| self.ground_ft(at))
+            .near(near, radius_nm, |at| self.terrain_ft(at))
     }
 
     fn airspace_frequencies(&self, space: &Airspace) -> Vec<AirportFrequency> {

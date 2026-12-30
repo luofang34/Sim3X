@@ -81,13 +81,6 @@ fn past_the_end(offset: u64, length: u64, size: u64) -> Damage {
     format!("{length} bytes at {offset} run past its {size} bytes")
 }
 
-/// A tile, unpacked.
-pub(crate) struct Tile {
-    pub(crate) x: u32,
-    pub(crate) y: u32,
-    pub(crate) payload: Vec<u8>,
-}
-
 /// Where in the archive the payload of a tile is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Payload {
@@ -144,27 +137,6 @@ impl<S: Store> Archive<S> {
             }
         }
         Ok(())
-    }
-
-    /// Every tile of the level `zoom`.
-    pub(crate) fn tiles_blocking(&self, zoom: u8) -> Result<Vec<Tile>, Damage> {
-        let mut tiles = Vec::new();
-        let mut last: Option<(Payload, Vec<u8>)> = None;
-        for ([x, y], payload) in self.places_blocking(zoom)? {
-            // Tiles that share a payload follow one another.
-            let known = last.take().filter(|(of, _)| *of == payload);
-            let unpacked = match known {
-                Some((_, unpacked)) => unpacked,
-                None => self.unpacked_blocking(payload)?,
-            };
-            tiles.push(Tile {
-                x,
-                y,
-                payload: unpacked.clone(),
-            });
-            last = Some((payload, unpacked));
-        }
-        Ok(tiles)
     }
 
     /// The payload of a tile, unpacked.
