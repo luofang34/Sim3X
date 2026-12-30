@@ -10,7 +10,7 @@ use sim3x_navigator::{
 use super::entries::shown;
 use super::measured::{leg_end, measured};
 use super::procedures;
-use super::signs::{fix_disc, symbol};
+use super::signs::{fix_disc, room, symbol};
 use super::slider::Window;
 use super::writing::course;
 use crate::faces::bold;
@@ -38,6 +38,11 @@ const ACTIVE: f32 = 3.5;
 /// The words at a point, from it: beside its symbol.
 const BESIDE: f32 = 11.0;
 const PLATE: f32 = 17.0;
+/// The room round the aircraft, however it is turned: not so much that no side is left for the name
+/// of a point under it.
+const AIRCRAFT: f32 = 2.0 * BESIDE - 0.2;
+/// The disc of a place that has no symbol.
+const PLACE: f32 = 3.0;
 
 /// The list and the map.
 const fn parts(of: &PreviewOf) -> [Rect; 2] {
@@ -190,15 +195,19 @@ fn chart(canvas: &mut Canvas<'_>, page: &PreviewView, shown: &PreviewMap, map: R
             RowKind::Waypoint(kind) => symbol(canvas, at(mark.at), kind),
             // An altitude has only its plate.
             RowKind::Leg => {}
-            _ => canvas.disc(at(mark.at), 3.0, Theme::FOCUS),
+            _ => canvas.disc(at(mark.at), PLACE, Theme::FOCUS),
         }
     }
     if let Some((place, track)) = shown.aircraft {
         let turned = track.map_or(0.0, |track| track.get().to_radians()) as f32;
         canvas.placed(at(place), turned, aircraft);
     }
-    // The words of a point are left out where those of another stand already.
+    // The words of a point are left out where those of another stand already, and where they would
+    // cover its sign and seem to belong to it. Every sign is smaller than the gap to its own words.
     let mut taken = vec![north(canvas, map), length(canvas, map, scale, shown)];
+    taken.extend(marks().filter_map(|mark| sign(at(mark.at), mark.point.kind)));
+    let aircraft = shown.aircraft.map(|(place, _)| at(place));
+    taken.extend(aircraft.map(|at| Rect::centred(at, AIRCRAFT, AIRCRAFT)));
     if let (PreviewOf::Airway { airway, .. }, Some(half)) = (&page.of, half(&shown.corners)) {
         let words = (airway.as_str(), Theme::WHITE);
         words_beside(canvas, &mut taken, at(half), words, map);
@@ -206,6 +215,15 @@ fn chart(canvas: &mut Canvas<'_>, page: &PreviewView, shown: &PreviewMap, map: R
     // The points of the ways that were not chosen have no names (fig. 6-20).
     for mark in marks().filter(|mark| !mark.is_aside) {
         plate(canvas, &mut taken, at(mark.at), mark, map);
+    }
+}
+
+/// The room that the sign of a point takes. An altitude has none.
+fn sign(at: Point, kind: RowKind) -> Option<Rect> {
+    match kind {
+        RowKind::Waypoint(kind) => Some(room(at, kind)),
+        RowKind::Leg => None,
+        _ => Some(Rect::centred(at, 2.0 * PLACE, 2.0 * PLACE)),
     }
 }
 

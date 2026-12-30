@@ -9,6 +9,7 @@ use sim3x_navigator::{
 };
 
 use super::bench::Bench;
+use super::preview::ends_first;
 use super::procedures::{opened, press_word, procedures, work};
 use super::route::text;
 use super::{Shots, ink};
@@ -117,8 +118,10 @@ pub(super) fn preview(asked: PreviewAsked, key: &str) -> Preview {
     let (aside, _) = point("DRYAD", [4.0, 9.0]);
     let asides = (rows.len() == 8).then_some([[0.0, 0.0], [4.0, 9.0], [-8.0, 30.0]]);
     let on_way = rows.iter().filter_map(|(row, at)| Some((*row, (*at)?)));
-    let mut marks = on_way.clone().map(|(point, at)| (point, at, false));
-    let mut beside = asides.map(|[_, at, _]| (aside, at, true)).into_iter();
+    let marks = on_way.clone().map(|(point, at)| (point, at, false));
+    let marks = ends_first(marks.collect());
+    let beside = asides.map(|[_, at, _]| (aside, at, true));
+    let mut marks = marks.into_iter().chain(beside);
     let mut corners = on_way
         .enumerate()
         .map(|(nth, (_, at))| corner(at, nth == 0, false));
@@ -136,7 +139,7 @@ pub(super) fn preview(asked: PreviewAsked, key: &str) -> Preview {
         map: PreviewMap {
             range,
             marks: std::array::from_fn(|_| {
-                let (point, at, is_aside) = marks.next().or_else(|| beside.next())?;
+                let (point, at, is_aside) = marks.next()?;
                 let at = place(at);
                 Some(PreviewMark {
                     at,
@@ -151,7 +154,7 @@ pub(super) fn preview(asked: PreviewAsked, key: &str) -> Preview {
 }
 
 /// The picture of the approach from vectors.
-fn of_approach() -> Bench {
+pub(super) fn of_approach() -> Bench {
     let mut bench = opened(procedures());
     let kind = ProcedureTouch::Kind(ProcedureKind::Approach);
     work(&mut bench, "Approach", kind);

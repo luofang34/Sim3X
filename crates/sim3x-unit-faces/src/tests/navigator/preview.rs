@@ -15,7 +15,7 @@ use super::picture;
 use super::planning::{planning, press, press_word};
 use super::route::text;
 use super::{Shots, ink};
-use crate::navigator::{AIRWAY, PLAN};
+use crate::navigator::{AIRWAY, PLACE, PLAN};
 
 /// The points of a way from the south to the north with where they lie, nautical miles from its
 /// middle.
@@ -27,6 +27,14 @@ const WAY: [(&str, WaypointKind, [f32; 2]); 6] = [
     ("LSO", WaypointKind::Ndb, [0.0, 26.0]),
     ("KOLM", WaypointKind::Airport, [20.0, 58.0]),
 ];
+
+/// The points of a way in the order in which they get their names: its ends before the others.
+pub(super) fn ends_first<T>(mut points: Vec<T>) -> Vec<T> {
+    if let Some(last) = points.pop() {
+        points.insert(1.min(points.len()), last);
+    }
+    points
+}
 
 /// What the bench has to show: that way, whose leg to the third point is flown in the plan.
 pub(super) fn preview(asked: PreviewAsked) -> Preview {
@@ -48,11 +56,16 @@ pub(super) fn preview(asked: PreviewAsked) -> Preview {
         (row, at.map(|to| to / miles))
     });
     let mut rows = points.clone().map(|(row, _)| row).skip(asked.from);
-    let mut marks = points.clone().map(|(point, at)| PreviewMark {
-        at,
-        point,
-        is_aside: false,
-    });
+    let marks = ends_first(points.clone().collect());
+    let (flown, others): (Vec<_>, Vec<_>) = marks.into_iter().partition(|(row, _)| row.is_active);
+    let mut marks = flown
+        .into_iter()
+        .chain(others)
+        .map(|(point, at)| PreviewMark {
+            at,
+            point,
+            is_aside: false,
+        });
     // The leg that is flown is a line of its own.
     let mut corners = points.clone().enumerate().flat_map(|(nth, (row, at))| {
         let corner = |begins, is_active| PreviewCorner {
@@ -115,8 +128,14 @@ pub(super) fn shots() -> Shots {
     vec![("plan_preview_near".to_owned(), near)]
 }
 
+/// A place of the page on the screen.
+pub(super) fn on_screen(of: Rect) -> Rect {
+    Rect::new(of.x + PLACE.x, of.y + PLACE.y, of.w, of.h)
+}
+
 /// The words that stand on the map `map`.
-fn on_map(page: &Ink, map: Rect) -> Vec<String> {
+pub(super) fn on_map(page: &Ink, map: Rect) -> Vec<String> {
+    let map = on_screen(map);
     let words = page.words.iter();
     let words = words.filter(|word| map.contains(word.over.centre()));
     words.map(|word| word.text.clone()).collect()

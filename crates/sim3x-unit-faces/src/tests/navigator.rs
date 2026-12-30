@@ -22,6 +22,7 @@ mod nearest;
 mod parallel;
 mod picture;
 mod planning;
+mod plates;
 mod prediction;
 mod preview;
 mod procedures;
@@ -52,10 +53,10 @@ use walk::{pages, touches};
 /// Benches with something on their screens, and what the pictures of these are called.
 type Shots = Vec<(String, Bench)>;
 
-/// The pictures of the album: every page, and what else the columns can show. A bench is large: only
+/// What the album shows: every page, and what else the columns can show. A bench is large: only
 /// those of one kind are there at once.
-pub(super) fn shots(faces: &mut UnitFaces) -> Vec<(String, UnitFrame)> {
-    let kinds: &[fn() -> Shots] = &[
+fn benches() -> impl Iterator<Item = (String, Bench)> {
+    const KINDS: &[fn() -> Shots] = &[
         pages,
         planning::shots,
         guidance::shots,
@@ -78,8 +79,12 @@ pub(super) fn shots(faces: &mut UnitFaces) -> Vec<(String, UnitFrame)> {
         user::shots,
         columns,
     ];
-    let shown = kinds.iter().flat_map(|shots| shots());
-    shown
+    KINDS.iter().flat_map(|shots| shots())
+}
+
+/// The pictures of the album.
+pub(super) fn shots(faces: &mut UnitFaces) -> Vec<(String, UnitFrame)> {
+    benches()
         .map(|(name, bench)| (format!("navigator_{name}"), bench.picture(faces)))
         .collect()
 }
