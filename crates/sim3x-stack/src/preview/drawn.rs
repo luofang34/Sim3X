@@ -129,7 +129,12 @@ impl Drawn {
         places.extend(strokes(lines.first()?).flat_map(|(_, places)| places));
         let whole = Sheet::around(&places, window)?;
         let range = asked.range;
-        let range = range.unwrap_or_else(|| MapRange::of_at_least(whole.scale_nm));
+        let default_nm = if matches!(asked.of, PreviewOf::Waypoint(_)) {
+            whole.scale_nm.max(5.0)
+        } else {
+            whole.scale_nm
+        };
+        let range = range.unwrap_or_else(|| MapRange::of_at_least(default_nm));
         let sheet = Sheet {
             scale_nm: range.nautical_miles(),
             ..whole
@@ -183,7 +188,10 @@ impl Drawn {
 
     /// The map with the aircraft. The figures of an airway and of procedures have none on it.
     pub(super) fn with(&self, here: Option<Here>) -> PreviewMap {
-        let is_plan = matches!(self.of, PreviewOf::Plan | PreviewOf::Stored(_));
+        let is_plan = matches!(
+            self.of,
+            PreviewOf::Plan | PreviewOf::Stored(_) | PreviewOf::Waypoint(_)
+        );
         let here = here.filter(|_| is_plan);
         PreviewMap {
             aircraft: here.map(|Here { at, track_deg }| {

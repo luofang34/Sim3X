@@ -5,7 +5,7 @@ use sim3x_lines::{NavChannel, Refused};
 use crate::frequency::Frequency;
 use crate::navigator::Navigator;
 use crate::pages::Page;
-use crate::plan::{Purpose, Waypoint, WaypointKind};
+use crate::plan::{PreviewWay, Purpose, Waypoint, WaypointKind};
 use crate::scroll::Scroll;
 use crate::view::LINES_IN_VIEW;
 
@@ -45,8 +45,12 @@ impl Navigator {
                 Ok(())
             }
             (InfoPage::Menu, InfoTouch::Menu(_))
-            | (InfoPage::Point(..) | InfoPage::Airspace(_), InfoTouch::Preview) => {
+            | (InfoPage::Point(_, None) | InfoPage::Airspace(_), InfoTouch::Preview) => {
                 self.not_available()
+            }
+            (InfoPage::Point(_, Some(waypoint)), InfoTouch::Preview) => {
+                self.open_preview(PreviewWay::Waypoint(waypoint));
+                Ok(())
             }
             (InfoPage::Point(kind, _), InfoTouch::Waypoint) => self.open_ident(Purpose::Info(kind)),
             (InfoPage::Point(..), InfoTouch::Frequency) => self.load(self.range_frequency()),
@@ -117,7 +121,11 @@ impl Navigator {
                 InfoPage::Services(Subject::Airport(airport), Scroll::default())
             }
             AirportKey::Procedures => return self.open_every_procedure(airport),
-            AirportKey::Preview | AirportKey::Weather | AirportKey::Notices => {
+            AirportKey::Preview => {
+                self.open_preview(PreviewWay::Waypoint(airport));
+                return Ok(());
+            }
+            AirportKey::Weather | AirportKey::Notices => {
                 return self.not_available();
             }
         });

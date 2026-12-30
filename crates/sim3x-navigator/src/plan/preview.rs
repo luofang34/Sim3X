@@ -42,6 +42,8 @@ pub enum PreviewOf {
     Procedure(ProcedureWay),
     /// A hold that the crew makes at a waypoint (sec. 4.2.3.1 and 5.8).
     Hold(HoldAt, Hold),
+    /// A single waypoint from the Waypoint Info pages (sec. 7).
+    Waypoint(Waypoint),
 }
 
 /// What the unit has to be told for such a page.
@@ -150,13 +152,15 @@ pub(crate) enum PreviewWay {
     Procedure(Selection),
     /// A hold.
     Hold(HoldAt, Hold),
+    /// A single waypoint.
+    Waypoint(Waypoint),
 }
 
 impl PreviewOf {
     /// How many lengths of its scale the map is wide and high (fig. 4-26 and 4-70).
     pub const fn window(self) -> [f32; 2] {
         match self {
-            Self::Plan | Self::Stored(_) => [5.0, 4.8],
+            Self::Plan | Self::Stored(_) | Self::Waypoint(_) => [5.0, 4.8],
             Self::Airway { .. } | Self::Procedure(_) | Self::Hold(..) => [6.0, 4.8],
         }
     }
@@ -164,7 +168,7 @@ impl PreviewOf {
     /// Rows in view beside it (fig. 4-26, 4-82 and 6-20).
     pub const fn rows_in_view(self) -> usize {
         match self {
-            Self::Plan | Self::Stored(_) => 7,
+            Self::Plan | Self::Stored(_) | Self::Waypoint(_) => 7,
             Self::Airway { .. } | Self::Procedure(_) | Self::Hold(..) => PREVIEW_IN_VIEW,
         }
     }
@@ -189,6 +193,7 @@ impl PreviewPage {
             PreviewWay::Stored(number) => return Some(PreviewOf::Stored(number)),
             PreviewWay::Procedure(selection) => return selection.way().map(PreviewOf::Procedure),
             PreviewWay::Hold(at, hold) => return Some(PreviewOf::Hold(at, hold)),
+            PreviewWay::Waypoint(waypoint) => return Some(PreviewOf::Waypoint(waypoint)),
             PreviewWay::Airway(page) => page,
         };
         Some(PreviewOf::Airway {
@@ -244,7 +249,10 @@ impl Navigator {
 
     pub(super) fn touch_preview(&mut self, page: PreviewPage, touch: Zoom) -> Result<(), Refused> {
         // Fig. 4-26 and 6-6 have another key there.
-        let is_there = matches!(page.way, PreviewWay::Plan | PreviewWay::Stored(_));
+        let is_there = matches!(
+            page.way,
+            PreviewWay::Plan | PreviewWay::Stored(_) | PreviewWay::Waypoint(_)
+        );
         let range = self.preview_range(touch).filter(|_| is_there);
         let range = Some(range.ok_or(Refused::KeyInhibited)?);
         let page = PreviewPage { range, ..page };

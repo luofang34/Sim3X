@@ -69,6 +69,7 @@ pub(super) fn kind_of_plan(page: &PlanPageView) -> String {
         PlanPageView::Preview(page) => match page.of {
             PreviewOf::Plan => "preview",
             PreviewOf::Stored(_) => "preview_stored",
+            PreviewOf::Waypoint(_) => "preview_waypoint",
             PreviewOf::Airway { .. } => "preview_airway",
             PreviewOf::Hold(..) => "preview_hold",
             PreviewOf::Procedure(_) => match page.procedure.map(|shown| shown.kind) {

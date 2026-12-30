@@ -50,7 +50,10 @@ impl Stations {
             (&looked.way, looked.asides.as_slice())
         };
         let rows: Vec<PreviewRow> = rows(way, suite).collect();
-        let is_plan = matches!(asked.of, PreviewOf::Plan | PreviewOf::Stored(_));
+        let is_plan = matches!(
+            asked.of,
+            PreviewOf::Plan | PreviewOf::Stored(_) | PreviewOf::Waypoint(_)
+        );
         let plan = is_plan.then_some(&way.plan);
         let listed = plan.map(|plan| listed(plan, &rows));
         let listed = listed.as_ref().unwrap_or(&rows);
@@ -129,6 +132,12 @@ impl Looked {
                 };
                 let (point, how) = hold_at((at, hold), &flown.plan, (suite, None), db).ok()?;
                 flown.round_hold(point, how, db).ok()?
+            }
+            PreviewOf::Waypoint(waypoint) => {
+                let mut way = flown.emptied();
+                let point = crate::stations::find(waypoint, &flown.plan, &suite.fms, db)?;
+                way.plan.legs.push(PlanLeg::to(point));
+                way
             }
         };
         Some(Self { of, way, asides })
