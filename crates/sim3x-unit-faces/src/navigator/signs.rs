@@ -9,6 +9,10 @@ use crate::faces::bold;
 /// How far the disc reaches on which stands what the point of an approach is for.
 pub(super) const FIX_DISC: f32 = 8.0;
 
+/// The colour of the signs for a waypoint of the crew and for a visual reporting point, measured in
+/// fig. 7-22 and 12-11.
+const ORANGE: Rgba8 = Rgba8::rgb(240, 134, 34);
+
 /// A key that is drawn with what stands on it.
 pub(super) fn bare(place: Rect, touch: PlanTouch) -> Key {
     Key::new(place, Look::Bare, Touch::Plan(touch))
@@ -86,8 +90,22 @@ pub(super) fn symbol(canvas: &mut Canvas<'_>, at: Point, kind: WaypointKind) {
             canvas.ring(at, HALF - 1.0, 2.5, Theme::MAGENTA);
             canvas.disc(at, 1.5, Theme::MAGENTA);
         }
-        WaypointKind::Visual => canvas.polygon(&corners(4, 0.0), Theme::MAGENTA),
-        WaypointKind::User => canvas.outline(&corners(4, 45.0), 2.0, Theme::FOCUS),
+        WaypointKind::Visual => {
+            canvas.polygon(&corners(3, 0.0), ORANGE);
+            reporting_ring(canvas, at);
+        }
+        WaypointKind::User => canvas.fill(Rect::centred(at, 10.5, 10.5), ORANGE),
+    }
+}
+
+/// The broken ring round the sign of a visual reporting point, with a dash at its top (fig. 12-11).
+fn reporting_ring(canvas: &mut Canvas<'_>, at: Point) {
+    const DASHES: u8 = 7;
+    const DASH: f32 = 0.41;
+    let step = std::f32::consts::TAU / f32::from(DASHES);
+    for nth in 0..DASHES {
+        let start = step * f32::from(nth) - DASH / 2.0;
+        canvas.arc(at, 10.0, [start, DASH], 2.0, ORANGE);
     }
 }
 

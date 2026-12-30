@@ -8,6 +8,7 @@ use sim3x_navigator::{
 };
 
 use super::bench::Bench;
+use super::nearest::ORANGE;
 use super::planning::press;
 use super::route::{text, waypoint};
 use super::{Shots, ink};
@@ -166,6 +167,10 @@ fn the_list_has_a_tab_with_the_first_and_the_last() {
     press_on(&mut bench, "View All", UserTouch::ViewAll);
     let page = ink(&bench);
     assert!(page.says("User Waypoints") && page.says("USR002"));
+    let signs = page.fills.iter().filter(|fill| fill.colour == ORANGE);
+    let sides: Vec<_> = signs.map(|sign| [sign.over.w, sign.over.h]).collect();
+    let is_square = |side: &[f32; 2]| side.iter().all(|side| (side - 10.5).abs() < 0.01);
+    assert!(sides.len() == 3 && sides.iter().all(is_square), "{sides:?}");
     // The tab has no room for all of the last one.
     let on_tab = |name: &str| {
         let mut words = page.words.iter().filter(|word| word.over.right() < 156.0);
