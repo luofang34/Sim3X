@@ -2,6 +2,7 @@
 
 mod entry;
 mod hazards;
+mod hold;
 mod radio;
 pub(crate) mod waypoint_tab;
 
@@ -17,6 +18,7 @@ use sim3x_avionics::suite::settings::DataField;
 
 pub(crate) use entry::{Entry, KeyCap, NumberFor, Pad, PlaceFor, PointFor, TextFor};
 pub(crate) use hazards::{HazardAct, HazardWindow, WeatherChoice};
+pub(crate) use hold::HoldAct;
 pub(crate) use radio::{Channel, RadioWindow};
 
 use super::level::Level;
@@ -244,6 +246,8 @@ pub(crate) struct Told {
 pub(crate) enum PlanWindow {
     /// What can be done with a point of the plan being worked on.
     Point(usize),
+    /// User-defined hold editor with live racetrack preview.
+    Hold,
     /// What can be done with a plan in memory.
     Options(usize),
     /// A plan in memory, to be changed.
@@ -393,6 +397,8 @@ pub(crate) enum Act {
     Map(MapAct),
     /// Changes a flight plan on the map.
     Draft(DraftAct),
+    /// Edits or loads a user-defined holding pattern.
+    Hold(HoldAct),
     /// Works the terminal chart.
     Chart(ChartAct),
     /// A list: dragging scrolls it, as far as this many pixels.

@@ -37,6 +37,14 @@ pub(crate) enum NumberFor {
     EmptyWeight,
     /// Its arm.
     EmptyArm,
+    /// Magnetic course entered in the Hold editor.
+    HoldCourse,
+    /// Outbound leg time entered in `MMSS` format in the Hold editor.
+    HoldTime,
+    /// Outbound leg distance in nautical miles in the Hold editor.
+    HoldDistance,
+    /// Optional expected further clearance time (`HHMM` UTC) in the Hold editor.
+    HoldEfc,
 }
 
 /// What a waypoint found on a keypad is for.

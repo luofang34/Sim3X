@@ -53,6 +53,10 @@ pub(super) fn title(entry: &Entry) -> &'static str {
             NumberFor::RunwayLength => "Min Runway Length",
             NumberFor::EmptyWeight => "Empty Weight",
             NumberFor::EmptyArm => "Empty CG Arm",
+            NumberFor::HoldCourse => "Hold Course",
+            NumberFor::HoldTime => "Hold Leg Time",
+            NumberFor::HoldDistance => "Hold Leg Distance",
+            NumberFor::HoldEfc => "EFC Time (UTC)",
         },
     }
 }
@@ -61,9 +65,10 @@ pub(super) fn title(entry: &Entry) -> &'static str {
 pub(super) fn unit(entry: &Entry, suite: &Suite) -> &'static str {
     let units = &suite.settings.units;
     match entry {
-        Entry::Heading | Entry::Course | Entry::Obs(_) | Entry::Number(NumberFor::DirectCourse) => {
-            "°"
-        }
+        Entry::Heading
+        | Entry::Course
+        | Entry::Obs(_)
+        | Entry::Number(NumberFor::DirectCourse | NumberFor::HoldCourse) => "°",
         Entry::Altitude | Entry::Minimums | Entry::UserAltitude(_) => "FT",
         Entry::Baro => units.pressure.letters(),
         Entry::Number(number) => match number {
@@ -78,7 +83,10 @@ pub(super) fn unit(entry: &Entry, suite: &Suite) -> &'static str {
             | NumberFor::TransitionDistance
             | NumberFor::ProximityRadius(_)
             | NumberFor::TrackEvery
-            | NumberFor::VectorLength => "NM",
+            | NumberFor::VectorLength
+            | NumberFor::HoldDistance => "NM",
+            NumberFor::HoldTime => "MMSS",
+            NumberFor::HoldEfc => "HHMM",
             NumberFor::LoadedFuel => "GAL",
             NumberFor::TankInterval => "MIN",
             NumberFor::FlowAdjustment => "%",

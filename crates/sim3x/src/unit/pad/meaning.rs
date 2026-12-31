@@ -16,10 +16,11 @@ use sim3x_avionics::suite::settings::{NextWaypointAlarm, TrackInterval, TrackVec
 use sim3x_avionics::suite::vnav::VnavProfile;
 
 use super::super::act::{
-    Act, Entry, Found, NumberFor, Pad, PlaceFor, PointFor, PointWindow, Popup, TextFor,
+    Act, Entry, Found, HoldAct, NumberFor, Pad, PlaceFor, PointFor, PointWindow, Popup, TextFor,
 };
 use super::super::pfd::HPA_PER_INHG;
 use super::super::planning::Worked;
+use super::super::state::{parse_hhmm, parse_mmss};
 use super::super::style::LB_PER_KG;
 use super::place;
 
@@ -101,6 +102,17 @@ pub(super) fn of(pad: &Pad, suite: &Suite, db: &dyn NavDb) -> Result<Act, &'stat
         Entry::Code => super::radio::answering(pad, false),
         Entry::Frequency(id) => tuned(*id, typed, suite),
         Entry::OwnFrequency(index, band) => super::radio::own(*index, *band, typed),
+        Entry::Number(NumberFor::HoldCourse) => Ok(Act::Hold(HoldAct::SetCourse(compass(typed)?))),
+        Entry::Number(NumberFor::HoldTime) => Ok(Act::Hold(HoldAct::SetTime(parse_mmss(typed)?))),
+        Entry::Number(NumberFor::HoldDistance) => {
+            let value = number(typed)?;
+            if (0.1..=99.9).contains(&value) {
+                Ok(Act::Hold(HoldAct::SetDistance(value)))
+            } else {
+                Err("Enter 0.1 to 99.9")
+            }
+        }
+        Entry::Number(NumberFor::HoldEfc) => Ok(Act::Hold(HoldAct::SetEfc(parse_hhmm(typed)?))),
         Entry::Number(what) => measured(*what, (typed, pad.worked), suite),
         Entry::Point(what) => identified(typed, *what, suite, db),
         Entry::Text(what) => lettered(what, (typed, pad.worked), suite, db),
@@ -219,6 +231,10 @@ fn measured(
         }
         NumberFor::Station(index) => load(LoadCommand::Station(index, pounds(value, suite))),
         NumberFor::EmptyWeight | NumberFor::EmptyArm => empty(what, value, suite),
+        NumberFor::HoldCourse
+        | NumberFor::HoldTime
+        | NumberFor::HoldDistance
+        | NumberFor::HoldEfc => Err("Invalid hold entry"),
         NumberFor::LoadedFuel => load(LoadCommand::Fuel(value)),
         NumberFor::ProximityRadius(index) => {
             if !(0.1..=99.9).contains(&value) {

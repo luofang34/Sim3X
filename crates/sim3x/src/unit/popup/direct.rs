@@ -6,12 +6,13 @@ use sim3x_avionics::navdata::{NavPoint, PointKind, ProcedureKind};
 use sim3x_avionics::suite::fms::{LegKind, PlanCommand};
 
 use super::super::View;
-use super::super::act::{Act, Entry, NumberFor, PlaceFor, PointFor, Popup};
+use super::super::act::{Act, Entry, HoldAct, NumberFor, PlaceFor, PointFor, Popup};
 use super::super::fields::{self, to_magnetic};
 use super::super::forms::{self, Row, Tile};
 use super::super::page;
 use super::super::painter::Painter;
 use super::super::planning::Worked;
+use super::super::state::HoldTarget;
 use super::super::style::{bold, compass, distance, signed};
 use super::super::symbols::{self, Ground};
 use super::menus::procedures_airport;
@@ -20,24 +21,28 @@ use super::menus::procedures_airport;
 const HEAD_H: f32 = 70.0;
 /// Height of what is known of it.
 const FACTS_H: f32 = 118.0;
-/// Height of the buttons.
+/// Height of the buttons for 2 rows and 3 rows.
 const BUTTONS_H: f32 = 152.0;
+const BUTTONS_3_H: f32 = 180.0;
 
 /// Draws the window over the whole of `area`: the waypoint, a map with the way to it, and
 /// what to do.
 pub(super) fn draw(p: &mut Painter<'_>, view: &View<'_>, area: Rect) -> Result<(), GlassError> {
     let point = view.state.offered(view.suite);
+    let extra_row =
+        view.state.worked_on() == Worked::Active && view.suite.aircraft.navigators.external;
+    let buttons_h = if extra_row { BUTTONS_3_H } else { BUTTONS_H };
     let mut map = area;
     p.scene(|ui| {
         let ground = |inside: Rect| {
             let (_, rest) = inside.split_top(HEAD_H + 4.0);
-            rest.split_bottom(BUTTONS_H + FACTS_H + 4.0).0
+            rest.split_bottom(buttons_h + FACTS_H + 4.0).0
         };
         let [inside, opening] = ui.window_round(area, "Direct-To", Some(Act::Nothing), ground);
         map = opening;
         let (head, rest) = inside.split_top(HEAD_H);
         waypoint(ui, view, head, point);
-        let (above, buttons_at) = rest.split_bottom(BUTTONS_H);
+        let (above, buttons_at) = rest.split_bottom(buttons_h);
         facts(ui, view, above.split_bottom(FACTS_H).1, point);
         buttons(ui, view, buttons_at, point);
     })?;
@@ -116,10 +121,14 @@ fn buttons(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect, point: Option<
     let go = point.map_or(Act::Nothing, |point| {
         plan(PlanCommand::DirectTo(Box::new(point.clone()), None))
     });
+    let hold = point.map_or(Act::Nothing, |point| {
+        Act::Hold(HoldAct::Open(HoldTarget::Direct(Box::new(point.clone()))))
+    });
     let mut tiles = vec![
         Tile::new("Activate", go)
             .selected(open && point.is_some())
             .enabled(open && point.is_some()),
+        Tile::new("Hold", hold).enabled(open && flown.flies_procedures && point.is_some()),
         Tile::new("Resume\nFlight Plan", plan(PlanCommand::CancelDirect))
             .enabled(open && direct && !flown.plan.legs.is_empty()),
         Tile::new("Stop\nNavigation", plan(PlanCommand::Clear)).enabled(open && leg.is_some()),
@@ -137,7 +146,9 @@ fn buttons(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, area: Rect, point: Option<
     if worked == Worked::Active {
         tiles.extend(page::plan_source(view));
     }
-    forms::grid(ui, area, 3, (area.h - forms::GAP) / 2.0, tiles);
+    let rows = tiles.len().div_ceil(3).max(2) as f32;
+    let tall = (area.h - forms::GAP * (rows - 1.0)) / rows;
+    forms::grid(ui, area, 3, tall, tiles);
 }
 
 /// The window's menu.

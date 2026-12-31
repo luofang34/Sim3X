@@ -162,8 +162,12 @@ fn present_number(number: NumberFor, suite: &Suite, worked: Worked) -> String {
             planned.map_or_else(String::new, whole)
         }
         NumberFor::RunwayLength => whole(suite.settings.nearest.criteria.runway_ft),
-        NumberFor::LimitAt(_) | NumberFor::TransitionDistance | NumberFor::DirectCourse => {
-            String::new()
-        }
+        NumberFor::LimitAt(_)
+        | NumberFor::TransitionDistance
+        | NumberFor::DirectCourse
+        | NumberFor::HoldCourse
+        | NumberFor::HoldTime
+        | NumberFor::HoldDistance
+        | NumberFor::HoldEfc => String::new(),
     }
 }

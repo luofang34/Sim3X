@@ -6,10 +6,13 @@ use sim3x_avionics::navdata::{AltitudeLimit, NavPoint, PointKind, ProcedureKind}
 use sim3x_avionics::suite::fms::{FlightPlan, PlanCommand, PlanEdit, PlanLeg, PointOrigin};
 
 use super::super::View;
-use super::super::act::{Act, Entry, ListId, NumberFor, PlanWindow, PointFor, Popup, TextFor};
+use super::super::act::{
+    Act, Entry, HoldAct, ListId, NumberFor, PlanWindow, PointFor, Popup, TextFor,
+};
 use super::super::forms::{self, Row, Tile};
 use super::super::leg_name::leg_name;
 use super::super::page::of_approach;
+use super::super::state::HoldTarget;
 use super::super::style::bold;
 
 /// An altitude limit as it is written in the plan.
@@ -26,6 +29,7 @@ pub(crate) fn limit(limit: AltitudeLimit) -> String {
 pub(super) fn draw(ui: &mut Ui<'_, '_, Act>, view: &View<'_>, window: Rect, what: PlanWindow) {
     match what {
         PlanWindow::Point(index) => point(ui, view, window, index),
+        PlanWindow::Hold => super::hold::draw(ui, view, window),
         PlanWindow::Options(index) => super::stored::options(ui, view, window, index),
         PlanWindow::Stored(index) => super::stored::editor(ui, view, window, index),
         PlanWindow::Approach => approach(ui, view, window),
@@ -81,6 +85,39 @@ fn flown(view: &View<'_>, planned: &PlanLeg, index: usize) -> Vec<Tile> {
     if let Some(point) = planned.point() {
         let direct = Act::Take(PointFor::Direct, Box::new(point.clone()));
         tiles.push(Tile::new("Direct-To", direct).enabled(open));
+    }
+    if let Some(nav) = worked.flown(view.suite) {
+        let is_proc_hold = planned.is_hold() && !planned.is_crew_hold();
+        let has_crew_hold = planned.is_crew_hold()
+            || worked
+                .plan(view.suite)
+                .and_then(|plan| plan.legs.get(index.wrapping_add(1)))
+                .is_some_and(PlanLeg::is_crew_hold);
+        let label = if has_crew_hold {
+            "Edit\nHold"
+        } else {
+            "Hold at\nWaypoint"
+        };
+        let can_hold = open
+            && nav.flies_procedures
+            && !of_approach(planned)
+            && !is_proc_hold
+            && planned.ends_at().is_some();
+        tiles.push(
+            Tile::new(label, Act::Hold(HoldAct::Open(HoldTarget::PlanLeg(index))))
+                .enabled(can_hold),
+        );
+        if planned.is_crew_hold()
+            && nav.is_holding()
+            && nav.active_index() == Some(index)
+            && nav.next_index().is_some()
+        {
+            let exit = Act::All(vec![
+                Act::Send(worked.command(PlanCommand::Resume)),
+                Act::CloseAll,
+            ]);
+            tiles.push(Tile::new("Exit\nHold", exit).enabled(open));
+        }
     }
     if of_approach(planned) {
         let act = Act::Send(worked.command(PlanCommand::ActivateApproach));

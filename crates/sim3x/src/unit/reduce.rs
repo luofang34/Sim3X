@@ -1,5 +1,7 @@
 //! Does what was pressed.
 
+mod hold;
+
 use sim3x_avionics::Suite;
 use sim3x_avionics::command::{AlertCommand, Command, Setting};
 use sim3x_avionics::navdata::{NavDb, NavPoint, PointKind};
@@ -59,6 +61,7 @@ impl DisplayUnit {
             Act::Key(key) => self.key_cap(key, suite, db, out),
             Act::Map(map) => state.map.act(map),
             Act::Draft(act) => self.draft(act, suite, db, out),
+            Act::Hold(act) => self.hold_act(act, suite, out),
             Act::Chart(chart) => state.chart.act(chart),
             Act::Tab(tabs, index) => self.turn_to_tab(tabs, index),
             Act::DirectTo => self.direct_to(suite, db),

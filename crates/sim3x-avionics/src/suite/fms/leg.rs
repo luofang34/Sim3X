@@ -65,7 +65,8 @@ impl PlanLeg {
     }
 
     /// When the crew expects to be cleared on from it.
-    pub(super) const fn cleared_s(&self) -> Option<f64> {
+    #[must_use]
+    pub const fn cleared_s(&self) -> Option<f64> {
         self.cleared_s
     }
 

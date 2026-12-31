@@ -126,7 +126,9 @@ impl Navigation {
     }
 
     /// The aircraft goes round in a hold.
-    pub(in crate::suite) fn is_holding(&self) -> bool {
+    /// The aircraft is actively flying inside the holding pattern.
+    #[must_use]
+    pub fn is_holding(&self) -> bool {
         self.flown.as_ref().is_some_and(Flown::is_holding)
     }
 

@@ -26,6 +26,7 @@ mod failing;
 mod figures;
 mod fitted;
 mod hazards;
+mod holds;
 mod info;
 mod ink;
 mod instruments;
