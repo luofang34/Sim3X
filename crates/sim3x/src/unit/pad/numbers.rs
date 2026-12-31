@@ -8,7 +8,7 @@ use sim3x_avionics::earth::wrap_360;
 use sim3x_avionics::suite::fms::{PlanCommand, PlanEdit};
 
 use super::super::View;
-use super::super::act::{Act, Entry, KeyCap, NumberFor, Pad};
+use super::super::act::{Act, Entry, HoldAct, KeyCap, NumberFor, Pad};
 use super::super::style::compass;
 use super::caps::round_key;
 use super::keys::{Sign, key};
@@ -140,6 +140,9 @@ fn shortcuts(suite: &Suite, pad: &Pad) -> Vec<(&'static str, Act, bool)> {
             Act::All(vec![Act::Edit(PlanEdit::Limit(*index, None)), Act::Close]),
             true,
         )],
+        Entry::Number(NumberFor::HoldEfc) => {
+            vec![("Clear\nEFC", Act::Hold(HoldAct::SetEfc(None)), true)]
+        }
         _ => Vec::new(),
     }
 }

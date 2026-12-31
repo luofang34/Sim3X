@@ -75,7 +75,8 @@ impl Entry {
                 | NumberFor::TransitionDistance
                 | NumberFor::PlanFuel
                 | NumberFor::EmptyWeight
-                | NumberFor::EmptyArm,
+                | NumberFor::EmptyArm
+                | NumberFor::HoldDistance,
             ) => Keys::Digits {
                 point: true,
                 sign: false,
@@ -98,9 +99,11 @@ impl Entry {
     /// Most characters it takes.
     const fn longest(&self) -> usize {
         match self {
-            Self::Heading | Self::Course | Self::Obs(_) => 3,
+            Self::Heading | Self::Course | Self::Obs(_) | Self::Number(NumberFor::HoldCourse) => 3,
             Self::Number(NumberFor::EmptyWeight) => 7,
             Self::Baro | Self::Code => 4,
+            Self::Number(NumberFor::HoldTime | NumberFor::HoldEfc) => 4,
+            Self::Number(NumberFor::HoldDistance) => 4,
             Self::Altitude | Self::Minimums | Self::Number(_) | Self::UserAltitude(_) => 5,
             Self::Frequency(_) | Self::OwnFrequency(..) => 6,
             Self::Text(TextFor::FlightId) => 8,

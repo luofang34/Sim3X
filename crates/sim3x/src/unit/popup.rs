@@ -11,6 +11,7 @@ mod feature;
 mod find;
 mod fuel_flow;
 mod hazards;
+mod hold;
 mod lean;
 mod menus;
 mod modes;
@@ -151,7 +152,8 @@ fn size(popup: &Popup) -> [f32; 2] {
         Popup::Audio => radios::AUDIO,
         Popup::SelectPage => menus::SELECT_PAGE,
         Popup::Radio(which) => radios::size(which),
-        Popup::Plan(PlanWindow::Point(_)) => [400.0, 520.0],
+        Popup::Plan(PlanWindow::Point(_)) => [400.0, 560.0],
+        Popup::Plan(PlanWindow::Hold) => hold::SIZE,
         Popup::Plan(PlanWindow::Approach | PlanWindow::Options(_)) => [380.0, 340.0],
         Popup::Plan(PlanWindow::Received(_)) => received::SIZE,
         Popup::Card(_) => [440.0, 420.0],

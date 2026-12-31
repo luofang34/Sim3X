@@ -4,6 +4,7 @@
 mod beside;
 mod chart;
 mod hazards;
+mod hold;
 mod look;
 mod plans;
 
@@ -24,6 +25,7 @@ use super::notice::Advised;
 pub(crate) use beside::Beside;
 pub(crate) use chart::{ChartAct, ChartLook, Extent};
 pub(crate) use hazards::{HazardLook, look_ahead_s};
+pub(crate) use hold::{HoldDraft, HoldLegs, HoldTarget, HoldWay, parse_hhmm, parse_mmss};
 pub(crate) use look::{BAR_PX, BARS, MapLook, RANGES_NM, nearest_range, north_is_set};
 
 /// What half the width of a small map spans at first, by its place in the list of ranges:
@@ -85,6 +87,8 @@ pub(crate) struct State {
     pub(crate) map: MapLook,
     /// The flight plan that is being changed on the map.
     pub(crate) draft: Option<Draft>,
+    /// Draft parameters for the user-defined hold editor popup.
+    pub(crate) hold: Option<HoldDraft>,
     /// The terminal chart of the waypoint page.
     pub(crate) chart: ChartLook,
     /// What half the width of the inset maps spans, by window, as places in the list of
@@ -137,6 +141,7 @@ impl State {
             popups: Vec::new(),
             map: MapLook::default(),
             draft: None,
+            hold: None,
             chart: ChartLook::default(),
             inset_range: [FIRST_INSET; 2],
             beside: Beside::default(),

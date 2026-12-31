@@ -79,6 +79,12 @@ pub enum HoldOutbound {
 }
 
 impl Navigation {
+    /// Whether a direct-to hold is waiting at the end of the active direct-to leg.
+    #[must_use]
+    pub const fn has_pending_hold(&self) -> bool {
+        self.holds_there.is_some()
+    }
+
     /// Outbound timing or distance state while actively flying a holding pattern (sec. 6.7).
     #[must_use]
     pub fn hold_outbound(&self, fix: Option<&GpsFix>) -> Option<HoldOutbound> {

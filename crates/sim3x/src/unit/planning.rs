@@ -9,7 +9,7 @@ use sim3x_avionics::suite::fms::{
     StoredCommand,
 };
 
-use super::act::{Act, DraftAct, PlanWindow, PointFor, Popup};
+use super::act::{Act, DraftAct, HoldAct, PlanWindow, PointFor, Popup};
 use super::state::State;
 
 /// A flight plan that is being worked on.
@@ -118,6 +118,7 @@ pub(crate) fn withheld(act: &Act, state: &State, suite: &Suite) -> Option<&'stat
     let withheld = match act {
         Act::All(acts) => return acts.iter().find_map(|act| withheld(act, state, suite)),
         Act::Edit(_) | Act::Take(PointFor::Insert(_), _) => shut(state.worked_on()),
+        Act::Hold(HoldAct::Open(_) | HoldAct::Load) => shut(state.worked_on()),
         Act::Draft(DraftAct::Save) => state.draft.as_ref().is_some_and(|d| shut(d.worked)),
         Act::Send(Command::Plan(command)) | Act::SendClose(Command::Plan(command)) => {
             shut(Worked::Active) && changes_flight(command, &suite.fms)

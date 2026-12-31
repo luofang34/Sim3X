@@ -4,15 +4,18 @@ use sim_glass::{GlassError, MapProjection, Rect, Theme, Ui};
 
 use sim3x_avionics::command::Command;
 use sim3x_avionics::navdata::ProcedureKind;
-use sim3x_avionics::suite::fms::{Navigation, PlanCommand, PlanEdit, PlanSource, StoredCommand};
+use sim3x_avionics::suite::fms::{
+    LegKind, Navigation, PlanCommand, PlanEdit, PlanSource, StoredCommand,
+};
 
 use super::super::View;
-use super::super::act::{Act, DraftAct, Entry, ListId, PlanWindow, Popup, Tool};
+use super::super::act::{Act, DraftAct, Entry, HoldAct, ListId, PlanWindow, Popup, Tool};
 use super::super::fields::enroute;
 use super::super::forms::{Row, Tile};
 use super::super::painter::Painter;
 use super::super::planning::Worked;
 use super::super::popup::procedures_airport;
+use super::super::state::HoldTarget;
 use super::chart_frame::{self, Framing};
 use super::{features, layers, map};
 
@@ -147,6 +150,39 @@ pub(crate) fn choices(view: &View<'_>, worked: Worked) -> Vec<Row> {
         }
     }
     rows.extend(held_course(worked, flown));
+    if flown.flies_procedures && view.suite.sensed.gps.is_some() {
+        rows.push(Row::Button(
+            "Hold at PPOS".to_owned(),
+            Act::All(vec![
+                Act::Close,
+                Act::Hold(HoldAct::Open(HoldTarget::PresentPosition)),
+            ]),
+        ));
+    }
+    let on_hold = flown.is_holding()
+        || flown.has_pending_hold()
+        || flown.leg.as_ref().is_some_and(|leg| leg.to.is_hold());
+    if on_hold {
+        let exit = if flown.active_index().is_some() && flown.next_index().is_some() {
+            PlanCommand::Resume
+        } else if flown
+            .leg
+            .as_ref()
+            .is_some_and(|leg| leg.kind == LegKind::DirectTo)
+            && !flown.plan.legs.is_empty()
+        {
+            PlanCommand::CancelDirect
+        } else {
+            PlanCommand::Clear
+        };
+        rows.push(send("Exit Hold", exit));
+    }
+    if let Some(ahead) = flown.hold_ahead() {
+        rows.push(send(
+            &format!("Skip Hold {}", ahead.ident()),
+            PlanCommand::SkipHold,
+        ));
+    }
     if flown.leg.is_some() {
         rows.push(send("Resume Flight Plan", PlanCommand::CancelDirect));
         rows.push(send("Stop Navigation", PlanCommand::Clear));
