@@ -49,26 +49,26 @@ publish = false
 [workspace.dependencies]
 # What this deck shares with others, all of it at one `rev`. The simulator below is the one
 # that this revision pins.
-avionics-afcs = { git = "https://github.com/luofang34/avionics-core", rev = "85733192850bc13baeff2d3d32c7a75ea2aba00f" }
-avionics-base = { git = "https://github.com/luofang34/avionics-core", rev = "85733192850bc13baeff2d3d32c7a75ea2aba00f" }
-avionics-memory = { git = "https://github.com/luofang34/avionics-core", rev = "85733192850bc13baeff2d3d32c7a75ea2aba00f" }
-avionics-navpacks = { git = "https://github.com/luofang34/avionics-core", rev = "85733192850bc13baeff2d3d32c7a75ea2aba00f" }
-avionics-plan = { git = "https://github.com/luofang34/avionics-core", rev = "85733192850bc13baeff2d3d32c7a75ea2aba00f" }
-avionics-scales = { git = "https://github.com/luofang34/avionics-core", rev = "85733192850bc13baeff2d3d32c7a75ea2aba00f" }
-avionics-screens = { git = "https://github.com/luofang34/avionics-core", rev = "85733192850bc13baeff2d3d32c7a75ea2aba00f" }
-avionics-servos = { git = "https://github.com/luofang34/avionics-core", rev = "85733192850bc13baeff2d3d32c7a75ea2aba00f" }
-avionics-simulate = { git = "https://github.com/luofang34/avionics-core", rev = "85733192850bc13baeff2d3d32c7a75ea2aba00f" }
-avionics-systems = { git = "https://github.com/luofang34/avionics-core", rev = "85733192850bc13baeff2d3d32c7a75ea2aba00f" }
-avionics-terrain = { git = "https://github.com/luofang34/avionics-core", rev = "85733192850bc13baeff2d3d32c7a75ea2aba00f" }
-avionics-traffic = { git = "https://github.com/luofang34/avionics-core", rev = "85733192850bc13baeff2d3d32c7a75ea2aba00f" }
-avionics-weather = { git = "https://github.com/luofang34/avionics-core", rev = "85733192850bc13baeff2d3d32c7a75ea2aba00f" }
-cockpit-link = { git = "https://github.com/luofang34/avionics-core", rev = "85733192850bc13baeff2d3d32c7a75ea2aba00f" }
-glass-instruments = { git = "https://github.com/luofang34/avionics-core", rev = "85733192850bc13baeff2d3d32c7a75ea2aba00f" }
-sim-glass = { git = "https://github.com/luofang34/avionics-core", rev = "85733192850bc13baeff2d3d32c7a75ea2aba00f" }
-sim-glass-link = { git = "https://github.com/luofang34/avionics-core", rev = "85733192850bc13baeff2d3d32c7a75ea2aba00f" }
-sim-glass-maps = { git = "https://github.com/luofang34/avionics-core", rev = "85733192850bc13baeff2d3d32c7a75ea2aba00f" }
-sim-glass-screen = { git = "https://github.com/luofang34/avionics-core", rev = "85733192850bc13baeff2d3d32c7a75ea2aba00f" }
-sim-glass-view = { git = "https://github.com/luofang34/avionics-core", rev = "85733192850bc13baeff2d3d32c7a75ea2aba00f" }
+avionics-afcs = { git = "https://github.com/luofang34/avionics-core", rev = "007966590414cc3eca4d7605970d9d26716070e9" }
+avionics-base = { git = "https://github.com/luofang34/avionics-core", rev = "007966590414cc3eca4d7605970d9d26716070e9" }
+avionics-memory = { git = "https://github.com/luofang34/avionics-core", rev = "007966590414cc3eca4d7605970d9d26716070e9" }
+avionics-navpacks = { git = "https://github.com/luofang34/avionics-core", rev = "007966590414cc3eca4d7605970d9d26716070e9" }
+avionics-plan = { git = "https://github.com/luofang34/avionics-core", rev = "007966590414cc3eca4d7605970d9d26716070e9" }
+avionics-scales = { git = "https://github.com/luofang34/avionics-core", rev = "007966590414cc3eca4d7605970d9d26716070e9" }
+avionics-screens = { git = "https://github.com/luofang34/avionics-core", rev = "007966590414cc3eca4d7605970d9d26716070e9" }
+avionics-servos = { git = "https://github.com/luofang34/avionics-core", rev = "007966590414cc3eca4d7605970d9d26716070e9" }
+avionics-simulate = { git = "https://github.com/luofang34/avionics-core", rev = "007966590414cc3eca4d7605970d9d26716070e9" }
+avionics-systems = { git = "https://github.com/luofang34/avionics-core", rev = "007966590414cc3eca4d7605970d9d26716070e9" }
+avionics-terrain = { git = "https://github.com/luofang34/avionics-core", rev = "007966590414cc3eca4d7605970d9d26716070e9" }
+avionics-traffic = { git = "https://github.com/luofang34/avionics-core", rev = "007966590414cc3eca4d7605970d9d26716070e9" }
+avionics-weather = { git = "https://github.com/luofang34/avionics-core", rev = "007966590414cc3eca4d7605970d9d26716070e9" }
+cockpit-link = { git = "https://github.com/luofang34/avionics-core", rev = "007966590414cc3eca4d7605970d9d26716070e9" }
+glass-instruments = { git = "https://github.com/luofang34/avionics-core", rev = "007966590414cc3eca4d7605970d9d26716070e9" }
+sim-glass = { git = "https://github.com/luofang34/avionics-core", rev = "007966590414cc3eca4d7605970d9d26716070e9" }
+sim-glass-link = { git = "https://github.com/luofang34/avionics-core", rev = "007966590414cc3eca4d7605970d9d26716070e9" }
+sim-glass-maps = { git = "https://github.com/luofang34/avionics-core", rev = "007966590414cc3eca4d7605970d9d26716070e9" }
+sim-glass-screen = { git = "https://github.com/luofang34/avionics-core", rev = "007966590414cc3eca4d7605970d9d26716070e9" }
+sim-glass-view = { git = "https://github.com/luofang34/avionics-core", rev = "007966590414cc3eca4d7605970d9d26716070e9" }
 
 sim-air-link = { path = "adapters/sim-air-link" }
 sim-glass-heights = { path = "adapters/sim-glass-heights" }
@@ -102,23 +102,23 @@ sim3x-xplane = { path = "adapters/sim3x-xplane" }
 # Every crate of the simulator at one `rev`, and its siblings at the revisions it pins, so
 # that a type of theirs is one type in the whole build. The map engine has no line here: its
 # types come from `sim_maplibre::maplibre`, at the revision that the simulator pins.
-flightdeck-map = { git = "https://github.com/SokolySystems/Simulate", rev = "2f27a9ad2ca256f3aadd73254a745e7a2588f526" }
-sim-atmosphere = { git = "https://github.com/SokolySystems/Simulate", rev = "2f27a9ad2ca256f3aadd73254a745e7a2588f526" }
-sim-avionics-bay = { git = "https://github.com/SokolySystems/Simulate", rev = "2f27a9ad2ca256f3aadd73254a745e7a2588f526" }
-sim-core = { git = "https://github.com/SokolySystems/Simulate", rev = "2f27a9ad2ca256f3aadd73254a745e7a2588f526" }
-sim-devices = { git = "https://github.com/SokolySystems/Simulate", rev = "2f27a9ad2ca256f3aadd73254a745e7a2588f526" }
-sim-flight-chain = { git = "https://github.com/SokolySystems/Simulate", rev = "2f27a9ad2ca256f3aadd73254a745e7a2588f526" }
-sim-geo = { git = "https://github.com/SokolySystems/Simulate", rev = "2f27a9ad2ca256f3aadd73254a745e7a2588f526" }
-sim-gnss = { git = "https://github.com/SokolySystems/Simulate", rev = "2f27a9ad2ca256f3aadd73254a745e7a2588f526" }
-sim-indicate = { git = "https://github.com/SokolySystems/Simulate", rev = "2f27a9ad2ca256f3aadd73254a745e7a2588f526" }
-sim-maplibre = { git = "https://github.com/SokolySystems/Simulate", rev = "2f27a9ad2ca256f3aadd73254a745e7a2588f526" }
-sim-navaids = { git = "https://github.com/SokolySystems/Simulate", rev = "2f27a9ad2ca256f3aadd73254a745e7a2588f526" }
-sim-pack = { git = "https://github.com/SokolySystems/Simulate", rev = "2f27a9ad2ca256f3aadd73254a745e7a2588f526" }
-sim-render = { git = "https://github.com/SokolySystems/Simulate", rev = "2f27a9ad2ca256f3aadd73254a745e7a2588f526" }
-sim-rf = { git = "https://github.com/SokolySystems/Simulate", rev = "2f27a9ad2ca256f3aadd73254a745e7a2588f526" }
-sim-scenery = { git = "https://github.com/SokolySystems/Simulate", rev = "2f27a9ad2ca256f3aadd73254a745e7a2588f526" }
-sim-transponder = { git = "https://github.com/SokolySystems/Simulate", rev = "2f27a9ad2ca256f3aadd73254a745e7a2588f526" }
-simulate-app = { git = "https://github.com/SokolySystems/Simulate", rev = "2f27a9ad2ca256f3aadd73254a745e7a2588f526" }
+flightdeck-map = { git = "https://github.com/SokolySystems/Simulate", rev = "07a0ed626c775021a8bf55d1a176ee572e3901f9" }
+sim-atmosphere = { git = "https://github.com/SokolySystems/Simulate", rev = "07a0ed626c775021a8bf55d1a176ee572e3901f9" }
+sim-avionics-bay = { git = "https://github.com/SokolySystems/Simulate", rev = "07a0ed626c775021a8bf55d1a176ee572e3901f9" }
+sim-core = { git = "https://github.com/SokolySystems/Simulate", rev = "07a0ed626c775021a8bf55d1a176ee572e3901f9" }
+sim-devices = { git = "https://github.com/SokolySystems/Simulate", rev = "07a0ed626c775021a8bf55d1a176ee572e3901f9" }
+sim-flight-chain = { git = "https://github.com/SokolySystems/Simulate", rev = "07a0ed626c775021a8bf55d1a176ee572e3901f9" }
+sim-geo = { git = "https://github.com/SokolySystems/Simulate", rev = "07a0ed626c775021a8bf55d1a176ee572e3901f9" }
+sim-gnss = { git = "https://github.com/SokolySystems/Simulate", rev = "07a0ed626c775021a8bf55d1a176ee572e3901f9" }
+sim-indicate = { git = "https://github.com/SokolySystems/Simulate", rev = "07a0ed626c775021a8bf55d1a176ee572e3901f9" }
+sim-maplibre = { git = "https://github.com/SokolySystems/Simulate", rev = "07a0ed626c775021a8bf55d1a176ee572e3901f9" }
+sim-navaids = { git = "https://github.com/SokolySystems/Simulate", rev = "07a0ed626c775021a8bf55d1a176ee572e3901f9" }
+sim-pack = { git = "https://github.com/SokolySystems/Simulate", rev = "07a0ed626c775021a8bf55d1a176ee572e3901f9" }
+sim-render = { git = "https://github.com/SokolySystems/Simulate", rev = "07a0ed626c775021a8bf55d1a176ee572e3901f9" }
+sim-rf = { git = "https://github.com/SokolySystems/Simulate", rev = "07a0ed626c775021a8bf55d1a176ee572e3901f9" }
+sim-scenery = { git = "https://github.com/SokolySystems/Simulate", rev = "07a0ed626c775021a8bf55d1a176ee572e3901f9" }
+sim-transponder = { git = "https://github.com/SokolySystems/Simulate", rev = "07a0ed626c775021a8bf55d1a176ee572e3901f9" }
+simulate-app = { git = "https://github.com/SokolySystems/Simulate", rev = "07a0ed626c775021a8bf55d1a176ee572e3901f9" }
 
 flightbag-core = { git = "https://github.com/SokolySystems/Flightbag", rev = "d9b437c099a6efa747bb49ab52b145a4c646f23c" }
 indicate-instrument-scene = { git = "https://github.com/SokolySystems/Indicate", rev = "2d16c8e8f56be723b4d5df51b1c5c14d245de57b" }
